@@ -9,12 +9,18 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 | File | Recording | Author | Source | Changes |
 | --- | --- | --- | --- | --- |
 | `swing.mp3` | Stick swung through the air | Dalesome | [Freesound 352719](https://freesound.org/people/Dalesome/sounds/352719/) | mono, low rumble removed, louder, trimmed |
+| `driver-1.wav` | Driver hitting a golf ball | Scottrex05 | [Freesound 593483](https://freesound.org/people/Scottrex05/sounds/593483/) | mono, single hits cut out, low rumble removed, louder |
+| `driver-2.wav` | Driving a golf ball | zolopher | [Freesound 75203](https://freesound.org/people/zolopher/sounds/75203/) | mono, single hits cut out, low rumble removed, louder |
+| `iron-1.wav`, `iron-2.wav`, `wedge-1.wav` to `wedge-3.wav` | Golf ball hits, stereo | fluctuating_frequency | [Freesound 622415](https://freesound.org/people/fluctuating_frequency/sounds/622415/) | mono, single hits cut out, low rumble removed, louder |
+| `iron-3.wav` | Golf ball hits | fluctuating_frequency | [Freesound 622414](https://freesound.org/people/fluctuating_frequency/sounds/622414/) | mono, single hits cut out, low rumble removed, louder |
+| `putter-1.wav` to `putter-4.wav` | Putting a golf ball | 170129 | [Freesound 408260](https://freesound.org/people/170129/sounds/408260/) | mono, single hits cut out, low rumble removed, louder |
+| `cup-bottom-1.wav` to `cup-bottom-3.wav`, `cup-wall-1.wav` to `cup-wall-4.wav` | Golf ball going into a hole | Scottrex05 | [Freesound 593482](https://freesound.org/people/Scottrex05/sounds/593482/) | mono, single knocks cut out, low rumble removed, louder |
 | `step-1.mp3` to `step-4.mp3` | Boots on grass | Fission9 | [Freesound 521587](https://freesound.org/people/Fission9/sounds/521587/) | single steps cut out, low rumble removed |
 | `birds.mp3` | Forest with birds and wind | Nox_Sound | [Freesound 570492](https://freesound.org/people/Nox_Sound/sounds/570492/) | mono, wind lowered, looped over 22 seconds |
 
-The files were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
+The strokes and the cup come from the previews on Freesound, the licence was checked on the page of each recording. The swing, the steps and the birds were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The strokes, the ball in the cup, the pole, the landings, the splash, the leaves, the motor of the cart and the signals are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand, the pole, the landings, the splash, the leaves, the motor of the cart and the signals are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
 
 ## Fonts
 

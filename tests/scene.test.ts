@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planDecor } from "../src/game/decor.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
@@ -98,8 +98,20 @@ describe("sounds", () => {
   });
 
   it("finds every recording on the disk and every file in the list", () => {
-    const listed = Object.values(RECORDINGS).flat();
+    const listed = [...new Set(Object.values(RECORDINGS).flat())];
     for (const f of listed) expect(existsSync(new URL(`../public/sounds/${f}`, import.meta.url)), f).toBe(true);
     expect(readdirSync(new URL("../public/sounds", import.meta.url)).sort()).toEqual([...listed].sort());
+  });
+
+  it("starts every recorded knock at once, so it meets the picture", () => {
+    for (const f of Object.values(RECORDINGS).flat().filter((n) => n.endsWith(".wav"))) {
+      const b = readFileSync(new URL(`../public/sounds/${f}`, import.meta.url));
+      const data = new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length));
+      let peak = 0;
+      data.forEach((v, i) => (peak = Math.abs(v) > Math.abs(data[peak]) ? i : peak));
+      expect((peak / b.readUInt32LE(24)) * 1000, f).toBeLessThan(5);
+      expect(Math.abs(data[peak]) / 32768, f).toBeGreaterThan(0.85);
+      expect(Math.abs(data[data.length - 1]) / 32768, f).toBeLessThan(0.01);
+    }
   });
 });

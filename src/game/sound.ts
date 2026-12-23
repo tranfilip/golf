@@ -164,9 +164,9 @@ export const sound = {
   splash: () => play("splash", { gain: 0.65 }),
 
   // The cup. A slow ball knocks softly and dully, a fast one bright and loud.
-  rim: (speed: number) => play("rim", { gain: clamp(0.1 + speed * 0.28, 0, 0.7), top: 2500 + speed * 4500 }),
-  rattle: (speed: number) => play("rattle", { gain: clamp(0.12 + speed * 0.32, 0, 0.75), top: 2800 + speed * 5000, rate: 0.96 + Math.random() * 0.12 }),
-  bottom: (speed: number) => play("bottom", { gain: clamp(0.14 + speed * 0.34, 0, 0.95), top: 2200 + speed * 4200 }),
+  rim: (speed: number) => play("rim", { gain: clamp(0.1 + speed * 0.28, 0, 0.7), top: 3500 + speed * 4500, rate: 1.16 }),
+  rattle: (speed: number) => play("rattle", { gain: clamp(0.12 + speed * 0.32, 0, 0.75), top: 3500 + speed * 5000, rate: 0.96 + Math.random() * 0.12 }),
+  bottom: (speed: number) => play("bottom", { gain: clamp(0.14 + speed * 0.34, 0, 0.95), top: 3200 + speed * 4200 }),
   pole: (speed: number) => play("pole", { gain: clamp(0.15 + speed * 0.1, 0, 0.8), top: 3000 + speed * 2500 }),
 
   step: (pace: number) => play("step", { gain: pace > 3 ? 0.13 : 0.08 }),

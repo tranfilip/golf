@@ -73,12 +73,12 @@ Rozehrané kolo, nejlepší skóre a nastavení se ukládají do `localStorage` 
 
 ## Zvuky
 
-Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Teď jsou z nahrávek švih, kroky a ptáci. Odpaly, míček v jamce a dopady jsou zatím počítané.
+Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, listí, motor vozítka a signály.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 
 ```ts
-driver: ["driver-1.mp3", "driver-2.mp3"],
+splash: ["splash-1.mp3", "splash-2.mp3"],
 ```
 
 ## Obrázky
