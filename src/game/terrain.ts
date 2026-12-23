@@ -34,7 +34,7 @@ export type Terrain = {
   heightAt(x: number, y: number): number;
   /** Same with the strips of paths on top, that is where a ball lies. */
   topAt(x: number, y: number): number;
-  /** Where feet and wheels stand: on the ground, on a path or on the deck of a bridge. */
+  /** Where feet and wheels stand: on the ground, on a path, on the deck of a bridge or on the bottom of the shallows. */
   floorAt(x: number, y: number): number;
   /** Ground under the water, elsewhere the ground itself. */
   bedAt(x: number, y: number): number;
@@ -329,7 +329,8 @@ export function buildTerrain(world: HoleWorld): Terrain {
     return heightAt(x, y) + lift;
   };
   const floorAt = (x: number, y: number): number => {
-    let floor = topAt(x, y);
+    // Whoever has to step into the water stands on the bottom of the shallows.
+    let floor = topAt(x, y) - (world.waterDistance(x, y) < 0 ? Math.min(0.3, facet(depth, x, y) ?? 0) : 0);
     for (const b of world.bridges) {
       const [dx, dy] = [x - b.x, y - b.y];
       const f = Math.abs(dx * Math.cos(b.yaw) + dy * Math.sin(b.yaw)) - b.len / 2;

@@ -81,7 +81,7 @@ function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null
     .filter((b) => b.d < 210)
     .sort((a, b) => a.d - b.d)
     .slice(0, 70);
-  for (const { r, h, c } of list) {
+  for (const [rank, { r, h, c }] of list.entries()) {
     const n = r.length / 2;
     let base = Infinity;
     for (let i = 0; i < n; i++) base = Math.min(base, terrain.heightAt(r[2 * i], r[2 * i + 1]));
@@ -94,6 +94,9 @@ function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null
     for (let i = 0, j = n - 1; i < n; j = i++) area += r[2 * j] * r[2 * i + 1] - r[2 * i] * r[2 * j + 1];
     const contour = Array.from({ length: n }, (_, i) => new THREE.Vector2(r[2 * i], r[2 * i + 1]));
     if (area < 0) contour.reverse();
+    // Neighbours often share a wall. Each is a little slimmer than the last, so that the two do not flicker through each other.
+    const middle = new THREE.Vector2(c[0], c[1]);
+    for (const p of contour) p.add(middle.clone().sub(p).normalize().multiplyScalar((rank % 6) * 0.035));
     const pointed = n <= 6 && Math.abs(area) < 900;
     // The roof reaches over the walls, its corners lie on the lines halfway between two walls.
     const over = pointed ? 0.6 : 0.3;

@@ -263,19 +263,21 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
     /** Golfer and cart on their way. All of it is seen from one side, so that the picture hardly turns. */
     function tripPose(kind: Shot): Pose {
+      // A narrow screen shows less to the sides, so the camera steps back a little.
+      const back = isTall(aspect) ? 1.14 : 1;
       const spot = { x: gx, y: gy, z: gz + 0.8 };
       if (golfer.act === "cheer" || golfer.act === "sad" || golfer.act === "watch") {
         // His face, from the side the camera will need next.
         const front = golfer.face + Math.PI;
         const next = (trip!.cart ? cart.yaw + BESIDE : live.heading) - front;
-        return { ...spot, yaw: front + (Math.sin(next) < 0 ? -0.6 : 0.6), pitch: 0.5, dist: 6.4 };
+        return { ...spot, yaw: front + (Math.sin(next) < 0 ? -0.6 : 0.6), pitch: 0.55, dist: 5.4 * back };
       }
-      if (golfer.act === "ride") return { ...spot, x: cart.x, y: cart.y, z: spot.z - 0.2, yaw: cart.yaw + BESIDE, ...RIDE };
-      if (kind !== "ball") return { ...spot, yaw: cart.yaw + BESIDE, ...WALK, dist: golfer.act === "climb" ? 6.9 : WALK.dist };
+      if (golfer.act === "ride") return { ...spot, x: cart.x, y: cart.y, z: spot.z - 0.2, yaw: cart.yaw + BESIDE, ...RIDE, dist: RIDE.dist * back };
+      if (kind !== "ball") return { ...spot, yaw: cart.yaw + BESIDE, ...WALK, dist: (golfer.act === "climb" ? 6.1 : WALK.dist) * back };
       // On the way to the ball the camera already turns towards the hole and ends right in the pose for aiming.
       const end = trip!.end.golfer;
       const left = Math.hypot(end.x - gx, end.y - gy);
-      return between({ ...spot, yaw: live.heading, ...WALK }, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
+      return between({ ...spot, yaw: live.heading, ...WALK, dist: WALK.dist * back }, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
     }
   }, -1);
 
