@@ -21,7 +21,7 @@ export function Meter() {
     const paint = (v: number) => {
       if (fill.current) fill.current.style.transform = `translateX(${(v - 1) * 100}%)`;
     };
-    if (phase === "aim" || phase === "intro") return paint(0);
+    if (phase === "aim" || phase === "intro" || phase === "travel" || phase === "leave") return paint(0);
     if (phase !== "power") return paint(reading.value);
     let raf = 0;
     const loop = () => {

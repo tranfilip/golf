@@ -1,16 +1,21 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import index from "@/game/course/index.json";
 import type { CourseSummary } from "@/game/course/types";
 import { formatToPar, type Round } from "@/game/rules";
 import { useText } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { isStarted, loadBest, loadRound, type Best } from "@/lib/storage";
+import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
+import { Logo } from "./Logo";
 import { Credit, Settings } from "./Settings";
+
+const Backdrop = dynamic(() => import("@/scene/Backdrop").then((m) => m.Backdrop), { ssr: false });
 
 const courses = index as CourseSummary[];
 
@@ -22,7 +27,9 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
   const done = round?.scores.length ?? 0;
   return (
     <article className="course">
-      <Image src={`/img/${course.id}.webp`} alt="" width={720} height={440} className="course-img" priority />
+      <div className="course-img">
+        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 640px) 200px, 34vw" priority />
+      </div>
       <div className="course-body">
         <h3>{course.name}</h3>
         <p className="course-meta">
@@ -30,25 +37,22 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
           <span>{count("holes", course.holes)}</span>
           <span>{t("home.par", { n: course.par })}</span>
         </p>
-        {going ? (
-          <div className="course-progress">
-            <span>{t("home.progress", { n: done + 1, total: course.holes })}</span>
-            <progress className="bar" value={done} max={course.holes} aria-label={t("home.progress", { n: done + 1, total: course.holes })} />
-          </div>
-        ) : course.layout === "estimated" ? (
-          <p className="course-note">{t("home.estimated")}</p>
-        ) : null}
         <div className="course-foot">
-          <p className="course-best">
-            <span>{t("home.best")}</span>
-            {best ? (
-              <strong>
-                {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
-              </strong>
-            ) : (
-              <strong className="none">{t("home.noBest")}</strong>
-            )}
-          </p>
+          {going ? (
+            <p className="course-state">
+              <span>{t("home.progress", { n: done + 1, total: course.holes })}</span>
+              <progress className="bar" value={done} max={course.holes} aria-label={t("home.progress", { n: done + 1, total: course.holes })} />
+            </p>
+          ) : (
+            <p className="course-state">
+              <span>{t(best ? "home.best" : "home.noBest")}</span>
+              {best && (
+                <strong>
+                  {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
+                </strong>
+              )}
+            </p>
+          )}
           <Link className="btn" href={`/hra/${course.id}`} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`}>
             {t(going ? "home.continue" : "home.play")}
           </Link>
@@ -63,10 +67,16 @@ export function Home() {
   const init = useSettings((s) => s.init);
   const [saved, setSaved] = useState<Saved>({ best: {}, rounds: {} });
   const [settings, setSettings] = useState(false);
+  const [scene, setScene] = useState<"off" | "loading" | "ready">("off");
+  const ready = useCallback(() => setScene("ready"), []);
 
   useEffect(() => {
     init();
     setSaved({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])) });
+    // The page is usable at once, the scene joins in when the browser has a moment.
+    if (!hasWebGL()) return;
+    const later = setTimeout(() => setScene("loading"), 120);
+    return () => clearTimeout(later);
   }, [init]);
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -74,27 +84,26 @@ export function Home() {
 
   return (
     <main className="home">
-      <header className="hero">
-        <div className="hero-text">
-          <h1>{t("app.name")}</h1>
-          <p>{t("app.lead")}</p>
-        </div>
-        <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
-          <Icon name="gear" />
-        </button>
-        <Image src="/img/hero.webp" alt="" width={1600} height={760} className="hero-img" priority sizes="100vw" />
+      <div className={`backdrop ${scene === "ready" ? "ready" : ""}`} aria-hidden="true">
+        {scene !== "off" && (
+          <div className="backdrop-scene">
+            <Backdrop paused={settings} onReady={ready} />
+          </div>
+        )}
+      </div>
+      <header className="home-head">
+        <h1><Logo /></h1>
+        <p>{t("app.lead")}</p>
       </header>
+      <button type="button" className="icon-btn home-settings" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
+        <Icon name="gear" />
+      </button>
       <section className="courses" aria-label={t("home.pick")}>
-        <h2>{t("home.pick")}</h2>
-        <div className="course-list">
-          {courses.map((c) => (
-            <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} />
-          ))}
-        </div>
+        {courses.map((c) => (
+          <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} />
+        ))}
       </section>
-      <footer className="home-foot">
-        <Credit />
-      </footer>
+      <Credit className="home-credit" />
       {settings && <Settings onClose={() => setSettings(false)} />}
     </main>
   );

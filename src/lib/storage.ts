@@ -1,10 +1,13 @@
 /** Everything the game remembers lives in localStorage, there are no accounts. */
 import type { Round } from "@/game/rules";
 
+const PREFIX = "golfingers.";
+/** The game used to have another name. Rounds and best scores saved under it are still found. */
+const OLD_PREFIX = "odpal.";
 const KEY = {
-  settings: "odpal.settings",
-  best: "odpal.best",
-  round: (courseId: string) => `odpal.round.${courseId}`,
+  settings: "settings",
+  best: "best",
+  round: (courseId: string) => `round.${courseId}`,
 };
 
 export type Lang = "cs" | "en";
@@ -14,7 +17,7 @@ export type Best = { strokes: number; date: string };
 
 function read<T>(key: string): T | null {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(PREFIX + key) ?? window.localStorage.getItem(OLD_PREFIX + key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
@@ -23,8 +26,9 @@ function read<T>(key: string): T | null {
 
 function write(key: string, value: unknown): void {
   try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, JSON.stringify(value));
+    if (value === null) window.localStorage.removeItem(PREFIX + key);
+    else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    window.localStorage.removeItem(OLD_PREFIX + key);
   } catch {
     // Private mode or a full disk: the game goes on, it just will not remember.
   }

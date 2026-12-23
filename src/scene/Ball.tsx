@@ -3,8 +3,9 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { live, nowSeconds } from "@/game/live";
+import { live } from "@/game/live";
 import { C } from "@/game/palette";
+import { BALL_RADIUS } from "@/game/physics";
 import { useGame } from "@/game/store";
 
 const TRAIL = 46;
@@ -31,6 +32,7 @@ export function Ball() {
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
   const trailMesh = useRef<THREE.Mesh>(null);
   const points = useRef<THREE.Vector3[]>([]);
+  const last = useRef<[number, number]>([0, 0]);
   const tmp = useMemo(() => ({ dir: new THREE.Vector3(), eye: new THREE.Vector3(), side: new THREE.Vector3() }), []);
 
   useFrame(({ camera }) => {
@@ -38,24 +40,28 @@ export function Ball() {
     const { phase, outcome } = useGame.getState();
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
     // Never smaller than a few pixels, whatever the distance.
-    const r = Math.max(0.07, d * 0.0068);
-    const sunk = phase === "pause" && outcome === "holed" ? Math.min(1, (nowSeconds() - live.since) * 5) : phase === "holed" || phase === "done" ? 1 : 0;
+    const r = Math.max(BALL_RADIUS, d * 0.0062);
     const wet = phase === "pause" && outcome === "water";
+    const above = z - ground;
     if (ball.current) {
-      ball.current.visible = sunk < 1 && !wet;
-      ball.current.position.set(x, z + r * 0.92 - sunk * r * 2.4, -y);
+      ball.current.visible = !wet;
+      ball.current.position.set(x, z + r, -y);
       ball.current.scale.setScalar(r);
+      // Rolls the way it moves.
+      const [dx, dy] = [x - last.current[0], y - last.current[1]];
+      const way = Math.hypot(dx, dy);
+      if (way > 1e-4 && way < 3) ball.current.rotateOnWorldAxis(tmp.dir.set(dy, 0, dx).normalize(), way / BALL_RADIUS);
+      last.current = [x, y];
     }
     if (shadow.current) {
-      const above = z - ground;
-      shadow.current.visible = sunk === 0 && !wet;
-      shadow.current.position.set(x + above * 0.02, ground + 0.03, -y);
-      shadow.current.scale.setScalar(r * (1.15 + Math.min(1.2, above * 0.03)));
+      shadow.current.visible = !wet && above > -0.004;
+      shadow.current.position.set(x + above * 0.02, ground + 0.02, -y);
+      shadow.current.scale.setScalar(r * (1.1 + Math.min(1.2, above * 0.03)));
     }
 
     // Trail: a flat ribbon that always faces the camera.
     const list = points.current;
-    const flying = phase === "flight" && !!live.sim && !live.sim.rolling;
+    const flying = phase === "flight" && !!live.sim && !live.sim.rolling && !live.sim.captured;
     if (flying) list.unshift(new THREE.Vector3(x, z + r, -y));
     if (!flying || list.length > TRAIL) list.splice(Math.max(0, list.length - (flying ? list.length - TRAIL : 2)));
     const mesh = trailMesh.current;

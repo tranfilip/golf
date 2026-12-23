@@ -1,95 +1,193 @@
-/** Short synthesised effects. No audio files, nothing to download. */
+/** Plays the effects. Where they come from, a file or synth.ts, makes no difference here. */
 import { useSettings } from "@/lib/settings";
 import type { ClubId } from "./clubs";
+import { clamp } from "./geom";
+import { RECORDINGS } from "./recordings";
 import { Surf, type SurfId } from "./surface";
+import { synth, type SoundName } from "./synth";
+
+const TAKES = 3;
+const BIRDS = 0.09;
 
 let ctx: AudioContext | null = null;
-let noise: AudioBuffer | null = null;
+let out: AudioNode | null = null;
+const files = new Map<SoundName, AudioBuffer[]>();
+const made = new Map<string, AudioBuffer>();
+let last = -1;
+
+/** The loops that run while a hole is on the screen. */
+let place: { birds: GainNode; motor: GainNode; pace: AudioParam } | null = null;
+let wanted = false;
 
 function audio(): AudioContext | null {
-  if (typeof window === "undefined" || !useSettings.getState().sound) return null;
+  if (typeof window === "undefined" || !window.AudioContext || !useSettings.getState().sound) return null;
   if (!ctx) {
-    if (!window.AudioContext) return null;
     ctx = new AudioContext();
-    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // Several knocks at once must not crackle.
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -8;
+    limit.ratio.value = 12;
+    limit.attack.value = 0.002;
+    limit.release.value = 0.12;
+    limit.connect(ctx.destination);
+    out = limit;
+    void load(ctx);
+    document.addEventListener("visibilitychange", follow);
+    useSettings.subscribe(follow);
+    // Phones let a page speak only after a touch.
+    for (const e of ["pointerup", "keydown"]) window.addEventListener(e, follow);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state !== "running" && !document.hidden) void ctx.resume();
   return ctx;
 }
 
-type Env = { at?: number; len: number; gain: number };
+function follow(): void {
+  if (!ctx) return;
+  if (document.hidden || !useSettings.getState().sound) void ctx.suspend();
+  else if (ctx.state !== "running") void ctx.resume();
+}
 
-function hiss(freq: number, q: number, { at = 0, len, gain }: Env, type: BiquadFilterType = "bandpass", to = freq) {
+async function load(a: AudioContext): Promise<void> {
+  await Promise.all(
+    Object.entries(RECORDINGS).map(async ([name, list]) => {
+      try {
+        const takes = await Promise.all(
+          list.map(async (f) => {
+            const r = await fetch(`/sounds/${f}`);
+            if (!r.ok) throw new Error(f);
+            return a.decodeAudioData(await r.arrayBuffer());
+          }),
+        );
+        files.set(name as SoundName, takes);
+      } catch {
+        // The computed version stays in use.
+      }
+    }),
+  );
+  if (wanted) start();
+}
+
+function take(a: AudioContext, name: SoundName, n: number): AudioBuffer {
+  const real = files.get(name);
+  if (real) return real[n % real.length];
+  const key = `${name}${n}`;
+  let b = made.get(key);
+  if (!b) {
+    const data = synth(name, a.sampleRate, n);
+    b = a.createBuffer(1, data.length, a.sampleRate);
+    b.copyToChannel(data, 0);
+    made.set(key, b);
+  }
+  return b;
+}
+
+type How = {
+  gain: number;
+  /** Seconds from now. */
+  at?: number;
+  /** Speed of the tape: higher and shorter above 1. */
+  rate?: number;
+  /** Everything above this frequency is dulled, soft knocks have no edge. */
+  top?: number;
+};
+
+function play(name: SoundName, { gain, at = 0, rate = 1, top }: How): void {
   const a = audio();
-  if (!a) return;
-  const t = a.currentTime + at;
+  if (!a || !out || gain < 0.004) return;
+  const count = files.get(name)?.length ?? TAKES;
+  let n = Math.floor(Math.random() * count);
+  if (count > 1 && n === last) n = (n + 1) % count;
+  last = n;
   const src = a.createBufferSource();
-  src.buffer = noise;
-  const f = a.createBiquadFilter();
-  f.type = type;
-  f.Q.value = q;
-  f.frequency.setValueAtTime(freq, t);
-  f.frequency.exponentialRampToValueAtTime(to, t + len);
+  src.buffer = take(a, name, n);
+  src.playbackRate.value = rate * (0.975 + Math.random() * 0.05);
   const g = a.createGain();
-  g.gain.setValueAtTime(gain, t);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-  src.connect(f).connect(g).connect(a.destination);
-  src.start(t, Math.random() * 0.4, len + 0.05);
+  g.gain.value = Math.min(1, gain);
+  if (top) {
+    const f = a.createBiquadFilter();
+    f.type = "lowpass";
+    f.Q.value = 0.5;
+    f.frequency.value = Math.min(top, a.sampleRate * 0.45);
+    src.connect(f).connect(g);
+  } else src.connect(g);
+  g.connect(out);
+  src.start(a.currentTime + Math.max(0, at));
 }
 
-function tone(freq: number, { at = 0, len, gain }: Env, type: OscillatorType = "sine", to = freq) {
+/** Starts the birds and the motor of the cart, the motor is silent until it drives. */
+function start(): void {
   const a = audio();
-  if (!a) return;
-  const t = a.currentTime + at;
-  const o = a.createOscillator();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  o.frequency.exponentialRampToValueAtTime(to, t + len);
-  const g = a.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.006);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-  o.connect(g).connect(a.destination);
-  o.start(t);
-  o.stop(t + len + 0.05);
+  if (!a || !out || place) return;
+  const loop = (name: SoundName) => {
+    const src = a.createBufferSource();
+    src.buffer = take(a, name, 0);
+    src.loop = true;
+    const g = a.createGain();
+    g.gain.value = 0;
+    src.connect(g).connect(out!);
+    src.start();
+    return { src, g };
+  };
+  const [birds, motor] = [loop("birds"), loop("motor")];
+  birds.g.gain.setTargetAtTime(BIRDS, a.currentTime, 1.5);
+  place = { birds: birds.g, motor: motor.g, pace: motor.src.playbackRate };
 }
+
+const HITS: Record<ClubId, SoundName> = { driver: "driver", iron3: "iron", iron5: "iron", iron7: "iron", iron9: "wedge", pw: "wedge", sw: "wedge", putter: "putter" };
 
 export const sound = {
-  tick: () => tone(620, { len: 0.05, gain: 0.05 }, "triangle"),
+  tick: () => play("tick", { gain: 0.16 }),
+
+  /** The club through the air, loudest just before it meets the ball. */
+  swing(club: ClubId, power: number, impactIn: number) {
+    if (club === "putter" || power < 0.25) return;
+    const rate = (club === "driver" ? 1.05 : 0.95) + power * 0.25;
+    play("swing", { gain: 0.1 + 0.3 * power * power, rate, at: impactIn - 0.2 / rate });
+  },
+
   hit(club: ClubId, power: number, lie: SurfId) {
-    if (club === "putter") {
-      tone(980, { len: 0.06, gain: 0.12 }, "triangle", 700);
-      return;
-    }
-    const g = 0.2 + 0.35 * power;
-    if (lie === Surf.Bunker) hiss(900, 0.6, { len: 0.28, gain: g }, "lowpass", 300);
-    else {
-      hiss(club === "driver" ? 2400 : 1700, 1.4, { len: 0.09, gain: g });
-      tone(club === "driver" ? 260 : 190, { len: 0.12, gain: g * 0.7 }, "triangle", 90);
-      hiss(700, 0.5, { at: 0.02, len: 0.3, gain: 0.05 * power }, "bandpass", 1600);
-    }
+    if (club === "putter") return play("putter", { gain: 0.2 + 0.4 * power, top: 3500 + 9000 * power });
+    const how = { gain: 0.34 + 0.6 * power, top: 4500 + 15000 * power };
+    if (lie === Surf.Bunker) return play("sand", how);
+    // Long irons ring a little lower than short ones.
+    play(HITS[club], { ...how, rate: club === "iron3" ? 0.95 : club === "iron7" ? 1.05 : club === "sw" ? 0.94 : 1 });
   },
+
   land(surface: SurfId, speed: number) {
-    const g = Math.min(0.3, 0.03 + speed * 0.014);
-    if (surface === Surf.Bunker) hiss(700, 0.7, { len: 0.22, gain: g * 1.4 }, "lowpass", 220);
-    else if (surface === Surf.Path) tone(1300, { len: 0.05, gain: g }, "square", 800);
-    else tone(150, { len: 0.09, gain: g * 1.6 }, "sine", 70);
+    const gain = clamp(0.05 + speed * 0.032, 0, 0.75);
+    if (surface === Surf.Bunker) play("bunker", { gain });
+    else if (surface === Surf.Path) play("path", { gain: gain * 0.8 });
+    else play("turf", { gain, top: surface === Surf.Green || surface === Surf.Fringe ? 2600 : 6000 });
   },
-  tree() {
-    for (let i = 0; i < 4; i++) hiss(2600 - i * 300, 1.2, { at: i * 0.045, len: 0.09, gain: 0.13 });
+
+  tree: () => play("leaves", { gain: 0.5 }),
+  splash: () => play("splash", { gain: 0.65 }),
+
+  // The cup. A slow ball knocks softly and dully, a fast one bright and loud.
+  rim: (speed: number) => play("rim", { gain: clamp(0.1 + speed * 0.28, 0, 0.7), top: 3500 + speed * 4500, rate: 1.16 }),
+  rattle: (speed: number) => play("rattle", { gain: clamp(0.12 + speed * 0.32, 0, 0.75), top: 3500 + speed * 5000, rate: 0.96 + Math.random() * 0.12 }),
+  bottom: (speed: number) => play("bottom", { gain: clamp(0.14 + speed * 0.34, 0, 0.95), top: 3200 + speed * 4200 }),
+  pole: (speed: number) => play("pole", { gain: clamp(0.15 + speed * 0.1, 0, 0.8), top: 3000 + speed * 2500 }),
+
+  step: (pace: number) => play("step", { gain: pace > 3 ? 0.13 : 0.08 }),
+
+  /** Called every frame with the speed of the cart in m/s. */
+  cart(speed: number) {
+    if (!place || !ctx) return;
+    const v = Math.abs(speed);
+    place.motor.gain.setTargetAtTime(v < 0.15 ? 0 : Math.min(0.16, 0.05 + v * 0.011), ctx.currentTime, 0.09);
+    place.pace.setTargetAtTime(0.55 + Math.min(v, 14) * 0.075, ctx.currentTime, 0.12);
   },
-  pole: () => tone(1900, { len: 0.35, gain: 0.12 }, "triangle", 1850),
-  splash() {
-    hiss(1400, 0.6, { len: 0.5, gain: 0.35 }, "lowpass", 260);
-    tone(420, { at: 0.06, len: 0.18, gain: 0.1 }, "sine", 150);
+
+  /** Birds in the trees while a round is being played. */
+  outdoors(on: boolean) {
+    wanted = on;
+    // A computed bird is only the last resort, so the file gets its time to arrive.
+    if (on && audio() && files.size) start();
+    if (!place || !ctx) return;
+    place.birds.gain.setTargetAtTime(on ? BIRDS : 0, ctx.currentTime, on ? 1 : 0.2);
+    if (!on) place.motor.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
   },
-  cup() {
-    for (let i = 0; i < 4; i++) tone(520 - i * 60, { at: i * 0.05, len: 0.05, gain: 0.16 }, "triangle", 380);
-  },
-  fanfare(good: boolean) {
-    const notes = good ? [523, 659, 784, 1047] : [440, 392];
-    notes.forEach((f, i) => tone(f, { at: 0.25 + i * 0.11, len: 0.26, gain: 0.1 }, "triangle"));
-  },
+
+  fanfare: (good: boolean) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: 0.2 }),
 };

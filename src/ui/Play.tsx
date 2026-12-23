@@ -7,11 +7,12 @@ import { clubById, isPutter, liePower, putterRange } from "@/game/clubs";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
 import { formatToPar, scoreKey, toPar } from "@/game/rules";
-import { useGame } from "@/game/store";
+import { canSkip, useGame } from "@/game/store";
 import { SURFACE_KEYS } from "@/game/surface";
 import { useText, type Key } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
+import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { Meter, stopMeter } from "./Meter";
 import { Scorecard } from "./Scorecard";
@@ -21,17 +22,9 @@ import { Sheet } from "./Sheet";
 const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.GameCanvas), { ssr: false });
 
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
-  Object.assign(window, { odpal: { game: useGame, live } });
+  Object.assign(window, { golfingers: { game: useGame, live } });
 
 type Panel = "card" | "settings" | null;
-
-function hasWebGL(): boolean {
-  try {
-    return !!document.createElement("canvas").getContext("webgl2");
-  } catch {
-    return false;
-  }
-}
 
 export function Play({ courseId }: { courseId: string }) {
   const { t, lang } = useText();
@@ -44,6 +37,7 @@ export function Play({ courseId }: { courseId: string }) {
   const course = useGame((s) => s.course);
   const round = useGame((s) => s.round);
   const restart = useGame((s) => s.restart);
+  const curtain = useGame((s) => s.curtain);
   const [panel, setPanel] = useState<Panel>(null);
   const [webgl, setWebgl] = useState(true);
 
@@ -64,8 +58,9 @@ export function Play({ courseId }: { courseId: string }) {
   return (
     <main className="play">
       <div className="canvas">
-        <GameCanvas paused={panel !== null || phase === "done"} />
+        <GameCanvas paused={panel !== null} />
       </div>
+      <div className={curtain ? "curtain closed" : "curtain"} />
       <Touch />
       <Labels />
       {phase === "loading" ? <Loading /> : <Hud onPanel={setPanel} />}
@@ -113,9 +108,9 @@ function Loading() {
 function Touch() {
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    const { phase, skipIntro } = useGame.getState();
+    const { phase, skip } = useGame.getState();
     if (phase === "power") return stopMeter();
-    if (phase === "intro") return skipIntro();
+    if (canSkip(phase)) return skip();
     if (phase !== "aim" || drag.current) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -149,7 +144,7 @@ function Touch() {
       else if (e.key === "Escape") g.cancelMeter();
       else if (e.key === " ") {
         if (e.repeat) return;
-        if (g.phase === "intro") g.skipIntro();
+        if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
         else if (g.phase === "aim") g.startMeter();
         else stopMeter();
@@ -194,9 +189,10 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const toggle = useGame((s) => s.toggleOverview);
   if (!course || !world || !round) return null;
   const { hole } = world;
-  const sunk = phase === "holed" || phase === "done" || (phase === "pause" && outcome === "holed");
+  const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
-  const controls = phase === "aim" || phase === "power" || phase === "flight" || (phase === "pause" && outcome !== "holed");
+  const controls = phase === "aim" || phase === "power" || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed");
+  if (phase === "done") return <div className="hud"><Credit className="on-map" /></div>;
   return (
     <div className="hud">
       <div className="hud-top">
@@ -235,7 +231,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
           </div>
         </div>
       )}
-      {phase === "intro" && <p className="skip">{t("hud.skip")}</p>}
+      {canSkip(phase) && <p className="skip">{t("hud.skip")}</p>}
       {controls && <Controls />}
       <Credit className="on-map" />
     </div>
@@ -343,12 +339,11 @@ function RoundResult({ onLeave }: { onLeave(): void }) {
           <Icon name="trophy" size={22} />
           {newBest ? t("done.best") : t("done.previous", { n: loadBest()[course.id]?.strokes ?? total })}
         </p>
-        <Scorecard holes={course.holes} scores={round.scores} />
-        <div className="stack row">
+        <Scorecard holes={course.holes} scores={round.scores} brief />
+        <div className="round-actions">
           <button type="button" className="btn" onClick={restart}>{t("done.again")}</button>
           <button type="button" className="btn plain" onClick={onLeave}>{t("done.home")}</button>
         </div>
-        <Credit />
       </div>
     </section>
   );

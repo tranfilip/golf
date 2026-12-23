@@ -4,23 +4,33 @@ import { CLUBS, clubById, isPutter, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { dist, type Vec2 } from "./geom";
 import { live, nowSeconds } from "./live";
-import { BallSim, preview, type Preview } from "./physics";
-import { advise, newRound, settle, strike, targetPower, type Outcome, type Round } from "./rules";
+import { BallSim, foresee, preview, type Preview } from "./physics";
+import { advise, newRound, reactionTo, settle, strike, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { Surf, type SurfId } from "./surface";
 import { buildTerrain, type Terrain } from "./terrain";
+import { endTrip, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
 import { HoleWorld } from "./world";
 
 /**
- * intro   camera flies over the hole
+ * intro   camera flies over the hole while the cart pulls in
+ * travel  golfer walks or drives to the ball
  * aim     player turns the shot
  * power   meter is running
+ * swing   club is on its way down
  * flight  ball is moving
  * pause   ball has stopped, a short breath (and a message after a penalty)
  * holed   result of the hole is on screen
+ * leave   golfer drives off to the next tee
  * done    round is over
  */
-export type Phase = "loading" | "intro" | "aim" | "power" | "flight" | "pause" | "holed" | "done";
+export type Phase = "loading" | "intro" | "travel" | "aim" | "power" | "swing" | "flight" | "pause" | "holed" | "leave" | "done";
+/** Phases that a single tap ends. */
+export const canSkip = (p: Phase) => p === "intro" || p === "travel" || p === "leave";
+/** Length of the fly-over in seconds. */
+export const INTRO_SECONDS = 4;
+/** The screen is covered for this long while one hole is swapped for the next, in milliseconds. */
+export const CURTAIN = 260;
 
 type Game = {
   phase: Phase;
@@ -40,15 +50,22 @@ type Game = {
   outcome: Outcome | null;
   newBest: boolean;
   overview: boolean;
+  /** Covers the scene while the next hole is put in place. */
+  curtain: boolean;
 
   open(courseId: string): Promise<void>;
   close(): void;
-  skipIntro(): void;
+  /** Ends the fly-over or a ride at once. */
+  skip(): void;
+  /** Called when the golfer has reached the ball, or when he has left the hole. */
+  arrive(): void;
   turn(delta: number): void;
   changeClub(step: number): void;
   startMeter(): void;
   cancelMeter(): void;
   hit(power: number): void;
+  /** The club meets the ball. */
+  impact(): void;
   shotEnded(): void;
   resume(): void;
   nextHole(): void;
@@ -66,6 +83,14 @@ export function clubChoice(lie: SurfId): ClubId[] {
 }
 
 let request = 0;
+
+type Built = { courseId: string; n: number; world: HoleWorld; terrain: Terrain };
+let ahead: Built | null = null;
+function build(course: CourseData, n: number): Built {
+  if (ahead?.courseId === course.id && ahead.n === n) return ahead;
+  const world = new HoleWorld(course, course.holes[n]);
+  return (ahead = { courseId: course.id, n, world, terrain: buildTerrain(world) });
+}
 
 export const useGame = create<Game>((set, get) => {
   const enter = (phase: Phase) => {
@@ -109,19 +134,53 @@ export const useGame = create<Game>((set, get) => {
     refresh();
   };
 
-  const loadHole = (round: Round) => {
+  const pose = (act: Act, mood: Mood = 0) => Object.assign(live.golfer, { act, mood, t: 0, back: 0, speed: 0, up: 0, sit: 0, armed: true });
+
+  /** Golfer at the ball, ready to swing. */
+  const takeStance = () => {
+    const { yaw, club } = get();
+    pose("address");
+    Object.assign(live.golfer, { club, ...stance(ballPos(), yaw, club) });
+    live.trip = null;
+    enter("aim");
+  };
+
+  /** `origin` is the place the cart comes from, null when the round begins. */
+  const loadHole = (round: Round, origin: Vec2 | null) => {
     const { course } = get();
     if (!course) return;
-    const hole = course.holes[round.scores.length];
-    const world = new HoleWorld(course, hole);
-    const terrain = buildTerrain(world);
+    const { world, terrain } = build(course, round.scores.length);
+    const { hole } = world;
     // Course data may have been regenerated since the round was saved.
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
     set({ world, terrain, round, outcome: null });
     placeBall(round.ball ?? hole.line[0]);
     address();
-    enter(round.ball ? "aim" : "intro");
+    const { yaw, club } = get();
+    if (round.ball) {
+      const lie = world.surfaceAt(round.ball[0], round.ball[1]);
+      const spot = lie === Surf.Green || lie === Surf.Fringe ? world.parking.green : world.parkNear(round.ball, yaw, world.parking.tee);
+      Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
+      return takeStance();
+    }
+    const from = origin ?? (world.house ? ([world.house.x, world.house.y] as Vec2) : null);
+    live.trip = planArrival(world, from, ballPos(), yaw, club);
+    enter("intro");
+    // The cart comes into view just as the camera reaches the tee.
+    live.tripAt = live.since + INTRO_SECONDS - live.trip.parts[0].dur;
+  };
+
+  /** Swaps the holes behind a closed curtain. */
+  const change = (round: Round, origin: Vec2 | null) => {
+    const ticket = request;
+    set({ curtain: true });
+    setTimeout(() => {
+      if (ticket !== request) return;
+      loadHole(round, origin);
+      // Two frames later the new hole has been drawn at least once.
+      requestAnimationFrame(() => requestAnimationFrame(() => set({ curtain: false })));
+    }, CURTAIN);
   };
 
   return {
@@ -140,10 +199,11 @@ export const useGame = create<Game>((set, get) => {
     outcome: null,
     newBest: false,
     overview: false,
+    curtain: false,
 
     async open(courseId) {
       const ticket = ++request;
-      set({ phase: "loading", error: false, course: null, world: null, terrain: null, round: null, newBest: false });
+      set({ phase: "loading", error: false, course: null, world: null, terrain: null, round: null, newBest: false, curtain: false });
       try {
         const res = await fetch(`/courses/${courseId}.json`);
         if (!res.ok) throw new Error(String(res.status));
@@ -153,7 +213,9 @@ export const useGame = create<Game>((set, get) => {
         const saved = loadRound(courseId, course.holes.length);
         // Let the loading screen paint before the terrain is computed.
         await new Promise((r) => setTimeout(r, 30));
-        if (ticket === request) loadHole(saved ?? newRound(courseId));
+        if (ticket !== request) return;
+        const round = saved ?? newRound(courseId);
+        loadHole(round, round.scores.length ? course.holes[round.scores.length - 1].pin : null);
       } catch {
         if (ticket === request) set({ error: true });
       }
@@ -161,12 +223,25 @@ export const useGame = create<Game>((set, get) => {
 
     close() {
       request++;
-      live.sim = null;
-      set({ phase: "loading", course: null, world: null, terrain: null, round: null, guide: null });
+      ahead = null;
+      live.sim = live.trip = live.pending = live.fate = null;
+      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, round: null, guide: null });
     },
 
-    skipIntro() {
-      if (get().phase === "intro") enter("aim");
+    skip() {
+      const { phase } = get();
+      if (canSkip(phase)) get().arrive();
+    },
+
+    arrive() {
+      const { phase, round, world, curtain } = get();
+      if (phase === "leave") {
+        if (round && world && !curtain) change(round, world.hole.pin);
+        return;
+      }
+      if (phase !== "intro" && phase !== "travel") return;
+      if (live.trip) endTrip(live.trip, live.golfer, live.cart);
+      takeStance();
     },
 
     turn(delta) {
@@ -204,9 +279,21 @@ export const useGame = create<Game>((set, get) => {
       if (phase !== "power" || !world || !round) return;
       const from = ballPos();
       const luck = Math.random() * 2 - 1;
-      live.sim = new BallSim(world, from, strike(world, from, lie, club, yaw, Math.max(0.02, power), luck));
+      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), luck);
+      live.fate = foresee(world, from, live.pending);
       live.heading = yaw;
-      sound.hit(club, power, lie);
+      pose("swing");
+      live.golfer.back = power;
+      enter("swing");
+      live.swungAt = live.since;
+    },
+
+    impact() {
+      const { phase, world, club, lie } = get();
+      if (phase !== "swing" || !world || !live.pending) return;
+      live.sim = new BallSim(world, ballPos(), live.pending);
+      live.pending = null;
+      sound.hit(club, live.golfer.back, lie);
       enter("flight");
     },
 
@@ -237,27 +324,58 @@ export const useGame = create<Game>((set, get) => {
 
     /** Called when the short pause after a shot is over. */
     resume() {
-      const { phase, outcome, round } = get();
-      if (phase !== "pause" || !round) return;
-      if (outcome === "holed") return enter("holed");
+      const { phase, outcome, round, world, course, lie } = get();
+      if (phase !== "pause" || !round || !world || !course || !outcome) return;
+      const { golfer, cart } = live;
+      if (outcome === "holed") {
+        const n = round.scores.length - 1;
+        const over = round.scores[n] - course.holes[n].par;
+        const [px, py] = world.hole.pin;
+        // After a chip from far away the celebration still happens at the flag.
+        if (Math.hypot(golfer.x - px, golfer.y - py) > 5) {
+          const a = live.heading + Math.PI - 0.5;
+          Object.assign(golfer, { x: px + Math.cos(a) * 2.6, y: py + Math.sin(a) * 2.6 });
+        }
+        // Beside the flag, not behind it.
+        golfer.face = Math.atan2(py - golfer.y, px - golfer.x) + 1.2;
+        pose("dance", over < 0 ? 2 : over === 0 ? 1 : -1);
+        enter("holed");
+        const next = round.scores.length;
+        // The next hole is prepared while the player reads the result.
+        if (next < course.holes.length) {
+          const ticket = request;
+          setTimeout(() => ticket === request && build(course, next), 700);
+        }
+        return;
+      }
+      const mood = reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null);
       if (round.ball) placeBall(round.ball);
       address();
-      enter("aim");
+      const { yaw, club } = get();
+      live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw, club, mood });
+      enter("travel");
+      live.tripAt = live.since;
     },
 
     nextHole() {
-      const { round, course, phase } = get();
-      if (phase !== "holed" || !round || !course) return;
-      if (round.scores.length >= course.holes.length) return enter("done");
-      loadHole(round);
+      const { round, course, phase, world } = get();
+      if (phase !== "holed" || !round || !course || !world) return;
+      if (round.scores.length >= course.holes.length) {
+        pose("dance", 2);
+        return enter("done");
+      }
+      live.trip = planDeparture(world, live.golfer, live.cart, course.holes[round.scores.length].line[0]);
+      enter("leave");
+      live.tripAt = live.since;
     },
 
     restart() {
       const { course } = get();
       if (!course) return;
       clearRound(course.id);
+      request++;
       set({ newBest: false });
-      loadHole(newRound(course.id));
+      change(newRound(course.id), null);
     },
 
     toggleOverview(on) {

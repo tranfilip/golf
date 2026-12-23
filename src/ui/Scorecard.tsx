@@ -12,7 +12,8 @@ function Mark({ strokes, par }: { strokes: number; par: number }) {
   return <span className={`mark ${look}`}>{strokes}</span>;
 }
 
-export function Scorecard({ holes, scores, current }: { holes: Row[]; scores: number[]; current?: number }) {
+/** `brief` leaves out what the finished round shows elsewhere, so that both halves fit next to each other. */
+export function Scorecard({ holes, scores, current, brief = false }: { holes: Row[]; scores: number[]; current?: number; brief?: boolean }) {
   const { t, distance } = useText();
   const halves = holes.length > 9 ? [holes.slice(0, 9), holes.slice(9)] : [holes];
   const sum = (rows: Row[], f: (r: Row) => number) => rows.reduce((s, r) => s + f(r), 0);
@@ -22,13 +23,13 @@ export function Scorecard({ holes, scores, current }: { holes: Row[]; scores: nu
   const diff = formatToPar(toPar(scores, holes.map((h) => h.par)));
   const single = halves.length === 1;
   return (
-    <div className="card-tables">
+    <div className={brief ? "card-tables brief" : "card-tables"}>
       {halves.map((rows, i) => (
         <table key={i} className="scorecard">
           <thead>
             <tr>
               <th scope="col">{t("card.hole")}</th>
-              <th scope="col">{t("card.length")}</th>
+              {!brief && <th scope="col">{t("card.length")}</th>}
               <th scope="col">{t("card.par")}</th>
               <th scope="col">{t("card.score")}</th>
             </tr>
@@ -37,7 +38,7 @@ export function Scorecard({ holes, scores, current }: { holes: Row[]; scores: nu
             {rows.map((r) => (
               <tr key={r.n} className={current === r.n ? "current" : undefined}>
                 <th scope="row">{r.n}</th>
-                <td>{distance(r.length)}</td>
+                {!brief && <td>{distance(r.length)}</td>}
                 <td>{r.par}</td>
                 <td>{scores[r.n - 1] === undefined ? "" : <Mark strokes={scores[r.n - 1]} par={r.par} />}</td>
               </tr>
@@ -46,17 +47,17 @@ export function Scorecard({ holes, scores, current }: { holes: Row[]; scores: nu
           <tfoot>
             <tr>
               <th scope="row">{single ? t("card.total") : t(i === 0 ? "card.out" : "card.in")}</th>
-              <td>{distance(sum(rows, (r) => r.length))}</td>
+              {!brief && <td>{distance(sum(rows, (r) => r.length))}</td>}
               <td>{sum(rows, (r) => r.par)}</td>
               <td>
                 {strokes(rows) ?? ""}
-                {single && total !== null && <small>{diff}</small>}
+                {single && !brief && total !== null && <small>{diff}</small>}
               </td>
             </tr>
           </tfoot>
         </table>
       ))}
-      {!single && total !== null && (
+      {!single && !brief && total !== null && (
         <p className="card-total">
           <span>{t("card.total")}</span>
           <strong>{total}</strong>

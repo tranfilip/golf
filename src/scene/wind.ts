@@ -1,0 +1,56 @@
+/** One clock and one breeze for everything that moves by itself: leaves, grass, water and wings. */
+import * as THREE from "three";
+
+export const breeze = { value: 0 };
+
+const SWAY = /* glsl */ `
+  uniform float uTime;
+  vec2 breeze(vec2 at) {
+    float gust = 0.65 + 0.35 * sin(uTime * 0.37 + at.x * 0.013 + at.y * 0.021);
+    return vec2(
+      sin(uTime * 1.25 + at.x * 0.11 + at.y * 0.07) + 0.4 * sin(uTime * 2.9 + at.x * 0.31),
+      cos(uTime * 1.05 + at.x * 0.06 - at.y * 0.12) * 0.7
+    ) * gust;
+  }`;
+
+/** Instanced crowns bend more the higher they are, trunks hardly move. */
+export function treeMaterial(): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = breeze;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", `#include <common>\n${SWAY}`)
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec2 lean = breeze(instanceMatrix[3].xz);
+          float high = max(0.0, transformed.y - 1.0);
+          float flutter = sin(uTime * 3.4 + transformed.x * 2.3 + transformed.z * 1.9 + instanceMatrix[3].x) * 0.012 * min(high, 3.0);
+          transformed.xz += lean * 0.0032 * high * high + flutter;
+        #endif`,
+      );
+  };
+  return mat;
+}
+
+/** Grass baked into patches: `root` is the foot of each plant, `bend` how far its vertices follow the wind. */
+export function floraMaterial(near: number, far: number): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = breeze;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute vec3 root;\nattribute float bend;\n${SWAY}`)
+      .replace(
+        "#include <begin_vertex>",
+        `vec3 transformed = position;
+        transformed.xz += breeze(root.xz * 2.2) * bend * 0.16;
+        // Plants grow out of the ground as the camera comes closer, nothing pops up.
+        float away = distance(cameraPosition, root);
+        transformed = mix(root, transformed, 1.0 - smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, away));`,
+      );
+    // Lit like the ground it stands on, whichever way a blade happens to face.
+    s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
+  };
+  return mat;
+}

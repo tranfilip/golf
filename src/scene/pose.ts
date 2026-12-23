@@ -12,29 +12,51 @@ export const isTall = (aspect: number) => aspect < 1;
 /** Vertical field of view in degrees. */
 export const fovFor = (aspect: number) => (aspect < 0.7 ? 56 : aspect < 1 ? 50 : 40);
 
+type Spot = { x: number; y: number; z: number };
+
+/** Looks along `yaw` with the ground at `near` metres in front of the camera at `at` of the half height of the picture. */
+function behind(ball: Spot, yaw: number, height: number, back: number, at: number, aspect: number): Pose {
+  const half = Math.tan((fovFor(aspect) * RAD) / 2);
+  const pitch = Math.max(3 * RAD, Math.atan(height / back) - Math.atan(-at * half));
+  const ahead = height / Math.tan(pitch) - back;
+  return { x: ball.x + Math.cos(yaw) * ahead, y: ball.y + Math.sin(yaw) * ahead, z: ball.z, yaw, pitch, dist: height / Math.sin(pitch) };
+}
+
 /**
- * Behind the ball, high enough to see both the ball and the place it is going to.
- * The ball sits in the lower part of the picture, above the controls, the target in the upper part.
+ * Over the shoulder of the golfer. Dragging upwards lifts the camera until the whole way to the target lies below it.
+ * The ball sits in the lower part of the picture, above the controls.
  */
-export function aimPose(ball: { x: number; y: number; z: number }, yaw: number, reach: number, aspect: number, lift: number): Pose {
+export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: number; height: number }, lift: number, putting: boolean): Pose {
+  const aspect = size.width / size.height;
   const tall = isTall(aspect);
-  const span = Math.max(4.5, reach) * (1 + lift * 0.9);
+  // Just above the controls, whatever the height of the screen. A phone held sideways has them in one low row.
+  const controls = !tall && size.height <= 540 ? 105 : 230;
+  const at = -clamp(1 - (2 * controls) / size.height, 0.02, 0.44);
+  const [height, back] = putting
+    ? [1.8 + 0.075 * reach, (tall ? 4.4 : 3.9) + 0.13 * reach]
+    : [lerp(2.6, 3.7, smoothstep(reach / 190)), (tall ? 8.2 : 7.4) + 2.4 * smoothstep(reach / 190)];
+  const low = behind(ball, yaw, height, back, at, aspect);
+  if (lift <= 0) return low;
+
+  const span = Math.max(4.5, reach) * (1 + lift * 0.5);
   const far = smoothstep(span / 130);
-  const pitch = (tall ? lerp(43, 29, far) : lerp(36, 21, far)) + lift * 14;
+  const pitch = (tall ? lerp(43, 29, far) : lerp(36, 21, far)) + lift * 12;
   const half = Math.tan((fovFor(aspect) * RAD) / 2);
   const down = pitch + Math.atan((tall ? 0.36 : 0.42) * half) / RAD;
   const up = pitch - Math.atan((tall ? 0.42 : 0.36) * half) / RAD;
-  const height = span / (1 / Math.tan(up * RAD) - 1 / Math.tan(down * RAD));
-  const back = height / Math.tan(down * RAD);
-  const ahead = height / Math.tan(pitch * RAD) - back;
-  return {
-    x: ball.x + Math.cos(yaw) * ahead,
-    y: ball.y + Math.sin(yaw) * ahead,
-    z: ball.z,
-    yaw,
-    pitch: pitch * RAD,
-    dist: height / Math.sin(pitch * RAD),
+  const high = span / (1 / Math.tan(up * RAD) - 1 / Math.tan(down * RAD));
+  const ahead = high / Math.tan(pitch * RAD) - high / Math.tan(down * RAD);
+  const over: Pose = {
+    x: ball.x + Math.cos(yaw) * ahead, y: ball.y + Math.sin(yaw) * ahead, z: ball.z,
+    yaw, pitch: pitch * RAD, dist: high / Math.sin(pitch * RAD),
   };
+  return ease(low, over, smoothstep(lift));
+}
+
+/** Close to the hole. `down` leads from a look at the edge to a look at the bottom of the cup. */
+export function cupPose(world: HoleWorld, yaw: number, aspect: number, down: number): Pose {
+  const [x, y] = world.hole.pin;
+  return { x, y, z: world.height(x, y) - 0.02 - 0.08 * down, yaw, pitch: lerp(42, 64, down) * RAD, dist: (isTall(aspect) ? 2.6 : 2.4) - 0.55 * down };
 }
 
 /** Whole hole from above, tee at the bottom (or on the left when the screen is wide). */
@@ -63,8 +85,6 @@ export function overviewPose(world: HoleWorld, aspect: number): Pose {
     z: world.base(line[0][0], line[0][1]), yaw, pitch: 68 * RAD, dist,
   };
 }
-
-export const INTRO_SECONDS = 4.2;
 
 /** Fly-over from the green back to the tee. `t` runs from 0 to 1. */
 export function introPose(world: HoleWorld, t: number, aspect: number, end: Pose): Pose {

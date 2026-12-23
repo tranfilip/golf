@@ -6,9 +6,11 @@
  */
 import type { Area, CourseData, CourseLine, HoleData, TreeKind } from "./course/types.ts";
 import {
-  boxesTouch, clamp, distToLine, distToPath, distToSegment, inArea, inRing, noise2, ringBox, ringCentroid, rng,
-  smoothstep, stringSeed, type Box, type Vec2,
+  boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, noise2, resample, ringBox,
+  ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2,
 } from "./geom.ts";
+import { clubhouseOf, type House } from "./clubhouse.ts";
+import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { Surf, type SurfId } from "./surface.ts";
 
 /** Playable margin around the hole line. Anything beyond is out of bounds. */
@@ -25,6 +27,8 @@ const OUT_TOLERANCE = 5;
 export type Shape = { area: Area; box: Box; level: number; gx: number; gy: number; cx: number; cy: number; gz: number };
 export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number };
+/** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
+export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
 /** Part of a shape next to a tile. No edges means that the whole tile lies inside. */
 type Piece = { s: Shape; edges: Float32Array | null };
 /** Edges of nearby lines: ax, ay, bx, by, half width. */
@@ -33,6 +37,14 @@ type Tile = { shapes: Piece[]; streams: Float32Array; paths: Float32Array };
 const FAR = 99;
 /** No feature shapes the ground further away than this. */
 const REACH = 9;
+/** Grid of the trees planted on top of the mapped ones. It is fixed to the course, so every hole sees the same trees. */
+const PLANT_STEP = 9.5;
+/** No planted tree stands closer to any hole line than this. */
+const PLAY_LANE = 21;
+const BUSH_LANE = 14;
+/** One lone tree or thicket per square of this size at most. */
+const LONE_STEP = 17;
+const CART_PATH = 2.3;
 
 export class HoleWorld {
   readonly box: Box;
@@ -43,6 +55,10 @@ export class HoleWorld {
   readonly trees: Tree[];
   readonly green: Shape;
   readonly outline: number[][];
+  readonly bridges: Bridge[] = [];
+  readonly house: House | null;
+  /** Where the cart waits next to the tee and next to the green. */
+  readonly parking: { tee: Vec2; green: Vec2 };
 
   private readonly w: number;
   private readonly h: number;
@@ -51,6 +67,8 @@ export class HoleWorld {
   private readonly tiles = new Map<number, Tile>();
   private readonly seed: number;
   private readonly treeGrid = new Map<number, Tree[]>();
+  private drive: Nav | null = null;
+  private stroll: Nav | null = null;
 
   readonly course: CourseData;
   readonly hole: HoleData;
@@ -74,7 +92,7 @@ export class HoleWorld {
     const cut = (k: (l: CourseLine) => boolean) =>
       course.lines.filter(k).map((l) => ({ line: l, box: ringBox(l.p) })).filter((s) => boxesTouch(s.box, this.view));
     this.streams = cut((l) => l.k === "stream");
-    this.paths = cut((l) => l.k === "path" || l.k === "road");
+    this.paths = this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
     this.green = this.shapes.find((s) => s.area.k === "green" && inArea(hole.pin[0], hole.pin[1], s.area.r))!;
     if (!this.green) throw new Error(`Hole ${hole.n} has no green under the pin`);
 
@@ -90,20 +108,329 @@ export class HoleWorld {
         this.surf[i] = this.exactSurface(x, y);
       }
 
+    this.house = clubhouseOf(course);
     this.trees = [];
     const t = course.trees;
-    for (let i = 0; i < t.length; i += 4) {
-      const [x, y] = [t[i], t[i + 1]];
-      if (x < this.view[0] || x > this.view[2] || y < this.view[1] || y > this.view[3]) continue;
-      const tree: Tree = { x, y, z: this.height(x, y), kind: t[i + 2] as TreeKind, s: t[i + 3] };
-      this.trees.push(tree);
-      if (this.inside(x, y)) {
-        const key = this.tileKey(x, y);
-        const list = this.treeGrid.get(key);
-        if (list) list.push(tree);
-        else this.treeGrid.set(key, [tree]);
+    for (let i = 0; i < t.length; i += 4) this.plant(t[i], t[i + 1], t[i + 2] as TreeKind, t[i + 3]);
+    this.fillWithTrees();
+    this.parking = this.layCartPath();
+    this.findBridges();
+    this.addFootbridges();
+  }
+
+  /** Footpaths of the map now and then run straight across a green or a tee. There they end at its edge. */
+  private offGreens(paths: { line: CourseLine; box: Box }[]): { line: CourseLine; box: Box }[] {
+    const lawns = this.shapes.filter((s) => s.area.k === "green" || s.area.k === "tee");
+    return paths.flatMap((path) => {
+      const gap = path.line.w / 2 + 1.6;
+      const near = path.line.k === "path" ? lawns.filter((s) => boxesTouch(s.box, path.box)) : [];
+      const blocked = (q: Vec2) =>
+        near.some((s) => inArea(q[0], q[1], s.area.r) || s.area.r.some((r) => distToPath(q[0], q[1], r, true) < gap));
+      if (!near.length) return [path];
+      const kept: { line: CourseLine; box: Box }[] = [];
+      let run: Vec2[] = [];
+      const close = () => {
+        const p = run.flat();
+        if (run.length > 3) kept.push({ line: { ...path.line, p }, box: ringBox(p) });
+        run = [];
+      };
+      const all = resample(path.line.p, 1.2, false);
+      if (!all.some(blocked)) return [path];
+      for (const q of all) {
+        if (blocked(q)) close();
+        else run.push(q);
+      }
+      close();
+      return kept;
+    });
+  }
+
+  // ---- things the map does not have ----------------------------------------
+
+  private plant(x: number, y: number, kind: TreeKind, s: number): void {
+    if (x < this.view[0] || x > this.view[2] || y < this.view[1] || y > this.view[3]) return;
+    if (this.house && Math.hypot(x - this.house.x, y - this.house.y) < 17) return;
+    const tree: Tree = { x, y, z: this.height(x, y), kind, s };
+    this.trees.push(tree);
+    if (!this.inside(x, y)) return;
+    const key = this.tileKey(x, y);
+    const list = this.treeGrid.get(key);
+    if (list) list.push(tree);
+    else this.treeGrid.set(key, [tree]);
+  }
+
+  /** Groves in the empty rough between and behind the holes, away from every playing line of the course. */
+  private fillWithTrees(): void {
+    const c = this.course;
+    const taken = new Set<number>();
+    const cell = (x: number, y: number) => (Math.floor(x / 5) + 8192) * 32768 + Math.floor(y / 5) + 8192;
+    for (const t of this.trees) taken.add(cell(t.x, t.y));
+    const rails = c.lines.filter((l) => l.k === "rail" && boxesTouch(ringBox(l.p), this.view));
+    const walls = c.buildings.map((b) => ringBox(b.r)).filter((b) => boxesTouch(b, this.view));
+    const lines = c.holes.map((h) => ({ line: h.line, box: ringBox(h.line.flat()) }));
+    const spruces = c.trees.filter((_, i) => i % 4 === 2).filter((k) => k === 0).length / Math.max(1, c.trees.length / 4);
+    const suits = (x: number, y: number, lane: number) =>
+      this.exactSurface(x, y) === Surf.Rough &&
+      !lines.some((l) => x > l.box[0] - lane && x < l.box[2] + lane && y > l.box[1] - lane && y < l.box[3] + lane && distToLine([x, y], l.line) < lane) &&
+      !walls.some((b) => x > b[0] - 4 && x < b[2] + 4 && y > b[1] - 4 && y < b[3] + 4) &&
+      this.pathDistance(x, y) >= 2.6 && this.waterDistance(x, y) >= 2.4 && !rails.some((l) => distToPath(x, y, l.p, false) < 6) &&
+      !(["fairway", "green", "tee", "bunker"] as const).some((k) => this.distanceTo(k, x, y) < 5);
+    const kindAt = (x: number, y: number, h: number): TreeKind => {
+      const pick = 0.5 + 0.5 * noise2(x / 70, y / 70, this.seed + 26) + 0.35 * (h - 0.5);
+      return pick < 0.12 + spruces * 0.7 ? 0 : pick > 0.72 ? 2 : 1;
+    };
+    const cells = (step: number) => this.view.map((v) => Math.floor(v / step));
+
+    const [i0, j0, i1, j1] = cells(PLANT_STEP);
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++) {
+        const h = hash2(i, j, this.seed + 21);
+        const x = (i + 0.1 + 0.8 * hash2(i, j, this.seed + 22)) * PLANT_STEP;
+        const y = (j + 0.1 + 0.8 * hash2(i, j, this.seed + 23)) * PLANT_STEP;
+        const grove = noise2(x / 46, y / 46, this.seed + 24);
+        if (h > 0.06 + 0.8 * smoothstep((grove - 0.02) / 0.5)) continue;
+        if (taken.has(cell(x, y)) || !suits(x, y, PLAY_LANE + 5 * hash2(i, j, this.seed + 25))) continue;
+        this.plant(x, y, hash2(i, j, this.seed + 28) < 0.2 ? 3 : kindAt(x, y, hash2(i, j, this.seed + 27)), 0.72 + 0.5 * hash2(i, j, this.seed + 29));
+        taken.add(cell(x, y));
+      }
+
+    // Where nothing stands far and wide: a lone tree with a skirt of bushes, or just a thicket. Bushes may come closer to play.
+    const [m0, n0, m1, n1] = cells(LONE_STEP);
+    for (let i = m0; i <= m1; i++)
+      for (let j = n0; j <= n1; j++) {
+        const h = hash2(i, j, this.seed + 31);
+        const x = (i + 0.2 + 0.6 * hash2(i, j, this.seed + 32)) * LONE_STEP;
+        const y = (j + 0.2 + 0.6 * hash2(i, j, this.seed + 33)) * LONE_STEP;
+        if (h > 0.82) continue;
+        let crowd = false;
+        for (let a = -2; a <= 2 && !crowd; a++) for (let b = -2; b <= 2 && !crowd; b++) crowd = taken.has(cell(x + a * 5, y + b * 5));
+        if (crowd) continue;
+        if (h < 0.5 && suits(x, y, PLAY_LANE - 3)) this.plant(x, y, kindAt(x, y, hash2(i, j, this.seed + 34)), 0.8 + 0.6 * hash2(i, j, this.seed + 35));
+        for (let k = 0; k < 2 + Math.floor(hash2(i, j, this.seed + 36) * 3); k++) {
+          const t = hash2(i * 5 + k, j, this.seed + 37) * 6.28;
+          const r = (h < 0.5 ? 2.6 : 0.6) + hash2(i * 5 + k, j, this.seed + 38) * 2.2;
+          const [bx, by] = [x + Math.cos(t) * r, y + Math.sin(t) * r];
+          if (suits(bx, by, BUSH_LANE)) this.plant(bx, by, 3, 0.55 + 0.6 * hash2(i * 5 + k, j, this.seed + 39));
+        }
+      }
+  }
+
+  /** True when a cart can stand there. */
+  private parkable(x: number, y: number): boolean {
+    const k = this.surfaceAt(x, y);
+    if (!this.inside(x, y) || k === Surf.Water || k === Surf.Green || k === Surf.Fringe || k === Surf.Tee || k === Surf.Bunker || k === Surf.Wetland) return false;
+    return (
+      this.waterDistance(x, y) > 1.8 && this.distanceTo("green", x, y) > 3.4 && this.distanceTo("bunker", x, y) > 1.6 &&
+      !this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2))
+    );
+  }
+
+  /**
+   * Place for the cart next to a ball: off to the side, neither in front of the player nor in front of the camera.
+   * Without a free spot it stays on the other side of the obstacle, wherever that is.
+   */
+  parkNear(p: Vec2, yaw: number, from?: Vec2): Vec2 {
+    let best: Vec2 = from ?? [p[0] - Math.sin(yaw) * 6, p[1] + Math.cos(yaw) * 6];
+    let price = Infinity;
+    for (const r of [5.5, 7, 9, 12, 16, 21, 27, 34, 42])
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const [f, s] = [Math.cos(a) * r, Math.sin(a) * r];
+        if (Math.abs(s) < 4.5 && (r < 12 || f > 0)) continue;
+        const x = p[0] + Math.cos(yaw) * f - Math.sin(yaw) * s;
+        const y = p[1] + Math.sin(yaw) * f + Math.cos(yaw) * s;
+        // The camera stands behind the ball, a cart right next to it would fill the picture.
+        const behind = f < -3 && Math.abs(s) < 9 ? 6 : 0;
+        const cost = r + behind + (f > 4 ? 2 : 0) + (this.surfaceAt(x, y) === Surf.Path ? -3 : 0) + (from ? dist([x, y], from) * 0.05 : 0);
+        if (cost < price && this.parkable(x, y) && !this.isOut(x, y)) {
+          price = cost;
+          best = [x, y];
+        }
+      }
+    return best;
+  }
+
+  private price(x: number, y: number): number {
+    const k = this.surfaceAt(x, y);
+    if (k === Surf.Path) return 1;
+    if (k === Surf.Water) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
+    if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
+    if (this.distanceTo("green", x, y) < 3 || this.waterDistance(x, y) < 1.2) return BLOCKED * 0.4;
+    if (this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 2.4)) return 40;
+    return k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1;
+  }
+
+  /** Every hole gets a path from the tee to the green. Mapped paths are used wherever they lead the right way. */
+  private layCartPath(): { tee: Vec2; green: Vec2 } {
+    const { line, pin } = this.hole;
+    const [a, b] = [line[0], line[1]];
+    const last = line[line.length - 2];
+    const tee = this.parkNear(a, Math.atan2(b[1] - a[1], b[0] - a[0]));
+    const green = this.parkNear(pin, Math.atan2(pin[1] - last[1], pin[0] - last[0]));
+    const nav = new Nav(this.box, 4, 0.9, (x, y) => {
+      const k = this.surfaceAt(x, y);
+      const lane = this.lineDistance(x, y);
+      const mown = k === Surf.Fairway ? 9 : k === Surf.Semi ? 3 : 0;
+      return this.price(x, y) + (k === Surf.Path ? 0 : mown + (lane < 16 ? 3.5 : 0) + (this.isOut(x, y) ? 6 : 0));
+    });
+    const way = resample(soften(nav.find(tee, green)).flat(), 2.4, false);
+    const found: CourseLine[] = [];
+    let run: Vec2[] = [];
+    const close = () => {
+      if (run.length > 3) found.push({ k: "path", w: CART_PATH, p: run.flat() });
+      run = [];
+    };
+    way.forEach((p, i) => {
+      if (this.surfaceAt(p[0], p[1]) !== Surf.Path) {
+        if (!run.length && i > 0) run.push(snap(way[i - 1], this.paths.map((s) => s.line), 3) ?? way[i - 1]);
+        run.push(p);
+      } else if (run.length) {
+        run.push(snap(p, this.paths.map((s) => s.line), 3) ?? p);
+        close();
+      }
+    });
+    close();
+    if (!found.length) return { tee, green };
+
+    for (const l of found) this.paths.push({ line: l, box: ringBox(l.p) });
+    this.tiles.clear();
+    for (const l of found)
+      for (const [px, py] of resample(l.p, 1.5, false))
+        for (let y = Math.floor(py) - 3; y <= py + 3; y++)
+          for (let x = Math.floor(px) - 3; x <= px + 3; x++) {
+            if (!this.inside(x, y)) continue;
+            const i = (y - this.box[1]) * this.w + x - this.box[0];
+            this.heights[i] = this.exactHeight(x, y);
+            this.surf[i] = this.exactSurface(x, y);
+          }
+    return { tee, green };
+  }
+
+  private findBridges(): void {
+    for (const { line, box } of this.paths) {
+      const road = line.k === "road";
+      const p = line.p;
+      for (const s of this.streams) {
+        if (!boxesTouch(box, s.box)) continue;
+        const q = s.line.p;
+        for (let i = 2; i < p.length; i += 2)
+          for (let j = 2; j < q.length; j += 2) {
+            const hit = crossing(p[i - 2], p[i - 1], p[i], p[i + 1], q[j - 2], q[j - 1], q[j], q[j + 1]);
+            if (!hit || this.lineDistance(hit[0], hit[1]) > 160 || this.waterAreaDistance(hit[0], hit[1]) < 1) continue;
+            if (this.bridges.some((b) => Math.hypot(b.x - hit[0], b.y - hit[1]) < 3)) continue;
+            const slant = Math.max(0.5, hit[2]);
+            this.bridges.push({
+              x: hit[0], y: hit[1], z: this.height(hit[0], hit[1]) + 0.05, yaw: Math.atan2(p[i + 1] - p[i - 1], p[i] - p[i - 2]),
+              len: Math.min(12, (s.line.w + 2.4) / slant + line.w * 0.3), w: line.w, road, flat: true,
+            });
+          }
+      }
+      // Over a pond the deck runs from bank to bank.
+      let start: Vec2 | null = null;
+      let prev: Vec2 | null = null;
+      for (const q of resample(p, 1.5, false)) {
+        const wet = this.lineDistance(q[0], q[1]) < 160 && this.waterAreaDistance(q[0], q[1]) < 0;
+        if (wet && !start) start = prev ?? q;
+        if (!wet && start) {
+          const len = dist(start, q);
+          if (len > 3 && len < 46)
+            this.bridges.push({
+              x: (start[0] + q[0]) / 2, y: (start[1] + q[1]) / 2, z: Math.max(this.height(...start), this.height(...q)) + 0.35,
+              yaw: Math.atan2(q[1] - start[1], q[0] - start[0]), len: len + 1.6, w: line.w, road, flat: false,
+            });
+          start = null;
+        }
+        prev = q;
       }
     }
+  }
+
+  /** A brook that no path crosses near the hole gets footbridges of its own, wide enough for the cart. */
+  private addFootbridges(): void {
+    for (const s of this.streams) {
+      if (!boxesTouch(s.box, this.box)) continue;
+      const way = resample(s.line.p, 2, false);
+      for (let i = 2; i < way.length - 2; i++) {
+        const [x, y] = way[i];
+        const off = this.lineDistance(x, y);
+        if (!this.inside(x, y) || off < 9 || off > 45 || this.waterAreaDistance(x, y) < 6) continue;
+        if (this.bridges.some((b) => Math.hypot(b.x - x, b.y - y) < 52)) continue;
+        const flow = Math.atan2(way[i + 2][1] - way[i - 2][1], way[i + 2][0] - way[i - 2][0]);
+        const len = s.line.w + 2.8;
+        const banks = [-1, 1].flatMap((k) => [len / 2 + 0.6, len / 2 + 3].map((d): Vec2 => [x - Math.sin(flow) * d * k, y + Math.cos(flow) * d * k]));
+        const firm = banks.every(([u, v]) => {
+          const k = this.surfaceAt(u, v);
+          return this.inside(u, v) && (k === Surf.Rough || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => Math.hypot(t.x - u, t.y - v) < 2);
+        });
+        if (firm) this.bridges.push({ x, y, z: this.height(x, y) + 0.05, yaw: flow + Math.PI / 2, len, w: CART_PATH, road: false, flat: true });
+      }
+    }
+  }
+
+  /** Top of a bridge deck at a place, null off the bridges. */
+  deckAt(x: number, y: number): number | null {
+    for (const b of this.bridges) {
+      const [dx, dy] = [x - b.x, y - b.y];
+      const f = dx * Math.cos(b.yaw) + dy * Math.sin(b.yaw);
+      const s = -dx * Math.sin(b.yaw) + dy * Math.cos(b.yaw);
+      if (Math.abs(f) < b.len / 2 && Math.abs(s) < b.w / 2 + 0.6) return b.z;
+    }
+    return null;
+  }
+
+  /** Way for the cart: along paths where that is not a long detour, around greens, sand, trees and water. */
+  drivingWay(from: Vec2, to: Vec2): Vec2[] {
+    this.drive ??= new Nav(this.box, 2.5, 0.9, (x, y) =>
+      this.deckAt(x, y) !== null ? 1 : Math.max(this.price(x, y), this.waterDistance(x, y) < 1.1 ? BLOCKED * 1.5 : 0));
+    const lines = this.paths.map((p) => p.line);
+    const way = this.drive.find(from, to);
+    const kept = way.map((p, i): Vec2 => (i === 0 || i === way.length - 1 ? p : snap(p, lines, 2) ?? p));
+    return soften(this.straightOver(kept));
+  }
+
+  /** Leads a way over each bridge along its middle, so that rounded corners do not end next to the deck. */
+  private straightOver(way: Vec2[]): Vec2[] {
+    const line = resample(way.flat(), 1, false);
+    const out: Vec2[] = [way[0]];
+    let i = 0;
+    let corner = 1;
+    let done = 0;
+    while (i < line.length) {
+      const [x, y] = line[i];
+      // Corners the way has passed by now.
+      while (corner < way.length - 1 && done + dist(way[corner - 1], way[corner]) <= i) {
+        done += dist(way[corner - 1], way[corner]);
+        out.push(way[corner++]);
+      }
+      const b = this.bridges.find((q) => Math.hypot(q.x - x, q.y - y) < q.len / 2 + 1.7);
+      if (!b || this.deckAt(x, y) === null) {
+        i++;
+        continue;
+      }
+      let end = i;
+      while (end < line.length && Math.hypot(line[end][0] - b.x, line[end][1] - b.y) < b.len / 2 + 1.7) end++;
+      const last = line[Math.min(end, line.length - 1)];
+      const go = Math.sign((last[0] - x) * Math.cos(b.yaw) + (last[1] - y) * Math.sin(b.yaw)) || 1;
+      const reach = (b.len / 2 + 1.7) * go;
+      while (out.length > 1 && Math.hypot(out[out.length - 1][0] - b.x, out[out.length - 1][1] - b.y) < b.len / 2 + 2.2) out.pop();
+      if (end < line.length) out.push([b.x - Math.cos(b.yaw) * reach, b.y - Math.sin(b.yaw) * reach], [b.x + Math.cos(b.yaw) * reach, b.y + Math.sin(b.yaw) * reach]);
+      while (corner < way.length - 1 && done + dist(way[corner - 1], way[corner]) <= end + 0.5) done += dist(way[corner - 1], way[corner++]);
+      i = end + 1;
+    }
+    out.push(way[way.length - 1]);
+    return out;
+  }
+
+  /** Way on foot: greens and tees are fine, sand and water are not. */
+  walkingWay(from: Vec2, to: Vec2): Vec2[] {
+    this.stroll ??= new Nav(this.box, 1.5, 0.9, (x, y) => {
+      if (this.deckAt(x, y) !== null) return 1;
+      const k = this.surfaceAt(x, y);
+      if (this.waterDistance(x, y) < 0.7) return this.waterAreaDistance(x, y) < 0 ? BLOCKED * 5 : BLOCKED * 1.5;
+      if (k === Surf.Bunker) return 5;
+      return this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 1.1) ? 40 : 1;
+    });
+    return soften(this.straightOver(this.stroll.find(from, to)), 2);
   }
 
   // ---- lookups used every simulation step ----------------------------------
@@ -253,6 +580,16 @@ export class HoleWorld {
     return d;
   }
 
+  /** Same for ponds and rivers only, without the streams. */
+  waterAreaDistance(x: number, y: number): number {
+    return this.distanceTo("water", x, y);
+  }
+
+  /** Distance to the edge of the nearest path or road, negative on it. */
+  pathDistance(x: number, y: number): number {
+    return this.lineSide(this.tile(x, y).paths, x, y);
+  }
+
   distanceTo(kind: Area["k"], x: number, y: number): number {
     let d = FAR;
     for (const p of this.tile(x, y).shapes) if (p.s.area.k === kind) d = Math.min(d, this.signed(p, x, y, REACH));
@@ -367,6 +704,17 @@ export class HoleWorld {
   lineDistance(x: number, y: number): number {
     return distToLine([x, y], this.hole.line);
   }
+}
+
+/** Point where two segments cross, with the sine of the angle between them. */
+function crossing(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): [number, number, number] | null {
+  const [ux, uy, vx, vy] = [bx - ax, by - ay, dx - cx, dy - cy];
+  const det = ux * vy - uy * vx;
+  if (Math.abs(det) < 1e-9) return null;
+  const t = ((cx - ax) * vy - (cy - ay) * vx) / det;
+  const k = ((cx - ax) * uy - (cy - ay) * ux) / det;
+  if (t < 0 || t > 1 || k < 0 || k > 1) return null;
+  return [ax + ux * t, ay + uy * t, Math.abs(det) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))];
 }
 
 const easeOut = (t: number) => {
