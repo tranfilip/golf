@@ -47,8 +47,12 @@ export type CourseData = {
   id: string;
   name: string;
   city: string;
-  /** "osm": holes mapped in OpenStreetMap. "estimated": hole shapes are a manual estimate. */
+  /** Kraj, the heading that the home screen lists the course under. */
+  region: string;
+  /** "osm": every hole is mapped in OpenStreetMap. "estimated": some of them are not. */
   layout: "osm" | "estimated";
+  /** Numbers of the holes whose line, green or fairway is an estimate. */
+  estimated: number[];
   /** WGS84 longitude and latitude of the local origin. */
   origin: [number, number];
   attribution: string;
@@ -70,6 +74,7 @@ export type CourseSummary = {
   id: string;
   name: string;
   city: string;
+  region: string;
   layout: "osm" | "estimated";
   holes: number;
   par: number;

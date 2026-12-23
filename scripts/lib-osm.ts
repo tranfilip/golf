@@ -27,6 +27,37 @@ export type OverpassElement = {
   members?: { type: string; ref: number; role: string; geometry?: (LatLon | null)[] }[];
 };
 
+/** Answer of the main OpenStreetMap API: ways hold only the numbers of their nodes. */
+export type ApiElement = Omit<OverpassElement, "geometry" | "members"> & {
+  nodes?: number[];
+  members?: { type: string; ref: number; role: string }[];
+};
+
+const NATURAL = /^(water|wood|scrub|tree|tree_row|wetland|sand|beach|grassland|heath)$/;
+const LANDUSE = /^(forest|farmland|meadow|grass|basin|reservoir)$/;
+
+/** The same choice of objects as the Overpass query in fetch-osm.ts. */
+export function isWanted({ type, tags: t }: { type: OverpassElement["type"]; tags?: Tags }): boolean {
+  if (!t) return false;
+  if ("golf" in t || NATURAL.test(t.natural)) return true;
+  if (type === "node") return false;
+  if (t.leisure === "golf_course" || LANDUSE.test(t.landuse) || "building" in t || t.amenity === "parking") return true;
+  return type === "way" && ("waterway" in t || "highway" in t || t.railway === "rail");
+}
+
+/** Gives ways and relations their coordinates, as Overpass does with "out geom". */
+export function addGeometry(elements: ApiElement[]): OverpassElement[] {
+  const nodes = new Map<number, LatLon>();
+  const ways = new Map<number, (LatLon | null)[]>();
+  for (const el of elements) if (el.type === "node") nodes.set(el.id, { lat: el.lat!, lon: el.lon! });
+  for (const el of elements) if (el.type === "way") ways.set(el.id, el.nodes!.map((n) => nodes.get(n) ?? null));
+  return elements.map(({ nodes: _, members, ...el }) => ({
+    ...el,
+    ...(el.type === "way" && { geometry: ways.get(el.id) }),
+    ...(members && { members: members.map((m) => ({ ...m, geometry: m.type === "way" ? ways.get(m.ref) : undefined })) }),
+  }));
+}
+
 /** Closed ways that are still lines, e.g. a circular footpath. */
 const LINE_KEYS = ["highway", "waterway", "barrier", "railway"];
 

@@ -175,7 +175,8 @@ export type Plan = {
 
 const PARK = (world: HoleWorld, ball: Vec2, yaw: number, cart: Vec2): Vec2 => {
   const k = world.surfaceAt(ball[0], ball[1]);
-  const byGreen = k === Surf.Green || k === Surf.Fringe || dist(ball, world.hole.pin) < 24;
+  // Greens of other holes may lie on the way, only the one with our pin counts.
+  const byGreen = dist(ball, world.hole.pin) < (k === Surf.Green || k === Surf.Fringe ? 60 : 24);
   return byGreen ? world.parking.green : world.parkNear(ball, yaw, cart);
 };
 
@@ -252,10 +253,28 @@ export function planTrip(p: Plan): Trip {
 export function planArrival(world: HoleWorld, origin: Vec2 | null, ball: Vec2, yaw: number, club: ClubId): Trip {
   const spot = world.parking.tee;
   const [x0, y0, x1, y1] = world.box;
-  const start: Vec2 = origin
+  const from: Vec2 = origin
     ? [clamp(origin[0], x0 + 4, x1 - 4), clamp(origin[1], y0 + 4, y1 - 4)]
     : [spot[0] - Math.cos(yaw) * 40, spot[1] - Math.sin(yaw) * 40];
-  let track = new Track(world.drivingWay(start, spot));
+  // Right behind the tee there may be a pond or the last green, then the cart comes from the side.
+  const ways = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6].map((a) => () => {
+    const [dx, dy] = [from[0] - spot[0], from[1] - spot[1]];
+    const start: Vec2 = [spot[0] + dx * Math.cos(a) - dy * Math.sin(a), spot[1] + dx * Math.sin(a) + dy * Math.cos(a)];
+    return new Track(world.drivingWay(start, spot));
+  });
+  const clear = (t: Track) => {
+    for (let s = Math.max(0, t.length - 38); s < t.length; s += 1.5) {
+      const [x, y] = t.at(s);
+      const k = world.surfaceAt(x, y);
+      if (k === Surf.Green || (k === Surf.Water && world.deckAt(x, y) === null)) return false;
+    }
+    return true;
+  };
+  let track = ways[0]();
+  for (let i = 1; i < ways.length && !clear(track); i++) {
+    const other = ways[i]();
+    if (clear(other)) track = other;
+  }
   if (track.length < 9) track = new Track([[spot[0] - Math.cos(yaw) * 14, spot[1] - Math.sin(yaw) * 14], spot]);
   const run = Math.min(track.length, 38);
   const parked: CartState = { x: spot[0], y: spot[1], yaw: track.heading(track.length, 1.3), speed: 0, steer: 0, roll: track.length };

@@ -7,11 +7,13 @@
  *
  *   npm run courses:build
  *
- * Hole lines come from OSM (golf=hole). A hole in the config can name its line with
- * "osm", which is needed when a club has several loops or a line for each tee. Without
- * names the ref counts, provided that every hole is mapped. Otherwise the line in the
- * config is used. Greens, fairways, bunkers and tees that OSM lacks are
- * drawn around the hole line, but only for courses marked "estimated".
+ * Hole lines come from OSM (golf=hole). A hole in the config can pick its line with
+ * "osm", either by name or by id ("way/123"), which is needed when a club has several
+ * loops or a line for each tee. Without that the ref counts, provided that every hole
+ * is mapped. Otherwise the line in the config is used. A par in the config wins over OSM.
+ * Greens, fairways, bunkers and tees that OSM lacks are drawn around the hole line, but
+ * only for courses marked "estimated". Whatever is mapped stays as it is. "bunkers" in
+ * the config are traced from satellite pictures and replace the invented ones.
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, HoleData, Ring } from "../src/game/course/types.ts";
@@ -21,10 +23,19 @@ import {
 } from "../src/game/geom.ts";
 import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
 
+type Par = 3 | 4 | 5;
 type Config = {
-  id: string; name: string; city: string; origin: Pos; osmCourse: string;
+  id: string; name: string; city: string; region: string; origin: Pos;
+  /** Name of the golf course in OSM or a part of it. Pieces without a name go by id, "way/123". */
+  osmCourse: string | string[];
+  /** Another course of the same resort, whose data/osm file holds this one too. */
+  source?: string;
   layout: "osm" | "estimated"; relief: number; decorTrees: number;
-  holes: { par: 3 | 4 | 5; line: Vec2[]; osm?: string }[];
+  /** Mostly spruces instead of broadleaved trees. */
+  highland?: boolean;
+  /** Centre, both half axes in metres and the direction of the long one in degrees. */
+  bunkers?: [x: number, y: number, rx: number, ry: number, angle: number][];
+  holes: { par?: Par; line?: Vec2[]; osm?: string }[];
 };
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -197,13 +208,118 @@ function pickPin(rings: Ring[], rand: () => number): Vec2 {
   return good[Math.floor(rand() * good.length)].p;
 }
 
+function hull(pts: Vec2[]): Vec2[] {
+  const sorted = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: Vec2[]) => {
+    const out: Vec2[] = [];
+    for (const p of list) {
+      while (out.length > 1) {
+        const [a, b] = out.slice(-2);
+        if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) > 0) break;
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+/** Outer edge of a ring joined with a convex patch that reaches over it. A bay behind the patch is filled. */
+function join(ring: Vec2[], patch: Vec2[]): Vec2[] {
+  const dense = (r: Vec2[]) => resample(flat(r), 1, true);
+  /** The stretches of a ring that lie outside of the other one. */
+  const outside = (pts: Vec2[], other: Ring): Vec2[][] => {
+    const n = pts.length;
+    const out = pts.map((p) => !inRing(p[0], p[1], other));
+    return out.flatMap((o, start) => {
+      if (!o || out[(start + n - 1) % n]) return [];
+      const row: Vec2[] = [];
+      for (let i = start; out[i % n]; i++) row.push(pts[i % n]);
+      return [row];
+    });
+  };
+  const kept = outside(dense(ring), flat(patch)).reduce((a, b) => (b.length > a.length ? b : a));
+  const [first, last] = [kept[0], kept[kept.length - 1]];
+  const gap = (e: Vec2[]) => dist(last, e[0]) + dist(first, e[e.length - 1]);
+  const edge = outside(dense(patch), flat(ring))
+    .flatMap((e) => [e, [...e].reverse()])
+    .reduce((a, b) => (gap(b) < gap(a) ? b : a));
+  return simplifyRing([...kept, ...edge], 0.8);
+}
+
+/** The mapped boundary sometimes cuts off a tee or a bend of a hole. The course reaches at least 12 m around the way. */
+function widen(outline: Ring[], line: readonly Vec2[]): void {
+  const pts = resample(line.flat(), 3, false);
+  const inside = (p: Vec2) => outline.some((r) => inRing(p[0], p[1], r));
+  const far = (p: Vec2) => !inside(p) && Math.min(...outline.map((r) => distToPath(p[0], p[1], r, true))) > 4;
+  for (let i = 0; i < pts.length; i++) {
+    if (inside(pts[i])) continue;
+    let j = i;
+    while (j + 1 < pts.length && !inside(pts[j + 1])) j++;
+    const run = pts.slice(Math.max(0, i - 1), j + 2);
+    if (run.some(far)) {
+      const patch = hull(run.flatMap((p) => Array.from({ length: 16 }, (_, k): Vec2 => [
+        p[0] + 12 * Math.cos((k * Math.PI) / 8), p[1] + 12 * Math.sin((k * Math.PI) / 8),
+      ])));
+      const at = run[0] && inside(run[0]) ? run[0] : run[run.length - 1];
+      const k = outline.findIndex((r) => inRing(at[0], at[1], r));
+      if (k < 0) throw new Error("a hole lies outside of the course");
+      const ring = outline[k];
+      outline[k] = flat(join(Array.from({ length: ring.length / 2 }, (_, n): Vec2 => [ring[n * 2], ring[n * 2 + 1]]), patch));
+    }
+    i = j;
+  }
+}
+
+/** Streams run in a pipe under the greens, even where OSM does not say so. */
+function pipe(line: CourseLine, greens: Area[]): CourseLine[] {
+  if (line.k !== "stream") return [line];
+  const near = greens.filter((a) => boxesTouch(ringBox(a.r[0]), ringBox(line.p)));
+  const under = (p: Vec2) => near.some((a) => inArea(p[0], p[1], a.r));
+  const pts = resample(line.p, 1.5, false);
+  if (!near.length || !pts.some(under)) return [line];
+  const covered = (p: Vec2) => under(p) || near.some((a) => distToPath(p[0], p[1], a.r[0], true) < 6);
+  const out: CourseLine[] = [];
+  let run: Vec2[] = [];
+  const close = () => {
+    if (run.length > 3) out.push({ ...line, p: flat(simplify(run, 0.4)) });
+    run = [];
+  };
+  for (const p of pts) covered(p) ? close() : run.push(p);
+  close();
+  return out;
+}
+
+/** Is there a mown strip along the way from the landing area to the green? */
+function hasFairway(line: readonly Vec2[], fairways: Area[]): boolean {
+  const total = lineLength(line);
+  let hits = 0;
+  let count = 0;
+  for (let d = total * 0.3; d < total - 25; d += 10, count++) {
+    const p = pointOnLine(line, d);
+    if (fairways.some((a) => inArea(p[0], p[1], a.r) || distToPath(p[0], p[1], a.r[0], true) < 10)) hits++;
+  }
+  return hits > count * 0.3;
+}
+
 function build(cfg: Config, src: FeatureCollection): CourseData {
   const [lon0, lat0] = cfg.origin;
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
   const toLocal = (p: Pos): Vec2 => [(p[0] - lon0) * kx, (p[1] - lat0) * 111200];
   const rand = rng(stringSeed(cfg.id));
 
-  const all = cfg.holes.flatMap((h) => h.line);
+  const byId = new Map<string, { par?: Par; line: Vec2[] }>();
+  for (const f of src.features)
+    if (f.properties.golf === "hole" && f.geometry.type === "LineString") {
+      const par = Number(f.properties.par);
+      byId.set(f.id, {
+        par: par === 3 || par === 4 || par === 5 ? par : undefined,
+        line: simplify(f.geometry.coordinates.map(toLocal), 0.6),
+      });
+    }
+
+  const all = cfg.holes.flatMap((h) => h.line ?? byId.get(h.osm!)?.line ?? []);
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
   const frame: Box = [Math.min(...xs) - 330, Math.min(...ys) - 330, Math.max(...xs) + 330, Math.max(...ys) + 330];
@@ -216,8 +332,9 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
         ? f.geometry.coordinates.map(rings)
         : [];
 
+  const wanted = [cfg.osmCourse].flat();
   const course = src.features.filter(
-    (f) => f.properties.leisure === "golf_course" && f.properties.name?.includes(cfg.osmCourse),
+    (f) => f.properties.leisure === "golf_course" && wanted.some((w) => f.id === w || f.properties.name?.includes(w)),
   );
   if (!course.length) throw new Error(`${cfg.id}: no golf course called "${cfg.osmCourse}" in the source data`);
   const outline = course.flatMap(polygons).filter((p) => p.length).map((p) => flat(simplifyRing(p[0], 0.8)));
@@ -276,36 +393,55 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
 
   const named = cfg.holes.some((h) => h.osm);
   const complete = !named && cfg.holes.every((_, i) => byRef.has(i + 1));
-  let mapped = 0;
   const plan = cfg.holes.map((h, i) => {
-    const line = h.osm ? byName.get(h.osm) : complete ? byRef.get(i + 1)!.line : undefined;
-    if (h.osm && !line) console.warn(`${cfg.id} hole ${i + 1}: "${h.osm}" is not in the source data, using the config`);
-    if (line) mapped++;
-    return { par: complete ? (byRef.get(i + 1)!.par as 3 | 4 | 5) : h.par, line: line ?? h.line };
+    const osm = h.osm ? (byId.get(h.osm) ?? { par: undefined, line: byName.get(h.osm) }) : complete ? byRef.get(i + 1)! : undefined;
+    if (h.osm && !osm?.line) console.warn(`${cfg.id} hole ${i + 1}: "${h.osm}" is not in the source data, using the config`);
+    const line = osm?.line ?? h.line;
+    const par = complete ? osm!.par : (h.par ?? osm?.par);
+    if (!line || !par) throw new Error(`${cfg.id} hole ${i + 1}: ${line ? "no par" : "no line"} in the source data nor in the config`);
+    return { par: par as Par, line, mapped: !!osm?.line };
   });
-  console.log(`${cfg.id}: ${mapped} of ${plan.length} hole lines taken from OpenStreetMap`);
+  console.log(`${cfg.id}: ${plan.filter((h) => h.mapped).length} of ${plan.length} hole lines taken from OpenStreetMap`);
 
+  for (const [x, y, rx, ry, angle] of cfg.bunkers ?? [])
+    unique.push({ k: "bunker", r: [flat(blob([x, y], rx, ry, (angle * Math.PI) / 180, rand, 0.14))] });
+  const drawn = new Set<Area>();
   const greenNear = (p: Vec2) => {
     let best: Area | undefined;
     let bestD = 30;
     for (const a of unique) {
-      if (a.k !== "green") continue;
+      if (a.k !== "green" || drawn.has(a)) continue;
       const d = inArea(p[0], p[1], a.r) ? 0 : distToPath(p[0], p[1], a.r[0], true);
       if (d < bestD) [best, bestD] = [a, d];
     }
     return best;
   };
 
-  let estimated = false;
-  const holes: HoleData[] = plan.map(({ par, line }, i) => {
-    let green = greenNear(line[line.length - 1]);
-    if (!green) {
-      if (cfg.layout === "osm") throw new Error(`${cfg.id} hole ${i + 1}: no green near the end of the line`);
-      estimated = true;
-      for (const s of drawHole(line, par, rand)) unique.push({ k: s.k, r: [flat(s.pts)] });
-      green = greenNear(line[line.length - 1])!;
+  const guessed = { line: [] as number[], green: [] as number[], fairway: [] as number[] };
+  const fairways = unique.filter((a) => a.k === "fairway");
+  const holes: HoleData[] = plan.map(({ par, line, mapped }, i) => {
+    const end = line[line.length - 1];
+    let green = greenNear(end);
+    if (!mapped) guessed.line.push(i + 1);
+    if (cfg.layout === "osm") {
+      if (!green) throw new Error(`${cfg.id} hole ${i + 1}: no green near the end of the line`);
+    } else {
+      const draw = new Set<AreaKind>();
+      if (!green) draw.add("green");
+      if (par === 3 ? !green : !hasFairway(line, fairways)) draw.add("fairway");
+      if (!green && !cfg.bunkers) draw.add("bunker");
+      if (draw.has("green")) guessed.green.push(i + 1);
+      if (draw.has("fairway") && par > 3) guessed.fairway.push(i + 1);
+      if (draw.size)
+        for (const s of drawHole(line, par, rand)) {
+          if (!draw.has(s.k)) continue;
+          const area: Area = { k: s.k, r: [flat(s.pts)] };
+          unique.push(area);
+          drawn.add(area);
+          if (s.k === "green") green = area;
+        }
     }
-    const pin = pickPin(green.r, rand);
+    const pin = pickPin(green!.r, rand);
     let start = line[0];
     let tee: Area | undefined;
     let teeD = 14;
@@ -319,6 +455,10 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     const full: Vec2[] = [start, ...line.slice(1, -1), pin].map((p) => [round1(p[0]), round1(p[1])]);
     return { n: i + 1, par, line: full, pin: full[full.length - 1], length: Math.round(lineLength(full)) };
   });
+
+  for (const h of holes) widen(outline, h.line);
+  const inPlay = unique.filter((a) => a.k === "green" && holes.some((h) => inArea(h.pin[0], h.pin[1], a.r)));
+  lines.splice(0, lines.length, ...lines.flatMap((l) => pipe(l, inPlay)));
 
   const near = (p: Vec2) => Math.min(...holes.map((h) => distToLine(p, h.line)));
 
@@ -351,7 +491,7 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     cells.set(key, [...(cells.get(key) ?? []), p]);
   };
   const size = () => 0.8 + rand() * 0.55;
-  const highland = cfg.id === "ypsilon";
+  const highland = cfg.highland ?? false;
 
   for (const t of singles) if (near(t.p) < 170) place(t.p, t.kind, size(), 3, 0, 5);
   for (const r of rows)
@@ -395,17 +535,21 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     .filter((b) => near(ringCentroid(b.r)) < 200)
     .map((b) => ({ r: b.r, h: round1(b.h || 3.2 + Math.min(9, Math.sqrt(Math.abs(ringArea(b.r))) * 0.22)) }));
 
+  const estimated = [...new Set([...guessed.line, ...guessed.green, ...guessed.fairway])].sort((a, b) => a - b);
   console.log(
     `${cfg.id}: ${holes.length} holes, par ${holes.reduce((s, h) => s + h.par, 0)}, ` +
-      `${holes.reduce((s, h) => s + h.length, 0)} m, ${trees.length} trees, ${closeBuildings.length} buildings` +
-      `${estimated ? " (hole shapes estimated)" : ""}`,
+      `${holes.reduce((s, h) => s + h.length, 0)} m, ${trees.length} trees, ${closeBuildings.length} buildings`,
   );
+  for (const [what, list] of Object.entries(guessed))
+    if (list.length) console.log(`  estimated ${what}: ${list.length === holes.length ? "all holes" : list.join(", ")}`);
   return {
     format: 1,
     id: cfg.id,
     name: cfg.name,
     city: cfg.city,
-    layout: estimated ? "estimated" : "osm",
+    region: cfg.region,
+    layout: estimated.length ? "estimated" : "osm",
+    estimated,
     origin: cfg.origin,
     attribution: src.attribution,
     source: `${src.source}, ${src.fetchedAt}`,
@@ -421,15 +565,18 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
 
 const read = async (p: string) => JSON.parse(await readFile(new URL(p, root), "utf8"));
 await mkdir(new URL("public/courses/", root), { recursive: true });
-const order = ["hodkovicky", "hostivar", "ypsilon"];
-const files = (await readdir(new URL("data/config/", root))).map((f) => f.replace(".json", ""));
-files.sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
+const files = (await readdir(new URL("data/config/", root))).filter((f) => f.endsWith(".json"));
+const configs: Config[] = await Promise.all(files.map((f) => read(`data/config/${f}`)));
+// The home screen shows the courses in this order: the capital first, then region by region.
+const rank = (region: string) => (region === "Praha" ? "" : region);
+configs.sort((a, b) => rank(a.region).localeCompare(rank(b.region), "cs") || a.name.localeCompare(b.name, "cs"));
 const index: CourseSummary[] = [];
-for (const id of files) {
-  const course = build(await read(`data/config/${id}.json`), await read(`data/osm/${id}.geojson`));
+for (const cfg of configs) {
+  const { id } = cfg;
+  const course = build(cfg, await read(`data/osm/${cfg.source ?? id}.geojson`));
   await writeFile(new URL(`public/courses/${id}.json`, root), JSON.stringify(course));
   index.push({
-    id, name: course.name, city: course.city, layout: course.layout, holes: course.holes.length,
+    id, name: course.name, city: course.city, region: course.region, layout: course.layout, holes: course.holes.length,
     par: course.holes.reduce((s, h) => s + h.par, 0), length: course.holes.reduce((s, h) => s + h.length, 0),
     pars: course.holes.map((h) => h.par),
   });

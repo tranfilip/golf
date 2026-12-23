@@ -413,7 +413,15 @@ export class HoleWorld {
       let end = i;
       while (end < line.length && Math.hypot(line[end][0] - b.x, line[end][1] - b.y) < b.len / 2 + 1.7) end++;
       const last = line[Math.min(end, line.length - 1)];
-      const go = Math.sign((last[0] - x) * Math.cos(b.yaw) + (last[1] - y) * Math.sin(b.yaw)) || 1;
+      const along = (p: Vec2) => (p[0] - b.x) * Math.cos(b.yaw) + (p[1] - b.y) * Math.sin(b.yaw);
+      // A way that only touches the end of the deck and turns away does not cross.
+      let start = i;
+      while (start > 0 && Math.hypot(line[start - 1][0] - b.x, line[start - 1][1] - b.y) < b.len / 2 + 1.7) start--;
+      if (end < line.length && along(line[start]) * along(last) > 0) {
+        i = end + 1;
+        continue;
+      }
+      const go = Math.sign(along(last) - along([x, y])) || 1;
       const reach = (b.len / 2 + 1.7) * go;
       while (out.length > 1 && Math.hypot(out[out.length - 1][0] - b.x, out[out.length - 1][1] - b.y) < b.len / 2 + 2.2) out.pop();
       if (end < line.length) out.push([b.x - Math.cos(b.yaw) * reach, b.y - Math.sin(b.yaw) * reach], [b.x + Math.cos(b.yaw) * reach, b.y + Math.sin(b.yaw) * reach]);
