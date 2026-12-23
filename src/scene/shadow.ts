@@ -5,19 +5,56 @@ import { C } from "@/game/palette";
 /** Direction towards the sun, shared with the light of the scene. */
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
+export const shadowMaterial = () =>
+  new THREE.MeshBasicMaterial({
+    color: C.ink, transparent: true, opacity: 0.27, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
+  });
+
+/**
+ * Shadow of something that never moves, laid over the ground once and for all. Small things look as if they floated
+ * without it, the shadow map of a whole hole is too coarse for them.
+ * @param height of the ground under a place of the course
+ */
+export function laidShadow(objects: THREE.BufferGeometry, height: (x: number, y: number) => number, material: THREE.Material): THREE.Mesh {
+  const from = objects.getAttribute("position");
+  const flat = new Float32Array(from.count * 3);
+  for (let i = 0; i < from.count; i++) {
+    let [x, y, z] = [from.getX(i), from.getY(i), from.getZ(i)];
+    // Along the ray of the sun until it meets the ground.
+    for (let k = 0; k < 4; k++) {
+      const over = (y - height(x, -z)) / SUN.y;
+      [x, y, z] = [x - SUN.x * over, y - SUN.y * over, z - SUN.z * over];
+    }
+    flat.set([x, height(x, -z) + 0.03, z], i * 3);
+  }
+  // The side in the light already covers all of it. Pressed flat, it faces upwards.
+  const index: number[] = [];
+  const all = objects.index!.array;
+  for (let i = 0; i < all.length; i += 3) {
+    const [a, b, c] = [all[i] * 3, all[i + 1] * 3, all[i + 2] * 3];
+    const up = (flat[b + 2] - flat[a + 2]) * (flat[c] - flat[a]) - (flat[b] - flat[a]) * (flat[c + 2] - flat[a + 2]);
+    if (up > 1e-7) index.push(all[i], all[i + 1], all[i + 2]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(flat, 3));
+  g.setIndex(index);
+  const mesh = new THREE.Mesh(g, material);
+  mesh.renderOrder = 2;
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
 export type Pressed = { material: THREE.MeshBasicMaterial; place(y: number, nx: number, nz: number): void };
 
 /**
  * Material that draws any mesh as its own shadow on a plane. The stencil makes sure that
- * overlapping parts do not get darker twice. `mark` must differ between neighbouring objects.
+ * overlapping parts and objects do not get darker twice.
  */
-export function pressedShadow(mark: number): Pressed {
+export function pressedShadow(): Pressed {
   const plane = { value: new THREE.Vector4(0, 1, 0, 0) };
-  const material = new THREE.MeshBasicMaterial({
-    color: C.ink, transparent: true, opacity: 0.27, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
-    stencilWrite: true, stencilRef: mark, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
-  });
+  const material = shadowMaterial();
   material.onBeforeCompile = (s) => {
     s.uniforms.uPlane = plane;
     s.uniforms.uSun = { value: SUN };

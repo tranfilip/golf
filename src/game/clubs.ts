@@ -25,28 +25,28 @@ export type Club = {
   push: number;
   /** … and keeps turning by this many radians a second. Long clubs bend the most. */
   curve: number;
-  /** Seconds the aiming line needs to swing there and back. */
+  /** Seconds the aiming line needs to swing there and back. The driver takes 1.7 s one way, everything shorter is calmer. */
   sway: number;
-  /** Seconds the power gauge needs from empty to full. */
+  /** Seconds the power gauge needs from empty to 100 %, about 0.6 of `sway` for every club. */
   rise: number;
 };
 
 export const CLUBS: readonly Club[] = [
-  { id: "driver", kind: "wood", short: "DR", carry: 192, run: 21, loft: 18, spin: 0, spread: 1, push: 5.2, curve: 0.078, sway: 1.16, rise: 0.76 },
-  { id: "wood3", kind: "wood", short: "3W", carry: 177, run: 19, loft: 20, spin: 0.06, spread: 0.92, push: 5.2, curve: 0.075, sway: 1.22, rise: 0.79 },
-  { id: "wood5", kind: "wood", short: "5W", carry: 165, run: 17, loft: 22, spin: 0.1, spread: 0.85, push: 5.2, curve: 0.072, sway: 1.27, rise: 0.82 },
-  { id: "hybrid", kind: "wood", short: "HY", carry: 154, run: 15, loft: 24, spin: 0.15, spread: 0.78, push: 5.2, curve: 0.07, sway: 1.33, rise: 0.85 },
-  { id: "iron4", kind: "iron", short: "4i", carry: 144, run: 14, loft: 26, spin: 0.2, spread: 0.7, push: 5.5, curve: 0.069, sway: 1.39, rise: 0.86 },
-  { id: "iron5", kind: "iron", short: "5i", carry: 135, run: 12, loft: 28, spin: 0.24, spread: 0.66, push: 5.5, curve: 0.068, sway: 1.41, rise: 0.87 },
-  { id: "iron6", kind: "iron", short: "6i", carry: 126, run: 11, loft: 30.5, spin: 0.29, spread: 0.62, push: 5.5, curve: 0.067, sway: 1.42, rise: 0.88 },
-  { id: "iron7", kind: "iron", short: "7i", carry: 116, run: 9, loft: 33.5, spin: 0.34, spread: 0.58, push: 5.5, curve: 0.066, sway: 1.44, rise: 0.89 },
-  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, spin: 0.4, spread: 0.54, push: 5.5, curve: 0.065, sway: 1.46, rise: 0.9 },
-  { id: "iron9", kind: "iron", short: "9i", carry: 96, run: 5, loft: 40.5, spin: 0.47, spread: 0.5, push: 5.5, curve: 0.064, sway: 1.48, rise: 0.91 },
-  { id: "pw", kind: "wedge", short: "PW", carry: 84, run: 3, loft: 45, spin: 0.64, spread: 0.46, push: 6.2, curve: 0.06, sway: 1.65, rise: 1.01 },
-  { id: "gw", kind: "wedge", short: "GW", carry: 71, run: 2, loft: 50, spin: 0.74, spread: 0.44, push: 6.4, curve: 0.056, sway: 1.69, rise: 1.02 },
-  { id: "sw", kind: "wedge", short: "SW", carry: 57, run: 1, loft: 55, spin: 0.84, spread: 0.42, push: 6.6, curve: 0.052, sway: 1.73, rise: 1.03 },
-  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, spin: 0.94, spread: 0.42, push: 6.6, curve: 0.048, sway: 1.77, rise: 1.04 },
-  { id: "putter", kind: "putter", short: "PT", carry: 0, run: 0, loft: 0, spin: 0, spread: 0.2, push: 10.5, curve: 0, sway: 2.18, rise: 1.42 },
+  { id: "driver", kind: "wood", short: "DR", carry: 192, run: 21, loft: 18, spin: 0, spread: 1.7, push: 17.7, curve: 0.203, sway: 3.4, rise: 2.23 },
+  { id: "wood3", kind: "wood", short: "3W", carry: 177, run: 19, loft: 20, spin: 0.06, spread: 1.56, push: 17.7, curve: 0.195, sway: 3.5, rise: 2.27 },
+  { id: "wood5", kind: "wood", short: "5W", carry: 165, run: 17, loft: 22, spin: 0.1, spread: 1.44, push: 17.7, curve: 0.187, sway: 3.6, rise: 2.32 },
+  { id: "hybrid", kind: "wood", short: "HY", carry: 154, run: 15, loft: 24, spin: 0.15, spread: 1.33, push: 17.7, curve: 0.182, sway: 3.7, rise: 2.36 },
+  { id: "iron4", kind: "iron", short: "4i", carry: 144, run: 14, loft: 26, spin: 0.2, spread: 1.19, push: 18.7, curve: 0.179, sway: 3.85, rise: 2.38 },
+  { id: "iron5", kind: "iron", short: "5i", carry: 135, run: 12, loft: 28, spin: 0.24, spread: 1.12, push: 18.7, curve: 0.177, sway: 3.9, rise: 2.41 },
+  { id: "iron6", kind: "iron", short: "6i", carry: 126, run: 11, loft: 30.5, spin: 0.29, spread: 1.05, push: 18.7, curve: 0.174, sway: 3.95, rise: 2.45 },
+  { id: "iron7", kind: "iron", short: "7i", carry: 116, run: 9, loft: 33.5, spin: 0.34, spread: 0.99, push: 18.7, curve: 0.172, sway: 4.0, rise: 2.47 },
+  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, spin: 0.4, spread: 0.92, push: 18.7, curve: 0.169, sway: 4.05, rise: 2.5 },
+  { id: "iron9", kind: "iron", short: "9i", carry: 96, run: 5, loft: 40.5, spin: 0.47, spread: 0.85, push: 18.7, curve: 0.166, sway: 4.1, rise: 2.52 },
+  { id: "pw", kind: "wedge", short: "PW", carry: 84, run: 3, loft: 45, spin: 0.64, spread: 0.78, push: 21.1, curve: 0.156, sway: 4.4, rise: 2.69 },
+  { id: "gw", kind: "wedge", short: "GW", carry: 71, run: 2, loft: 50, spin: 0.74, spread: 0.75, push: 21.8, curve: 0.146, sway: 4.5, rise: 2.72 },
+  { id: "sw", kind: "wedge", short: "SW", carry: 57, run: 1, loft: 55, spin: 0.84, spread: 0.71, push: 22.4, curve: 0.135, sway: 4.6, rise: 2.74 },
+  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, spin: 0.94, spread: 0.71, push: 22.4, curve: 0.125, sway: 4.7, rise: 2.76 },
+  { id: "putter", kind: "putter", short: "PT", carry: 0, run: 0, loft: 0, spin: 0, spread: 0.2, push: 32.6, curve: 0, sway: 5.4, rise: 3.52 },
 ];
 
 const BY_ID = new Map(CLUBS.map((c) => [c.id, c]));

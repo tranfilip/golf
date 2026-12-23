@@ -10,6 +10,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import cs from "@/i18n/cs.json";
+import { Press } from "@/ui/Press";
 
 export const metadata: Metadata = {
   title: { default: `${cs["app.name"]}: golf na českých hřištích`, template: `%s | ${cs["app.name"]}` },
@@ -27,7 +28,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="cs">
-      <body>{children}</body>
+      <body>
+        {children}
+        <Press />
+      </body>
     </html>
   );
 }

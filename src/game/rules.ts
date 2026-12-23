@@ -1,11 +1,13 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
 import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf, suggestClub, type Club, type ClubId } from "./clubs.ts";
 import { dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
-import { launch, type BallSim, type Launch } from "./physics.ts";
+import { foresee, launch, type BallSim, type Launch } from "./physics.ts";
 import { lengthOf, overswing } from "./stroke.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { windFor, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
+
+const RAD = Math.PI / 180;
 
 export type Round = {
   v: 1;
@@ -34,6 +36,29 @@ export function settle(world: HoleWorld, sim: BallSim, from: Vec2): { outcome: O
   if (last?.type === "splash") return { outcome: "water", strokes: 2, ball: world.dropPoint(last.entry, from) };
   if (last?.type === "rest" && last.out) return { outcome: "out", strokes: 2, ball: from };
   return { outcome: "rest", strokes: 1, ball: [sim.x, sim.y] };
+}
+
+/** A ball that stops this close to the hole, in metres, is tapped in without asking. It costs the one stroke it would take. */
+export const GIMME = 2;
+export const isGimme = (world: HoleWorld, ball: Vec2): boolean => dist(ball, world.hole.pin) <= GIMME;
+
+/**
+ * The stroke that finishes a hole from a short distance. Tries a few lines and speeds until one of them really drops,
+ * so the ball rolls by the same rules as any other putt. Null where the slope allows none of them.
+ */
+export function tapIn(world: HoleWorld, ball: Vec2): Launch | null {
+  const { pin } = world.hole;
+  const d = dist(ball, pin);
+  const yaw = Math.atan2(pin[1] - ball[1], pin[0] - ball[0]);
+  const club = clubById("putter");
+  for (const extra of [0.45, 0.9, 0.25, 1.5, 2.2])
+    for (let i = 0; i < 25; i++) {
+      // Straight at the hole first, then a little more to either side.
+      const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.6 * RAD;
+      const l = launch(club, yaw + off, d + extra);
+      if (foresee(world, ball, l).holed) return l;
+    }
+  return null;
 }
 
 /** How the golfer feels about a shot that did not go in: 2 great, 1 good, 0 calm, −1 bad. */
@@ -116,8 +141,6 @@ export type Luck = { side: number; length: number; kick: number };
 export const NO_LUCK: Luck = { side: 0, length: 0, kick: 0 };
 export const rollLuck = (random: () => number = Math.random): Luck => ({ side: random() * 2 - 1, length: random() * 2 - 1, kick: random() * 2 - 1 });
 
-const RAD = Math.PI / 180;
-
 /**
  * Turns what the player did into a launch.
  *
@@ -128,16 +151,16 @@ export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId
   const club = clubById(clubId);
   const over = overswing(power);
   if (isPutter(club)) {
-    const off = sway * (1 + 1.5 * over) * club.push + luck.side * club.spread;
+    const off = sway * (1 + 0.5 * over) * club.push + luck.side * club.spread;
     return launch(club, yaw + off * RAD, power * putterRange(dist(ball, world.hole.pin)));
   }
   const { spray } = SURFACES[lie];
   // An easy swing is under better control, a wild one multiplies whatever was wrong and adds some of its own.
-  const err = sway * (1 + 3 * over) + luck.side * 0.5 * over;
+  const err = sway * (1 + over) + luck.side * 0.5 * over;
   const wide = club.spread * spray * (0.7 + 0.3 * Math.min(1, power));
   // A path is hard: the club bounces and the ball jumps off somewhere.
   const kick = lie === Surf.Path ? luck.kick : 0;
   const off = err * club.push + luck.side * wide + kick * 6;
-  const length = lengthOf(power) * (1 + 0.016 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
+  const length = lengthOf(power) * (1 + 0.045 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
   return launch(club, yaw + off * RAD, length * liePower(club, lie), err * club.curve);
 }

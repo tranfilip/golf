@@ -48,6 +48,7 @@ export const C = {
   red: "#e5492f",
   yellow: "#ffc629",
   teal: "#1f9d9a",
+  tealDark: "#167c82",
   wood: "#d2945a",
   woodDark: "#a96d40",
   metal: "#cfd8d8",

@@ -1,11 +1,12 @@
-/** Model of the golfer: rounded low-poly parts, each tied to one bone. Bones have no hierarchy, the pose sets them all. */
+/** Model of the golfer: rounded parts, each tied to one bone. Bones have no hierarchy, the pose sets them all. */
 import * as THREE from "three";
 import { C } from "@/game/palette";
-import { blob, box, buildRig, rough, tube, type Part, type XYZ } from "../shapes";
+import { HEADS, headParts, hoselParts } from "../clubheads";
+import { blob, buildRig, pillow, pipe, rough, slab, tube, turned, type Part } from "../shapes";
 
 export const BONES = [
   "hips", "chest", "head", "armL", "armR", "foreL", "foreR", "handL", "handR", "thighL", "thighR", "shinL", "shinR", "footL", "footR",
-  "grip", "shaft", "driver", "iron", "putter", "eyes", "browL", "browR", "smile", "laugh", "frown",
+  "grip", "shaft", "hosel", ...HEADS, "eyes", "browL", "browR", "smile", "laugh", "frown",
 ] as const;
 export type BoneName = (typeof BONES)[number];
 export const B = Object.fromEntries(BONES.map((n, i) => [n, i])) as Record<BoneName, number>;
@@ -32,7 +33,7 @@ function face(): Part[] {
     { geo: curve(0.075, 1.9, false), color: "#8a3b2a", smooth: true, bone: B.smile },
     { geo: curve(0.055, 1.9, true), color: "#8a3b2a", smooth: true, bone: B.frown },
     { geo: new THREE.SphereGeometry(1, 12, 6, 0, 6.283, HALF, HALF), color: "#8a2f2a", at: [0, 0.026, 0], scale: [0.075, 0.075, 0.018], smooth: true, bone: B.laugh },
-    { geo: box(0.118, 0.018, 0.012), color: C.white, at: [0, 0.018, 0.009], bone: B.laugh },
+    { geo: slab(0.1, 0.018, 0.012, 0.005), color: C.white, at: [0, 0.013, 0.0125], smooth: true, bone: B.laugh },
     { geo: ball(1), color: "#e8776a", at: [0, -0.026, 0.01], scale: [0.036, 0.018, 0.012], smooth: true, bone: B.laugh },
   ];
 }
@@ -50,27 +51,30 @@ function head(): Part[] {
     { geo: ball(), color: C.skinDark, at: [0, 0.228, 0.262], scale: [0.05, 0.045, 0.05], smooth: true, bone: h },
     { geo: ball(), color: skin, at: [0.25, 0.24, 0], scale: [0.034, 0.06, 0.045], smooth: true, bone: h },
     { geo: ball(), color: skin, at: [-0.25, 0.24, 0], scale: [0.034, 0.06, 0.045], smooth: true, bone: h },
-    // Ginger hair under the cap.
-    { geo: rough(ball(), 0.08, 2), color: C.hair, at: [0, 0.275, -0.035], scale: [0.262, 0.215, 0.23], bone: h },
-    { geo: rough(blob(1), 0.12, 3), color: C.hair, at: [0.225, 0.29, 0.06], scale: [0.04, 0.085, 0.05], bone: h },
-    { geo: rough(blob(1), 0.12, 4), color: C.hair, at: [-0.225, 0.29, 0.06], scale: [0.04, 0.085, 0.05], bone: h },
-    { geo: rough(blob(1), 0.14, 5), color: C.hair, at: [0, 0.12, -0.19], scale: [0.17, 0.09, 0.07], bone: h },
-    { geo: rough(blob(1), 0.12, 6), color: C.hair, at: [0.06, 0.405, 0.2], scale: [0.08, 0.035, 0.05], turn: [0.3, 0.2, -0.25], bone: h },
-    // Flat cap with seams, a peak and a button.
+    // Ears have an inside.
+    { geo: ball(1), color: C.skinDark, at: [0.268, 0.24, 0.008], scale: [0.02, 0.036, 0.026], smooth: true, bone: h },
+    { geo: ball(1), color: C.skinDark, at: [-0.268, 0.24, 0.008], scale: [0.02, 0.036, 0.026], smooth: true, bone: h },
+    // Ginger hair under the cap: one mass and a few locks.
+    { geo: rough(ball(3), 0.02, 2), color: C.hair, at: [0, 0.275, -0.035], scale: [0.262, 0.215, 0.23], soft: true, bone: h },
+    ...[1, -1].flatMap((s): Part[] => [
+      { geo: ball(), color: C.hair, at: [s * 0.226, 0.285, 0.06], scale: [0.036, 0.085, 0.05], turn: [0.15, 0, 0], smooth: true, bone: h },
+      { geo: ball(), color: C.hair, at: [s * 0.13, 0.125, -0.165], scale: [0.085, 0.08, 0.075], turn: [0.4, 0, s * 0.35], smooth: true, bone: h },
+    ]),
+    { geo: ball(), color: C.hair, at: [0, 0.115, -0.185], scale: [0.095, 0.085, 0.075], turn: [0.45, 0, 0], smooth: true, bone: h },
+    { geo: ball(), color: C.hair, at: [0.07, 0.398, 0.205], scale: [0.07, 0.032, 0.045], turn: [0.3, 0.2, -0.3], smooth: true, bone: h },
+    { geo: ball(1), color: C.hair, at: [0.005, 0.4, 0.222], scale: [0.045, 0.026, 0.034], turn: [0.3, 0, 0.25], smooth: true, bone: h },
+    // Flat cap with seams, a band, a peak and a button.
     {
-      geo: new THREE.SphereGeometry(1, 16, 6, 0, 6.283, 0, HALF * 1.12), color: C.yellow,
-      at: [0, 0.385, -0.01], scale: [0.3, 0.145, 0.295], turn: [0.1, 0, 0], bone: h,
+      geo: new THREE.SphereGeometry(1, 28, 9, 0, 6.283, 0, HALF * 1.12), color: C.yellow,
+      at: [0, 0.385, -0.01], scale: [0.3, 0.145, 0.295], turn: [0.1, 0, 0], soft: true, bone: h,
     },
-    { geo: tube(0.262, 0.257, 0.05, 16), color: "#e0a10f", at: [0, 0.382, 0.004], turn: [0.1, 0, 0], smooth: true, bone: h },
-    { geo: ball(1), color: C.red, at: [0, 0.535, -0.02], scale: [0.034, 0.026, 0.034], smooth: true, bone: h },
-    {
-      geo: new THREE.SphereGeometry(1, 14, 4, 0, 6.283, 0, HALF), color: "#f3b41c",
-      at: [0, 0.362, 0.2], scale: [0.185, 0.034, 0.155], turn: [0.2, 0, 0], smooth: true, bone: h,
-    },
+    { geo: tube(0.262, 0.257, 0.05, 28), color: "#e0a10f", at: [0, 0.382, 0.004], turn: [0.1, 0, 0], smooth: true, bone: h },
+    { geo: ball(), color: C.red, at: [0, 0.535, -0.02], scale: [0.034, 0.026, 0.034], smooth: true, bone: h },
+    { geo: pillow(0.37, 0.036, 0.36, 0.9, 0.6, 26, 6), color: "#f3b41c", at: [0, 0.366, 0.185], turn: [0.2, 0, 0], soft: true, bone: h },
   ];
   for (let i = 0; i < 4; i++)
     parts.push({
-      geo: new THREE.TorusGeometry(1, 0.012, 4, 14, Math.PI), color: "#e0a10f",
+      geo: new THREE.TorusGeometry(1, 0.011, 5, 26, Math.PI), color: "#e0a10f",
       at: [0, 0.387, -0.01], scale: [0.303, 0.148, 0.298], turn: [0.1, i * (Math.PI / 4), 0], bone: h,
     });
   return parts;
@@ -80,14 +84,20 @@ function torso(): Part[] {
   const c = B.chest;
   const parts: Part[] = [
     { geo: ball(3), color: C.vest, at: [0, 0.23, 0], scale: [0.215, 0.255, 0.158], smooth: true, bone: c },
-    { geo: tube(0.198, 0.206, 0.13, 16), color: C.vest, at: [0, 0.07, 0], scale: [1, 1, 0.76], smooth: true, bone: c },
-    { geo: tube(0.211, 0.211, 0.045, 16), color: C.vestDark, at: [0, 0.025, 0], scale: [1, 1, 0.76], smooth: true, bone: c },
+    { geo: tube(0.198, 0.206, 0.12, 24), color: C.vest, at: [0, 0.085, 0], scale: [1, 1, 0.76], smooth: true, bone: c },
+    { geo: tube(0.211, 0.211, 0.045, 24), color: C.vestDark, at: [0, 0.042, 0], scale: [1, 1, 0.76], smooth: true, bone: c },
     { geo: tube(0.09, 0.115, 0.07, 12), color: C.shirt, at: [0, 0.455, 0.004], smooth: true, bone: c },
     // Collar and the open neck of the vest.
-    { geo: box(0.085, 0.022, 0.06), color: C.shirt, at: [0.056, 0.44, 0.1], turn: [0.65, 0.35, -0.5], bone: c },
-    { geo: box(0.085, 0.022, 0.06), color: C.shirt, at: [-0.056, 0.44, 0.1], turn: [0.65, -0.35, 0.5], bone: c },
+    { geo: slab(0.1, 0.024, 0.066, 0.011, 2), color: C.white, at: [0.056, 0.446, 0.1], turn: [0.65, 0.35, -0.5], smooth: true, bone: c },
+    { geo: slab(0.1, 0.024, 0.066, 0.011, 2), color: C.white, at: [-0.056, 0.446, 0.1], turn: [0.65, -0.35, 0.5], smooth: true, bone: c },
     { geo: new THREE.ConeGeometry(0.066, 0.13, 3), color: C.shirt, at: [0, 0.375, 0.118], turn: [Math.PI - 0.42, 0, 0], scale: [1, 1, 0.36], bone: c },
-    { geo: box(0.036, 0.09, 0.016), color: C.red, at: [0, 0.385, 0.142], turn: [-0.35, 0, 0], bone: c },
+    // Ribbed edge of the neck, meets in a V.
+    { geo: pipe([[0.1, 0.44, 0.075], [0.066, 0.385, 0.125], [0.012, 0.305, 0.155]], 0.011, 8, 6), color: C.vestDark, smooth: true, bone: c },
+    { geo: pipe([[-0.1, 0.44, 0.075], [-0.066, 0.385, 0.125], [-0.012, 0.305, 0.155]], 0.011, 8, 6), color: C.vestDark, smooth: true, bone: c },
+    // Bow tie.
+    { geo: pillow(0.06, 0.05, 0.03, 0.6, 0.7, 12, 6), color: C.red, at: [0.032, 0.425, 0.142], turn: [-0.3, 0.2, 0.12], soft: true, bone: c },
+    { geo: pillow(0.06, 0.05, 0.03, 0.6, 0.7, 12, 6), color: C.red, at: [-0.032, 0.425, 0.142], turn: [-0.3, -0.2, -0.12], soft: true, bone: c },
+    { geo: ball(1), color: C.red, at: [0, 0.424, 0.152], scale: [0.016, 0.018, 0.014], smooth: true, bone: c },
   ];
   // Argyle: rows of diamonds that follow the belly.
   for (const [row, y] of [[0, 0.265], [1, 0.155]] as const)
@@ -101,10 +111,23 @@ function torso(): Part[] {
     }
   parts.push(
     { geo: ball(), color: C.trousers, scale: [0.205, 0.13, 0.165], smooth: true, bone: B.hips },
-    { geo: tube(0.206, 0.206, 0.036, 16), color: "#6b432b", at: [0, 0.052, 0], scale: [1, 1, 0.78], smooth: true, bone: B.hips },
-    { geo: box(0.055, 0.045, 0.02), color: C.yellow, at: [0, 0.052, 0.163], bone: B.hips },
+    { geo: tube(0.211, 0.209, 0.038, 24), color: "#6b432b", at: [0, 0.03, 0], scale: [1, 1, 0.8], smooth: true, bone: B.hips },
+    { geo: slab(0.058, 0.048, 0.02, 0.008), color: C.yellow, at: [0, 0.03, 0.168], smooth: true, bone: B.hips },
+    { geo: slab(0.032, 0.024, 0.022, 0.005), color: "#6b432b", at: [0, 0.03, 0.169], smooth: true, bone: B.hips },
   );
   return parts;
+}
+
+/** Closed hand around something that lies along y, the thumb is on the side of `s`. */
+function palm(color: string, dark: string, s: number, bone: number): Part[] {
+  return [
+    { geo: pillow(0.082, 0.1, 0.07, 0.75, 0.75, 14, 8), color, at: [0, -0.005, -0.006], soft: true, bone },
+    ...[0.034, 0.011, -0.012, -0.034].map((y): Part => ({
+      geo: new THREE.CapsuleGeometry(0.0125, 0.05, 3, 8), color, at: [-s * 0.004, y, 0.036], turn: [0, 0, HALF], smooth: true, bone,
+    })),
+    ...[0.0225, 0, -0.023].map((y): Part => ({ geo: slab(0.05, 0.003, 0.006, 0.001), color: dark, at: [-s * 0.004, y, 0.046], smooth: true, bone })),
+    { geo: new THREE.CapsuleGeometry(0.0145, 0.034, 3, 8), color, at: [s * 0.036, 0.022, 0.022], turn: [0.35, 0, s * 0.45], smooth: true, bone },
+  ];
 }
 
 function limbs(): Part[] {
@@ -119,8 +142,7 @@ function limbs(): Part[] {
       { geo: ball(1), color: C.skin, scale: 0.05, smooth: true, bone: fore },
       { geo: tube(0.049, 0.039, lower * 0.95, 9), color: C.skin, at: [0, -lower * 0.48, 0], smooth: true, bone: fore },
       ...(glove ? [{ geo: tube(0.046, 0.044, 0.05, 9), color: C.white, at: [0, -lower * 0.86, 0], smooth: true, bone: fore } as Part] : []),
-      { geo: ball(), color: glove ? C.white : C.skin, scale: [0.055, 0.06, 0.05], smooth: true, bone: hand },
-      { geo: ball(1), color: glove ? C.white : C.skin, at: [0.03, 0.02, 0.03], scale: [0.02, 0.036, 0.02], smooth: true, bone: hand },
+      ...palm(glove ? C.white : C.skin, glove ? "#dfe8e2" : C.skinDark, glove ? 1 : -1, hand),
     );
   for (const [leg, low, foot] of [[B.thighL, B.shinL, B.footL], [B.thighR, B.shinR, B.footR]] as const)
     parts.push(
@@ -132,30 +154,27 @@ function limbs(): Part[] {
       { geo: tube(0.066, 0.046, shin * 0.68, 11), color: C.sock, at: [0, -shin * 0.62, 0], smooth: true, bone: low },
       { geo: tube(0.0655, 0.0625, 0.022, 11), color: C.white, at: [0, -shin * 0.49, 0], smooth: true, bone: low },
       { geo: tube(0.0615, 0.0585, 0.022, 11), color: C.white, at: [0, -shin * 0.66, 0], smooth: true, bone: low },
-      { geo: ball(), color: C.shoe, at: [0, -0.02, 0.045], scale: [0.062, 0.052, 0.115], smooth: true, bone: foot },
-      { geo: ball(), color: C.white, at: [0, -0.018, 0.095], scale: [0.0635, 0.05, 0.05], smooth: true, bone: foot },
-      { geo: ball(1), color: C.shoe, at: [0, -0.012, 0.135], scale: [0.05, 0.042, 0.034], smooth: true, bone: foot },
-      { geo: box(0.115, 0.022, 0.23), color: C.shirt, at: [0, -0.064, 0.045], bone: foot },
+      // Two-tone shoes with laces, a heel and a welt.
+      { geo: pillow(0.122, 0.125, 0.2, 0.8, 0.75, 18, 8), color: C.shoe, at: [0, -0.012, 0.01], soft: true, bone: foot },
+      { geo: pillow(0.128, 0.088, 0.17, 0.8, 0.75, 18, 8), color: C.white, at: [0, -0.028, 0.095], soft: true, bone: foot },
+      { geo: pillow(0.122, 0.074, 0.075, 0.8, 0.75, 16, 8), color: C.shoe, at: [0, -0.034, 0.151], soft: true, bone: foot },
+      { geo: pillow(0.14, 0.026, 0.286, 0.72, 0.4, 22, 4), color: "#4b2c1c", at: [0, -0.063, 0.052], soft: true, bone: foot },
+      { geo: slab(0.1, 0.02, 0.08, 0.008), color: "#4b2c1c", at: [0, -0.068, -0.045], smooth: true, bone: foot },
+      ...[0.062, 0.084, 0.106].map((z, i): Part => ({ geo: slab(0.056, 0.007, 0.008, 0.003), color: C.shoe, at: [0, 0.018 - i * 0.0065, z], turn: [0.3, 0, 0], smooth: true, bone: foot })),
     );
   return parts;
 }
 
 /** Clubs point down along −y from the hands. The toe looks to +z, the face to +x. */
 function clubs(): Part[] {
-  const at = (x: number, y: number, z: number): XYZ => [x, y, z];
   return [
-    { geo: tube(0.0165, 0.0125, 0.25, 7), color: C.ink, at: at(0, -0.02, 0), smooth: true, bone: B.grip },
-    { geo: tube(0.018, 0.018, 0.02, 7), color: C.red, at: at(0, 0.105, 0), smooth: true, bone: B.grip },
+    { geo: turned([[0, -0.15], [0.0125, -0.15], [0.0135, -0.05], [0.0165, 0.09], [0.0185, 0.1], [0.0185, 0.113], [0.012, 0.12], [0, 0.12]], 12), color: C.ink, soft: true, bone: B.grip },
+    { geo: tube(0.0192, 0.0192, 0.012, 12), color: C.red, at: [0, 0.103, 0], smooth: true, bone: B.grip },
+    { geo: tube(0.0145, 0.0138, 0.01, 12), color: C.red, at: [0, -0.146, 0], smooth: true, bone: B.grip },
     // One metre long, stretched to the length of each club.
-    { geo: tube(0.0095, 0.0075, 1, 6), color: C.metal, at: at(0, -0.5, 0), smooth: true, bone: B.shaft },
-    { geo: ball(), color: C.red, at: at(-0.03, 0.036, 0.035), scale: [0.066, 0.036, 0.062], smooth: true, bone: B.driver },
-    { geo: box(0.018, 0.05, 0.105), color: C.ink, at: at(0.03, 0.03, 0.035), bone: B.driver },
-    { geo: tube(0.013, 0.011, 0.07, 6), color: C.ink, at: at(0, 0.055, 0), bone: B.driver },
-    { geo: box(0.016, 0.052, 0.09), color: C.metal, at: at(0.004, 0.03, 0.036), turn: [-0.14, 0, 0.3], bone: B.iron },
-    { geo: box(0.022, 0.014, 0.088), color: C.metalDark, at: at(0.002, 0.008, 0.036), bone: B.iron },
-    { geo: tube(0.012, 0.01, 0.07, 6), color: C.metalDark, at: at(0, 0.05, 0), bone: B.iron },
-    { geo: box(0.042, 0.032, 0.135), color: C.ink, at: at(0, 0.02, 0.02), bone: B.putter },
-    { geo: box(0.05, 0.014, 0.03), color: C.yellow, at: at(-0.006, 0.034, 0.02), bone: B.putter },
+    { geo: tube(0.0095, 0.0078, 1, 8), color: C.metal, at: [0, -0.5, 0], smooth: true, bone: B.shaft },
+    ...hoselParts().map((p) => ({ ...p, bone: B.hosel })),
+    ...HEADS.flatMap((h) => headParts[h]().map((p) => ({ ...p, bone: B[h] }))),
   ];
 }
 

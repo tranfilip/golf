@@ -22,6 +22,7 @@ const courses = index as CourseSummary[];
 
 type Saved = { best: Record<string, Best>; rounds: Record<string, Round | null> };
 
+/** The whole card is one link, the button in it only shows what happens. */
 function CourseCard({ course, best, round }: { course: CourseSummary; best?: Best; round?: Round | null }) {
   const { t, count } = useText();
   const going = isStarted(round ?? null);
@@ -30,9 +31,10 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
   const href = `/hra/${course.id}`;
   return (
     <article className="course">
-      <Link className="course-img" href={href} tabIndex={-1} aria-hidden="true">
+      <Link className="course-link" href={href} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`} />
+      <div className="course-img">
         <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 600px) 400px, 34vw" />
-      </Link>
+      </div>
       <div className="course-body">
         <h3>{course.name}</h3>
         <p className="course-meta">
@@ -55,9 +57,7 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
               </strong>
             )}
           </p>
-          <Link className="btn" href={href} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`}>
-            {t(going ? "home.continue" : "home.play")}
-          </Link>
+          <span className="btn" aria-hidden="true">{t(going ? "home.continue" : "home.play")}</span>
         </div>
       </div>
     </article>

@@ -43,29 +43,51 @@ a { color: inherit; }
 
 /* ---- shared controls ------------------------------------------------------ */
 
+/*
+ * Everything that can be pressed is a flat plate with an edge below it. A mouse lifts the plate a little,
+ * a press pushes it down to its edge. `data-pressed` comes from ui/Press.tsx and works for fingers and keys too.
+ */
+.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course {
+  --edge: var(--line); --h: 4px; --up: 0px; --ring: 0 0 0 0 var(--white);
+  transform: translateY(calc(0px - var(--up)));
+  box-shadow: var(--ring), 0 calc(var(--h) + var(--up)) 0 var(--edge);
+  transition: transform 0.12s, box-shadow 0.12s, background-color 0.12s;
+}
+.icon-btn, .club, .choice-row button { --h: 3px; }
+/* Pushed in: one pixel of the edge is left. It goes down at once and comes back softly. */
+:is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):not(:disabled)[data-pressed], .btn.held {
+  --up: calc(1px - var(--h)) !important;
+  transition-duration: 0.04s;
+}
+:is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):focus-visible { --ring: 0 0 0 3px var(--white); outline-offset: 3px; }
+
 .btn {
+  --face: var(--yellow); --dark: #f5b70d; --edge: var(--yellow-edge);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 48px; padding: 0 22px 2px;
-  border-radius: var(--r-btn);
-  background: var(--yellow); box-shadow: 0 4px 0 var(--yellow-edge);
+  border-radius: var(--r-btn); background: var(--face);
   font: 800 21px/1 var(--head); text-decoration: none; text-align: center;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
-.btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--yellow-edge); }
-.btn.plain { background: var(--mist); box-shadow: 0 4px 0 var(--line); }
-.btn.plain:active { box-shadow: 0 1px 0 var(--line); }
-.btn.danger, .btn.stop { background: var(--red); color: var(--white); box-shadow: 0 4px 0 var(--red-edge); }
-.btn.danger:active, .btn.stop:active { box-shadow: 0 1px 0 var(--red-edge); }
+.btn.plain { --face: var(--mist); --dark: #dcebe0; --edge: var(--line); }
+.btn.danger, .btn.stop { --face: var(--red); --dark: #d23d25; --edge: var(--red-edge); color: var(--white); }
+.btn[data-pressed], .btn.held { background: var(--dark); }
 .btn.wide { width: 100%; min-height: 54px; font-size: 24px; }
 
 .icon-btn {
   display: grid; place-items: center; width: 48px; height: 46px; flex: none;
-  border-radius: var(--r-btn); background: var(--white); box-shadow: 0 3px 0 var(--line);
+  border-radius: var(--r-btn); background: var(--white);
   touch-action: manipulation;
 }
-.icon-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line); }
-.icon-btn[aria-pressed="true"] { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-edge); }
-.icon-btn:disabled { color: #9db1a7; }
+.icon-btn:not(:disabled)[data-pressed] { background: var(--mist); }
+.icon-btn[aria-pressed="true"] { --edge: var(--yellow-edge); background: var(--yellow) !important; }
+.icon-btn:disabled { color: #9db1a7; cursor: default; }
+
+@media (hover: hover) {
+  :is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):not(:disabled, .held):hover { --up: 1px; }
+  .btn:not(:disabled, .held):hover { background: var(--dark); }
+  .icon-btn:not(:disabled):hover { background: var(--mist); }
+}
 
 .bar {
   appearance: none; display: block; width: 100%; height: 12px; border: 0;
@@ -76,7 +98,7 @@ a { color: inherit; }
 .bar::-moz-progress-bar { background: var(--yellow); border-radius: 6px; }
 
 .credit { font-size: 13px; color: var(--ink); text-decoration: none; }
-.credit:hover { text-decoration: underline; }
+.credit:is(:hover, :active) { text-decoration: underline; }
 
 /* ---- home ----------------------------------------------------------------- */
 
@@ -104,7 +126,9 @@ a { color: inherit; }
 .search input::placeholder { color: var(--ink-soft); opacity: 1; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search input:focus-visible { outline-offset: -3px; }
-.search button { display: grid; place-items: center; width: 48px; height: 48px; margin-left: -48px; border-radius: var(--r-btn); }
+.search button { display: grid; place-items: center; width: 48px; height: 48px; margin-left: -48px; border-radius: var(--r-btn); transition: transform 0.12s; }
+.search button[data-pressed] { transform: translateY(2px); color: var(--ink-soft); }
+.search button:focus-visible { outline-offset: -4px; }
 
 .regions { padding: 0 var(--right) calc(var(--bottom) + 16px) var(--left); }
 .region { padding-top: 18px; }
@@ -113,7 +137,17 @@ a { color: inherit; }
 .nothing { max-width: 34ch; font-size: 17px; font-weight: 700; }
 .nothing:not(:empty) { padding: 24px 2px; }
 
-.course { display: grid; grid-template-columns: 32% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); overflow: hidden; }
+/* The card is one big link. It moves as a whole and takes its button with it. */
+.course { position: relative; display: grid; grid-template-columns: 32% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); overflow: hidden; }
+.course-link { position: absolute; z-index: 1; inset: 0; border-radius: inherit; outline: none; }
+.course:has(.course-link:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
+.course:has(.course-link:focus-visible) .btn { background: var(--dark); }
+.course[data-pressed] { --up: -3px !important; background: #f6faf7; transition-duration: 0.04s; }
+.course[data-pressed] .btn { --up: -3px; background: var(--dark); transition-duration: 0.04s; }
+@media (hover: hover) {
+  .course:hover { --up: 3px; }
+  .course:not([data-pressed]):hover .btn { --up: 1px; background: var(--dark); }
+}
 .course-img { position: relative; background: var(--grass-dark); }
 .course-img img { object-fit: cover; }
 .course-body { display: flex; flex-direction: column; padding: 11px 13px 14px 14px; min-width: 0; }
@@ -206,6 +240,8 @@ a { color: inherit; }
 .canvas, .touch, .labels, .hud { position: absolute; inset: 0; }
 .touch { touch-action: none; cursor: grab; }
 .touch:active { cursor: grabbing; }
+.play:is([data-phase="line"], [data-phase="power"], [data-phase="intro"], [data-phase="travel"], [data-phase="leave"]) .touch { cursor: pointer; }
+.play:is([data-phase="locked"], [data-phase="tap"], [data-phase="swing"], [data-phase="flight"], [data-phase="pause"], [data-phase="holed"], [data-phase="done"]) .touch { cursor: default; }
 .labels, .hud { pointer-events: none; }
 .hud button, .hud a { pointer-events: auto; }
 
@@ -250,39 +286,46 @@ a { color: inherit; }
 .toast strong { font: 800 23px/1 var(--head); }
 .toast p { font-size: 15px; line-height: 1.25; margin-top: 3px; }
 
-.skip { position: absolute; bottom: calc(var(--bottom) + 28px); left: 50%; transform: translateX(-50%); padding: 9px 18px 10px; border-radius: 12px; background: var(--white); font: 700 19px/1 var(--head); }
+.skip { --face: var(--white) !important; position: absolute; bottom: calc(var(--bottom) + 28px); left: 0; right: 0; width: max-content; margin: 0 auto; min-height: 44px; }
 
 .controls {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%);
   width: min(520px, calc(100% - var(--left) - var(--right)));
 }
-.controls.idle .controls-row { visibility: hidden; }
+/* The button that ended the stroke is still seen going down. */
+.controls.idle .controls-row { visibility: hidden; transition: visibility 0s 0.16s; }
 /* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
 .controls.idle .slot { opacity: 0; transition: opacity 0.3s 0.9s; }
 .hint { width: max-content; max-width: 100%; margin: 0 auto 32px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
 
 /* Clubs, or one of the two gauges. All of them are equally high, so nothing jumps between the taps. */
-.slot { display: grid; align-items: end; height: 56px; }
-.clubs { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
+.slot { display: grid; align-items: end; height: 59px; }
+.clubs { display: flex; gap: 6px; padding: 2px 0 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
 .clubs::-webkit-scrollbar { display: none; }
-.club { position: relative; flex: none; min-width: 61px; height: 52px; padding: 0 7px 2px; border-radius: 12px; background: var(--white); box-shadow: 0 3px 0 var(--line); text-align: center; touch-action: pan-x; }
+.club { position: relative; flex: none; min-width: 61px; height: 52px; padding: 0 7px 2px; border-radius: 12px; background: var(--white); text-align: center; touch-action: pan-x; }
 .club strong { display: block; font: 800 22px/1 var(--head); }
 .club span { display: block; margin-top: 3px; font: 700 14.5px/1 var(--head); color: var(--ink-soft); white-space: nowrap; }
 .club .icon { position: absolute; top: 3px; right: 3px; color: var(--red); }
-.club[aria-checked="true"] { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-edge); }
+.club[data-pressed] { background: var(--mist); }
+.club[aria-checked="true"] { --edge: var(--yellow-edge); background: var(--yellow); }
 .club[aria-checked="true"] span { color: var(--ink); }
-.club:focus-visible { outline-offset: -3px; }
+.club:focus-visible { --ring: 0 0 0 0 var(--white) !important; outline-offset: -3px !important; }
+@media (hover: hover) {
+  .club:not([aria-checked="true"]):hover { background: var(--mist); }
+}
 
 .gauge { position: relative; padding: 5px; border-radius: 12px; background: var(--ink); }
 .gauge-track { position: relative; height: 38px; border-radius: 8px; overflow: hidden; background: var(--sand); }
 .gauge-track i { position: absolute; top: 0; bottom: 0; }
 .gauge-track b { position: absolute; top: 50%; transform: translate(-50%, -50%); font: 800 16px/1 var(--head); white-space: nowrap; }
-.gauge.sway .fair { left: 42%; width: 16%; background: var(--grass); }
-.gauge.sway .edge { width: 17%; background: var(--red); }
-.gauge.sway .left { left: 0; }
-.gauge.sway .right { right: 0; }
-.gauge.sway .at-left { left: 29.5%; }
-.gauge.sway .at-right { left: 70.5%; }
+.gauge.sway .gauge-track { display: flex; }
+.gauge.sway i { position: relative; flex: none; display: grid; place-items: center; font: 800 16px/1 var(--head); white-space: nowrap; background: var(--sand); }
+.gauge.sway .straight { background: var(--grass); }
+.gauge.sway :is(.wildLeft, .wildRight) { background: var(--red); color: var(--white); }
+/* Direction is locked: the zone that was hit keeps its colour and gets a white frame, the others step back. */
+.gauge.sway.stopped i:not(.hit) { background: #3f5a52; color: #a9bdb3; }
+.gauge.sway i.hit { box-shadow: inset 0 0 0 3px var(--white); border-radius: 8px; }
+.gauge.sway i.hit:not(.wildLeft, .wildRight) { color: var(--ink); }
 .gauge.power .light { left: 0; background: var(--sand); }
 .gauge.power .full { background: var(--grass); }
 .gauge.power .over { background: var(--red); }
@@ -290,17 +333,31 @@ a { color: inherit; }
 .gauge-fill { position: absolute; top: 0; bottom: 0; left: 0; background: rgb(23 50 44 / 0.2); }
 .gauge-rail { position: absolute; inset: 0 5px; }
 .gauge-needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; border: 2px solid var(--ink); border-radius: 4px; background: var(--white); }
+.gauge-tag {
+  position: absolute; bottom: calc(100% + 9px); padding: 6px 13px 8px; border-radius: 10px; transform: translateX(-50%);
+  background: var(--sand); color: var(--ink); font: 800 23px/1 var(--head); white-space: nowrap; animation: tag 0.22s;
+}
+.gauge-tag.straight { background: var(--grass); }
+.gauge-tag:is(.wildLeft, .wildRight) { background: var(--red); color: var(--white); }
+@keyframes tag { 0% { transform: translate(-50%, 12px) scale(0.7); } 70% { transform: translate(-50%, -2px) scale(1.06); } }
 .gauge-mark { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; background: var(--ink); }
 .gauge-mark .icon { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--white); color: var(--red); }
 
 .controls-row { display: flex; gap: 10px; margin-top: 10px; }
-.club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); }
+.club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); }
+.club-panel:not(.cancel) { box-shadow: 0 4px 0 var(--line); }
 .club-panel strong { font: 800 24px/1 var(--head); white-space: nowrap; }
 .club-panel span { margin-top: 4px; font-size: 14px; line-height: 1.15; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.club-panel.cancel { flex: none; width: 64px; align-items: center; padding: 0; }
+.club-panel.cancel { flex: none; width: 64px; align-items: center; padding: 0; touch-action: manipulation; }
+.club-panel.cancel[data-pressed] { background: var(--mist); }
+.club-panel.cancel:disabled { color: #9db1a7; cursor: default; }
+@media (hover: hover) {
+  .club-panel.cancel:not(:disabled):hover { background: var(--mist); }
+}
 .swing { min-width: 124px; height: 64px; font-size: 28px; border-radius: var(--r-panel); }
 .swing.long { flex: 1; }
-.swing:disabled { background: var(--mist); box-shadow: 0 4px 0 var(--line); }
+.swing:disabled { --face: var(--mist); --edge: var(--line); }
+.swing.held { cursor: default; }
 
 .credit.on-map { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 9px); font-size: 11px; line-height: 1; padding: 2px 5px 3px; border-radius: 5px; background: var(--white); }
 
@@ -361,14 +418,21 @@ a { color: inherit; }
 .sheet-body { display: flex; flex-direction: column; max-height: calc(100dvh - var(--top) - var(--bottom)); background: var(--white); border-radius: var(--r-panel); overflow: hidden; }
 .sheet-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 16px 12px 20px; }
 .sheet-head h2 { font-size: 34px; }
-.sheet-head .icon-btn { background: var(--mist); }
+.sheet-head .icon-btn:not(:hover, [data-pressed]) { background: var(--mist); }
+.sheet-head .icon-btn:is(:hover, [data-pressed]) { background: #dcebe0 !important; }
 .sheet-scroll { overflow-y: auto; padding: 0 20px 22px; overscroll-behavior: contain; }
 .sheet-sub { margin-bottom: 12px; color: var(--ink-soft); font-weight: 700; }
 .choice { margin-bottom: 18px; }
 .choice legend { padding: 0; margin-bottom: 7px; font-weight: 700; }
 .choice-row { display: flex; gap: 8px; }
-.choice-row button { flex: 1; min-height: 48px; border-radius: 12px; background: var(--mist); font-weight: 700; }
-.choice-row button[aria-pressed="true"] { background: var(--ink); color: var(--white); }
+.choice-row button { flex: 1; min-height: 46px; margin-bottom: 3px; border-radius: 12px; background: var(--mist); font-weight: 700; touch-action: manipulation; }
+.choice-row button[data-pressed] { background: #dcebe0; }
+.choice-row button[aria-pressed="true"] { --edge: #0a1d19; background: var(--ink); color: var(--white); }
+.choice .note { margin-top: 5px; }
+@media (hover: hover) {
+  .choice-row button:hover { background: #dcebe0; }
+  .choice-row button[aria-pressed="true"]:hover { background: #21443c; }
+}
 .stack { display: grid; gap: 14px; margin: 24px 0 6px; }
 .stack.row { grid-template-columns: 1fr 1fr; }
 .note { font-size: 14px; color: var(--ink-soft); }
@@ -437,6 +501,8 @@ a { color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course { transition: none; }
+  .gauge-tag { animation: none; }
   .loading-hole span { animation-duration: 3s; }
   .feat b { animation: none; }
 }

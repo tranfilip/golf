@@ -24,6 +24,10 @@ export type Terrain = {
   ribbons: FlatMesh;
   /** Height of the drawn facets, which differ slightly from the smooth ground. */
   heightAt(x: number, y: number): number;
+  /** Same with the strips of paths on top, that is where a ball lies. */
+  topAt(x: number, y: number): number;
+  /** Where feet and wheels stand: on the ground, on a path or on the deck of a bridge. */
+  floorAt(x: number, y: number): number;
 };
 
 /** Bytes hold metres from the bank: (metres + 2) * SHORE_SCALE. Row 0 is the south edge. */
@@ -293,14 +297,43 @@ export function buildTerrain(world: HoleWorld): Terrain {
     return world.height(x, y);
   };
 
+  const strips = world.paths.map(({ line, box }, rank) => ({ line, box, lift: liftOf(rank), half: line.w / 2 }));
+  const topAt = (x: number, y: number): number => {
+    let lift = 0;
+    for (const s of strips) {
+      const [x0, y0, x1, y1] = s.box;
+      const r = s.half + 0.2;
+      if (s.lift <= lift || x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) continue;
+      lift = Math.max(lift, s.lift * smoothstep((s.half + 0.12 - distToPath(x, y, s.line.p, false)) / 0.16));
+    }
+    return heightAt(x, y) + lift;
+  };
+  const floorAt = (x: number, y: number): number => {
+    let floor = topAt(x, y);
+    for (const b of world.bridges) {
+      const [dx, dy] = [x - b.x, y - b.y];
+      const f = Math.abs(dx * Math.cos(b.yaw) + dy * Math.sin(b.yaw)) - b.len / 2;
+      const s = Math.abs(-dx * Math.sin(b.yaw) + dy * Math.cos(b.yaw));
+      if (f > BRIDGE_RAMP || s > b.w / 2 + 0.56) continue;
+      const deck = b.z + 0.05;
+      floor = Math.max(floor, f <= 0 ? deck : b.flat ? floor : deck - (deck - floor) * Math.min(1, f / BRIDGE_RAMP));
+    }
+    return floor;
+  };
+
   return {
     land: { ...finish(land, landColor), mow: Float32Array.from(mow) },
     water: { ...finish(water, waterColor), calm: Float32Array.from(calm) },
     shore: shoreMap(world),
     ribbons: ribbons(world, heightAt),
-    heightAt,
+    heightAt, topAt, floorAt,
   };
 }
+
+/** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
+export const BRIDGE_RAMP = 1.7;
+/** Overlapping strips would flicker, so each lies a hair above the one before. */
+const liftOf = (rank: number) => 0.06 + (rank % 9) * 0.004;
 
 function shoreMap(world: HoleWorld): ShoreMap {
   const [x0, y0, x1, y1] = world.view;
@@ -345,16 +378,15 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
   const col: number[] = [];
   const [x0, y0, x1, y1] = world.view;
   const rails = world.course.lines.filter((l) => l.k === "rail");
-  const lines = [...world.paths.map((p) => p.line), ...rails].filter((l) => {
+  const lines = [...world.paths.map((p) => p.line), ...rails].map((l, rank) => ({ l, rank })).filter(({ l }) => {
     const b = ringBox(l.p);
     return b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   });
-  lines.forEach((l, rank) => {
+  lines.forEach(({ l, rank }) => {
     const pts = resample(l.p, l.k === "path" ? 2.4 : 3.6, false);
     const half = l.w / 2;
     const cuts = [-half, -half + Math.min(0.32, l.w * 0.13), 0, half - Math.min(0.32, l.w * 0.13), half];
-    // Overlapping strips would flicker, so each lies a hair above the one before.
-    const lift = 0.06 + (rank % 9) * 0.004;
+    const lift = liftOf(rank);
     let prev: Vec2[] | null = null;
     pts.forEach((p, i) => {
       const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;

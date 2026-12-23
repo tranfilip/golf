@@ -384,7 +384,7 @@ export class HoleWorld {
   /** Way for the cart: along paths where that is not a long detour, around greens, sand, trees and water. */
   drivingWay(from: Vec2, to: Vec2): Vec2[] {
     this.drive ??= new Nav(this.box, 2.5, 0.9, (x, y) =>
-      this.deckAt(x, y) !== null ? 1 : Math.max(this.price(x, y), this.waterDistance(x, y) < 1.1 ? BLOCKED * 1.5 : 0));
+      this.deckAt(x, y) !== null ? 1 : Math.max(this.price(x, y), this.waterDistance(x, y) < 1.6 ? BLOCKED * 1.5 : 0));
     const lines = this.paths.map((p) => p.line);
     const way = this.drive.find(from, to);
     const kept = way.map((p, i): Vec2 => (i === 0 || i === way.length - 1 ? p : snap(p, lines, 2) ?? p));

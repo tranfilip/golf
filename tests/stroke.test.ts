@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CLUBS, type ClubId } from "../src/game/clubs.ts";
-import { dist, rng } from "../src/game/geom.ts";
-import { BallSim } from "../src/game/physics.ts";
-import { newRound, roundWind, strike } from "../src/game/rules.ts";
-import { lengthOf, overswing, POWER_MAX, powerAt, rhythmOf, swayAt } from "../src/game/stroke.ts";
+import { dist, rng, type Vec2 } from "../src/game/geom.ts";
+import { BallSim, foresee } from "../src/game/physics.ts";
+import { GIMME, isGimme, newRound, roundWind, strike, tapIn } from "../src/game/rules.ts";
+import { LOCK_HOLD, lengthOf, overswing, POWER_MAX, powerAt, rhythmOf, swayAt, ZONE, zoneOf } from "../src/game/stroke.ts";
 import { Surf, type SurfId } from "../src/game/surface.ts";
 import { windFor } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
@@ -29,6 +29,13 @@ describe("rhythm", () => {
     slower(r.map((x) => x.rise));
     expect(rhythmOf("sw", Surf.Bunker, LUCK).sway).toBeGreaterThan(rhythmOf("pw", Surf.Bunker, LUCK).sway);
   });
+  it("lets the line be read: a driver takes 1.5 to 2 s from one side to the other", () => {
+    for (const luck of [0, 0.3, 0.5, 0.99]) {
+      const { sway } = rhythmOf("driver", Surf.Fairway, luck);
+      expect(sway / 2).toBeGreaterThanOrEqual(1.5);
+      expect(sway / 2).toBeLessThanOrEqual(2);
+    }
+  });
   it("swings from the middle to both sides", () => {
     const r = rhythmOf("driver", Surf.Tee, LUCK);
     expect(swayAt(0, r)).toBeCloseTo(0);
@@ -48,6 +55,34 @@ describe("rhythm", () => {
     expect(lengthOf(POWER_MAX)).toBeLessThan(POWER_MAX);
     expect([overswing(0.9), overswing(1)]).toEqual([0, 0]);
     expect(overswing(POWER_MAX)).toBeCloseTo(1);
+  });
+});
+
+describe("a stopped line", () => {
+  it("stays on the screen for a second at least", () => expect(LOCK_HOLD).toBeGreaterThanOrEqual(1));
+  it("falls into one of five zones, the same on both sides", () => {
+    expect([0, ZONE.fair, -ZONE.fair].map(zoneOf)).toEqual(["straight", "straight", "straight"]);
+    expect([0.3, ZONE.wild, 0.9, 1].map(zoneOf)).toEqual(["hook", "hook", "wildLeft", "wildLeft"]);
+    expect([-0.3, -ZONE.wild, -0.9, -1].map(zoneOf)).toEqual(["slice", "slice", "wildRight", "wildRight"]);
+  });
+});
+
+describe("a tap-in", () => {
+  const course = loadCourse("hodkovicky");
+  it("is given up to two metres from the hole", () => {
+    const world = new HoleWorld(course, course.holes[0]);
+    const [x, y] = world.hole.pin;
+    expect(isGimme(world, [x + GIMME - 0.01, y])).toBe(true);
+    expect(isGimme(world, [x, y - GIMME - 0.01])).toBe(false);
+  });
+  it.each(course.holes.map((h) => [h.n, h] as const))("drops from all sides of hole %i", (_, hole) => {
+    const world = new HoleWorld(course, hole);
+    for (let i = 0; i < 24; i++) {
+      const [a, d] = [i * 0.77, 0.25 + ((i * 7) % 24) * (1.74 / 23)];
+      const ball: Vec2 = [hole.pin[0] + Math.cos(a) * d, hole.pin[1] + Math.sin(a) * d];
+      const l = tapIn(world, ball);
+      expect(l && foresee(world, ball, l).holed, `from ${d.toFixed(2)} m`).toBe(true);
+    }
   });
 });
 

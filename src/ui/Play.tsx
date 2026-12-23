@@ -7,14 +7,16 @@ import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf } from "
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
 import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
-import { canSkip, useGame } from "@/game/store";
+import { canSkip, isAiming, useGame } from "@/game/store";
+import { zoneOf } from "@/game/stroke";
 import { SURFACE_KEYS } from "@/game/surface";
 import { useText, type Key } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
-import { PowerGauge, strokeTap, SwayGauge } from "./Meter";
+import { PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
+import { push } from "./Press";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
@@ -56,7 +58,7 @@ export function Play({ courseId }: { courseId: string }) {
   if (error) return <Notice text={t("error.title")} action={t("error.retry")} onAction={() => void open(courseId)} />;
 
   return (
-    <main className="play">
+    <main className="play" data-phase={phase}>
       <div className="canvas">
         <GameCanvas paused={panel !== null} />
       </div>
@@ -136,6 +138,8 @@ function Touch() {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
       const g = useGame.getState();
+      // A held Enter would start the stroke and stop it at once.
+      if (e.key === "Enter" && e.repeat) return e.preventDefault();
       const fine = e.shiftKey ? 0.002 : 0.012;
       if (e.key === "ArrowLeft") g.turn(fine);
       else if (e.key === "ArrowRight") g.turn(-fine);
@@ -143,7 +147,9 @@ function Touch() {
       else if (e.key === "ArrowDown") g.changeClub(1);
       else if (e.key === "Escape") g.cancelStroke();
       else if (e.key === " ") {
+        e.preventDefault();
         if (e.repeat) return;
+        push(document.querySelector<HTMLElement>(".swing, .skip, .result .btn"));
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
         else if (g.phase === "aim") g.startStroke();
@@ -165,7 +171,7 @@ function Labels() {
   const guide = useGame((s) => s.guide);
   const phase = useGame((s) => s.phase);
   const pin = world?.hole.pin;
-  const toPin = pin && (phase === "aim" || phase === "line" || phase === "power") ? dist([live.ball.x, live.ball.y], pin) : 0;
+  const toPin = pin && isAiming(phase) ? dist([live.ball.x, live.ball.y], pin) : 0;
   return (
     <div className="labels" aria-hidden="true">
       <div className="label pin" ref={(el) => void (live.labels.pin = el)}>
@@ -187,11 +193,13 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const outcome = useGame((s) => s.outcome);
   const overview = useGame((s) => s.overview);
   const toggle = useGame((s) => s.toggleOverview);
+  const auto = useGame((s) => s.auto);
+  const skip = useGame((s) => s.skip);
   if (!course || !world || !round) return null;
   const { hole } = world;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
-  const controls = phase === "aim" || phase === "line" || phase === "power" || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed");
+  const controls = !auto && (isAiming(phase) || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed"));
   if (phase === "done") return <div className="hud"><Credit className="on-map" /></div>;
   return (
     <div className="hud">
@@ -233,7 +241,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
           </div>
         </div>
       )}
-      {canSkip(phase) && <p className="skip">{t("hud.skip")}</p>}
+      {canSkip(phase) && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
       {controls && <Controls />}
       <Credit className="on-map" />
     </div>
@@ -260,7 +268,8 @@ function Counter() {
   const world = useGame((s) => s.world);
   const shot = useGame((s) => s.shot);
   const text = useRef<HTMLElement>(null);
-  const moving = phase === "swing" || phase === "flight";
+  const auto = useGame((s) => s.auto);
+  const moving = !auto && (phase === "swing" || phase === "flight");
   useEffect(() => {
     if (!moving || !world) return;
     let raf = 0;
@@ -274,6 +283,7 @@ function Counter() {
     return () => cancelAnimationFrame(raf);
   }, [moving, world, distance]);
 
+  if (auto && (phase === "tap" || phase === "swing" || phase === "flight")) return <p className="counter" role="status">{t("hud.tap")} <strong>+1</strong></p>;
   if (moving)
     return (
       <p className="counter">
@@ -328,15 +338,6 @@ function ClubStrip() {
   );
 }
 
-/** Where the locked direction will take the ball. */
-function wayKey(sway: number, putt: boolean): Key {
-  const off = Math.abs(sway);
-  if (off < 0.1) return "way.straight";
-  if (putt) return sway > 0 ? "way.left" : "way.right";
-  if (sway > 0) return off < 0.4 ? "way.hook" : "way.hookBig";
-  return off < 0.4 ? "way.slice" : "way.sliceBig";
-}
-
 function Controls() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
@@ -354,31 +355,37 @@ function Controls() {
     : share === 100 ? t("hud.fullShot") : t("hud.lessShot", { n: share });
   const aiming = phase === "aim";
   const running = phase === "line" || phase === "power";
+  const locked = phase === "locked";
+  /** The button has done its work and stays pushed in, until the gauge or the ball takes over. */
+  const held = locked || phase === "swing";
+  const choosing = phase === "line" || locked;
   const hint: Key | null = round.scores.length > 0 ? null
     : aiming && putt ? "hud.hintPutt"
     : round.strokes > 1 ? null
     : phase === "line" ? "hud.hintLine" : phase === "power" ? "hud.hintPower"
     : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
   return (
-    <div className={`controls ${aiming || running ? "" : "idle"}`}>
+    <div className={`controls ${aiming || running || locked ? "" : "idle"}`}>
       {hint && <p className="hint">{t(hint)}</p>}
-      <div className="slot">{aiming ? <ClubStrip /> : phase === "line" ? <SwayGauge /> : <PowerGauge />}</div>
+      <div className="slot">{aiming ? <ClubStrip /> : choosing ? <SwayGauge /> : <PowerGauge />}</div>
       <div className="controls-row">
-        {phase === "line" ? (
-          <button type="button" className="club-panel cancel" onClick={cancelStroke} aria-label={t("hud.cancel")}>
+        {choosing ? (
+          <button type="button" className="club-panel cancel" disabled={locked} onClick={cancelStroke} aria-label={t("hud.cancel")}>
             <Icon name="back" />
           </button>
         ) : (
           <div className="club-panel" aria-live="polite">
-            {phase === "power" ? <strong>{t(wayKey(sway, putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
+            {phase === "power" ? <strong>{t(zoneKey(zoneOf(sway), putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
             <span>{phase === "power" ? t("hud.locked") : `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}`}</span>
           </div>
         )}
         <button
-          type="button" className={`btn swing ${running ? "stop" : ""} ${phase === "line" ? "long" : ""}`} disabled={!aiming && !running}
-          onPointerDown={() => running && strokeTap()} onClick={() => aiming && startStroke()}
+          type="button" className={`btn swing ${running || held ? "stop" : ""} ${choosing ? "long" : ""} ${held ? "held" : ""}`}
+          disabled={!aiming && !running && !held} aria-disabled={held}
+          onPointerDown={() => running && strokeTap()}
+          onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap())}
         >
-          {t(phase === "line" ? "hud.lock" : phase === "power" ? "hud.hit" : "hud.swing")}
+          {t(locked ? "hud.locked" : phase === "line" ? "hud.lock" : phase === "power" || held ? "hud.hit" : "hud.swing")}
         </button>
       </div>
     </div>

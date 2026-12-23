@@ -16,6 +16,8 @@ import { Cart } from "./Cart";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { Scenery, Stage } from "./GameCanvas";
 import { golfBall } from "./golfball";
+import { flyTee, teeHeight, teePeg } from "./lie";
+import { brightMaterial } from "./shapes";
 import { Golfer } from "./golfer/Golfer";
 import { strikeDelay } from "./golfer/pose";
 
@@ -43,10 +45,11 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
     room.current = free;
   }, [size]);
   const ball = useRef<THREE.Mesh>(null);
+  const peg = useRef<THREE.Mesh>(null);
   const kit = useMemo(() => {
     const at = world.hole.line[0];
     const { yaw, club } = advise(world, at, Surf.Tee);
-    const golfer: GolferState = { ...stance(at, yaw, club), act: "address", t: 0, club, speed: 0, mood: 1, back: 0, armed: true };
+    const golfer: GolferState = { ...stance(at, yaw, club), act: "address", t: 0, club, speed: 0, mood: 1, back: 0, armed: true, tee: teeHeight(club) * BALL_RADIUS };
     const view = golfer.face + Math.PI + PLACE.yaw;
     // The cart waits behind the golfer: metres into the picture, metres to the left, turn.
     const [deep, left, turn] = window.innerWidth > window.innerHeight * 1.1 ? [4.4, 3.4, 2.3] : [6.4, 2.7, 2.4];
@@ -54,8 +57,14 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
       x: at[0] + Math.cos(view) * deep - Math.sin(view) * left, y: at[1] + Math.sin(view) * deep + Math.cos(view) * left,
       yaw: view + turn, speed: 0, steer: 0, roll: 0,
     };
-    return { at, yaw, view, golfer, cart, delay: strikeDelay(club, POWER), ball: golfBall() };
+    return { at, yaw, view, golfer, cart, delay: strikeDelay(club, POWER), ball: golfBall(), peg: teePeg(), pegMat: brightMaterial(0.1), club };
   }, [world]);
+  useEffect(
+    () => () => {
+      for (const it of [kit.ball.geometry, kit.ball.material, kit.peg, kit.pegMat]) it.dispose();
+    },
+    [kit],
+  );
   const frames = useRef(0);
   const began = useRef(0);
 
@@ -72,16 +81,26 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
 
     // Out of sight long before it lands, so a plain parabola will do.
     const fly = k - BEAT.top - delay;
+    const ground = terrain.heightAt(at[0], at[1]);
+    const up = teeHeight(kit.club) * BALL_RADIUS;
     if (ball.current) {
       const s = Math.max(0, fly);
       ball.current.visible = fly < 3.2 || k > BEAT.end - 0.8;
       const gone = k > BEAT.end - 0.8 ? 0 : s;
       ball.current.position.set(
         at[0] + Math.cos(yaw) * 46 * gone,
-        terrain.heightAt(at[0], at[1]) + BALL_RADIUS + 17 * gone - 4.9 * gone * gone,
+        ground + up + BALL_RADIUS + 17 * gone - 4.9 * gone * gone,
         -(at[1] + Math.sin(yaw) * 46 * gone),
       );
       ball.current.scale.setScalar(BALL_RADIUS);
+    }
+    if (peg.current) {
+      peg.current.scale.setScalar(BALL_RADIUS);
+      const base = { x: at[0], y: at[1], z: ground + up, ground };
+      const away = fly > 0 && k < BEAT.end - 0.8;
+      peg.current.position.set(base.x, base.z, -base.y);
+      if (away) flyTee(peg.current, base, yaw, BALL_RADIUS, fly, kit.club === "driver");
+      else peg.current.quaternion.identity();
     }
 
     // A slow drift around the golfer, who stands in the part of the page without cards.
@@ -105,9 +124,10 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
   return (
     <>
       <Scenery world={world} terrain={terrain} />
-      <Golfer state={kit.golfer} cart={kit.cart} height={terrain.heightAt} />
-      <Cart state={kit.cart} height={terrain.heightAt} />
+      <Golfer state={kit.golfer} cart={kit.cart} floor={terrain.floorAt} />
+      <Cart state={kit.cart} floor={terrain.floorAt} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
+      <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
     </>
   );
 }
