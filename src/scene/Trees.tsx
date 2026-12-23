@@ -9,7 +9,7 @@ import { C } from "@/game/palette";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld, Tree } from "@/game/world";
-import { build, rough, type Part, type XYZ } from "./shapes";
+import { build, rough, turned, type Part, type XYZ } from "./shapes";
 import { treeMaterial } from "./wind";
 
 /** Trees closer to the hole than this get the full model. */
@@ -18,14 +18,28 @@ const MAX_NEAR = 420;
 const MAX_FAR = 1500;
 
 type Tones = readonly [string, string, string];
-const cone = (r: number, h: number, y: number, color: Tones, turn: number, sides = 7): Part => ({
-  geo: new THREE.ConeGeometry(r, h, sides), color, at: [0, y, 0], turn: [0, turn, 0],
+/** One storey of a conifer: a skirt with a thick cut rim, lighter along the edge where the light catches it. */
+const tier = (r: number, h: number, y: number, [low, mid, top]: Tones, turn: number, sides = 8): Part => ({
+  geo: turned([[0, h * 0.2], [r * 0.84, 0], [r, h * 0.05], [r * 0.93, h * 0.17], [r * 0.4, h * 0.62], [0, h]], sides),
+  color: ([, my], [, ny]) => (ny < -0.2 ? low : my < y + h * 0.15 ? top : mid), at: [0, y, 0], turn: [(turn % 0.9) * 0.05, turn, (0.4 - (turn % 0.7)) * 0.07],
 });
-const crown = (r: number, at: XYZ, color: Tones, seed: number, tall = 1, detail = 1): Part => ({
-  geo: rough(new THREE.IcosahedronGeometry(1, detail), detail ? 0.17 : 0.1, seed), color, at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
-});
-const trunk = (r: number, h: number, color: string, at: XYZ = [0, 0, 0], turn: XYZ = [0, 0, 0], sides = 6): Part => ({
-  geo: new THREE.CylinderGeometry(r * 0.68, r, h, sides), color, at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
+/** Round crown with a flat underside, dark below and light on top. */
+const crown = (r: number, at: XYZ, [low, mid, top]: Tones, seed: number, tall = 1, detail = 1): Part => {
+  const geo = rough(new THREE.IcosahedronGeometry(1, detail), detail ? 0.14 : 0.08, seed);
+  const p = geo.getAttribute("position");
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.45) p.setY(i, -0.45 + (p.getY(i) + 0.45) * 0.35);
+  return {
+    geo, at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
+    color: ([, y], [, ny]) => {
+      const lit = ((y - at[1]) / (r * tall)) * 0.55 + ny * 0.6;
+      return lit > 0.42 ? top : lit > -0.22 ? mid : low;
+    },
+  };
+};
+/** Trunk that gets wider at the root. */
+const trunk = (r: number, h: number, color: string, at: XYZ = [0, 0, 0], turn: XYZ = [0, 0, 0], sides = 7): Part => ({
+  geo: turned(turn[2] || turn[0] ? [[r, 0], [r * 0.68, h]] : [[r * 1.6, 0], [r * 1.12, 0.42], [r * 0.9, h * 0.5], [r * 0.72, h]], sides).translate(0, -h / 2, 0),
+  color, at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
 });
 const dots = (n: number, r: number, y: number, tall: number, size: number, colors: readonly string[]): Part[] =>
   Array.from({ length: n }, (_, i) => {
@@ -40,25 +54,27 @@ const dots = (n: number, r: number, y: number, tall: number, size: number, color
 
 type Look = { near: () => THREE.BufferGeometry; far: () => THREE.BufferGeometry };
 const S = C.spruce;
+const FIR = [S[0], S[2], "#66c385"] as const;
+const cone = (r: number, h: number, y: number, [low, mid, top]: Tones, turn: number, sides = 7): Part => ({
+  geo: new THREE.ConeGeometry(r, h, sides), color: ([, my], [, ny]) => (ny < -0.2 ? low : my < y ? mid : top), at: [0, y, 0], turn: [0, turn, 0],
+});
 
 /** Full model and a simple one for the distance. Sizes follow the crowns the ball can hit. */
 const LOOKS = {
   spruce: {
     near: () =>
       build([
-        trunk(0.32, 2, C.barkDark),
-        cone(2.3, 3.4, 2.9, [S[0], S[0], S[1]], 0, 8), cone(1.95, 3.1, 4.7, [S[0], S[0], S[1]], 0.5, 8),
-        cone(1.5, 2.9, 6.4, [S[0], S[1], S[1]], 1.1, 7), cone(1.02, 2.7, 8.2, [S[0], S[1], S[2]], 0.3, 6),
+        trunk(0.34, 2.2, C.barkDark),
+        tier(2.45, 3.3, 1.35, S, 0.2), tier(2.05, 3, 3.2, S, 0.65), tier(1.6, 2.8, 5, S, 1.25, 7), tier(1.1, 2.7, 6.9, S, 0.35, 7),
       ]),
-    far: () => build([trunk(0.35, 2, C.barkDark, undefined, undefined, 4), cone(2.2, 5, 3.6, [S[0], S[0], S[1]], 0, 5), cone(1.4, 4.6, 7.2, [S[0], S[1], S[2]], 0.6, 5)]),
+    far: () => build([trunk(0.35, 2, C.barkDark, undefined, undefined, 4), cone(2.3, 5, 3.6, S, 0, 5), cone(1.5, 4.6, 7.2, S, 0.6, 5)]),
   },
   fir: {
     near: () =>
       build([
-        trunk(0.28, 1.6, C.bark), cone(2.1, 2.9, 2.3, [S[0], S[1], S[2]], 0.2, 7), cone(1.6, 2.7, 4.1, [S[0], S[1], S[2]], 0.9, 7),
-        cone(1.0, 2.5, 5.9, [S[1], S[2], S[2]], 0.4, 6),
+        trunk(0.3, 1.6, C.bark), tier(2.2, 2.9, 0.85, FIR, 0.2, 7), tier(1.7, 2.6, 2.7, FIR, 0.9, 7), tier(1.1, 2.6, 4.5, FIR, 0.4, 7),
       ]),
-    far: () => build([cone(2.1, 4, 2.8, [S[0], S[1], S[2]], 0, 5), cone(1.2, 3.4, 5.6, [S[1], S[1], S[2]], 0.6, 5)]),
+    far: () => build([cone(2.1, 4, 2.8, FIR, 0, 5), cone(1.2, 3.4, 5.6, FIR, 0.6, 5)]),
   },
   pine: {
     near: () =>

@@ -4,6 +4,10 @@
  * coarser with the distance, and a Delaunay triangulation joins them. Every
  * triangle then takes the flat colour of the ground under its middle.
  *
+ * Mown grass, sand and banks are drawn by the shader from maps of distances to their
+ * edges, so their outlines and rims stay smooth however coarse the triangles are.
+ * Under water the ground goes on as a bed that can be seen through the surface.
+ *
  * The result is already in the Three.js frame: x east, y up, z south.
  */
 import Delaunator from "delaunator";
@@ -15,12 +19,16 @@ import type { HoleWorld } from "./world.ts";
 
 export type FlatMesh = { position: Float32Array; normal: Float32Array; color: Float32Array };
 export type Terrain = {
-  /** `mow` tells the shader which mowing pattern to draw: 0 none, 1 fairway, 2 green, 3 tee. */
-  land: FlatMesh & { mow: Float32Array };
-  /** `calm` is 0 at the bank and 1 on open water, waves only move the latter. */
-  water: FlatMesh & { calm: Float32Array };
-  /** Distance to the bank on a one metre grid, for the foam. */
+  /** `tint` holds two numbers for each corner: how light the face is and how much of it fades into the haze. */
+  land: FlatMesh & { tint: Float32Array };
+  /** Bottom of ponds, rivers and brooks. */
+  bed: FlatMesh;
+  /** `wet` holds two numbers for each corner: 0 at the bank to 1 on open water, where waves move it, and the depth in metres. */
+  water: FlatMesh & { wet: Float32Array };
+  /** Distance to the bank on a one metre grid, for the foam and the beach. */
   shore: ShoreMap;
+  /** Distances to the edges of fairways, greens, bunkers and tees on the same grid. */
+  turf: Uint8Array;
   ribbons: FlatMesh;
   /** Height of the drawn facets, which differ slightly from the smooth ground. */
   heightAt(x: number, y: number): number;
@@ -28,33 +36,31 @@ export type Terrain = {
   topAt(x: number, y: number): number;
   /** Where feet and wheels stand: on the ground, on a path or on the deck of a bridge. */
   floorAt(x: number, y: number): number;
+  /** Ground under the water, elsewhere the ground itself. */
+  bedAt(x: number, y: number): number;
 };
 
 /** Bytes hold metres from the bank: (metres + 2) * SHORE_SCALE. Row 0 is the south edge. */
 export type ShoreMap = { data: Uint8Array; w: number; h: number; x: number; y: number };
 export const SHORE_SCALE = 25;
+/** Bytes of the turf map hold signed metres from an edge, 128 lies right on it and less is inside. */
+export const TURF_SCALE = 20;
 
-const TONES: Record<SurfId, RGB[]> = {
-  [Surf.Rough]: [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)],
-  [Surf.Semi]: [rgb(C.semi)],
-  [Surf.Fairway]: [rgb(C.fairway)],
-  [Surf.Fringe]: [rgb(C.fringe)],
-  [Surf.Green]: [rgb(C.green)],
-  [Surf.Tee]: [rgb(C.tee)],
-  [Surf.Bunker]: [rgb(C.sand), rgb(C.sand2)],
-  [Surf.Water]: [rgb(C.water), rgb(C.water2)],
-  [Surf.Forest]: [rgb(C.forest)],
+const GRASS = [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)];
+/** What lies under the mown grass and the sand, which the shader paints on top. */
+const TONES: Partial<Record<SurfId, RGB[]>> = {
+  [Surf.Forest]: [rgb(C.forest), rgb(C.forest2)],
   [Surf.Wetland]: [rgb(C.wetland)],
-  [Surf.Path]: [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)],
   [Surf.Field]: [rgb(C.field)],
 };
-const MOW: Partial<Record<SurfId, number>> = { [Surf.Fairway]: 1, [Surf.Green]: 2, [Surf.Tee]: 3 };
+const MOWN: ReadonlySet<SurfId> = new Set([Surf.Semi, Surf.Fairway, Surf.Fringe, Surf.Green, Surf.Tee, Surf.Bunker]);
 const OUTER = [rgb(C.outer), rgb(C.outer2)];
-const HAZE = rgb(C.haze);
-const HILL = rgb(C.hill);
-const DEEP = rgb(C.waterDeep);
+const HILL = [rgb(C.hill), rgb(C.hill2)];
+/** Bottom of the water: sand near the bank, then slabs of stone and dark weed. */
+const BED = [rgb(C.bed), rgb(C.bed2), rgb(C.bed3)];
 const RIBBON = { path: rgb(C.path), road: rgb(C.road), rail: rgb(C.rail), stream: rgb(C.water) };
 const EDGE = { path: rgb(C.pathEdge), road: rgb(C.roadEdge), rail: rgb(C.rail), stream: rgb(C.water) };
+const STEEL = rgb(C.metalDark);
 /** Corners of the hole that is really cut out of the green. */
 const CUP_CORNERS = 20;
 
@@ -170,6 +176,8 @@ function layPoints(world: HoleWorld): number[] {
     const near = s === own || world.lineDistance(s.cx, s.cy) < 70;
     if (s.area.k === "green") fill(near ? 2.8 : 5, (x, y) => inArea(x, y, s.area.r), s.box);
     if (s.area.k === "bunker" && near) fill(2.8, (x, y) => inArea(x, y, s.area.r), s.box);
+    // The bottom of the water shows, so it gets some shape as well.
+    if (s.area.k === "water") fill(4.6, (x, y) => inView(x, y) && world.lineDistance(x, y) < 75 && inArea(x, y, s.area.r), s.box);
     if (s.area.k === "fairway" && near)
       fill(6.5, (x, y) => inView(x, y) && inArea(x, y, s.area.r) && world.lineDistance(x, y) < 90, s.box);
   }
@@ -201,6 +209,7 @@ export function buildTerrain(world: HoleWorld): Terrain {
 
   const z = new Float32Array(n);
   const shoreAt = new Float32Array(n);
+  const depth = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const x = xy[2 * i];
     const y = xy[2 * i + 1];
@@ -211,16 +220,19 @@ export function buildTerrain(world: HoleWorld): Terrain {
     } else {
       z[i] = world.exactHeight(x, y);
       shoreAt[i] = Math.max(0, -Math.max(-20, world.waterDistance(x, y)));
+      depth[i] = depthAt(shoreAt[i], x, y);
     }
   }
 
   const tri = new Delaunator(Float64Array.from(xy)).triangles;
   const land: number[] = [];
   const landColor: number[] = [];
-  const mow: number[] = [];
+  const tint: number[] = [];
+  const bed: number[] = [];
+  const bedColor: number[] = [];
   const water: number[] = [];
   const waterColor: number[] = [];
-  const calm: number[] = [];
+  const wet: number[] = [];
   const [hx, hy] = world.hole.pin;
   const buckets = new Map<number, number[]>();
   const BUCKET = 8;
@@ -235,38 +247,43 @@ export function buildTerrain(world: HoleWorld): Terrain {
     const h = hash2(Math.round(mx * 10), Math.round(my * 10), 3);
     let color: RGB;
     let surf: SurfId = Surf.Rough;
-    if (far > 40) color = shade(mix(HILL, HAZE, smoothstep(far / 700) * 0.72), 0.95 + h * 0.1);
-    else {
+    let light = 1;
+    let haze = 0;
+    if (far > 40) {
+      color = HILL[h < 0.5 ? 0 : 1];
+      light = 0.95 + h * 0.1;
+      haze = smoothstep(far / 700) * 0.72;
+    } else {
       surf = world.exactSurface(mx, my);
       // Slivers that cut across a bend of the bank belong to the land.
       if (surf === Surf.Water && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
-      let tones = TONES[surf];
-      if ((surf === Surf.Rough || surf === Surf.Path) && !world.outline.some((r) => inArea(mx, my, [r]))) tones = OUTER;
+      let tones = TONES[surf] ?? GRASS;
+      if (tones === GRASS && !world.outline.some((r) => inArea(mx, my, [r]))) tones = OUTER;
       // Meadows change their tone in patches, everything else face by face.
-      const patch = tones.length > 2 || tones === OUTER ? noise2(mx / 26, my / 26, 31) * 0.5 + 0.5 + (h - 0.5) * 0.42 : h;
+      const patch = tones === GRASS || tones === OUTER ? noise2(mx / 26, my / 26, 31) * 0.5 + 0.5 + (h - 0.5) * 0.42 : h;
       color = tones[Math.min(tones.length - 1, Math.max(0, Math.floor(patch * tones.length)))];
-      const off = world.lineDistance(mx, my);
-      if (surf === Surf.Water) {
-        if (Math.min(shoreAt[a], shoreAt[b], shoreAt[c]) > 7) color = DEEP;
-      } else {
-        // Faces away from the hole fade a little, the hole itself stands out.
-        const even = MOW[surf] ? 0.4 : 1;
-        if (Math.hypot(mx - hx, my - hy) > 1.6) color = shade(color, 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * 0.08 * even);
-        color = mix(color, HAZE, smoothstep((off - 110) / 260) * 0.38);
-      }
+      if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.035 : 0.1);
+      // Faces away from the hole fade a little, the hole itself stands out.
+      haze = smoothstep((world.lineDistance(mx, my) - 110) / 260) * 0.38;
     }
     // Faces inside the edge of the cup are left out, the hole is a real hole.
     const hole = Math.hypot(mx - hx, my - hy) < CUP_RADIUS * 0.97;
-    const isWater = surf === Surf.Water;
-    const p = isWater ? water : land;
-    const col = isWater ? waterColor : landColor;
     // Delaunator's order looked at in the x/-y plane has to be flipped to face up.
-    if (!hole)
+    if (surf === Surf.Water) {
+      const deep = (depth[a] + depth[b] + depth[c]) / 3;
+      const floor = shade(BED[deep < 0.75 ? 0 : h < 0.62 ? 1 : 2], 0.9 + hash2(Math.round(mx * 7), Math.round(my * 7), 9) * 0.2);
       for (const v of [a, c, b]) {
-        p.push(xy[2 * v], z[v], -xy[2 * v + 1]);
-        col.push(...color);
-        if (isWater) calm.push(Math.min(1, shoreAt[v] / 3));
-        else mow.push(MOW[surf] ?? 0);
+        water.push(xy[2 * v], z[v], -xy[2 * v + 1]);
+        waterColor.push(1, 1, 1);
+        wet.push(Math.min(1, shoreAt[v] / 3), depth[v]);
+        bed.push(xy[2 * v], z[v] - depth[v], -xy[2 * v + 1]);
+        bedColor.push(...floor);
+      }
+    } else if (!hole)
+      for (const v of [a, c, b]) {
+        land.push(xy[2 * v], z[v], -xy[2 * v + 1]);
+        landColor.push(...color);
+        tint.push(light, haze);
       }
     if (far < 40) {
       const id = t;
@@ -284,7 +301,8 @@ export function buildTerrain(world: HoleWorld): Terrain {
     }
   }
 
-  const heightAt = (x: number, y: number): number => {
+  /** Heights of the corners `at`, spread over the facet under a place. */
+  const facet = (at: Float32Array, x: number, y: number): number | null => {
     const list = buckets.get(bucketKey(Math.floor(x / BUCKET), Math.floor(y / BUCKET)));
     if (list)
       for (const t of list) {
@@ -292,10 +310,12 @@ export function buildTerrain(world: HoleWorld): Terrain {
         const d = (xy[b + 1] - xy[c + 1]) * (xy[a] - xy[c]) + (xy[c] - xy[b]) * (xy[a + 1] - xy[c + 1]);
         const u = ((xy[b + 1] - xy[c + 1]) * (x - xy[c]) + (xy[c] - xy[b]) * (y - xy[c + 1])) / d;
         const v = ((xy[c + 1] - xy[a + 1]) * (x - xy[c]) + (xy[a] - xy[c]) * (y - xy[c + 1])) / d;
-        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return u * z[a / 2] + v * z[b / 2] + (1 - u - v) * z[c / 2];
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return u * at[a / 2] + v * at[b / 2] + (1 - u - v) * at[c / 2];
       }
-    return world.height(x, y);
+    return null;
   };
+  const heightAt = (x: number, y: number): number => facet(z, x, y) ?? world.height(x, y);
+  const bedAt = (x: number, y: number): number => heightAt(x, y) - (world.waterDistance(x, y) < 0 ? facet(depth, x, y) ?? 0 : 0);
 
   const strips = world.paths.map(({ line, box }, rank) => ({ line, box, lift: liftOf(rank), half: line.w / 2 }));
   const topAt = (x: number, y: number): number => {
@@ -321,13 +341,23 @@ export function buildTerrain(world: HoleWorld): Terrain {
     return floor;
   };
 
+  const shore = shoreMap(world);
   return {
-    land: { ...finish(land, landColor), mow: Float32Array.from(mow) },
-    water: { ...finish(water, waterColor), calm: Float32Array.from(calm) },
-    shore: shoreMap(world),
+    land: { ...finish(land, landColor), tint: Float32Array.from(tint) },
+    bed: finish(bed, bedColor),
+    water: { ...finish(water, waterColor), wet: Float32Array.from(wet) },
+    shore,
+    turf: turfMap(world, shore),
     ribbons: ribbons(world, heightAt),
-    heightAt, topAt, floorAt,
+    heightAt, topAt, floorAt, bedAt,
   };
+}
+
+/** Depth of the water `d` metres from the bank, with humps and hollows further out. */
+function depthAt(d: number, x: number, y: number): number {
+  if (d < 0.05) return 0.1;
+  const humps = (noise2(x / 6, y / 6, 41) * 0.8 + (hash2(Math.round(x * 3), Math.round(y * 3), 43) - 0.5) * 0.7) * smoothstep((d - 1) / 4);
+  return Math.max(0.2, 0.32 * smoothstep(d / 0.7) + 2.7 * (1 - Math.exp(-Math.max(0, d - 0.5) / 5)) + humps);
 }
 
 /** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
@@ -372,7 +402,29 @@ function shoreMap(world: HoleWorld): ShoreMap {
   return { data, w, h, x, y };
 }
 
-/** Footpaths and roads: narrow strips laid on top of the facets, with a slightly darker border. */
+/** Signed distances to the edges of everything that is mown or raked, four bytes for each metre of the shore map. */
+function turfMap(world: HoleWorld, { w, h, x, y }: ShoreMap): Uint8Array {
+  const data = new Uint8Array(w * h * 4).fill(255);
+  const CELL = 8;
+  const reach = 127 / TURF_SCALE;
+  const byte = (d: number) => Math.max(0, Math.min(255, Math.round(128 + d * TURF_SCALE)));
+  const at = [0, 0, 0, 0];
+  for (let j = 0; j < h; j += CELL)
+    for (let i = 0; i < w; i += CELL) {
+      world.turfDistances(x + i + CELL / 2, y + j + CELL / 2, at);
+      // Whole blocks far from any edge need a single look only.
+      const even = at.every((d) => Math.abs(d) > reach + CELL * 0.71);
+      if (even && at.every((d) => d > 0)) continue;
+      for (let v = j; v < Math.min(h, j + CELL); v++)
+        for (let u = i; u < Math.min(w, i + CELL); u++) {
+          if (!even) world.turfDistances(x + u, y + v, at);
+          for (let k = 0; k < 4; k++) data[(v * w + u) * 4 + k] = byte(at[k]);
+        }
+    }
+  return data;
+}
+
+/** Footpaths and roads: narrow strips laid on top of the facets, with a lighter border. */
 function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): FlatMesh {
   const pos: number[] = [];
   const col: number[] = [];
@@ -385,12 +437,15 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
   lines.forEach(({ l, rank }) => {
     const pts = resample(l.p, l.k === "path" ? 2.4 : 3.6, false);
     const half = l.w / 2;
-    const cuts = [-half, -half + Math.min(0.32, l.w * 0.13), 0, half - Math.min(0.32, l.w * 0.13), half];
+    const rail = l.k === "rail";
+    const cuts = rail ? [-half, -0.82, -0.62, 0.62, 0.82, half] : [-half, -half + Math.min(0.32, l.w * 0.13), 0, half - Math.min(0.32, l.w * 0.13), half];
+    const tones = rail ? [EDGE.rail, STEEL, RIBBON.rail, STEEL, EDGE.rail] : [EDGE[l.k], RIBBON[l.k], RIBBON[l.k], EDGE[l.k]];
     const lift = liftOf(rank);
     let prev: Vec2[] | null = null;
     pts.forEach((p, i) => {
       const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;
-      if (off || (world.waterAreaDistance(p[0], p[1]) < 0 && world.deckAt(p[0], p[1]) !== null)) return void (prev = null);
+      // Over water there are bridges, those of the railway included.
+      if (off || (world.waterAreaDistance(p[0], p[1]) < 0 && (l.k === "rail" || world.deckAt(p[0], p[1]) !== null))) return void (prev = null);
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -399,8 +454,8 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
       const cur = cuts.map((c): Vec2 => [p[0] + nx * c, p[1] + ny * c]);
       if (prev) {
         const f = 0.96 + hash2(Math.round(p[0] * 5), Math.round(p[1] * 5)) * 0.08;
-        for (let k = 0; k < 4; k++) {
-          const c = shade(k === 0 || k === 3 ? EDGE[l.k] : RIBBON[l.k], f);
+        for (let k = 0; k < tones.length; k++) {
+          const c = shade(tones[k], f);
           for (const q of [prev[k], cur[k + 1], prev[k + 1], prev[k], cur[k], cur[k + 1]]) {
             pos.push(q[0], heightAt(q[0], q[1]) + lift, -q[1]);
             col.push(...c);

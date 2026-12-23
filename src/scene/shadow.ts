@@ -5,6 +5,9 @@ import { C } from "@/game/palette";
 /** Direction towards the sun, shared with the light of the scene. */
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
+// Three turns the few samples of each pixel at random, which leaves a pattern of dots on flat colours. The same ones for all give a clean soft edge.
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy ) * PI2", "0.6");
+
 export const shadowMaterial = () =>
   new THREE.MeshBasicMaterial({
     color: C.ink, transparent: true, opacity: 0.27, depthWrite: false,

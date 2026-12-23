@@ -30,6 +30,8 @@ export function treeMaterial(): THREE.MeshLambertMaterial {
           transformed.xz += lean * 0.0032 * high * high + flutter;
         #endif`,
       );
+    // A little light of their own keeps the shaded side of a crown fresh.
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * 0.1;");
   };
   return mat;
 }

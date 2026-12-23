@@ -5,6 +5,8 @@ import type { HoleWorld } from "./world.ts";
 
 export type Spot = { x: number; y: number; turn: number; s: number };
 export type Plant = Spot & { kind: "tuft" | "tall" | "flower" | "reed" | "lily" | "fern" | "shroom"; tone: number };
+/** Jetty from the bank out over the water: its foot on land, the way it points and the top of its deck. */
+export type Pier = { x: number; y: number; z: number; yaw: number; len: number; w: number };
 export type Pond = { x: number; y: number; r: number; count: number; seed: number };
 
 export type Decor = {
@@ -17,6 +19,17 @@ export type Decor = {
   rakes: Spot[];
   stakes: { out: Spot[]; wet: Spot[] };
   rocks: (Spot & { kind: 0 | 1 })[];
+  /** Barrels and boxes that somebody has left standing: 0 a barrel, 1 a crate, 2 a small pile of both. */
+  crates: (Spot & { kind: 0 | 1 | 2 })[];
+  lanterns: Spot[];
+  piers: Pier[];
+  boats: Spot[];
+  /** Bridges of railways that cross a river somewhere near the hole. */
+  viaducts: Pier[];
+  /** Big slabs of stone at the bank, half of them in the water. */
+  slabs: Spot[];
+  /** What can be seen on the bottom of the water. */
+  sunken: (Spot & { kind: 0 | 1 | 2 | 3 })[];
   plants: Plant[];
   ponds: Pond[];
   /** Flower beds that butterflies like. */
@@ -100,7 +113,62 @@ export function planDecor(world: HoleWorld): Decor {
     if (!inArea(p[0], p[1], s.area.r) && free(p, 0.5)) rakes.push(spot(p, hash2(Math.round(p[0]), Math.round(p[1])) * 6));
   }
 
-  const plants = meadow(world, seed, taken);
+  // --- lanterns, barrels and boxes ------------------------------------------
+  const lanterns: Spot[] = [];
+  const light = (list: Vec2[], look: number) => {
+    const p = list.find((q) => free(q, 0.7) && taken.every((o) => far(o, q, 1.7)) && lanterns.every((o) => far([o.x, o.y], q, 7)));
+    if (!p) return;
+    taken.push(p);
+    lanterns.push(spot(p, look));
+  };
+  light(near(-3.4, 4.6), yaw);
+  const stop = world.parking.green;
+  const around = (c: Vec2, r: number): Vec2[] => Array.from({ length: 12 }, (_, i) => [c[0] + Math.cos(i * 0.524) * r, c[1] + Math.sin(i * 0.524) * r]);
+  light(around(stop, 3.6), back);
+  light(around(world.parking.tee, 3.6), yaw);
+  for (const b of world.bridges.slice(0, 6))
+    for (const k of [1, -1]) {
+      const [f, w] = [(b.len / 2 + (b.flat ? 0.6 : 1.9)) * k, (b.w / 2 + 1.15) * k];
+      light([[b.x + Math.cos(b.yaw) * f - Math.sin(b.yaw) * w, b.y + Math.sin(b.yaw) * f + Math.cos(b.yaw) * w]], b.yaw + (k > 0 ? Math.PI : 0));
+    }
+  // Along the path to the green, one every now and then.
+  for (const { line: path } of world.paths) {
+    if (lanterns.length >= 12) break;
+    if (path.k !== "path") continue;
+    const way = resample(path.p, 2, false);
+    for (let i = 9; i < way.length - 3 && lanterns.length < 12; i += 17) {
+      const [a, b] = [way[i - 1], way[i + 1]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const d = path.w / 2 + 0.75;
+      if (world.inside(...way[i]) && world.lineDistance(...way[i]) < 48)
+        light([[way[i][0] - ((b[1] - a[1]) / l) * d, way[i][1] + ((b[0] - a[0]) / l) * d]], Math.atan2(b[1] - a[1], b[0] - a[0]) - Math.PI / 2);
+    }
+  }
+  const crates: Decor["crates"] = [];
+  const store = (list: Vec2[], kind: 0 | 1 | 2) => {
+    const p = list.find((q) => free(q, 1.1) && taken.every((o) => far(o, q, 2)));
+    if (!p) return;
+    taken.push(p);
+    crates.push({ ...spot(p, hash2(Math.round(p[0] * 3), Math.round(p[1] * 3), seed) * 6), kind });
+  };
+  store(near(-5, 7), 2);
+  store(around(stop, 4.4), 0);
+  const piers = jetties(world);
+  const boats: Spot[] = [];
+  for (const [i, p] of piers.entries()) {
+    const at = (f: number, s: number): Vec2 => [p.x + Math.cos(p.yaw) * f - Math.sin(p.yaw) * s, p.y + Math.sin(p.yaw) * f + Math.cos(p.yaw) * s];
+    store([at(-2.2, 1.9), at(-2.2, -1.9), at(-3, 2.6)], i % 2 ? 1 : 2);
+    light([at(-1.2, -p.w / 2 - 0.9), at(-1.2, p.w / 2 + 0.9)], p.yaw);
+    const side = p.w / 2 + 1.05;
+    for (const k of [1, -1]) {
+      const b = at(p.len - 2.4, side * k);
+      if (world.waterAreaDistance(...b) > -1.5 || boats.length > i) continue;
+      boats.push(spot(b, p.yaw + 0.12 * k));
+    }
+  }
+
+  const floor = bottom(world, seed, piers);
+  const plants = meadow(world, seed, [...taken, ...floor.slabs.flatMap((s): Vec2[] => [[s.x, s.y], [s.x + Math.cos(s.turn) * s.s, s.y + Math.sin(s.turn) * s.s]])], piers);
   plants.plants.push(...planted(world, signAt, benchAt, seed + world.hole.n * 31));
   return {
     teeMarkers: [spot(by(1.5, 2.5)), spot(by(1.5, -2.5))],
@@ -108,9 +176,105 @@ export function planDecor(world: HoleWorld): Decor {
     washer: washerAt && spot(washerAt, yaw - Math.PI / 2),
     benches, bins, posts, rakes,
     stakes: stakes(world),
+    crates, lanterns, piers, boats, viaducts: viaducts(world),
     ...plants,
-    ponds: ponds(world, seed),
+    ...floor,
+    ponds: ponds(world, seed, piers),
   };
+}
+
+/** Wooden jetties where a pond is wide enough, close to the hole but out of the way of the ball. */
+function jetties(world: HoleWorld): Pier[] {
+  const found: (Pier & { cost: number })[] = [];
+  for (const s of world.shapes) {
+    if (s.area.k !== "water") continue;
+    const ring = resample(s.area.r[0], 3, true);
+    let area = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    const inwards = area > 0 ? 1 : -1;
+    ring.forEach((p, i) => {
+      const off = world.lineDistance(p[0], p[1]);
+      if (off < 15 || off > 62 || !world.inside(p[0], p[1])) return;
+      const [a, b] = [ring[(i + ring.length - 2) % ring.length], ring[(i + 2) % ring.length]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const n: Vec2 = [(-(b[1] - a[1]) / l) * inwards, ((b[0] - a[0]) / l) * inwards];
+      const at = (d: number): Vec2 => [p[0] + n[0] * d, p[1] + n[1] * d];
+      const out = Math.min(9, -world.waterAreaDistance(...at(6)) + 2.5);
+      if (out < 6 || world.waterAreaDistance(...at(out + 3)) > -3) return;
+      const ground = world.surfaceAt(...at(-2));
+      if (ground !== Surf.Rough && ground !== Surf.Semi && ground !== Surf.Wetland) return;
+      if (world.treesNear(p[0], p[1]).some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 4)) return;
+      if ([0, 3, 6, 9].some((d) => world.deckAt(...at(d)) !== null || world.bridges.some((q) => Math.hypot(q.x - at(d)[0], q.y - at(d)[1]) < q.len / 2 + 6))) return;
+      const foot = at(-1.3);
+      found.push({ x: foot[0], y: foot[1], z: s.level + 0.52, yaw: Math.atan2(n[1], n[0]), len: out + 1.3, w: 2.1, cost: off });
+    });
+  }
+  found.sort((a, b) => a.cost - b.cost);
+  const kept: Pier[] = [];
+  for (const { cost, ...p } of found) {
+    void cost;
+    if (kept.length < 3 && kept.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 55)) kept.push(p);
+  }
+  return kept;
+}
+
+/** The railway is not part of the game, so its bridges are only looked for here. */
+function viaducts(world: HoleWorld): Pier[] {
+  const out: Pier[] = [];
+  for (const l of world.course.lines) {
+    if (l.k !== "rail") continue;
+    let start: Vec2 | null = null;
+    let last: Vec2 | null = null;
+    for (const q of resample(l.p, 2, false)) {
+      const wet = q[0] > world.view[0] && q[0] < world.view[2] && q[1] > world.view[1] && q[1] < world.view[3] && world.lineDistance(...q) < 200 && world.waterAreaDistance(...q) < 0;
+      if (wet && !start) start = last ?? q;
+      if (!wet && start) {
+        const [dx, dy] = [q[0] - start[0], q[1] - start[1]];
+        out.push({ x: start[0], y: start[1], z: Math.max(world.height(...start), world.height(...q)) + 0.12, yaw: Math.atan2(dy, dx), len: Math.hypot(dx, dy), w: l.w + 1 });
+        start = null;
+      }
+      last = q;
+    }
+  }
+  return out;
+}
+
+/** Slabs of stone along the banks, and stones, weed and shells on the bottom. */
+function bottom(world: HoleWorld, seed: number, piers: Pier[]): Pick<Decor, "slabs" | "sunken"> {
+  const slabs: Spot[] = [];
+  const sunken: Decor["sunken"] = [];
+  const clear = (x: number, y: number, d: number) =>
+    world.bridges.every((b) => Math.hypot(b.x - x, b.y - y) > b.len / 2 + d) && piers.every((p) => Math.hypot(p.x - x, p.y - y) > d + 1);
+  for (const s of world.shapes) {
+    if (s.area.k !== "water") continue;
+    for (const [i, p] of resample(s.area.r[0], 5.5, true).entries()) {
+      const h = hash2(Math.round(p[0]), Math.round(p[1]), seed + 41);
+      if (!world.inside(p[0], p[1]) || world.lineDistance(p[0], p[1]) > 76 || noise2(i / 3, s.cx / 9, seed + 42) < 0.02 || h > 0.72 || !clear(p[0], p[1], 2)) continue;
+      if (slabs.some((q) => Math.hypot(q.x - p[0], q.y - p[1]) < 2.4) || world.distanceTo("green", p[0], p[1]) < 3) continue;
+      slabs.push({ x: p[0], y: p[1], turn: h * 40, s: 0.6 + hash2(i, 3, seed) * 0.75 });
+    }
+  }
+  const STEP = 2.7;
+  const [x0, y0, x1, y1] = world.box;
+  for (let i = Math.floor(x0 / STEP); i < x1 / STEP; i++)
+    for (let j = Math.floor(y0 / STEP); j < y1 / STEP; j++) {
+      const x = (i + hash2(i, j, seed + 43)) * STEP;
+      const y = (j + hash2(i, j, seed + 44)) * STEP;
+      if (!world.inside(x, y) || world.surfaceAt(x, y) !== Surf.Water) continue;
+      const deep = -world.waterDistance(x, y);
+      const off = world.lineDistance(x, y);
+      if (deep < 0.35 || off > 80) continue;
+      const h = hash2(i, j, seed + 45);
+      const garden = noise2(x / 12, y / 12, seed + 46);
+      const turn = h * 50;
+      const s = 0.7 + hash2(i, j, seed + 47) * 0.8;
+      if (deep < 1.2) {
+        if (h < 0.4) sunken.push({ x, y, turn, s: s * 0.5, kind: 1 });
+      } else if (garden > 0.12 && h < 0.6) sunken.push({ x, y, turn, s, kind: h < 0.42 ? 2 : 3 });
+      else if (garden < -0.2 && deep > 2.4 && h < 0.3) sunken.push({ x, y, turn, s: s * 1.25, kind: 0 });
+      else if (h > 0.86) sunken.push({ x, y, turn, s, kind: 1 });
+    }
+  return { slabs: slabs.slice(0, 90), sunken: sunken.slice(0, 520) };
 }
 
 /** Flowers at the foot of the sign and beside the bench, somebody takes care of the tee. */
@@ -157,7 +321,7 @@ function stakes(world: HoleWorld): Decor["stakes"] {
 }
 
 /** Grass, flowers and stones. The closer to the hole, the thicker. */
-function meadow(world: HoleWorld, seed: number, furniture: Vec2[]): Pick<Decor, "plants" | "rocks" | "beds"> {
+function meadow(world: HoleWorld, seed: number, furniture: Vec2[], piers: Pier[]): Pick<Decor, "plants" | "rocks" | "beds"> {
   const plants: Plant[] = [];
   const rocks: Decor["rocks"] = [];
   const beds: Vec2[] = [];
@@ -176,12 +340,13 @@ function meadow(world: HoleWorld, seed: number, furniture: Vec2[]): Pick<Decor, 
       const off = world.lineDistance(x, y);
       if (k === Surf.Water) {
         const area = world.waterAreaDistance(x, y);
+        if (piers.some((q) => Math.hypot(q.x + Math.cos(q.yaw) * q.len * 0.45 - x, q.y + Math.sin(q.yaw) * q.len * 0.45 - y) < q.len * 0.62)) continue;
         if (area > -0.9 && area < 0 && noise2(x / 9, y / 9, seed + 4) > 0.12 && h < 0.75) add("reed", x, y, 0.8 + h * 0.6, 0);
         else if (area < -1.2 && area > -6 && noise2(x / 11, y / 11, seed + 5) > 0.34 && h < 0.42) add("lily", x, y, 0.7 + h, h < 0.1 ? 1 : 0);
         continue;
       }
       const thick = 1 - smoothstep((off - 24) / 50) * 0.82;
-      if (world.pathDistance(x, y) < 0.35 || furniture.some((f) => Math.hypot(f[0] - x, f[1] - y) < 0.9)) continue;
+      if (world.pathDistance(x, y) < 0.35 || furniture.some((f) => Math.hypot(f[0] - x, f[1] - y) < 1)) continue;
       const wet = world.waterDistance(x, y);
       if (wet > 0 && wet < 1.1 && noise2(x / 9, y / 9, seed + 4) > 0.12) {
         if (h < 0.7) add("reed", x, y, 0.7 + h * 0.7, 0);
@@ -211,7 +376,7 @@ function meadow(world: HoleWorld, seed: number, furniture: Vec2[]): Pick<Decor, 
 }
 
 /** Round pieces of open water where ducks can swim without touching the bank. */
-function ponds(world: HoleWorld, seed: number): Pond[] {
+function ponds(world: HoleWorld, seed: number, piers: Pier[]): Pond[] {
   const list: Pond[] = [];
   const STEP = 7;
   const [x0, y0, x1, y1] = world.box;
@@ -226,6 +391,7 @@ function ponds(world: HoleWorld, seed: number): Pond[] {
   for (const f of found) {
     if (list.length >= 4) break;
     if (world.deckAt(f.x, f.y) !== null || list.some((p) => Math.hypot(p.x - f.x, p.y - f.y) < 26)) continue;
+    if (piers.some((p) => Math.hypot(p.x + Math.cos(p.yaw) * p.len * 0.6 - f.x, p.y + Math.sin(p.yaw) * p.len * 0.6 - f.y) < f.r + 6)) continue;
     const h = hash2(Math.round(f.x), Math.round(f.y), seed);
     list.push({ x: f.x, y: f.y, r: f.r, count: 2 + Math.floor(h * 4), seed: Math.floor(h * 1000) });
   }

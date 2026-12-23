@@ -31,7 +31,7 @@ function Light({ world }: { world: HoleWorld }) {
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     // Tight frame: long holes would otherwise waste most of the shadow map.
-    const light = new THREE.DirectionalLight("#fff0d2", 2.05);
+    const light = new THREE.DirectionalLight("#ffefca", 2.45);
     light.position.set(cx + SUN.x * 500, SUN.y * 500, -cy + SUN.z * 500);
     light.target.position.set(cx, 0, -cy);
     light.updateMatrixWorld();
@@ -74,7 +74,7 @@ function Light({ world }: { world: HoleWorld }) {
     <>
       <primitive object={sun} />
       <primitive object={sun.target} />
-      <hemisphereLight args={["#eefaf7", "#d8dcb4", 1.66]} />
+      <hemisphereLight args={["#eaf8ff", "#f0e0b4", 1.58]} />
     </>
   );
 }
@@ -107,7 +107,7 @@ export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain
   return (
     <>
       <Light world={world} />
-      <Ground world={world} terrain={terrain} />
+      <Ground world={world} terrain={terrain} decor={decor} />
       <Trees world={world} terrain={terrain} />
       <Flora world={world} terrain={terrain} plants={decor.plants} />
       <Props world={world} terrain={terrain} decor={decor} />

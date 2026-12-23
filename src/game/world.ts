@@ -46,6 +46,7 @@ const BUSH_LANE = 14;
 /** One lone tree or thicket per square of this size at most. */
 const LONE_STEP = 17;
 const CART_PATH = 2.3;
+const TURF: Area["k"][] = ["fairway", "green", "bunker", "tee"];
 
 export class HoleWorld {
   readonly box: Box;
@@ -531,7 +532,7 @@ export class HoleWorld {
     if (!t) {
       const tx = Math.floor(x / TILE) * TILE + TILE / 2;
       const ty = Math.floor(y / TILE) * TILE + TILE / 2;
-      const reach = TILE * 0.71 + REACH;
+      const reach = TILE * 0.71 + REACH + 4;
       const b: Box = [tx - reach, ty - reach, tx + reach, ty + reach];
       const shapes: Piece[] = [];
       for (const s of this.shapes) {
@@ -605,6 +606,15 @@ export class HoleWorld {
     let d = FAR;
     for (const p of this.tile(x, y).shapes) if (p.s.area.k === kind) d = Math.min(d, this.signed(p, x, y, REACH));
     return d;
+  }
+
+  /** Signed distances to the nearest fairway, green, bunker and tee, for the map the ground is painted from. */
+  turfDistances(x: number, y: number, out: number[]): void {
+    out.fill(FAR);
+    for (const p of this.tile(x, y).shapes) {
+      const k = TURF.indexOf(p.s.area.k);
+      if (k >= 0) out[k] = Math.min(out[k], this.signed(p, x, y, 15));
+    }
   }
 
   exactSurface(x: number, y: number): SurfId {
