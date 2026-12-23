@@ -9,7 +9,7 @@
   "layout": "estimated",
   "relief": 3,
   "decorTrees": 0.25,
-  "notes": "Mistrovské hřiště má devět jamek. V OSM je jen obrys, lesy, rybníky a cesty. Všechny jamky jsou odhad: greeny, ferveje a bunkry jsou obkreslené z družicového snímku, délky a pary jsou ze skórkarty. Veřejná devítka resortu v OSM zmapovaná není.",
+  "notes": "Mistrovské hřiště má devět jamek. V OSM je jen obrys, lesy, rybníky a cesty. Všechny jamky jsou odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, délky a pary jsou ze skórkarty. Veřejná devítka resortu v OSM zmapovaná není.",
   "bunkers": [
     [-445, 614, 7.0, 3.3, 143], [-438, -123, 9.1, 6.0, 104], [-477, 11, 6.1, 4.9, 107], [-409, 149, 6.0, 4.8, 126], [-278, 272, 12.9, 7.4, 76],
     [-280, 254, 7.2, 3.7, 1], [-280, 140, 7.0, 5.4, 22], [-315, 280, 6.2, 2.8, 70], [-70, -72, 13.4, 5.3, 84], [-66, -40, 9.0, 4.7, 82],

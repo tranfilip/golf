@@ -10,7 +10,7 @@
   "relief": 2.6,
   "decorTrees": 0.35,
   "highland": true,
-  "notes": "V OSM je obrys, voda, většina bunkrů a greeny jamek 1, 2 (jen bunkr), 3, 5, 17 a 18. Linie, ferveje a zbylé greeny jsou odhad podle družicového snímku, popisu jamek a délek na skórkartě.",
+  "notes": "V OSM je obrys, voda, většina bunkrů a greeny jamek 1, 3, 5, 17 a 18. Linie, fairwaye a zbylé greeny jsou odhad podle družicového snímku, popisu jamek a délek na skórkartě.",
   "bunkers": [
     [-38, -278, 7.8, 6.2, 58], [-44, -314, 4.9, 3.9, 7], [-421, -104, 6.1, 4.9, 129], [-421, 100, 10.4, 5.4, 77], [-377, 43, 8.0, 4.5, 168],
     [-73, 360, 10.2, 5.8, 167], [-71, 268, 9.2, 6.9, 4], [-89, 252, 4.5, 3.6, 87]

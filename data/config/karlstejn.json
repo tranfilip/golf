@@ -9,10 +9,8 @@
   "layout": "estimated",
   "relief": 4.2,
   "decorTrees": 0.2,
-  "notes": "Jamky 1 až 18, tedy hlavní osmnáctka. Linie v OSM nejsou, jsou odvozené ze zmapovaných odpališť, ferveje a greenů a délek na skórkartě. Greeny jamek 2, 4, 5, 9 a 18, ferveje 4, 5 a 15 a několik bunkrů jsou odhad podle družicového snímku. Třetí devítka má v OSM jen pár greenů a bunkrů, proto tu není.",
-  "bunkers": [
-
-  ],
+  "notes": "Jamky 1 až 18, tedy hlavní osmnáctka. Linie v OSM nejsou, jsou odvozené ze zmapovaných odpališť, fairwayí a greenů a délek na skórkartě. Greeny jamek 2, 4, 5, 9 a 18, fairwaye 4, 5 a 15 jsou odhad podle družicového snímku. Bunkry jsou všechny z OSM. Třetí devítka má v OSM jen pár greenů a bunkrů, proto tu není.",
+  "bunkers": [],
   "holes": [
     { "par": 5, "line": [[75, -243], [190, -180], [268, -145], [285, -60], [285, 40], [280, 93]] },
     { "par": 4, "line": [[217, 45], [190, 170], [150, 262], [170, 352]] },

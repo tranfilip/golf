@@ -10,7 +10,7 @@
   "relief": 3.4,
   "decorTrees": 0.2,
   "highland": true,
-  "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, ferveje a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě.",
+  "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě.",
   "bunkers": [
     [694, 15, 4.2, 3.4, 26], [363, 319, 11.0, 7.7, 177], [529, 280, 10.2, 5.0, 150], [220, 350, 5.6, 4.5, 113], [582, 359, 11.4, 5.9, 176],
     [487, 332, 7.1, 4.6, 6], [224, 401, 12.5, 6.1, 42], [334, 410, 13.0, 6.0, 11], [357, 412, 8.7, 6.6, 90], [-82, 389, 15.6, 7.0, 6],

@@ -13,7 +13,8 @@
  * is mapped. Otherwise the line in the config is used. A par in the config wins over OSM.
  * Greens, fairways, bunkers and tees that OSM lacks are drawn around the hole line, but
  * only for courses marked "estimated". Whatever is mapped stays as it is. "bunkers" in
- * the config are traced from satellite pictures and replace the invented ones.
+ * the config are traced from satellite pictures and replace the invented ones, an empty
+ * list says that all of them are mapped.
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, HoleData, Ring } from "../src/game/course/types.ts";

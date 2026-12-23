@@ -9,7 +9,7 @@
   "layout": "estimated",
   "relief": 1,
   "decorTrees": 0.45,
-  "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, ferveje a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě. Par 72 je z popisu hřiště v OSM; na druhé devítce karta pary neuvádí, pětiparové jsou proto dvě nejdelší jamky.",
+  "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě. Par 72 je z popisu hřiště v OSM; na druhé devítce karta pary neuvádí, pětiparové jsou proto dvě nejdelší jamky.",
   "bunkers": [
     [248, 433, 10.2, 6.5, 14], [396, 375, 5.1, 4.1, 144], [-150, -219, 17, 7.6, 37], [-136, -202, 10.4, 7.6, 127], [-203, -205, 12.4, 7.9, 53],
     [-199, -300, 8.0, 6.4, 48], [-237, -325, 11.3, 5.7, 64], [-132, -189, 6.1, 3.7, 132], [219, 340, 6.0, 4.8, 53], [-233, -190, 11.0, 5.7, 113],

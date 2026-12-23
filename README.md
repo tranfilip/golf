@@ -4,11 +4,30 @@
 
 ![Osmé odpaliště v Hodkovičkách](public/img/hero.webp)
 
-| Hřiště | Jamky | Par | Délka | Odkud jsou tvary |
-| --- | --- | --- | --- | --- |
-| Golf Hodkovičky, Praha | 9 | 36 | 2 824 m | OpenStreetMap včetně linií jamek, hraje se od bílých odpališť |
-| Golf Hostivař, Praha | 18 | 68 | 4 379 m | OpenStreetMap včetně linií jamek, hlavní dvanáctka a po ní šestka od žlutých odpališť |
-| Ypsilon Golf, Liberec | 18 | 72 | 5 745 m | obrys, voda a lesy z OpenStreetMap, vedení jamek je ruční odhad podle skórkarty |
+Zatím je tu 18 hřišť. Úvodní stránka je řadí podle krajů a hledá v nich podle názvu nebo města, i bez diakritiky. Data hřiště se stahují až ve chvíli, kdy si ho vybereš, a mají 42 až 188 kB.
+
+| Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
+| --- | --- | --- | --- | --- | --- |
+| Golf Hodkovičky | Praha | 9 | 36 | 2 824 m | vše z OSM, hraje se od bílých odpališť |
+| Golf Hostivař | Praha | 18 | 68 | 4 379 m | vše z OSM, hlavní dvanáctka a po ní šestka od žlutých odpališť |
+| Zámecký Resort Hluboká | Hluboká nad Vltavou, Jihočeský kraj | 18 | 72 | 5 275 m | tvary i linie z OSM, pořadí a pary podle skórkarty |
+| Zámecký Resort Hluboká, veřejné hřiště | Hluboká nad Vltavou, Jihočeský kraj | 9 | 29 | 1 413 m | z OSM, odhad je linie 2. jamky |
+| Golf Resort Karlovy Vary | Karlovy Vary, Karlovarský kraj | 18 | 72 | 6 026 m | vše z OSM |
+| Golf Resort Kynžvart | Lázně Kynžvart, Karlovarský kraj | 18 | 72 | 5 832 m | okolí z OSM, jamky odhad |
+| Royal Golf Club Mariánské Lázně | Mariánské Lázně, Karlovarský kraj | 18 | 72 | 5 872 m | bunkry a pět greenů z OSM, zbytek odhad |
+| Ypsilon Golf | Liberec, Liberecký kraj | 18 | 72 | 5 745 m | okolí z OSM, jamky odhad |
+| Golf Resort Čeladná, New Course | Čeladná, Moravskoslezský kraj | 18 | 72 | 6 618 m | vše z OSM |
+| Golf Resort Čeladná, Old Course | Čeladná, Moravskoslezský kraj | 18 | 72 | 6 508 m | vše z OSM |
+| Golf Resort Lipiny | Karviná, Moravskoslezský kraj | 9 | 38 | 3 337 m | okolí z OSM, jamky odhad |
+| Golf Resort Lázně Bohdaneč | Lázně Bohdaneč, Pardubický kraj | 18 | 72 | 5 588 m | okolí z OSM, jamky odhad |
+| Greensgate Golf Resort | Dýšina, Plzeňský kraj | 18 | 71 | 6 132 m | tvary i linie z OSM, pary podle skórkarty |
+| Greensgate Golf Resort, Akademie | Dýšina, Plzeňský kraj | 6 | 18 | 458 m | tvary i linie z OSM, pary podle délek |
+| Albatross Golf Resort | Vysoký Újezd, Středočeský kraj | 18 | 72 | 6 769 m | vše z OSM |
+| Golf Resort Karlštejn | Karlštejn, Středočeský kraj | 18 | 72 | 6 311 m | tvary z OSM, linie a část greenů odhad |
+| Loreta Golf Club Pyšely | Pyšely, Středočeský kraj | 18 | 72 | 5 653 m | okolí z OSM, jamky odhad |
+| Panorama Golf Resort Kácov | Kácov, Středočeský kraj | 18 | 72 | 5 793 m | okolí z OSM, jamky odhad |
+
+Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou).
 
 ## Spuštění
 
@@ -62,14 +81,72 @@ Délky platí pro rovnou fairway bez větru. Wedge mají zpětnou rotaci a na gr
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Hodkovičky (9 jamek) | −2,5 | +2,9 | +14,4 |
-| Hostivař | −10,5 | +0,3 | +13,7 |
-| Ypsilon | −9,1 | +3,1 | +19,6 |
+| Golf Hodkovičky (9 jamek) | −2,5 | +2,9 | +14,4 |
+| Golf Hostivař | −10,5 | +0,3 | +13,7 |
+| Zámecký Resort Hluboká | −8,9 | +2,8 | +18,8 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,4 | −0,6 | +5,1 |
+| Golf Resort Karlovy Vary | −6,4 | +8,0 | +27,6 |
+| Golf Resort Kynžvart | −7,1 | +4,9 | +22,4 |
+| Royal Golf Club Mariánské Lázně | −6,4 | +4,7 | +21,4 |
+| Ypsilon Golf | −9,1 | +3,1 | +19,6 |
+| Golf Resort Čeladná, New Course | −3,5 | +9,4 | +28,8 |
+| Golf Resort Čeladná, Old Course | −3,8 | +11,8 | +28,8 |
+| Golf Resort Lipiny (9 jamek) | −2,7 | +2,7 | +12,9 |
+| Golf Resort Lázně Bohdaneč | −7,5 | +5,9 | +22,1 |
+| Greensgate Golf Resort | −1,2 | +13,6 | +33,7 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −4,1 | −1,4 | +2,0 |
+| Albatross Golf Resort | +0,6 | +15,6 | +31,6 |
+| Golf Resort Karlštejn | −3,5 | +7,3 | +21,9 |
+| Loreta Golf Club Pyšely | −8,9 | +1,6 | +16,1 |
+| Panorama Golf Resort Kácov | −6,9 | +4,7 | +26,3 |
+
+## Jak věrná hřiště jsou
+
+Stav OpenStreetMap k 23. prosinci 2026, u Hodkoviček a Hostivaře k červenci 2026. Čísla udávají počet zakreslených objektů v celém areálu, tedy i na cvičných plochách a na okruzích, které ve hře nejsou.
+
+| Areál | Linie jamek | Odpaliště | Greeny | Ferveje | Bunkry | Ve hře |
+| --- | --- | --- | --- | --- | --- | --- |
+| Hodkovičky | 9 | 36 | 12 | 12 | 27 | 9 jamek |
+| Hostivař | 42 | 59 | 36 | 33 | 49 | 18 jamek, linie jsou zvlášť pro každá odpaliště |
+| Albatross | 18 | 89 | 21 | 30 | 55 | 18 jamek |
+| Čeladná | 36 | 123 | 36 | 44 | 113 | Old Course a New Course, každé 18 jamek |
+| Karlovy Vary | 18 | 51 | 21 | 21 | 35 | 18 jamek |
+| Greensgate Dýšina | 25 | 67 | 32 | 28 | 39 | 18 jamek a šestijamková Akademie |
+| Hluboká | 26 | 25 | 30 | 32 | 66 | 18 jamek a veřejná devítka |
+| Karlštejn | 0 | 58 | 20 | 14 | 126 | 18 jamek |
+| Mariánské Lázně | 0 | 2 | 7 | 0 | 60 | 18 jamek |
+| Kynžvart, Bohdaneč, Kácov, Pyšely, Ypsilon | 0 | 0 | 0 | 0 | 0 | po 18 jamkách |
+| Lipiny | 0 | 0 | 0 | 0 | 0 | 9 jamek |
+
+Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude.
+
+**Odhadnuté jamky**
+
+| Hřiště | Jamky | Co je odhad |
+| --- | --- | --- |
+| Golf Resort Kynžvart | 1–18 | linie, greeny, fairwaye, bunkry |
+| Golf Resort Lázně Bohdaneč | 1–18 | linie, greeny, fairwaye, bunkry, na druhé devítce i pary jednotlivých jamek (celkový par 72 je z OSM) |
+| Panorama Golf Resort Kácov | 1–18 | linie, greeny, fairwaye, bunkry |
+| Loreta Golf Club Pyšely | 1–18 | linie, greeny, fairwaye, bunkry |
+| Golf Resort Lipiny | 1–9 | linie, greeny, fairwaye, bunkry |
+| Ypsilon Golf | 1–18 | linie, greeny, fairwaye, bunkry |
+| Royal Golf Club Mariánské Lázně | 1–18 | linie a fairwaye všech jamek, greeny 2, 4 a 6–16, osm bunkrů |
+| Golf Resort Karlštejn | 1–18 | linie všech jamek (vedou mezi zmapovanými odpališti a greeny), greeny 2, 4, 5, 9 a 18, fairwaye 4, 5 a 15 |
+| Zámecký Resort Hluboká, veřejné hřiště | 2 | linie, green je z OSM |
+
+Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké u linií chybí čísla, pořadí je proto určené podle délek na skórkartě. Kromě Ypsilonu vychází odhad ze skórkarty a z družicových snímků Sentinel-2, na kterých jde poznat fairwaye, greeny a větší bunkry. Rozlišení snímků je 10 metrů, takže poloha sedí zhruba na tuto vzdálenost a tvary jsou zjednodušené. Seznam odhadnutých jamek nese i každý soubor v `public/courses` v poli `estimated`.
+
+**Co z areálů chybí**, protože to v OSM není zakreslené:
+
+- Kácov: třetí okruh Meadows. Osmnáctku tvoří River a Forest.
+- Karlštejn: třetí devítka, v mapě z ní je jen pár greenů a bunkrů.
+- Lipiny: veřejná devítka. Osmnáctka tu není, mistrovské hřiště má devět jamek.
+- Mariánské Lázně: hřiště pro chip a putt.
 
 ## Data hřišť
 
 ```
-data/config/<id>.json      ručně psané: výřez mapy, pořadí jamek, par, zvlnění
+data/config/<id>.json      ručně psané: výřez mapy, kraj, pořadí jamek, par, odhadnuté linie a bunkry, zvlnění
 data/osm/<id>.geojson      stažené objekty z OpenStreetMap s původními tagy
 public/courses/<id>.json   hotové hřiště, které načítá hra (vytváří skript, needituj)
 ```
@@ -81,13 +158,13 @@ npm run courses:fetch      # stáhne data přes Overpass API
 npm run courses:build      # z nich složí hřiště pro hru
 ```
 
-Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OVERPASS_URL`, za proxy přidej `NODE_USE_ENV_PROXY=1`. Když Overpass neodpovídá, stejné soubory vytvoří `scripts/fetch-overture.py` z vydání [Overture Maps](https://overturemaps.org), které přebírá OpenStreetMap i s tagy. Chybí v něm ale linie jamek a bodová odpaliště.
+Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OVERPASS_URL`, za proxy přidej `NODE_USE_ENV_PROXY=1`. Když žádný neodpoví, vezme stejné objekty z hlavního API OpenStreetMap, s přepínačem `--live` rovnou. Poslední možnost je `scripts/fetch-overture.py`, který vytvoří stejné soubory z vydání [Overture Maps](https://overturemaps.org). To přebírá OpenStreetMap i s tagy, chybí v něm ale linie jamek a bodová odpaliště.
 
-Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps.
+Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps a ostatní hřiště z hlavního API OpenStreetMap, protože Overpass byl při stahování přetížený.
 
-Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu, třeba `"Dvanáctka (1Y)"`. Jinak platí čára z `data/config`.
+Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu nebo čísla objektu, třeba `"Dvanáctka (1Y)"` nebo `"way/581996535"`. Jinak platí čára z `data/config`. Dvě hřiště jednoho areálu sdílejí stažená data, druhé na ně odkazuje polem `"source"`.
 
-Chybějící greeny, fairwaye a bunkry skript dokreslí jen u hřišť s `"layout": "estimated"`, tedy u Ypsilonu. Ten má v OSM k prosinci 2026 jen obrys, žádnou jamku.
+Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám.
 
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
@@ -121,4 +198,4 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 Zdroje a licence zvuků, písem a dat jsou v [CREDITS.md](CREDITS.md).
 
-Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.
+Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Odhadnuté jamky obsahují upravená data Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.

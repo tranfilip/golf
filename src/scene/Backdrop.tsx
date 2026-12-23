@@ -33,11 +33,13 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
   const size = useThree((s) => s.size);
   const room = useRef<Room | null>(null);
   useEffect(() => {
-    const head = document.querySelector(".home-head")?.getBoundingClientRect().bottom ?? 0;
+    const place = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    const top = place(".home-front")?.top ?? 0;
+    const head = (place(".home-head")?.bottom ?? top) - top;
     const wide = size.width > size.height * 1.1;
-    const free = findRoom(".courses", size, head, wide ? 0.3 : 0.19);
+    const free = findRoom(".courses", size, head, wide ? 0.3 : size.height > 700 ? 0.19 : 0.13, top);
     // On a phone held upright the trees must stay below the text, so the golfer stands right above the cards.
-    if (!wide) free.y += (free.y - head) * (size.height > 700 ? 0.24 : 0.1);
+    if (!wide) free.y += (free.y - head) * (size.height > 700 ? 0.24 : 0.22);
     room.current = free;
   }, [size]);
   const ball = useRef<THREE.Mesh>(null);
