@@ -224,7 +224,8 @@ export function Trees({ world, terrain }: { world: HoleWorld; terrain: Terrain }
           write(slot);
           const v = 0.9 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.2;
           mesh.setColorAt(index, tint.setRGB(v * (0.95 + h * 0.12), v, v * (0.93 + h * 0.1)));
-          if (detailed) slots.push(slot);
+          // A ball far off the line may lie among the simple ones, those must not stand in the picture either.
+          if (detailed || world.inside(tree.x, tree.y)) slots.push(slot);
         });
         mesh.computeBoundingSphere();
         meshes.push(mesh);

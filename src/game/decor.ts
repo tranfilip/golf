@@ -1,12 +1,11 @@
 /** Where the small things stand: furniture, stones, flowers, reeds and animals. Only places, no models. */
 import { hash2, inArea, noise2, resample, smoothstep, stringSeed, type Vec2 } from "./geom.ts";
 import { Surf } from "./surface.ts";
+import type { Pier } from "./jetty.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type Spot = { x: number; y: number; turn: number; s: number };
 export type Plant = Spot & { kind: "tuft" | "tall" | "flower" | "reed" | "lily" | "fern" | "shroom"; tone: number };
-/** Jetty from the bank out over the water: its foot on land, the way it points and the top of its deck. */
-export type Pier = { x: number; y: number; z: number; yaw: number; len: number; w: number };
 export type Pond = { x: number; y: number; r: number; count: number; seed: number };
 
 export type Decor = {
@@ -153,7 +152,7 @@ export function planDecor(world: HoleWorld): Decor {
   };
   store(near(-5, 7), 2);
   store(around(stop, 4.4), 0);
-  const piers = jetties(world);
+  const { piers } = world;
   const boats: Spot[] = [];
   for (const [i, p] of piers.entries()) {
     const at = (f: number, s: number): Vec2 => [p.x + Math.cos(p.yaw) * f - Math.sin(p.yaw) * s, p.y + Math.sin(p.yaw) * f + Math.cos(p.yaw) * s];
@@ -181,41 +180,6 @@ export function planDecor(world: HoleWorld): Decor {
     ...floor,
     ponds: ponds(world, seed, piers),
   };
-}
-
-/** Wooden jetties where a pond is wide enough, close to the hole but out of the way of the ball. */
-function jetties(world: HoleWorld): Pier[] {
-  const found: (Pier & { cost: number })[] = [];
-  for (const s of world.shapes) {
-    if (s.area.k !== "water") continue;
-    const ring = resample(s.area.r[0], 3, true);
-    let area = 0;
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-    const inwards = area > 0 ? 1 : -1;
-    ring.forEach((p, i) => {
-      const off = world.lineDistance(p[0], p[1]);
-      if (off < 15 || off > 62 || !world.inside(p[0], p[1])) return;
-      const [a, b] = [ring[(i + ring.length - 2) % ring.length], ring[(i + 2) % ring.length]];
-      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const n: Vec2 = [(-(b[1] - a[1]) / l) * inwards, ((b[0] - a[0]) / l) * inwards];
-      const at = (d: number): Vec2 => [p[0] + n[0] * d, p[1] + n[1] * d];
-      const out = Math.min(9, -world.waterAreaDistance(...at(6)) + 2.5);
-      if (out < 6 || world.waterAreaDistance(...at(out + 3)) > -3) return;
-      const ground = world.surfaceAt(...at(-2));
-      if (ground !== Surf.Rough && ground !== Surf.Semi && ground !== Surf.Wetland) return;
-      if (world.treesNear(p[0], p[1]).some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 4)) return;
-      if ([0, 3, 6, 9].some((d) => world.deckAt(...at(d)) !== null || world.bridges.some((q) => Math.hypot(q.x - at(d)[0], q.y - at(d)[1]) < q.len / 2 + 6))) return;
-      const foot = at(-1.3);
-      found.push({ x: foot[0], y: foot[1], z: s.level + 0.52, yaw: Math.atan2(n[1], n[0]), len: out + 1.3, w: 2.1, cost: off });
-    });
-  }
-  found.sort((a, b) => a.cost - b.cost);
-  const kept: Pier[] = [];
-  for (const { cost, ...p } of found) {
-    void cost;
-    if (kept.length < 3 && kept.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 55)) kept.push(p);
-  }
-  return kept;
 }
 
 /** The railway is not part of the game, so its bridges are only looked for here. */

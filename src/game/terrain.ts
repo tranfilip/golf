@@ -198,8 +198,30 @@ function layPoints(world: HoleWorld): number[] {
   return pts.xy;
 }
 
+/** No face may reach over a neck of water or across a bend of its bank: such edges get a corner in the middle. */
+function splitAtBanks(world: HoleWorld, xy: number[]): Uint32Array {
+  const away: number[] = [];
+  for (let round = 0; ; round++) {
+    const tri = new Delaunator(Float64Array.from(xy)).triangles;
+    if (round === 3) return tri;
+    for (let i = away.length; i < xy.length / 2; i++) away.push(world.lineDistance(xy[2 * i], xy[2 * i + 1]) < 230 ? Math.abs(world.waterDistance(xy[2 * i], xy[2 * i + 1])) : 99);
+    const before = xy.length;
+    for (let t = 0; t < tri.length; t++) {
+      const [a, b] = [tri[t], tri[t % 3 === 2 ? t - 2 : t + 1]];
+      // Every edge belongs to two faces that run along it in opposite directions.
+      if (a > b || away[a] > 0.3 || away[b] > 0.3) continue;
+      const [dx, dy] = [xy[2 * b] - xy[2 * a], xy[2 * b + 1] - xy[2 * a + 1]];
+      if (dx * dx + dy * dy < 4) continue;
+      const [x, y] = [xy[2 * a] + dx / 2, xy[2 * a + 1] + dy / 2];
+      if (Math.abs(world.waterDistance(x, y)) > 0.6) xy.push(x, y);
+    }
+    if (xy.length === before) return tri;
+  }
+}
+
 export function buildTerrain(world: HoleWorld): Terrain {
   const xy = layPoints(world);
+  const tri = splitAtBanks(world, xy);
   const n = xy.length / 2;
   const [x0, y0, x1, y1] = world.view;
   const cx = (x0 + x1) / 2;
@@ -224,7 +246,6 @@ export function buildTerrain(world: HoleWorld): Terrain {
     }
   }
 
-  const tri = new Delaunator(Float64Array.from(xy)).triangles;
   const land: number[] = [];
   const landColor: number[] = [];
   const tint: number[] = [];
@@ -317,7 +338,7 @@ export function buildTerrain(world: HoleWorld): Terrain {
   const heightAt = (x: number, y: number): number => facet(z, x, y) ?? world.height(x, y);
   const bedAt = (x: number, y: number): number => heightAt(x, y) - (world.waterDistance(x, y) < 0 ? facet(depth, x, y) ?? 0 : 0);
 
-  const strips = world.paths.map(({ line, box }, rank) => ({ line, box, lift: liftOf(rank), half: line.w / 2 }));
+  const strips = world.paths.map(({ line, box }, rank) => ({ line, box, lift: liftOf(line.k, rank), half: line.w / 2 }));
   const topAt = (x: number, y: number): number => {
     let lift = 0;
     for (const s of strips) {
@@ -326,20 +347,12 @@ export function buildTerrain(world: HoleWorld): Terrain {
       if (s.lift <= lift || x < x0 - r || x > x1 + r || y < y0 - r || y > y1 + r) continue;
       lift = Math.max(lift, s.lift * smoothstep((s.half + 0.12 - distToPath(x, y, s.line.p, false)) / 0.16));
     }
-    return heightAt(x, y) + lift;
+    return world.overDecks(x, y, heightAt(x, y) + lift);
   };
   const floorAt = (x: number, y: number): number => {
+    const top = topAt(x, y);
     // Whoever has to step into the water stands on the bottom of the shallows.
-    let floor = topAt(x, y) - (world.waterDistance(x, y) < 0 ? Math.min(0.3, facet(depth, x, y) ?? 0) : 0);
-    for (const b of world.bridges) {
-      const [dx, dy] = [x - b.x, y - b.y];
-      const f = Math.abs(dx * Math.cos(b.yaw) + dy * Math.sin(b.yaw)) - b.len / 2;
-      const s = Math.abs(-dx * Math.sin(b.yaw) + dy * Math.cos(b.yaw));
-      if (f > BRIDGE_RAMP || s > b.w / 2 + 0.56) continue;
-      const deck = b.z + 0.05;
-      floor = Math.max(floor, f <= 0 ? deck : b.flat ? floor : deck - (deck - floor) * Math.min(1, f / BRIDGE_RAMP));
-    }
-    return floor;
+    return world.waterDistance(x, y) < 0 && top - heightAt(x, y) < 0.05 ? top - Math.min(0.3, facet(depth, x, y) ?? 0) : top;
   };
 
   const shore = shoreMap(world);
@@ -361,10 +374,10 @@ function depthAt(d: number, x: number, y: number): number {
   return Math.max(0.2, 0.32 * smoothstep(d / 0.7) + 2.7 * (1 - Math.exp(-Math.max(0, d - 0.5) / 5)) + humps);
 }
 
-/** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
-export const BRIDGE_RAMP = 1.7;
-/** Overlapping strips would flicker, so each lies a hair above the one before. */
-const liftOf = (rank: number) => 0.06 + (rank % 9) * 0.004;
+/** Overlapping strips would flicker, so each lies a hair above the one before. Roads cover the ends of footpaths. */
+const liftOf = (kind: string, rank: number) => 0.1 + (kind === "road" ? 0.02 : 0) + (rank % 5) * 0.004;
+/** Borders lie below all the surfaces, so that no line crosses a junction. */
+const BORDER_DROP = 0.045;
 
 function shoreMap(world: HoleWorld): ShoreMap {
   const [x0, y0, x1, y1] = world.view;
@@ -439,10 +452,27 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     const pts = resample(l.p, l.k === "path" ? 2.4 : 3.6, false);
     const half = l.w / 2;
     const rail = l.k === "rail";
-    const cuts = rail ? [-half, -0.82, -0.62, 0.62, 0.82, half] : [-half, -half + Math.min(0.32, l.w * 0.13), 0, half - Math.min(0.32, l.w * 0.13), half];
-    const tones = rail ? [EDGE.rail, STEEL, RIBBON.rail, STEEL, EDGE.rail] : [EDGE[l.k], RIBBON[l.k], RIBBON[l.k], EDGE[l.k]];
-    const lift = liftOf(rank);
-    let prev: Vec2[] | null = null;
+    const lift = liftOf(l.k, rank);
+    const inner = half - Math.min(0.32, l.w * 0.13);
+    const layers = rail
+      ? [{ cuts: [-half, -0.82, -0.62, 0.62, 0.82, half], tones: [EDGE.rail, STEEL, RIBBON.rail, STEEL, EDGE.rail], up: lift }]
+      : [{ cuts: [-half, 0, half], tones: [EDGE[l.k], EDGE[l.k]], up: lift - BORDER_DROP }, { cuts: [-inner, 0, inner], tones: [RIBBON[l.k], RIBBON[l.k]], up: lift }];
+    const face = (corners: Vec2[], up: number, c: RGB) => {
+      for (const q of corners) {
+        pos.push(q[0], heightAt(q[0], q[1]) + up, -q[1]);
+        col.push(...c);
+      }
+    };
+    /** Half a disc that closes an open end; `way` leads out of the path. */
+    const cap = (p: Vec2, way: Vec2) => {
+      const turn = Math.atan2(way[1], way[0]) - Math.PI / 2;
+      for (const { cuts, tones, up } of layers) {
+        const r = cuts[cuts.length - 1];
+        const at = (k: number): Vec2 => [p[0] + Math.cos(turn + (k / 6) * Math.PI) * r, p[1] + Math.sin(turn + (k / 6) * Math.PI) * r];
+        for (let k = 0; k < 6; k++) face([p, at(k), at(k + 1)], up, tones[0]);
+      }
+    };
+    let prev: Vec2[][] | null = null;
     pts.forEach((p, i) => {
       const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;
       // Over water there are bridges, those of the railway included.
@@ -452,15 +482,14 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       const nx = -(b[1] - a[1]) / len;
       const ny = (b[0] - a[0]) / len;
-      const cur = cuts.map((c): Vec2 => [p[0] + nx * c, p[1] + ny * c]);
+      if (!rail && i === 0) cap(p, [a[0] - b[0], a[1] - b[1]]);
+      if (!rail && i === pts.length - 1) cap(p, [b[0] - a[0], b[1] - a[1]]);
+      const cur = layers.map(({ cuts }) => cuts.map((c): Vec2 => [p[0] + nx * c, p[1] + ny * c]));
       if (prev) {
-        const f = 0.96 + hash2(Math.round(p[0] * 5), Math.round(p[1] * 5)) * 0.08;
-        for (let k = 0; k < tones.length; k++) {
-          const c = shade(tones[k], f);
-          for (const q of [prev[k], cur[k + 1], prev[k + 1], prev[k], cur[k], cur[k + 1]]) {
-            pos.push(q[0], heightAt(q[0], q[1]) + lift, -q[1]);
-            col.push(...c);
-          }
+        const f = 0.97 + hash2(Math.round(p[0] * 5), Math.round(p[1] * 5)) * 0.05;
+        for (const [n, { tones, up }] of layers.entries()) {
+          const [from, to] = [prev[n], cur[n]];
+          tones.forEach((tone, k) => face([from[k], to[k + 1], from[k + 1], from[k], to[k], to[k + 1]], up, n || rail ? shade(tone, f) : tone));
         }
       }
       prev = cur;

@@ -17,6 +17,8 @@ const POLE_RADIUS = 0.022;
 export const POLE_HEIGHT = 4.3;
 /** Middle of the ball never gets closer to the middle of the pole. */
 const POLE_REACH = BALL_RADIUS + POLE_RADIUS;
+/** Steps in the ground higher than this are the sides of bridges and jetties. No slope is as steep. */
+const LEDGE = 0.25;
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
 const CUP_PARTS = 8;
 
@@ -147,7 +149,7 @@ export class BallSim {
     this.obstacles = obstacles;
     this.wind = windVector(wind);
     [this.x, this.y] = start;
-    this.z = world.height(start[0], start[1]);
+    this.z = world.topAt(start[0], start[1]);
     this.dry = [start[0], start[1]];
     this.vx = l.vx;
     this.vy = l.vy;
@@ -193,7 +195,7 @@ export class BallSim {
     this.z += this.vz * STEP;
 
     if (this.obstacles) this.collide(px, py, pz);
-    const ground = w.height(this.x, this.y);
+    const ground = w.topAt(this.x, this.y);
     const surface = w.surfaceAt(this.x, this.y);
     if (surface !== Surf.Water) this.dry = [this.x, this.y];
     if (this.z > ground) return;
@@ -205,7 +207,7 @@ export class BallSim {
     if (!w.inside(this.x, this.y)) return this.rest();
 
     // Bounce off the slope: split the speed into a part along the ground and one away from it.
-    const [sx, sy] = w.slope(this.x, this.y);
+    const [sx, sy] = w.topSlope(this.x, this.y);
     const n = 1 / Math.hypot(sx, sy, 1);
     const [nx, ny, nz] = [-sx * n, -sy * n, n];
     const into = this.vx * nx + this.vy * ny + this.vz * nz;
@@ -263,7 +265,7 @@ export class BallSim {
     const surface = w.surfaceAt(this.x, this.y);
     if (surface === Surf.Water) return this.splash();
     this.dry = [this.x, this.y];
-    const [sx, sy] = w.slope(this.x, this.y);
+    const [sx, sy] = w.topSlope(this.x, this.y);
     const v = Math.hypot(this.vx, this.vy);
     const p = SURFACES[surface];
     // 5/7 is the share of gravity that speeds up a rolling ball.
@@ -283,7 +285,20 @@ export class BallSim {
     const py = this.y;
     this.x += this.vx * STEP;
     this.y += this.vy * STEP;
-    const ground = w.height(this.x, this.y);
+    const ground = w.topAt(this.x, this.y);
+    if (ground - this.z > LEDGE) {
+      // The side of a deck is as good as a wall.
+      [this.x, this.y] = [px, py];
+      this.vx *= -0.3;
+      this.vy *= -0.3;
+      return;
+    }
+    if (this.z - ground > LEDGE) {
+      // Over the edge of a deck it goes down.
+      this.rolling = false;
+      this.vz = 0;
+      return;
+    }
     // A fast ball leaves the ground over a crest.
     const climb = (ground - this.z) / STEP;
     this.z = ground;

@@ -139,7 +139,7 @@ function around(cart: CartState, a: Vec2, b: Vec2): Vec2[] {
 function walk(world: HoleWorld, cart: CartState, from: Vec2, to: Vec2, startFace: number, endFace: number | null, armed: boolean, shot: Shot): Part {
   const d = dist(from, to);
   const dry = d < 7 && [0.2, 0.4, 0.6, 0.8].every((k) => world.surfaceAt(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k) !== Surf.Water);
-  const way = dry ? [from, to] : world.walkingWay(from, to).filter((p, i, l) => i === 0 || i === l.length - 1 || dist(p, [cart.x, cart.y]) > 2);
+  const way = dry ? [from, to] : world.walkingWay(from, to).filter((p, i, l) => i === 0 || i === l.length - 1 || dist(p, [cart.x, cart.y]) > 2 || world.waterDistance(p[0], p[1]) < 3.4);
   const track = new Track(way.flatMap((p, i) => (i ? [...around(cart, way[i - 1], p), p] : [p])));
   const pace = 2.2 + Math.min(3.2, track.length * 0.14);
   const dur = Math.max(0.35, track.length / pace);

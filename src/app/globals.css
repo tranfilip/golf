@@ -184,8 +184,16 @@ a { color: inherit; }
 .about h3 { font-size: 16px; margin-bottom: 5px; }
 .about p { color: var(--ink-soft); }
 .about .credit { display: inline-block; margin-top: 8px; font-weight: 800; text-decoration: underline; }
+@media (max-width: 359px) {
+  .panel-side { gap: 10px; padding: 12px 56px 12px 12px; }
+  .panel-side h2 { font-size: 21px; }
+  .panel-art { width: 52px; height: 52px; }
+  .panel-art .icon { width: 32px; height: 32px; }
+  .panel-main { padding: 10px; }
+  .row { flex-wrap: wrap; padding: 11px 12px 11px 14px; }
+}
 @media (max-width: 380px) {
-  .choice button { min-width: 70px; padding: 0 10px; font-size: 14px; }
+  .choice button { min-width: 62px; padding: 0 9px; font-size: 14px; }
 }
 
 /* ---- home ----------------------------------------------------------------- */
@@ -332,7 +340,8 @@ a { color: inherit; }
 
 /* ---- game ----------------------------------------------------------------- */
 
-.play { position: fixed; inset: 0; overflow: hidden; background: var(--sky); user-select: none; -webkit-user-select: none; }
+/* Clipped rather than hidden: a focused button must not be able to scroll the game aside. */
+.play { position: fixed; inset: 0; overflow: clip; background: var(--sky); user-select: none; -webkit-user-select: none; }
 .canvas, .touch, .labels, .hud { position: absolute; inset: 0; }
 .touch { touch-action: none; cursor: grab; }
 .touch:active { cursor: grabbing; }
@@ -366,7 +375,7 @@ a { color: inherit; }
 
 .counter {
   position: absolute; top: calc(var(--top) + 108px); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: baseline; gap: 6px; width: max-content; max-width: calc(100% - 24px); min-height: 44px; padding: 8px 20px;
+  display: flex; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 24px); min-height: 44px; padding: 8px 20px;
   border-radius: 22px; background: var(--glass-dark); color: var(--white); font-weight: 800; font-size: 16px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .counter strong { font-weight: 900; font-size: 25px; }
@@ -508,6 +517,16 @@ a { color: inherit; }
   .round-result .panel-art { width: min(190px, 100%); height: auto; aspect-ratio: 1; }
   .round-result .panel-main { padding: 18px; }
 }
+@media (max-width: 359px) {
+  .round-top { flex-direction: column; align-items: stretch; }
+  .tally { padding: 10px 0 0; border: 0; border-top: 2px dashed var(--line); }
+  .big-score { justify-content: start; }
+  .round-result .ribbon { font-size: 15px; }
+  .brief .scorecard { padding: 4px; }
+  .brief .scorecard :is(th, td) { padding: 0 2px; }
+  .brief .scorecard th:first-child { padding-left: 7px; }
+  .brief .scorecard thead th { font-size: 10px; }
+}
 @media (max-width: 400px) {
   .big-score strong { font-size: 52px; }
   .round-top { padding: 12px 14px; gap: 12px; }
@@ -561,6 +580,26 @@ a { color: inherit; }
 .notice .btn { color: var(--ink); }
 .notice img { width: auto; height: min(300px, 40vh); }
 
+/* ---- the narrowest phones -------------------------------------------------- */
+
+@media (max-width: 359px) {
+  .hud-top { gap: 6px; }
+  .hud-nav { gap: 5px; width: 124px; }
+  .hud-nav .icon-btn { width: 38px; height: 38px; }
+  .hud-nav .icon-btn .icon { width: 22px; height: 22px; }
+  .hole-card > div { padding: 0 9px 0 8px; }
+  .hole-n { min-width: 46px; padding: 0 7px; font-size: 27px; }
+  .hole-total { left: 4px; }
+  .hole-par { font-size: 14px; }
+  .hole-now { font-size: 13px; }
+  .result { grid-template-columns: 88px minmax(0, 1fr); }
+  .result h2 { font-size: 24px; }
+  .result-main { padding: 14px 14px 18px; }
+  .result-progress { grid-template-columns: minmax(0, 1fr); gap: 7px; margin: 10px 0 12px; }
+  .result-main .btn { font-size: 18px; }
+  .hint { font-size: 13px; padding: 8px 14px; }
+}
+
 /* ---- phone held sideways -------------------------------------------------- */
 
 @media (orientation: landscape) and (max-height: 540px) {
@@ -572,7 +611,7 @@ a { color: inherit; }
   .slot { grid-column: 2; grid-row: 1; min-width: 0; }
   .swing { grid-column: 3; grid-row: 1; height: 58px; min-width: 0; padding: 0 10px 1px; font-size: 21px; }
   .swing.long { font-size: 16px; }
-  .hint { position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
+  .hint { position: fixed; top: calc(var(--top) + 52px); left: 50%; transform: translateX(-50%); margin: 0; font-size: 14px; }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 390px; grid-template-columns: 92px minmax(0, 1fr); }
   .result-main { padding: 14px 16px 18px; }
   .result h2 { font-size: 26px; }

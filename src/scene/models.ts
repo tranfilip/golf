@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { C } from "@/game/palette";
-import { BRIDGE_RAMP } from "@/game/terrain";
+import { BRIDGE_RAMP } from "@/game/world";
 import { blob, boulder, build, chunk, dice, pillow, pipe, plate, rough, slab, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;

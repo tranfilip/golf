@@ -131,12 +131,17 @@ function Repaint({ paused }: { paused: boolean }) {
   return null;
 }
 
-/** Canvas with the settings all scenes share. While it is paused, the clock of the game and the cart are quiet too. */
+/** Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still. */
 export function Stage({ paused, children }: { paused: boolean; children: ReactNode }) {
   useEffect(() => {
-    holdClock(paused);
+    const hold = () => holdClock(paused || document.hidden);
+    hold();
     if (paused) sound.cart(0);
-    return () => holdClock(false);
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      document.removeEventListener("visibilitychange", hold);
+      holdClock(false);
+    };
   }, [paused]);
   return (
     <Canvas

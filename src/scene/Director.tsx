@@ -90,7 +90,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const k = sim.done || !r.bz ? 1 : r.owed / STEP;
       const [x, y, z] = [lerp(r.bx, sim.x, k), lerp(r.by, sim.y, k), lerp(r.bz, sim.z, k)];
       const ground = terrain.topAt(x, y);
-      const above = z - world.height(x, y);
+      const above = z - world.topAt(x, y);
       const inside = Math.hypot(x - px, y - py) < CUP_RADIUS + 0.02;
       live.ball = { x, y, z: ground + (inside ? above : Math.max(0, above)), ground };
       for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now);
@@ -232,6 +232,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       pivot = [ball.x, ball.y];
     } else pivot = [ball.x, ball.y];
     if (pivot && cam.at) want = turned(want, pivot, cam.at.yaw);
+    // Whoever skips a ride does not have to sit through the flight of the camera.
+    if ((act === "aim" || act === "tap") && r.act !== act && cam.at && Math.hypot(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
     r.act = act;
 
     const p = live.still ? cam.cut(live.still) : cut ? cam.cut(want, move) : cam.to(want, stiff, swivel ?? stiff, dt, move, pivot);
@@ -332,6 +334,6 @@ function label(
   if (!ok) return;
   const sx = clamp(((v.x + 1) / 2) * size.width, 40, size.width - 40);
   // Next to the cards at the top there is no room, below them there is. A pole taller than the picture keeps its label.
-  const sy = Math.max(((1 - v.y) / 2) * size.height, sx < 230 || sx > size.width - 230 ? 112 : 44);
+  const sy = Math.max(((1 - v.y) / 2) * size.height, sx > size.width - 150 ? 142 : sx < 100 ? 140 : sx < 240 || sx > size.width - 200 ? 108 : 44);
   el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
 }
