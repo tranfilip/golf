@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { clamp, smoothstep } from "@/game/geom";
+import { nowSeconds } from "@/game/live";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
 import { brightMaterial, outlineOf } from "../shapes";
@@ -46,9 +47,9 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
     [rig],
   );
 
-  useFrame(({ clock }, rawDt) => {
+  useFrame((_, rawDt) => {
     const g = state;
-    const now = clock.elapsedTime;
+    const now = nowSeconds();
     const dt = Math.min(rawDt, 0.05);
     const [cos, sin] = [Math.cos(g.face), Math.sin(g.face)];
     const ground = floor(g.x, g.y);

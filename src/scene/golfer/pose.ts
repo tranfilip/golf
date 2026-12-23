@@ -367,7 +367,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       p.footL = [0.13, A, 0.02, 1.2, 0];
       p.footR = [-0.12, A, -0.02, 0.7, 0];
       // Hand above the eyes.
-      p.handL = [0.27, 1.36, 0.1];
+      p.handL = [0.33, 1.38, 0.2];
       p.grip = p.handR = [-0.18, 0.62, 0.24];
       p.brow = [0.1, -0.05];
       p.mouth = [0.6, 0, 0];
@@ -413,7 +413,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       p.hips[1] = 0.6;
       p.chest = [0.24, 0, 0];
       p.head = [0.42, Math.sin(g.t * 6.5) * 0.24, 0];
-      p.handL = [0.06, 1.17, 0.34];
+      p.handL = [0.1, 1.06, 0.4];
       p.mouth = [0, 0, 1];
       p.brow = [0.25, 0.75];
       p.eyes = [0.55];
@@ -538,6 +538,24 @@ function gap(hand: THREE.Vector3, p: Pose): number {
   return v.addScaledVector(d, -along).length();
 }
 
+/** Such a large head is easily in the way. Hands and the club go around it. */
+function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
+  const r = 0.29 * SIZE.head;
+  for (const v of [p.handL, p.handR, p.grip]) {
+    const off = vec(v).sub(middle);
+    const d = off.length();
+    if (d < r && d > 1e-4) [v[0], v[1], v[2]] = arr(off.multiplyScalar(r / d).add(middle));
+  }
+  if (!armed) return;
+  const grip = vec(p.grip);
+  const dir = vec(p.dir).normalize();
+  const along = clamp(middle.clone().sub(grip).dot(dir), 0, p.len[0]);
+  const off = grip.clone().addScaledVector(dir, along).sub(middle);
+  const d = off.length();
+  if (along < 0.12 || d > r || d < 1e-4) return;
+  p.dir = arr(off.multiplyScalar(r / d).add(middle).sub(grip).normalize());
+}
+
 const euler = (p: V, order: THREE.EulerOrder) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p[0], p[1], p[2], order));
 
 export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number): void {
@@ -555,22 +573,27 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
 
   const headAt = on(0, SIZE.neck, 0, spine, waist);
   const headTurn = euler(p.head, "YXZ");
+  keepClear(p, on(0, 0.27 * SIZE.head, -0.01, headTurn, headAt), armed);
   bone("head").position.copy(headAt);
   bone("head").quaternion.copy(headTurn);
+  const big = SIZE.head;
+  bone("head").scale.setScalar(big);
   const open = Math.max(0.06, p.eyes[0] * blink);
   const eyes = bone("eyes");
   eyes.quaternion.copy(headTurn);
-  eyes.scale.set(1, open, 1);
-  eyes.position.copy(on(0, 0.29 * (1 - open), 0, headTurn, headAt));
+  eyes.scale.set(big, big * open, big);
+  eyes.position.copy(on(0, 0.283 * big * (1 - open), 0, headTurn, headAt));
   for (const s of [1, -1]) {
     const b = bone(s > 0 ? "browL" : "browR");
-    b.position.copy(on(s * 0.09, 0.366 + p.brow[0] * 0.018, 0.232, headTurn, headAt));
+    b.position.copy(on(s * 0.096 * big, (0.362 + p.brow[0] * 0.018) * big, 0.236 * big, headTurn, headAt));
     b.quaternion.copy(headTurn).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * p.brow[1] * 0.5));
+    b.scale.setScalar(big);
   }
   (["smile", "laugh", "frown"] as const).forEach((n, i) => {
     const b = bone(n);
-    const size = p.mouth[i] < 0.12 ? 0.0001 : Math.min(1, p.mouth[i]);
-    b.position.copy(on(0, [0.193, 0.142, 0.092][i], [0.2415, 0.236, 0.238][i], headTurn, headAt));
+    // One mouth at a time, whatever the poses in between would like.
+    const size = p.mouth[i] < 0.12 || p.mouth[i] < Math.max(...p.mouth) ? 0.0001 : Math.min(1, 0.35 + p.mouth[i]) * big;
+    b.position.copy(on(0, [0.186, 0.138, 0.09][i] * big, [0.245, 0.238, 0.236][i] * big, headTurn, headAt));
     b.quaternion.copy(headTurn).multiply(new THREE.Quaternion().setFromAxisAngle(X, 0.03));
     b.scale.setScalar(size);
   });

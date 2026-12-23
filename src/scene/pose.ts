@@ -56,8 +56,8 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
 }
 
 /** How the camera follows somebody: metres away and the height above him as an angle. */
-export const WALK = { pitch: 37 * RAD, dist: 6.2 };
-export const RIDE = { pitch: 37 * RAD, dist: 7.6 };
+export const WALK = { pitch: 47 * RAD, dist: 5.3 };
+export const RIDE = { pitch: 42 * RAD, dist: 6.9 };
 /** To the left behind the cart, where the driver gets in and where his bag is. */
 export const BESIDE = -0.85;
 

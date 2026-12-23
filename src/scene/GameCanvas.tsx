@@ -4,8 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { planDecor } from "@/game/decor";
-import { live } from "@/game/live";
+import { holdClock, live } from "@/game/live";
 import { C } from "@/game/palette";
+import { sound } from "@/game/sound";
 import { isAiming, useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
@@ -31,7 +32,7 @@ function Light({ world }: { world: HoleWorld }) {
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     // Tight frame: long holes would otherwise waste most of the shadow map.
-    const light = new THREE.DirectionalLight("#fff0d2", 2.05);
+    const light = new THREE.DirectionalLight("#ffefca", 2.45);
     light.position.set(cx + SUN.x * 500, SUN.y * 500, -cy + SUN.z * 500);
     light.target.position.set(cx, 0, -cy);
     light.updateMatrixWorld();
@@ -74,7 +75,7 @@ function Light({ world }: { world: HoleWorld }) {
     <>
       <primitive object={sun} />
       <primitive object={sun.target} />
-      <hemisphereLight args={["#eefaf7", "#d8dcb4", 1.66]} />
+      <hemisphereLight args={["#eaf8ff", "#f0e0b4", 1.58]} />
     </>
   );
 }
@@ -107,7 +108,7 @@ export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain
   return (
     <>
       <Light world={world} />
-      <Ground world={world} terrain={terrain} />
+      <Ground world={world} terrain={terrain} decor={decor} />
       <Trees world={world} terrain={terrain} />
       <Flora world={world} terrain={terrain} plants={decor.plants} />
       <Props world={world} terrain={terrain} decor={decor} />
@@ -119,8 +120,29 @@ export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain
   );
 }
 
-/** Canvas with the settings all scenes share. */
+/** A resting scene is drawn once more when the screen is turned, otherwise the picture would be gone. */
+function Repaint({ paused }: { paused: boolean }) {
+  const size = useThree((s) => s.size);
+  const advance = useThree((s) => s.advance);
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    if (paused) advance(get().clock.elapsedTime);
+  }, [paused, size, advance, get]);
+  return null;
+}
+
+/** Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still. */
 export function Stage({ paused, children }: { paused: boolean; children: ReactNode }) {
+  useEffect(() => {
+    const hold = () => holdClock(paused || document.hidden);
+    hold();
+    if (paused) sound.cart(0);
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      document.removeEventListener("visibilitychange", hold);
+      holdClock(false);
+    };
+  }, [paused]);
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
@@ -134,6 +156,7 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       }}
     >
       {children}
+      <Repaint paused={paused} />
     </Canvas>
   );
 }

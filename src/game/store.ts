@@ -450,7 +450,9 @@ export const useGame = create<Game>((set, get) => {
       if (!course) return;
       clearRound(course.id);
       request++;
-      set({ newBest: false });
+      // Nothing of the old round may still finish and be saved behind the curtain.
+      live.sim = live.pending = live.fate = live.trip = null;
+      set({ newBest: false, phase: "leave" });
       change(newRound(course.id), null);
     },
 

@@ -9,7 +9,7 @@ import { live } from "@/game/live";
 import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
 import { canSkip, isAiming, useGame } from "@/game/store";
 import { zoneOf } from "@/game/stroke";
-import { SURFACE_KEYS } from "@/game/surface";
+import { Surf, SURFACE_KEYS } from "@/game/surface";
 import { useText, type Key } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
@@ -261,12 +261,14 @@ function WindSock({ speed }: { speed: number }) {
   );
 }
 
-/** Counts the metres to the pin down while the ball is moving, then says how long the shot was. */
+/** Counts the metres to the pin down while the ball is moving, then says how long the shot was. On the green only what is left matters. */
 function Counter() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
   const world = useGame((s) => s.world);
+  const round = useGame((s) => s.round);
   const shot = useGame((s) => s.shot);
+  const lie = useGame((s) => s.lie);
   const text = useRef<HTMLElement>(null);
   const auto = useGame((s) => s.auto);
   const moving = !auto && (phase === "swing" || phase === "flight");
@@ -291,10 +293,11 @@ function Counter() {
       </p>
     );
   if (!shot || (phase !== "pause" && phase !== "travel")) return null;
+  // A holed putt began on the green, any other shot may be proud of its length.
+  const green = shot.left > 0 ? !!round?.ball && world?.surfaceAt(round.ball[0], round.ball[1]) === Surf.Green : lie === Surf.Green;
   return (
     <p className="counter" role="status">
-      {t("hud.shot")} <strong>{distance(shot.length)}</strong>
-      <i />
+      {!green && <>{t("hud.shot")} <strong>{distance(shot.length)}</strong><i /></>}
       {shot.left > 0 ? <><strong>{distance(shot.left)}</strong> {t("hud.toPin")}</> : t("hud.inCup")}
     </p>
   );

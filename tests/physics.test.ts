@@ -296,3 +296,44 @@ describe("scores", () => {
     expect([-2, 0, 3].map(formatToPar)).toEqual(["−2", "E", "+3"]);
   });
 });
+
+describe("bridges and jetties", () => {
+  const pond: CourseData = {
+    ...range,
+    areas: range.areas.map((a) => (a.k === "water" ? { ...a, r: [[-60, 130, 20, 130, 20, 170, -60, 170]] } : a)),
+    lines: [{ k: "path", w: 2.4, p: [-10, 100, -10, 200] }],
+  };
+  const wet = new HoleWorld(pond, range.holes[0]);
+  const go = (from: [number, number], l: Launch) => {
+    const sim = new BallSim(wet, from, l, { wind: CALM });
+    while (!sim.done) sim.step();
+    return sim;
+  };
+  const drop: Launch = { vx: 0, vy: 0, vz: 6, spin: 0, curve: 0, rolling: false };
+
+  it("carry a ball over the water", () => {
+    expect(wet.bridges).toHaveLength(1);
+    const deck = wet.bridges[0].z + 0.05;
+    expect(wet.surfaceAt(-10, 150)).toBe(Surf.Path);
+    expect(wet.topAt(-10, 150)).toBeCloseTo(deck);
+    const s = go([-10, 150], drop);
+    expect(settle(wet, s, [0, 0]).outcome).toBe("rest");
+    expect(s.z).toBeCloseTo(deck);
+  });
+  it("lead a rolling ball from bank to bank", () => {
+    const s = go([-10, 120], roll(17));
+    expect(s.y).toBeGreaterThan(171);
+    expect(settle(wet, s, [0, 0]).outcome).toBe("rest");
+  });
+  it("let a ball fall over the edge", () => {
+    const s = go([-10, 150], roll(0, 5));
+    expect(settle(wet, s, [0, 0]).outcome).toBe("water");
+    expect(s.time).toBeGreaterThan(0.4);
+  });
+  it("stop a ball that runs against the side of the deck", () => {
+    const deck = wet.bridges[0];
+    const y = deck.y - deck.len / 2 + 0.3;
+    const s = go([-14, y], roll(0, 6));
+    expect(s.x).toBeLessThan(-10 - deck.w / 2);
+  });
+});

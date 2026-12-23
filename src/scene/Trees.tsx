@@ -9,7 +9,7 @@ import { C } from "@/game/palette";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld, Tree } from "@/game/world";
-import { build, rough, type Part, type XYZ } from "./shapes";
+import { build, rough, turned, type Part, type XYZ } from "./shapes";
 import { treeMaterial } from "./wind";
 
 /** Trees closer to the hole than this get the full model. */
@@ -18,14 +18,28 @@ const MAX_NEAR = 420;
 const MAX_FAR = 1500;
 
 type Tones = readonly [string, string, string];
-const cone = (r: number, h: number, y: number, color: Tones, turn: number, sides = 7): Part => ({
-  geo: new THREE.ConeGeometry(r, h, sides), color, at: [0, y, 0], turn: [0, turn, 0],
+/** One storey of a conifer: a skirt with a thick cut rim, lighter along the edge where the light catches it. */
+const tier = (r: number, h: number, y: number, [low, mid, top]: Tones, turn: number, sides = 8): Part => ({
+  geo: turned([[0, h * 0.2], [r * 0.84, 0], [r, h * 0.05], [r * 0.93, h * 0.17], [r * 0.4, h * 0.62], [0, h]], sides),
+  color: ([, my], [, ny]) => (ny < -0.2 ? low : my < y + h * 0.15 ? top : mid), at: [0, y, 0], turn: [(turn % 0.9) * 0.05, turn, (0.4 - (turn % 0.7)) * 0.07],
 });
-const crown = (r: number, at: XYZ, color: Tones, seed: number, tall = 1, detail = 1): Part => ({
-  geo: rough(new THREE.IcosahedronGeometry(1, detail), detail ? 0.17 : 0.1, seed), color, at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
-});
-const trunk = (r: number, h: number, color: string, at: XYZ = [0, 0, 0], turn: XYZ = [0, 0, 0], sides = 6): Part => ({
-  geo: new THREE.CylinderGeometry(r * 0.68, r, h, sides), color, at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
+/** Round crown with a flat underside, dark below and light on top. */
+const crown = (r: number, at: XYZ, [low, mid, top]: Tones, seed: number, tall = 1, detail = 1): Part => {
+  const geo = rough(new THREE.IcosahedronGeometry(1, detail), detail ? 0.14 : 0.08, seed);
+  const p = geo.getAttribute("position");
+  for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.45) p.setY(i, -0.45 + (p.getY(i) + 0.45) * 0.35);
+  return {
+    geo, at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
+    color: ([, y], [, ny]) => {
+      const lit = ((y - at[1]) / (r * tall)) * 0.55 + ny * 0.6;
+      return lit > 0.42 ? top : lit > -0.22 ? mid : low;
+    },
+  };
+};
+/** Trunk that gets wider at the root. It has to reach well into the crown, whose underside is flat. */
+const trunk = (r: number, h: number, color: string, at: XYZ = [0, 0, 0], turn: XYZ = [0, 0, 0], sides = 7): Part => ({
+  geo: turned(turn[2] || turn[0] ? [[r, 0], [r * 0.68, h]] : [[r * 1.6, 0], [r * 1.12, 0.42], [r * 0.9, h * 0.5], [r * 0.72, h]], sides).translate(0, -h / 2, 0),
+  color, at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
 });
 const dots = (n: number, r: number, y: number, tall: number, size: number, colors: readonly string[]): Part[] =>
   Array.from({ length: n }, (_, i) => {
@@ -40,71 +54,73 @@ const dots = (n: number, r: number, y: number, tall: number, size: number, color
 
 type Look = { near: () => THREE.BufferGeometry; far: () => THREE.BufferGeometry };
 const S = C.spruce;
+const FIR = [S[0], S[2], "#66c385"] as const;
+const cone = (r: number, h: number, y: number, [low, mid, top]: Tones, turn: number, sides = 7): Part => ({
+  geo: new THREE.ConeGeometry(r, h, sides), color: ([, my], [, ny]) => (ny < -0.2 ? low : my < y ? mid : top), at: [0, y, 0], turn: [0, turn, 0],
+});
 
 /** Full model and a simple one for the distance. Sizes follow the crowns the ball can hit. */
 const LOOKS = {
   spruce: {
     near: () =>
       build([
-        trunk(0.32, 2, C.barkDark),
-        cone(2.3, 3.4, 2.9, [S[0], S[0], S[1]], 0, 8), cone(1.95, 3.1, 4.7, [S[0], S[0], S[1]], 0.5, 8),
-        cone(1.5, 2.9, 6.4, [S[0], S[1], S[1]], 1.1, 7), cone(1.02, 2.7, 8.2, [S[0], S[1], S[2]], 0.3, 6),
+        trunk(0.34, 2.2, C.barkDark),
+        tier(2.45, 3.3, 1.35, S, 0.2), tier(2.05, 3, 3.2, S, 0.65), tier(1.6, 2.8, 5, S, 1.25, 7), tier(1.1, 2.7, 6.9, S, 0.35, 7),
       ]),
-    far: () => build([trunk(0.35, 2, C.barkDark, undefined, undefined, 4), cone(2.2, 5, 3.6, [S[0], S[0], S[1]], 0, 5), cone(1.4, 4.6, 7.2, [S[0], S[1], S[2]], 0.6, 5)]),
+    far: () => build([trunk(0.35, 2, C.barkDark, undefined, undefined, 4), cone(2.3, 5, 3.6, S, 0, 5), cone(1.5, 4.6, 7.2, S, 0.6, 5)]),
   },
   fir: {
     near: () =>
       build([
-        trunk(0.28, 1.6, C.bark), cone(2.1, 2.9, 2.3, [S[0], S[1], S[2]], 0.2, 7), cone(1.6, 2.7, 4.1, [S[0], S[1], S[2]], 0.9, 7),
-        cone(1.0, 2.5, 5.9, [S[1], S[2], S[2]], 0.4, 6),
+        trunk(0.3, 1.6, C.bark), tier(2.2, 2.9, 0.85, FIR, 0.2, 7), tier(1.7, 2.6, 2.7, FIR, 0.9, 7), tier(1.1, 2.6, 4.5, FIR, 0.4, 7),
       ]),
-    far: () => build([cone(2.1, 4, 2.8, [S[0], S[1], S[2]], 0, 5), cone(1.2, 3.4, 5.6, [S[1], S[1], S[2]], 0.6, 5)]),
+    far: () => build([cone(2.1, 4, 2.8, FIR, 0, 5), cone(1.2, 3.4, 5.6, FIR, 0.6, 5)]),
   },
   pine: {
     near: () =>
       build([
-        trunk(0.3, 6.6, "#b0693f"), trunk(0.13, 2.2, "#b0693f", [0.4, 4.2, 0], [0, 0, -0.9]),
+        trunk(0.3, 7.6, "#b0693f"), trunk(0.13, 2.2, "#b0693f", [0.4, 4.2, 0], [0, 0, -0.9]),
         crown(1.9, [0.1, 7.7, 0], C.pine, 11, 0.62), crown(1.35, [-0.8, 6.6, 0.5], C.pine, 12, 0.6), crown(1.15, [1.35, 6.1, -0.2], C.pine, 13, 0.6),
       ]),
-    far: () => build([trunk(0.32, 6.4, "#b0693f", undefined, undefined, 4), crown(1.9, [0.2, 7.6, 0], C.pine, 11, 0.66, 0), crown(1.5, [-0.7, 6.6, 0.4], C.pine, 12, 0.62, 0)]),
+    far: () => build([trunk(0.32, 7.5, "#b0693f", undefined, undefined, 4), crown(1.9, [0.2, 7.6, 0], C.pine, 11, 0.66, 0), crown(1.5, [-0.7, 6.6, 0.4], C.pine, 12, 0.62, 0)]),
   },
   round: {
     near: () =>
       build([
-        trunk(0.36, 3.6, C.bark), trunk(0.16, 2, C.bark, [0.35, 2.4, 0.1], [0.1, 0, -0.75], 5),
+        trunk(0.36, 4.7, C.bark), trunk(0.16, 2, C.bark, [0.35, 2.4, 0.1], [0.1, 0, -0.75], 5),
         crown(2.25, [0, 5, 0], C.leaf, 1, 0.9), crown(1.6, [1.35, 6, 0.55], C.leaf, 2, 0.88), crown(1.5, [-1.15, 6.1, -0.7], C.leaf, 3, 0.92),
         crown(1.2, [-0.5, 4.5, 1.5], C.leaf, 4, 0.85), crown(1.15, [0.2, 7.1, 0], C.leaf, 5, 0.85),
       ]),
-    far: () => build([trunk(0.4, 3.6, C.bark, undefined, undefined, 4), crown(2.6, [0, 5.4, 0], C.leaf, 1, 0.95, 0), crown(1.5, [0.6, 7.1, 0.2], C.leaf, 5, 0.9, 0)]),
+    far: () => build([trunk(0.4, 5, C.bark, undefined, undefined, 4), crown(2.6, [0, 5.4, 0], C.leaf, 1, 0.95, 0), crown(1.5, [0.6, 7.1, 0.2], C.leaf, 5, 0.9, 0)]),
   },
   oak: {
     near: () =>
       build([
-        trunk(0.52, 3.2, C.barkDark), trunk(0.2, 2.4, C.barkDark, [0.5, 2, 0], [0, 0, -0.85], 5), trunk(0.2, 2.2, C.barkDark, [-0.45, 2.1, 0.2], [0.2, 0, 0.85], 5),
+        trunk(0.52, 5, C.barkDark), trunk(0.2, 2.4, C.barkDark, [0.5, 2, 0], [0, 0, -0.85], 5), trunk(0.2, 2.2, C.barkDark, [-0.45, 2.1, 0.2], [0.2, 0, 0.85], 5),
         crown(2.0, [0, 5.4, 0], C.oak, 21, 0.85), crown(1.7, [1.75, 4.8, 0.3], C.oak, 22, 0.8), crown(1.7, [-1.7, 4.9, -0.2], C.oak, 23, 0.8),
         crown(1.5, [0.2, 4.6, -1.7], C.oak, 24, 0.8), crown(1.4, [-0.2, 4.4, 1.7], C.oak, 25, 0.8), crown(1.35, [0.4, 6.9, 0], C.oak, 26, 0.8),
       ]),
-    far: () => build([trunk(0.5, 3.2, C.barkDark, undefined, undefined, 4), crown(2.2, [-1.3, 5, 0], C.oak, 21, 0.85, 0), crown(2.1, [1.4, 4.9, 0.4], C.oak, 22, 0.85, 0), crown(1.8, [0.2, 6.5, 0.1], C.oak, 26, 0.82, 0)]),
+    far: () => build([trunk(0.5, 5, C.barkDark, undefined, undefined, 4), crown(2.2, [-1.3, 5, 0], C.oak, 21, 0.85, 0), crown(2.1, [1.4, 4.9, 0.4], C.oak, 22, 0.85, 0), crown(1.8, [0.2, 6.5, 0.1], C.oak, 26, 0.82, 0)]),
   },
   maple: {
     near: () =>
       build([
-        trunk(0.3, 3.4, C.bark), crown(2.0, [0, 5, 0], C.maple, 31, 1.05), crown(1.35, [0.95, 6.3, 0.3], C.maple, 32, 0.95), crown(1.3, [-0.85, 6, -0.5], C.maple, 33, 1),
+        trunk(0.3, 4.6, C.bark), crown(2.0, [0, 5, 0], C.maple, 31, 1.05), crown(1.35, [0.95, 6.3, 0.3], C.maple, 32, 0.95), crown(1.3, [-0.85, 6, -0.5], C.maple, 33, 1),
       ]),
-    far: () => build([trunk(0.32, 3.4, C.bark, undefined, undefined, 4), crown(2.1, [-0.2, 5, 0], C.maple, 31, 1.05, 0), crown(1.5, [0.6, 6.4, 0.2], C.maple, 32, 1, 0)]),
+    far: () => build([trunk(0.32, 4.8, C.bark, undefined, undefined, 4), crown(2.1, [-0.2, 5, 0], C.maple, 31, 1.05, 0), crown(1.5, [0.6, 6.4, 0.2], C.maple, 32, 1, 0)]),
   },
   cherry: {
     near: () =>
       build([
-        trunk(0.3, 2.8, C.barkDark), trunk(0.16, 2, C.barkDark, [0.35, 1.7, 0], [0, 0, -0.8], 5), trunk(0.15, 1.8, C.barkDark, [-0.3, 1.8, 0.1], [0, 0, 0.8], 5),
+        trunk(0.3, 4.4, C.barkDark), trunk(0.16, 2, C.barkDark, [0.35, 1.7, 0], [0, 0, -0.8], 5), trunk(0.15, 1.8, C.barkDark, [-0.3, 1.8, 0.1], [0, 0, 0.8], 5),
         crown(1.75, [0, 4.6, 0], C.cherry, 41, 0.8), crown(1.35, [1.35, 4.2, 0.3], C.cherry, 42, 0.78), crown(1.35, [-1.3, 4.3, -0.2], C.cherry, 43, 0.78), crown(1.1, [0.1, 5.7, 0.2], C.cherry, 44, 0.8),
       ]),
-    far: () => build([trunk(0.3, 2.8, C.barkDark, undefined, undefined, 4), crown(1.7, [-0.9, 4.4, 0], C.cherry, 41, 0.8, 0), crown(1.6, [1, 4.4, 0.2], C.cherry, 42, 0.8, 0), crown(1.3, [0, 5.5, 0], C.cherry, 44, 0.8, 0)]),
+    far: () => build([trunk(0.3, 4.6, C.barkDark, undefined, undefined, 4), crown(1.7, [-0.9, 4.4, 0], C.cherry, 41, 0.8, 0), crown(1.6, [1, 4.4, 0.2], C.cherry, 42, 0.8, 0), crown(1.3, [0, 5.5, 0], C.cherry, 44, 0.8, 0)]),
   },
   poplar: {
     near: () =>
-      build([trunk(0.3, 2.6, C.bark), crown(1.35, [0, 4.2, 0], C.poplar, 51, 1.7), crown(1.15, [0.12, 6.8, 0.1], C.poplar, 52, 1.8), crown(0.72, [0, 9.1, 0], C.poplar, 53, 1.7)]),
-    far: () => build([trunk(0.3, 2.6, C.bark, undefined, undefined, 4), crown(1.35, [0, 5.8, 0], C.poplar, 51, 3, 0)]),
+      build([trunk(0.3, 3.6, C.bark), crown(1.35, [0, 4.2, 0], C.poplar, 51, 1.7), crown(1.15, [0.12, 6.8, 0.1], C.poplar, 52, 1.8), crown(0.72, [0, 9.1, 0], C.poplar, 53, 1.7)]),
+    far: () => build([trunk(0.3, 4.4, C.bark, undefined, undefined, 4), crown(1.35, [0, 5.8, 0], C.poplar, 51, 3, 0)]),
   },
   willow: {
     near: () => {
@@ -112,9 +128,9 @@ const LOOKS = {
         const a = (i / 9) * 6.283;
         return { ...crown(0.72, [Math.cos(a) * 2, 3.7 - (i % 3) * 0.25, Math.sin(a) * 2], C.willow, 61 + i, 2.5) };
       });
-      return build([trunk(0.42, 3.6, C.barkDark), crown(2.35, [0, 5.4, 0], C.willow, 60, 0.72), ...skirt]);
+      return build([trunk(0.42, 5, C.barkDark), crown(2.35, [0, 5.4, 0], C.willow, 60, 0.72), ...skirt]);
     },
-    far: () => build([trunk(0.42, 3, C.barkDark, undefined, undefined, 4), crown(2.2, [0, 5.3, 0], C.willow, 60, 0.75, 0), crown(1.5, [-1.4, 3.8, 0.3], C.willow, 61, 1.25, 0), crown(1.5, [1.4, 3.7, -0.2], C.willow, 62, 1.25, 0)]),
+    far: () => build([trunk(0.42, 5, C.barkDark, undefined, undefined, 4), crown(2.2, [0, 5.3, 0], C.willow, 60, 0.75, 0), crown(1.5, [-1.4, 3.8, 0.3], C.willow, 61, 1.25, 0), crown(1.5, [1.4, 3.7, -0.2], C.willow, 62, 1.25, 0)]),
   },
   birch: {
     near: () =>
@@ -123,7 +139,7 @@ const LOOKS = {
         ...[1.0, 1.75, 2.35, 3.1].map((y, i): Part => ({ geo: new THREE.CylinderGeometry(0.182 - i * 0.008, 0.19 - i * 0.008, 0.13 + (i % 2) * 0.08, 6), color: C.ink, at: [0, y, 0] })),
         crown(1.5, [0, 5.4, 0], C.birch, 4, 1.3), crown(1.1, [0.55, 7.1, 0.2], C.birch, 5, 1.25), crown(0.9, [-0.6, 6.4, -0.3], C.birch, 6, 1.2),
       ]),
-    far: () => build([trunk(0.22, 4.6, C.birchBark, undefined, undefined, 4), crown(1.5, [0, 5.4, 0], C.birch, 4, 1.3, 0), crown(1.1, [0.3, 7.2, 0.1], C.birch, 5, 1.2, 0)]),
+    far: () => build([trunk(0.22, 5.4, C.birchBark, undefined, undefined, 4), crown(1.5, [0, 5.4, 0], C.birch, 4, 1.3, 0), crown(1.1, [0.3, 7.2, 0.1], C.birch, 5, 1.2, 0)]),
   },
   bush: {
     near: () => build([crown(1.1, [0, 0.72, 0], C.bush, 6, 0.82), crown(0.8, [0.85, 0.52, 0.35], C.bush, 7, 0.85), crown(0.7, [-0.75, 0.45, 0.3], C.bush, 8, 0.8)]),
@@ -208,7 +224,8 @@ export function Trees({ world, terrain }: { world: HoleWorld; terrain: Terrain }
           write(slot);
           const v = 0.9 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.2;
           mesh.setColorAt(index, tint.setRGB(v * (0.95 + h * 0.12), v, v * (0.93 + h * 0.1)));
-          if (detailed) slots.push(slot);
+          // A ball far off the line may lie among the simple ones, those must not stand in the picture either.
+          if (detailed || world.inside(tree.x, tree.y)) slots.push(slot);
         });
         mesh.computeBoundingSphere();
         meshes.push(mesh);

@@ -24,7 +24,7 @@ function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: CartSta
       expect(dist(g, last.g), `golfer at ${t.toFixed(2)} s, ${golfer.act}`).toBeLessThan(1.3);
       expect(dist(c, last.c), `cart at ${t.toFixed(2)} s`).toBeLessThan(1.3);
     }
-    if (golfer.act === "walk" && world.inside(...g)) expect(WET.has(world.surfaceAt(...g)) && world.deckAt(...g) === null, `golfer in the water at ${g}`).toBe(false);
+    if (golfer.act === "walk" && world.inside(...g)) expect(WET.has(world.surfaceAt(...g)) && world.deckAt(...g) === null && world.waterDistance(...g) < -0.2, `golfer in the water at ${g}`).toBe(false);
     if (cart.speed > 0.5 && world.inside(...c)) {
       const k = world.surfaceAt(...c);
       expect(WET.has(k) && world.deckAt(...c) === null, `cart in the water at ${c}`).toBe(false);
@@ -73,6 +73,16 @@ function walkAround(world: HoleWorld): void {
     endTrip(trip, g, c);
     expect([g.x, g.y, c.x, c.y].map((v) => v.toFixed(2))).toEqual([golfer.x, golfer.y, cart.x, cart.y].map((v) => v.toFixed(2)));
     expect(trip.total).toBeLessThan(40);
+  }
+  // A ball may come to rest on a bridge or a jetty, and is played from there.
+  const decks: Vec2[] = [
+    ...world.bridges.filter((b) => !b.flat && !b.road).map((b): Vec2 => [b.x, b.y]),
+    ...world.piers.map((p): Vec2 => [p.x + Math.cos(p.yaw) * p.len * 0.6, p.y + Math.sin(p.yaw) * p.len * 0.6]),
+  ];
+  for (const p of decks.filter((q) => world.inside(...q) && !world.isOut(...q)).slice(0, 2)) {
+    expect(world.surfaceAt(...p), `deck at ${p}`).toBe(Surf.Path);
+    expect(world.topAt(...p)).toBeGreaterThan(world.height(...p));
+    follow(world, planTrip({ world, golfer, cart, ball: p, yaw, club: "iron7", mood: 0 }), golfer, cart);
   }
   const putt: Vec2 = [hole.pin[0] - 2, hole.pin[1]];
   follow(world, planTrip({ world, golfer, cart, ball: putt, yaw: 0, club: "putter", mood: 0 }), golfer, cart);

@@ -4,6 +4,8 @@ import type { Area } from "@/game/course/types";
 import { lineLength } from "@/game/geom";
 import { C } from "@/game/palette";
 import type { HoleWorld } from "@/game/world";
+import { formatDistance } from "@/i18n";
+import { useSettings } from "@/lib/settings";
 import { SIGN } from "./models";
 
 const H = 640;
@@ -88,8 +90,8 @@ function map(ctx: CanvasRenderingContext2D, world: HoleWorld, x: number, y: numb
   ctx.restore();
 }
 
-function paint(ctx: CanvasRenderingContext2D, world: HoleWorld): void {
-  const { n, par, length } = world.hole;
+function paint(ctx: CanvasRenderingContext2D, world: HoleWorld, far: string): void {
+  const { n, par } = world.hole;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = C.shirt;
@@ -108,9 +110,9 @@ function paint(ctx: CanvasRenderingContext2D, world: HoleWorld): void {
   ctx.font = `800 400px ${FONT}`;
   ctx.fillText(String(n), middle, 356);
   // Par and length share one line below the number.
-  ctx.font = `800 84px ${FONT}`;
-  const [a, b] = [`PAR ${par}`, `${Math.round(length)} m`];
+  const [a, b] = [`PAR ${par}`, far];
   const gap = 34;
+  ctx.font = `800 84px ${FONT}`;
   const [wa, wb] = [ctx.measureText(a).width, ctx.measureText(b).width];
   const left = middle - (wa + gap + wb) / 2;
   ctx.textAlign = "left";
@@ -125,7 +127,7 @@ function paint(ctx: CanvasRenderingContext2D, world: HoleWorld): void {
   map(ctx, world, split, 30, W - split - 30, H - 60);
 }
 
-/** The painted face as a mesh, in the frame of the model of the sign. */
+/** The painted face as a mesh, in the frame of the model of the sign. It follows the units chosen in the settings. */
 export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void } {
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -137,12 +139,14 @@ export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void 
   let gone = false;
   const draw = () => {
     if (gone) return;
-    paint(ctx, world);
+    const { units, lang } = useSettings.getState();
+    paint(ctx, world, formatDistance(world.hole.length, units, lang));
     texture.needsUpdate = true;
   };
   draw();
+  const forget = useSettings.subscribe((now, was) => (now.units !== was.units || now.lang !== was.lang) && draw());
   // The first drawing may come before the font.
-  void document.fonts?.load(`800 100px "Barlow Condensed"`, "0123456789 PARm").then(draw, () => {});
+  void document.fonts?.load(`800 100px "Barlow Condensed"`, "0123456789 PARmyd").then(draw, () => {});
   const material = new THREE.MeshLambertMaterial({ map: texture, transparent: true, emissive: "#ffffff", emissiveMap: texture, emissiveIntensity: 0.4 });
   const geometry = new THREE.PlaneGeometry(SIGN.w, SIGN.h).translate(0, SIGN.y, SIGN.z);
   const mesh = new THREE.Mesh(geometry, material);
@@ -152,6 +156,7 @@ export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void 
     mesh,
     dispose() {
       gone = true;
+      forget();
       texture.dispose();
       material.dispose();
       geometry.dispose();

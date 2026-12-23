@@ -10,6 +10,7 @@ import {
   ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2,
 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
+import { jetties, type Pier } from "./jetty.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { Surf, type SurfId } from "./surface.ts";
 import { CALM, type Wind } from "./weather.ts";
@@ -30,6 +31,10 @@ export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number };
 /** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
 export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
+/** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
+export const BRIDGE_RAMP = 1.7;
+/** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only. */
+type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean };
 /** Part of a shape next to a tile. No edges means that the whole tile lies inside. */
 type Piece = { s: Shape; edges: Float32Array | null };
 /** Edges of nearby lines: ax, ay, bx, by, half width. */
@@ -46,6 +51,7 @@ const BUSH_LANE = 14;
 /** One lone tree or thicket per square of this size at most. */
 const LONE_STEP = 17;
 const CART_PATH = 2.3;
+const TURF: Area["k"][] = ["fairway", "green", "bunker", "tee"];
 
 export class HoleWorld {
   readonly box: Box;
@@ -57,6 +63,7 @@ export class HoleWorld {
   readonly green: Shape;
   readonly outline: number[][];
   readonly bridges: Bridge[] = [];
+  readonly piers: Pier[];
   readonly house: House | null;
   /** Where the cart waits next to the tee and next to the green. */
   readonly parking: { tee: Vec2; green: Vec2 };
@@ -70,6 +77,7 @@ export class HoleWorld {
   private readonly tiles = new Map<number, Tile>();
   private readonly seed: number;
   private readonly treeGrid = new Map<number, Tree[]>();
+  private readonly decks: Deck[] = [];
   private drive: Nav | null = null;
   private stroll: Nav | null = null;
 
@@ -119,6 +127,13 @@ export class HoleWorld {
     this.parking = this.layCartPath();
     this.findBridges();
     this.addFootbridges();
+    this.piers = jetties(this);
+    // From here on whatever comes down on a deck stays on it.
+    for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false });
+    for (const p of this.piers) {
+      const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
+      this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true });
+    }
   }
 
   /** Footpaths of the map now and then run straight across a green or a tee. There they end at its edge. */
@@ -222,6 +237,8 @@ export class HoleWorld {
   private parkable(x: number, y: number): boolean {
     const k = this.surfaceAt(x, y);
     if (!this.inside(x, y) || k === Surf.Water || k === Surf.Green || k === Surf.Fringe || k === Surf.Tee || k === Surf.Bunker || k === Surf.Wetland) return false;
+    // Nobody could get onto the bridge or the jetty behind the cart.
+    if (this.decks.some((d) => Math.abs((x - d.x) * d.cos + (y - d.y) * d.sin) < d.half + 5 && Math.abs(-(x - d.x) * d.sin + (y - d.y) * d.cos) < d.side + 1.6)) return false;
     return (
       this.waterDistance(x, y) > 1.8 && this.distanceTo("green", x, y) > 3.4 && this.distanceTo("bunker", x, y) > 1.6 &&
       !this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2))
@@ -381,6 +398,26 @@ export class HoleWorld {
     return null;
   }
 
+  /** Bridge or jetty at a place and how far beyond the end of its deck that is, 0 on the deck itself. */
+  private deckNear(x: number, y: number): { deck: Deck; beyond: number; end: number } | null {
+    for (const deck of this.decks) {
+      const [dx, dy] = [x - deck.x, y - deck.y];
+      if (Math.abs(-dx * deck.sin + dy * deck.cos) > deck.side) continue;
+      const along = dx * deck.cos + dy * deck.sin;
+      const beyond = Math.abs(along) - deck.half;
+      if (beyond <= deck.ramp) return { deck, beyond: Math.max(0, beyond), end: Math.sign(along) || 1 };
+    }
+    return null;
+  }
+
+  /** Height of whatever carries a ball or a foot: the deck of a bridge, the slope that leads onto it or the ground as given. */
+  overDecks(x: number, y: number, ground: number): number {
+    const on = this.deckNear(x, y);
+    if (!on) return ground;
+    const { z, ramp } = on.deck;
+    return Math.max(ground, on.beyond ? z - ((z - ground) * on.beyond) / ramp : z);
+  }
+
   /** Way for the cart: along paths where that is not a long detour, around greens, sand, trees and water. */
   drivingWay(from: Vec2, to: Vec2): Vec2[] {
     this.drive ??= new Nav(this.box, 2.5, 0.9, (x, y) =>
@@ -425,6 +462,11 @@ export class HoleWorld {
       const reach = (b.len / 2 + 1.7) * go;
       while (out.length > 1 && Math.hypot(out[out.length - 1][0] - b.x, out[out.length - 1][1] - b.y) < b.len / 2 + 2.2) out.pop();
       if (end < line.length) out.push([b.x - Math.cos(b.yaw) * reach, b.y - Math.sin(b.yaw) * reach], [b.x + Math.cos(b.yaw) * reach, b.y + Math.sin(b.yaw) * reach]);
+      else if (start > 0) {
+        // The goal is right behind the bridge, or on it.
+        const f = clamp(along(last), -b.len / 2, b.len / 2);
+        out.push([b.x - Math.cos(b.yaw) * reach, b.y - Math.sin(b.yaw) * reach], [b.x + Math.cos(b.yaw) * f, b.y + Math.sin(b.yaw) * f]);
+      }
       while (corner < way.length - 1 && done + dist(way[corner - 1], way[corner]) <= end + 0.5) done += dist(way[corner - 1], way[corner++]);
       i = end + 1;
     }
@@ -434,8 +476,32 @@ export class HoleWorld {
 
   /** Way on foot: greens and tees are fine, sand and water are not. */
   walkingWay(from: Vec2, to: Vec2): Vec2[] {
+    const [out, back] = [this.offDeck(from, to), this.offDeck(to, from)];
+    if (out && back && out.deck === back.deck) return [from, to];
+    return [
+      ...(out ? [from, out.middle] : []),
+      ...this.overLand(out?.land ?? from, back?.land ?? to),
+      ...(back ? [back.middle, to] : []),
+    ];
+  }
+
+  /** From a ball that lies on a bridge or a jetty the way leads along the middle of the planks to the end nearer to the goal. */
+  private offDeck([x, y]: Vec2, goal: Vec2): { deck: Deck; middle: Vec2; land: Vec2 } | null {
+    if (this.waterDistance(x, y) > 0.7) return null;
+    for (const deck of this.decks) {
+      const [dx, dy] = [x - deck.x, y - deck.y];
+      const along = dx * deck.cos + dy * deck.sin;
+      if (Math.abs(along) > deck.half || Math.abs(-dx * deck.sin + dy * deck.cos) > deck.side + 1.2) continue;
+      const end = deck.jetty ? -1 : Math.sign((goal[0] - deck.x) * deck.cos + (goal[1] - deck.y) * deck.sin) || 1;
+      const at = (f: number): Vec2 => [deck.x + deck.cos * f, deck.y + deck.sin * f];
+      return { deck, middle: at(clamp(along + end * 0.8, -deck.half, deck.half)), land: at(end * (deck.half + deck.ramp + 1.9)) };
+    }
+    return null;
+  }
+
+  private overLand(from: Vec2, to: Vec2): Vec2[] {
     this.stroll ??= new Nav(this.box, 1.5, 0.9, (x, y) => {
-      if (this.deckAt(x, y) !== null) return 1;
+      if (this.deckAt(x, y) !== null || this.deckNear(x, y)) return 1;
       const k = this.surfaceAt(x, y);
       if (this.waterDistance(x, y) < 0.7) return this.waterAreaDistance(x, y) < 0 ? BLOCKED * 5 : BLOCKED * 1.5;
       if (k === Surf.Bunker) return 5;
@@ -464,6 +530,21 @@ export class HoleWorld {
     return (g[at] * (1 - u) + g[at + 1] * u) * (1 - v) + (g[at + this.w] * (1 - u) + g[at + this.w + 1] * u) * v;
   }
 
+  /** Same with bridges and jetties, that is where a ball lands. */
+  topAt(x: number, y: number): number {
+    return this.overDecks(x, y, this.height(x, y));
+  }
+
+  /** Slope under a ball, planks included. */
+  topSlope(x: number, y: number): Vec2 {
+    const on = this.deckNear(x, y);
+    if (!on) return this.slope(x, y);
+    if (!on.beyond) return [0, 0];
+    const { deck, end } = on;
+    const fall = (-(deck.z - Math.min(deck.z, this.height(x, y))) / deck.ramp) * end;
+    return [deck.cos * fall, deck.sin * fall];
+  }
+
   /** Slope of the ground (dz/dx, dz/dy). */
   slope(x: number, y: number): Vec2 {
     const e = 0.75;
@@ -473,7 +554,13 @@ export class HoleWorld {
     ];
   }
 
+  /** What a ball lies on. Planks count as a path, whatever is under them. */
   surfaceAt(x: number, y: number): SurfId {
+    const k = this.groundAt(x, y);
+    return k === Surf.Water && this.deckNear(x, y) ? Surf.Path : k;
+  }
+
+  private groundAt(x: number, y: number): SurfId {
     if (!this.inside(x, y)) return this.exactSurface(x, y);
     // Edges of greens and ponds matter, so look closer where neighbouring cells differ.
     const i = Math.floor(x - this.box[0]);
@@ -531,7 +618,7 @@ export class HoleWorld {
     if (!t) {
       const tx = Math.floor(x / TILE) * TILE + TILE / 2;
       const ty = Math.floor(y / TILE) * TILE + TILE / 2;
-      const reach = TILE * 0.71 + REACH;
+      const reach = TILE * 0.71 + REACH + 4;
       const b: Box = [tx - reach, ty - reach, tx + reach, ty + reach];
       const shapes: Piece[] = [];
       for (const s of this.shapes) {
@@ -605,6 +692,15 @@ export class HoleWorld {
     let d = FAR;
     for (const p of this.tile(x, y).shapes) if (p.s.area.k === kind) d = Math.min(d, this.signed(p, x, y, REACH));
     return d;
+  }
+
+  /** Signed distances to the nearest fairway, green, bunker and tee, for the map the ground is painted from. */
+  turfDistances(x: number, y: number, out: number[]): void {
+    out.fill(FAR);
+    for (const p of this.tile(x, y).shapes) {
+      const k = TURF.indexOf(p.s.area.k);
+      if (k >= 0) out[k] = Math.min(out[k], this.signed(p, x, y, 15));
+    }
   }
 
   exactSurface(x: number, y: number): SurfId {
