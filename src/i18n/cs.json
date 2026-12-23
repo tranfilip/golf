@@ -97,7 +97,7 @@
   "settings.leave": "Zpět na výběr hřiště",
   "settings.leaveNote": "Kolo se ukládá samo, můžeš se k němu vrátit.",
   "settings.data": "Mapová data",
-  "settings.dataText": "Tvary hřišť vycházejí z OpenStreetMap, stažené přes Overture Maps (licence ODbL). Terén je stylizovaný. Na Ypsilonu jsou v mapě jen obrys, voda a lesy, vedení jamek je odhad podle skórkarty. Hra s kluby není nijak spojená.",
+  "settings.dataText": "Tvary hřišť vycházejí z OpenStreetMap (licence ODbL). Terén je stylizovaný. Na Ypsilonu jsou v mapě jen obrys, voda a lesy, vedení jamek je odhad podle skórkarty. Hra s kluby není nijak spojená.",
   "credit": "© přispěvatelé OpenStreetMap",
   "loading": "Připravuji jamku",
   "error.title": "Hřiště se nepodařilo načíst",

@@ -8,7 +8,7 @@
   "layout": "osm",
   "relief": 1.1,
   "decorTrees": 0.35,
-  "notes": "Greeny, fairwaye, bunkry a voda jsou z OSM. Odpaliště v OSM chybí, jsou umístěná tak, aby seděly zveřejněné délky jamek.",
+  "notes": "Vše včetně linií jamek a odpališť je z OSM. Linie začínají na zadních (bílých) odpalištích. Souřadnice níže jsou jen záloha.",
   "holes": [
     { "par": 4, "line": [[38, 465], [18, 330], [-30, 200]] },
     { "par": 3, "line": [[-34, 141], [87, 98]] },

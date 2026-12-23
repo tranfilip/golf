@@ -6,8 +6,8 @@
 
 | Hřiště | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- |
-| Golf Hodkovičky, Praha | 9 | 36 | 2 452 m | OpenStreetMap, odpaliště dopočítaná podle délek jamek |
-| Golf Hostivař, Praha | 18 | 68 | 4 421 m | OpenStreetMap (hlavní dvanáctka a k ní šestka) |
+| Golf Hodkovičky, Praha | 9 | 36 | 2 824 m | OpenStreetMap včetně linií jamek, hraje se od bílých odpališť |
+| Golf Hostivař, Praha | 18 | 68 | 4 379 m | OpenStreetMap včetně linií jamek, hlavní dvanáctka a po ní šestka od žlutých odpališť |
 | Ypsilon Golf, Liberec | 18 | 72 | 5 745 m | obrys, voda a lesy z OpenStreetMap, vedení jamek je ruční odhad podle skórkarty |
 
 ## Spuštění
@@ -46,9 +46,13 @@ npm run courses:fetch      # stáhne data přes Overpass API
 npm run courses:build      # z nich složí hřiště pro hru
 ```
 
-Jiný server Overpass nastavíš proměnnou `OVERPASS_URL`. Data v repozitáři pocházejí z vydání [Overture Maps](https://overturemaps.org), které přebírá OpenStreetMap i s tagy, protože při vývoji nebyl Overpass dostupný. Stejné soubory vytvoří `scripts/fetch-overture.py`.
+Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OVERPASS_URL`, za proxy přidej `NODE_USE_ENV_PROXY=1`. Když Overpass neodpovídá, stejné soubory vytvoří `scripts/fetch-overture.py` z vydání [Overture Maps](https://overturemaps.org), které přebírá OpenStreetMap i s tagy. Chybí v něm ale linie jamek a bodová odpaliště.
 
-Pokud jsou v OSM zakreslené všechny jamky (`golf=hole` s `ref` a `par`), vezme se jejich vedení odtud. Jinak platí čáry z `data/config`. Chybějící greeny, fairwaye a bunkry skript dokreslí jen u hřišť s `"layout": "estimated"`, tedy u Ypsilonu.
+Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps.
+
+Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu, třeba `"Dvanáctka (1Y)"`. Jinak platí čára z `data/config`.
+
+Chybějící greeny, fairwaye a bunkry skript dokreslí jen u hřišť s `"layout": "estimated"`, tedy u Ypsilonu. Ten má v OSM k prosinci 2026 jen obrys, žádnou jamku.
 
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 

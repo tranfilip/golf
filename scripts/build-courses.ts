@@ -7,8 +7,10 @@
  *
  *   npm run courses:build
  *
- * Hole lines come from OSM (golf=hole with a ref) when every hole is mapped there,
- * otherwise from the config. Greens, fairways, bunkers and tees that OSM lacks are
+ * Hole lines come from OSM (golf=hole). A hole in the config can name its line with
+ * "osm", which is needed when a club has several loops or a line for each tee. Without
+ * names the ref counts, provided that every hole is mapped. Otherwise the line in the
+ * config is used. Greens, fairways, bunkers and tees that OSM lacks are
  * drawn around the hole line, but only for courses marked "estimated".
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -22,7 +24,7 @@ import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
 type Config = {
   id: string; name: string; city: string; origin: Pos; osmCourse: string;
   layout: "osm" | "estimated"; relief: number; decorTrees: number;
-  holes: { par: 3 | 4 | 5; line: Vec2[] }[];
+  holes: { par: 3 | 4 | 5; line: Vec2[]; osm?: string }[];
 };
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -225,7 +227,8 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
   const rows: { pts: Vec2[]; kind: number }[] = [];
   const singles: { p: Vec2; kind: number }[] = [];
   const buildings: CourseData["buildings"] = [];
-  const mappedHoles = new Map<number, HoleData>();
+  const byRef = new Map<number, { par: number; line: Vec2[] }>();
+  const byName = new Map<string, Vec2[]>();
   const conifer = (t: Tags) => (t.leaf_type === "needleleaved" ? 0 : 1);
 
   for (const f of src.features) {
@@ -237,14 +240,15 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     }
     if (g.type === "LineString") {
       const pts = simplify(g.coordinates.map(toLocal), 0.6);
-      if (t.golf === "hole" && t.ref && Number(t.ref) > 0 && [3, 4, 5].includes(Number(t.par))) {
-        const n = Number(t.ref);
-        if (outline.some((r) => inRing(pts[0][0], pts[0][1], r)))
-          mappedHoles.set(n, { n, par: Number(t.par) as 3 | 4 | 5, line: pts, pin: pts[pts.length - 1], length: 0 });
+      if (t.golf === "hole") {
+        // Back tees often stand right on the mapped boundary, so look at the whole line.
+        if (!pts.some((p) => outline.some((r) => inRing(p[0], p[1], r)))) continue;
+        if (t.name) byName.set(t.name, pts);
+        if (Number(t.ref) > 0 && [3, 4, 5].includes(Number(t.par))) byRef.set(Number(t.ref), { par: Number(t.par), line: pts });
       } else if (t.natural === "tree_row") rows.push({ pts, kind: conifer(t) });
       else {
         const kind = lineKind(t);
-        if (kind && t.golf !== "hole") lines.push({ ...kind, p: flat(pts) });
+        if (kind) lines.push({ ...kind, p: flat(pts) });
       }
       continue;
     }
@@ -270,11 +274,16 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     return seen.has(key) ? false : (seen.add(key), true);
   });
 
-  const complete = mappedHoles.size >= cfg.holes.length && cfg.holes.every((_, i) => mappedHoles.has(i + 1));
-  if (complete) console.log(`${cfg.id}: hole lines taken from OpenStreetMap`);
-  const plan = complete
-    ? cfg.holes.map((_, i) => ({ par: mappedHoles.get(i + 1)!.par, line: mappedHoles.get(i + 1)!.line }))
-    : cfg.holes;
+  const named = cfg.holes.some((h) => h.osm);
+  const complete = !named && cfg.holes.every((_, i) => byRef.has(i + 1));
+  let mapped = 0;
+  const plan = cfg.holes.map((h, i) => {
+    const line = h.osm ? byName.get(h.osm) : complete ? byRef.get(i + 1)!.line : undefined;
+    if (h.osm && !line) console.warn(`${cfg.id} hole ${i + 1}: "${h.osm}" is not in the source data, using the config`);
+    if (line) mapped++;
+    return { par: complete ? (byRef.get(i + 1)!.par as 3 | 4 | 5) : h.par, line: line ?? h.line };
+  });
+  console.log(`${cfg.id}: ${mapped} of ${plan.length} hole lines taken from OpenStreetMap`);
 
   const greenNear = (p: Vec2) => {
     let best: Area | undefined;

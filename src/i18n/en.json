@@ -97,7 +97,7 @@
   "settings.leave": "Back to the courses",
   "settings.leaveNote": "Your round is saved automatically, you can come back to it.",
   "settings.data": "Map data",
-  "settings.dataText": "Course shapes come from OpenStreetMap, downloaded through Overture Maps (ODbL licence). The terrain is stylised. For Ypsilon the map only has the boundary, water and woods, so the routing of the holes is an estimate based on the scorecard. The game is not affiliated with the clubs.",
+  "settings.dataText": "Course shapes come from OpenStreetMap (ODbL licence). The terrain is stylised. For Ypsilon the map only has the boundary, water and woods, so the routing of the holes is an estimate based on the scorecard. The game is not affiliated with the clubs.",
   "credit": "© OpenStreetMap contributors",
   "loading": "Preparing the hole",
   "error.title": "The course could not be loaded",
