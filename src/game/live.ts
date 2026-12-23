@@ -18,7 +18,7 @@ export const live = {
   heading: 0,
   /** Moment when the line begins to swing, later the moment when the gauge begins to fill. May lie in the future. */
   strokeStart: 0,
-  rhythm: { sway: 1, rise: 1, side: 1 } as Rhythm,
+  rhythm: { cross: 1, side: 1 } as Rhythm,
   /** Extra zoom-out from vertical dragging, 0 to 1. */
   lift: 0,
   /** Time when the current phase began, in seconds. */

@@ -10,7 +10,7 @@ import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
 import { isFeat, scoreKey } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame } from "@/game/store";
-import { LOCK_HOLD } from "@/game/stroke";
+import { LOCK_HOLD } from "@/game/strokeconfig";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { playTrip, stance, type Shot } from "@/game/trip";

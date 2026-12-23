@@ -3,7 +3,8 @@ import { CLUBS, type ClubId } from "../src/game/clubs.ts";
 import { dist, rng, type Vec2 } from "../src/game/geom.ts";
 import { BallSim, foresee } from "../src/game/physics.ts";
 import { GIMME, isGimme, newRound, roundWind, strike, tapIn } from "../src/game/rules.ts";
-import { LOCK_HOLD, lengthOf, overswing, POWER_MAX, powerAt, rhythmOf, swayAt, ZONE, zoneOf } from "../src/game/stroke.ts";
+import { crossingOf, drift, lengthOf, overswing, PERFECT, powerAt, rhythmOf, swayAt, WIDE, zoneOf } from "../src/game/stroke.ts";
+import { LOCK_HOLD, PERFECT_WIDTH, POWER_MAX } from "../src/game/strokeconfig.ts";
 import { Surf, type SurfId } from "../src/game/surface.ts";
 import { windFor } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
@@ -12,42 +13,37 @@ import en from "../src/i18n/en.json" with { type: "json" };
 import { AVERAGE, EXPERT, NOVICE, loadCourse, playHole, playStroke } from "./helpers.ts";
 
 const LUCK = 0.3;
+const NORTH = Math.PI / 2;
 
 describe("rhythm", () => {
-  const order = (ids: ClubId[], lie: SurfId = Surf.Fairway) => ids.map((id) => rhythmOf(id, lie, LUCK));
-  const slower = (list: number[]) => expect(list).toEqual([...list].sort((a, b) => a - b));
-
-  it("is quickest with woods and slowest with the putter", () => {
-    const r = order(["driver", "hybrid", "iron6", "pw", "putter"]);
-    slower(r.map((x) => x.sway));
-    slower(r.map((x) => x.rise));
-    expect(r[4].sway).toBeGreaterThan(r[0].sway * 1.5);
+  it.each<[number, ClubId[]]>([
+    [0.85, ["driver"]], [0.95, ["wood3", "wood5"]], [1.05, ["hybrid"]], [1.15, ["iron4", "iron5", "iron6"]],
+    [1.3, ["iron7", "iron8", "iron9"]], [1.5, ["pw", "gw", "sw", "lw"]], [1.9, ["putter"]],
+  ])("takes %f s one way from the fairway with %j", (seconds, clubs) => {
+    for (const club of clubs) for (const lie of [Surf.Fairway, Surf.Tee]) expect(crossingOf(club, lie)).toBeCloseTo(seconds);
   });
-  it("gets quicker in the rough and quicker still in sand", () => {
-    const r = [Surf.Bunker, Surf.Rough, Surf.Fairway].map((lie) => rhythmOf("iron7", lie, LUCK));
-    slower(r.map((x) => x.sway));
-    slower(r.map((x) => x.rise));
-    expect(rhythmOf("sw", Surf.Bunker, LUCK).sway).toBeGreaterThan(rhythmOf("pw", Surf.Bunker, LUCK).sway);
+  it("gets quicker in the rough, on a path and most of all in sand", () => {
+    const share = (club: ClubId, lie: SurfId) => crossingOf(club, lie) / crossingOf(club, Surf.Fairway);
+    expect(share("iron7", Surf.Rough)).toBeCloseTo(0.8);
+    expect(share("iron7", Surf.Path)).toBeCloseTo(0.75);
+    expect(share("iron7", Surf.Bunker)).toBeCloseTo(0.65);
+    expect(share("sw", Surf.Bunker)).toBeCloseTo(0.85);
+    expect(share("sw", Surf.Rough)).toBeCloseTo(0.8);
   });
-  it("lets the line be read: a driver takes 1.5 to 2 s from one side to the other", () => {
-    for (const luck of [0, 0.3, 0.5, 0.99]) {
-      const { sway } = rhythmOf("driver", Surf.Fairway, luck);
-      expect(sway / 2).toBeGreaterThanOrEqual(1.5);
-      expect(sway / 2).toBeLessThanOrEqual(2);
-    }
-  });
-  it("swings from the middle to both sides", () => {
+  it("tells a driver in the rough from a wedge on the fairway at first sight", () =>
+    expect(crossingOf("pw", Surf.Fairway)).toBeGreaterThan(crossingOf("driver", Surf.Rough) * 2));
+  it("swings from the middle to both sides, one way in the given time", () => {
     const r = rhythmOf("driver", Surf.Tee, LUCK);
     expect(swayAt(0, r)).toBeCloseTo(0);
-    expect(swayAt(r.sway / 4, r)).toBeCloseTo(r.side);
-    expect(swayAt((r.sway * 3) / 4, r)).toBeCloseTo(-r.side);
+    expect(swayAt(r.cross / 2, r)).toBeCloseTo(r.side);
+    expect(swayAt(r.cross * 1.5, r)).toBeCloseTo(-r.side);
     expect(rhythmOf("driver", Surf.Tee, 0.9).side).toBe(-r.side);
   });
-  it("fills the gauge to the end of the overswing and empties it again", () => {
+  it("fills the gauge to the end of the overswing in the same time and empties it again", () => {
     const r = rhythmOf("driver", Surf.Tee, LUCK);
     expect(powerAt(0, r)).toBe(0);
-    expect(powerAt(r.rise, r)).toBeCloseTo(POWER_MAX);
-    expect(powerAt(r.rise * 1.5, r)).toBeCloseTo(POWER_MAX / 2);
+    expect(powerAt(r.cross, r)).toBeCloseTo(POWER_MAX);
+    expect(powerAt(r.cross * 1.5, r)).toBeCloseTo(POWER_MAX / 2);
   });
   it("adds length and trouble above 100 %", () => {
     expect([lengthOf(0.6), lengthOf(1)]).toEqual([0.6, 1]);
@@ -60,10 +56,41 @@ describe("rhythm", () => {
 
 describe("a stopped line", () => {
   it("stays on the screen for a second at least", () => expect(LOCK_HOLD).toBeGreaterThanOrEqual(1));
-  it("falls into one of five zones, the same on both sides", () => {
-    expect([0, ZONE.fair, -ZONE.fair].map(zoneOf)).toEqual(["straight", "straight", "straight"]);
-    expect([0.3, ZONE.wild, 0.9, 1].map(zoneOf)).toEqual(["hook", "hook", "wildLeft", "wildLeft"]);
-    expect([-0.3, -ZONE.wild, -0.9, -1].map(zoneOf)).toEqual(["slice", "slice", "wildRight", "wildRight"]);
+  it("is perfect only in a strip of about 3 % of the bar, the ends are wide", () => {
+    // The bar goes from −1 to 1.
+    expect((2 * PERFECT) / 2).toBe(PERFECT_WIDTH);
+    expect(PERFECT_WIDTH).toBeCloseTo(0.03);
+    expect([0, PERFECT, -PERFECT].map(zoneOf)).toEqual(["perfect", "perfect", "perfect"]);
+    expect([0.04, WIDE, 0.9, 1].map(zoneOf)).toEqual(["hook", "hook", "wildLeft", "wildLeft"]);
+    expect([-0.04, -WIDE, -0.9, -1].map(zoneOf)).toEqual(["slice", "slice", "wildRight", "wildRight"]);
+  });
+  it("bends the shot evenly with the distance from the line, without a step anywhere", () => {
+    expect([drift(PERFECT), drift(-PERFECT), drift(1), drift(-1)]).toEqual([0, 0, 1, -1]);
+    const step = 0.01;
+    const rise = step / (1 - PERFECT);
+    for (let s = PERFECT; s < 1 - step; s += step) {
+      expect(drift(s + step) - drift(s)).toBeCloseTo(rise);
+      expect(drift(-s)).toBeCloseTo(-drift(s));
+    }
+  });
+});
+
+describe("a stroke off the line", () => {
+  const course = loadCourse("hodkovicky");
+  const world = new HoleWorld(course, course.holes[0]);
+  const hit = (sway: number, side = 0) => strike(world, [0, 0], Surf.Rough, "iron5", NORTH, 1, sway, { side, length: 0, kick: 0 });
+  it("starts exactly where it was aimed when it is perfect, whatever the luck", () => {
+    for (const s of [0, PERFECT, -PERFECT]) for (const luck of [-1, 0, 1]) expect(hit(s, luck)).toEqual(hit(0));
+    expect(hit(PERFECT + 0.001, 1)).not.toEqual(hit(0));
+  });
+  it("is ruined in the wide band", () => {
+    const land = (sway: number) => {
+      const sim = new BallSim(world, world.hole.line[0], strike(world, world.hole.line[0], Surf.Tee, "driver", 0, 1, sway), { obstacles: false });
+      while (!sim.done) sim.step();
+      return Math.abs(sim.y - world.hole.line[0][1]);
+    };
+    expect(land(WIDE)).toBeGreaterThan(50);
+    expect(land(1)).toBeGreaterThan(land(WIDE) + 20);
   });
 });
 

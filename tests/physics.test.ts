@@ -26,8 +26,8 @@ const range: CourseData = {
 const world = new HoleWorld(range, range.holes[0]);
 const NORTH = Math.PI / 2;
 const roll = (vy: number, vx = 0): Launch => ({ vx, vy, vz: 0, spin: 0, curve: 0, rolling: true });
-const run = (from: [number, number], l: Launch, wind = CALM) => {
-  const sim = new BallSim(world, from, l, { wind });
+const run = (from: [number, number], l: Launch, wind = CALM, obstacles = true) => {
+  const sim = new BallSim(world, from, l, { wind, obstacles });
   while (!sim.done) sim.step();
   return sim;
 };
@@ -212,10 +212,12 @@ describe("a stroke", () => {
   });
   it("bends to the side the line was stopped at, more and more", () => {
     // Left is west, that is a negative x. The range is only 60 m wide to each side.
-    const [little, more] = [drive(0.2), drive(0.4)].map((s) => -s.landed![0]);
+    // Its trees are left out, they stand elsewhere on either side.
+    const side = (sway: number) => run([0, 0], strike(world, [0, 0], Surf.Tee, "driver", NORTH, 1, sway), CALM, false).landed![0];
+    const [little, more] = [-side(0.2), -side(0.4)];
     expect(little).toBeGreaterThan(3);
     expect(more).toBeGreaterThan(little * 1.7);
-    expect(drive(-0.4).landed![0]).toBeCloseTo(more, 0);
+    expect(side(-0.4)).toBeCloseTo(more, 0);
   });
   it("flies in a curve, not only in another direction", () => {
     const l = strike(world, [0, 0], Surf.Tee, "driver", NORTH, 1, 0.5);
