@@ -33,6 +33,8 @@ The stroke from sand, the pole, the landings, the splash, the leaves, the motor 
 
 Shapes of the courses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License 1.0. Ypsilon was taken over through [Overture Maps](https://overturemaps.org).
 
+Holes missing in OpenStreetMap were drawn by hand over satellite pictures and matched with the lengths on public scorecards: Kynžvart, Lázně Bohdaneč, Kácov, Pyšely, Lipiny and parts of Karlštejn, Mariánské Lázně and Hluboká. Contains modified [Copernicus Sentinel](https://sentinels.copernicus.eu) data 2022–2025. The pictures themselves are not included.
+
 ## Models and pictures
 
 The golfer, the cart, the trees and everything else on the courses are made by code in `src/scene`. The pictures in `public/img` are taken from the game.

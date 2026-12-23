@@ -2,6 +2,7 @@
   "id": "hodkovicky",
   "name": "Golf Hodkovičky",
   "city": "Praha",
+  "region": "Praha",
   "bbox": [14.394, 50.0155, 14.405, 50.0287],
   "origin": [14.3995, 50.0221],
   "osmCourse": "Hodkovičky",

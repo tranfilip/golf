@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import index from "@/game/course/index.json";
 import type { CourseSummary } from "@/game/course/types";
 import { formatToPar, type Round } from "@/game/rules";
 import { useText } from "@/i18n";
+import { findCourses, groupByRegion } from "@/lib/courses";
 import { useSettings } from "@/lib/settings";
 import { isStarted, loadBest, loadRound, type Best } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
@@ -25,11 +26,13 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
   const { t, count } = useText();
   const going = isStarted(round ?? null);
   const done = round?.scores.length ?? 0;
+  const progress = t("home.progress", { n: done + 1, total: course.holes });
+  const href = `/hra/${course.id}`;
   return (
     <article className="course">
-      <div className="course-img">
-        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 640px) 200px, 34vw" priority />
-      </div>
+      <Link className="course-img" href={href} tabIndex={-1} aria-hidden="true">
+        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 600px) 400px, 34vw" />
+      </Link>
       <div className="course-body">
         <h3>{course.name}</h3>
         <p className="course-meta">
@@ -37,28 +40,67 @@ function CourseCard({ course, best, round }: { course: CourseSummary; best?: Bes
           <span>{count("holes", course.holes)}</span>
           <span>{t("home.par", { n: course.par })}</span>
         </p>
+        {going && (
+          <p className="course-going">
+            <span>{progress}</span>
+            <progress className="bar" value={done} max={course.holes} aria-label={progress} />
+          </p>
+        )}
         <div className="course-foot">
-          {going ? (
-            <p className="course-state">
-              <span>{t("home.progress", { n: done + 1, total: course.holes })}</span>
-              <progress className="bar" value={done} max={course.holes} aria-label={t("home.progress", { n: done + 1, total: course.holes })} />
-            </p>
-          ) : (
-            <p className="course-state">
-              <span>{t(best ? "home.best" : "home.noBest")}</span>
-              {best && (
-                <strong>
-                  {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
-                </strong>
-              )}
-            </p>
-          )}
-          <Link className="btn" href={`/hra/${course.id}`} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`}>
+          <p className="course-best">
+            <span>{t(best ? "home.best" : going ? "home.noScore" : "home.noBest")}</span>
+            {best && (
+              <strong>
+                {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
+              </strong>
+            )}
+          </p>
+          <Link className="btn" href={href} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`}>
             {t(going ? "home.continue" : "home.play")}
           </Link>
         </div>
       </div>
     </article>
+  );
+}
+
+function CourseList({ saved }: { saved: Saved }) {
+  const { t } = useText();
+  const [query, setQuery] = useState("");
+  const panel = useRef<HTMLElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const groups = useMemo(() => groupByRegion(findCourses(courses, query)), [query]);
+  const search = (text: string) => {
+    setQuery(text);
+    // The list gets shorter, so it is shown from its beginning.
+    panel.current?.scrollIntoView();
+  };
+  return (
+    <section className="courses" aria-label={t("home.pick")} ref={panel}>
+      <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); field.current?.blur(); }}>
+        <Icon name="search" size={22} />
+        <input
+          ref={field} type="search" value={query} onChange={(e) => search(e.target.value)} enterKeyHint="search"
+          autoComplete="off" autoCorrect="off" spellCheck={false} placeholder={t("home.search")} aria-label={t("home.search")}
+        />
+        {query && (
+          <button type="button" onClick={() => { search(""); field.current?.focus(); }} aria-label={t("home.clear")}>
+            <Icon name="close" size={20} />
+          </button>
+        )}
+      </form>
+      <div className="regions">
+        {groups.map(({ region, courses: list }) => (
+          <section key={region} className="region" aria-label={region}>
+            <h2>{region}</h2>
+            <div className="region-cards">
+              {list.map((c) => <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} />)}
+            </div>
+          </section>
+        ))}
+        <p className="nothing" role="status">{groups.length ? "" : t("home.nothing")}</p>
+      </div>
+    </section>
   );
 }
 
@@ -68,6 +110,8 @@ export function Home() {
   const [saved, setSaved] = useState<Saved>({ best: {}, rounds: {} });
   const [settings, setSettings] = useState(false);
   const [scene, setScene] = useState<"off" | "loading" | "ready">("off");
+  const [covered, setCovered] = useState(false);
+  const front = useRef<HTMLDivElement>(null);
   const ready = useCallback(() => setScene("ready"), []);
 
   useEffect(() => {
@@ -81,29 +125,33 @@ export function Home() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  useEffect(() => {
+    // Nobody sees the scene while the list covers the whole phone, so it rests.
+    const watch = new IntersectionObserver(([e]) => setCovered(!e.isIntersecting));
+    watch.observe(front.current!);
+    return () => watch.disconnect();
+  }, []);
 
   return (
     <main className="home">
       <div className={`backdrop ${scene === "ready" ? "ready" : ""}`} aria-hidden="true">
         {scene !== "off" && (
           <div className="backdrop-scene">
-            <Backdrop paused={settings} onReady={ready} />
+            <Backdrop paused={settings || covered} onReady={ready} />
           </div>
         )}
       </div>
-      <header className="home-head">
-        <h1><Logo /></h1>
-        <p>{t("app.lead")}</p>
-      </header>
-      <button type="button" className="icon-btn home-settings" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
-        <Icon name="gear" />
-      </button>
-      <section className="courses" aria-label={t("home.pick")}>
-        {courses.map((c) => (
-          <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} />
-        ))}
-      </section>
-      <Credit className="home-credit" />
+      <div className="home-front" ref={front}>
+        <header className="home-head">
+          <h1><Logo /></h1>
+          <p>{t("app.lead")}</p>
+        </header>
+        <button type="button" className="icon-btn home-settings" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
+          <Icon name="gear" />
+        </button>
+        <Credit className="home-credit" />
+      </div>
+      <CourseList saved={saved} />
       {settings && <Settings onClose={() => setSettings(false)} />}
     </main>
   );

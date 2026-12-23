@@ -11,7 +11,7 @@ const square = (x: number, y: number, r: number) => [x - r, y - r, x + r, y - r,
 
 /** Flat test range: tee at the origin, fairway to the north, green at 300 m, pond on the left. */
 const range: CourseData = {
-  format: 1, id: "range", name: "", city: "", layout: "osm", origin: [0, 0], attribution: "", source: "", relief: 0,
+  format: 1, id: "range", name: "", city: "", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
   outline: [[-60, -30, 60, -30, 60, 340, -60, 340]],
   areas: [
     { k: "tee", r: [square(0, 0, 4)] },

@@ -1,0 +1,22 @@
+{
+  "id": "greensgate-akademie",
+  "name": "Greensgate Golf Resort, Akademie",
+  "city": "Dýšina",
+  "region": "Plzeňský kraj",
+  "bbox": [13.5003, 49.756, 13.5119, 49.7755],
+  "origin": [13.5061, 49.76575],
+  "osmCourse": "Greensgate",
+  "source": "greensgate",
+  "layout": "osm",
+  "relief": 2,
+  "decorTrees": 0.3,
+  "notes": "Krátké šestijamkové hřiště vedle velkého (v OSM jamky A1 až A6). Podle délek jsou všechny tříparové.",
+  "holes": [
+    { "par": 3, "osm": "way/1388733452" },
+    { "par": 3, "osm": "way/1388733453" },
+    { "par": 3, "osm": "way/1388733454" },
+    { "par": 3, "osm": "way/1388733457" },
+    { "par": 3, "osm": "way/1388733458" },
+    { "par": 3, "osm": "way/1388733456" }
+  ]
+}

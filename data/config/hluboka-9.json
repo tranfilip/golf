@@ -1,0 +1,25 @@
+{
+  "id": "hluboka-9",
+  "name": "Zámecký Resort Hluboká, veřejné hřiště",
+  "city": "Hluboká nad Vltavou",
+  "region": "Jihočeský kraj",
+  "bbox": [14.4316, 49.0367, 14.4445, 49.0496],
+  "origin": [14.43805, 49.04315],
+  "osmCourse": "Hluboká",
+  "source": "hluboka",
+  "layout": "estimated",
+  "relief": 1.8,
+  "decorTrees": 0.35,
+  "notes": "Devítijamkové veřejné hřiště. Linie 2. jamky v OSM chybí, je dokreslená ke zmapovanému greenu. Pořadí a pary jsou odvozené ze skórkarty.",
+  "holes": [
+    { "par": 3, "osm": "way/1410717827" },
+    { "par": 3, "line": [[55, -300], [-35, -340]] },
+    { "par": 4, "osm": "way/1410717796" },
+    { "par": 3, "osm": "way/1410717797" },
+    { "par": 4, "osm": "way/1410717793" },
+    { "par": 3, "osm": "way/1410717795" },
+    { "par": 3, "osm": "way/1410717792" },
+    { "par": 3, "osm": "way/1410717830" },
+    { "par": 3, "osm": "way/1410717829" }
+  ]
+}

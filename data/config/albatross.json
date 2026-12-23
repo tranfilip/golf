@@ -1,0 +1,33 @@
+{
+  "id": "albatross",
+  "name": "Albatross Golf Resort",
+  "city": "Vysoký Újezd",
+  "region": "Středočeský kraj",
+  "bbox": [14.185, 49.9913, 14.2035, 49.999],
+  "origin": [14.19425, 49.99515],
+  "osmCourse": "Albatross",
+  "layout": "osm",
+  "relief": 2.4,
+  "decorTrees": 0.2,
+  "notes": "Vše včetně linií jamek, odpališť a parů je z OSM.",
+  "holes": [
+    { "osm": "way/425957891" },
+    { "osm": "way/425957901" },
+    { "osm": "way/425957904" },
+    { "osm": "way/425957907" },
+    { "osm": "way/425957914" },
+    { "osm": "way/425957915" },
+    { "osm": "way/425957920" },
+    { "osm": "way/425957923" },
+    { "osm": "way/425957925" },
+    { "osm": "way/425990789" },
+    { "osm": "way/425990788" },
+    { "osm": "way/425990783" },
+    { "osm": "way/425990792" },
+    { "osm": "way/425990791" },
+    { "osm": "way/425990795" },
+    { "osm": "way/425990796" },
+    { "osm": "way/425990794" },
+    { "osm": "way/425990793" }
+  ]
+}

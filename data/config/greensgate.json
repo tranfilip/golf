@@ -1,0 +1,33 @@
+{
+  "id": "greensgate",
+  "name": "Greensgate Golf Resort",
+  "city": "Dýšina",
+  "region": "Plzeňský kraj",
+  "bbox": [13.5003, 49.756, 13.5119, 49.7755],
+  "origin": [13.5061, 49.76575],
+  "osmCourse": "Greensgate",
+  "layout": "osm",
+  "relief": 2.4,
+  "decorTrees": 0.35,
+  "notes": "Tvary i linie jamek jsou z OSM. Pary v OSM nejsou, jsou ze skórkarty a dávají par 71, jak ho uvádí popis hřiště v OSM.",
+  "holes": [
+    { "par": 4, "osm": "way/1388733533" },
+    { "par": 4, "osm": "way/1388733537" },
+    { "par": 5, "osm": "way/1388733558" },
+    { "par": 3, "osm": "way/1388733556" },
+    { "par": 4, "osm": "way/1388733559" },
+    { "par": 4, "osm": "way/1388733588" },
+    { "par": 3, "osm": "way/1388635836" },
+    { "par": 4, "osm": "way/1388635845" },
+    { "par": 5, "osm": "way/1388635883" },
+    { "par": 5, "osm": "way/1388635799" },
+    { "par": 3, "osm": "way/1388635808" },
+    { "par": 4, "osm": "way/1388635816" },
+    { "par": 3, "osm": "way/1388635825" },
+    { "par": 4, "osm": "way/1388635874" },
+    { "par": 4, "osm": "way/1388635890" },
+    { "par": 4, "osm": "way/1388635853" },
+    { "par": 4, "osm": "way/1388733515" },
+    { "par": 4, "osm": "way/1388733513" }
+  ]
+}

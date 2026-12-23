@@ -80,92 +80,124 @@ a { color: inherit; }
 
 /* ---- home ----------------------------------------------------------------- */
 
-/* The scene fills the page. Cards stand on the right, on a tall screen at the bottom. */
-.backdrop { position: fixed; inset: 0; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; overflow: hidden; }
+/* The scene stays in place behind the page. On a tall screen the list slides over it, on a wide one it stands on the right. */
+.backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100lvh; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; overflow: hidden; }
 .backdrop-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
 .backdrop.ready .backdrop-scene { opacity: 1; }
 
-.home {
-  position: relative; display: grid; min-height: 100dvh; gap: 14px;
-  grid-template: "head" auto "." 1fr "cards" auto / minmax(0, 1fr);
-  padding: calc(var(--top) + 4px) var(--right) calc(var(--bottom) + 22px) var(--left);
-}
-.home-head { position: relative; grid-area: head; padding: 6px 0 0 4px; }
+.home { position: relative; min-height: 100dvh; }
+.home-front { position: relative; height: clamp(270px, 46svh, 620px); padding: calc(var(--top) + 4px) var(--right) 0 var(--left); }
+.home-head { padding: 6px 0 0 4px; }
 .home-head h1 { padding-right: 66px; }
 .home-head h1 svg { display: block; width: min(100%, 560px); height: auto; }
 .home-head p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
 .home-settings { position: absolute; top: calc(var(--top) + 4px); right: var(--right); }
-.home-credit { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 6px); padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
+.home-credit { position: absolute; right: var(--right); bottom: 8px; padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
 
-.courses { position: relative; grid-area: cards; display: grid; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
-.course { display: grid; grid-template-columns: 31% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); overflow: hidden; }
+.courses { position: relative; min-height: 100svh; background: var(--mist); border-radius: 22px 22px 0 0; overflow: clip; }
+.search { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; padding: max(12px, env(safe-area-inset-top)) var(--right) 12px var(--left); background: var(--mist); box-shadow: 0 2px 0 var(--line); }
+.search > .icon { position: absolute; margin-left: 14px; color: var(--ink-soft); pointer-events: none; }
+.search input {
+  appearance: none; flex: 1; min-width: 0; height: 48px; margin: 0; padding: 0 50px 0 46px; border: 0; border-radius: var(--r-btn);
+  background: var(--white); color: var(--ink); font: 700 17px/1.2 var(--body);
+}
+.search input::placeholder { color: var(--ink-soft); opacity: 1; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search input:focus-visible { outline-offset: -3px; }
+.search button { display: grid; place-items: center; width: 48px; height: 48px; margin-left: -48px; border-radius: var(--r-btn); }
+
+.regions { padding: 0 var(--right) calc(var(--bottom) + 16px) var(--left); }
+.region { padding-top: 18px; }
+.region h2 { padding-left: 2px; font-size: 23px; }
+.region-cards { display: grid; gap: 12px; margin-top: 10px; }
+.nothing { max-width: 34ch; font-size: 17px; font-weight: 700; }
+.nothing:not(:empty) { padding: 24px 2px; }
+
+.course { display: grid; grid-template-columns: 32% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); overflow: hidden; }
 .course-img { position: relative; background: var(--grass-dark); }
 .course-img img { object-fit: cover; }
-.course-body { display: flex; flex-direction: column; justify-content: space-between; padding: 11px 13px 14px 14px; min-width: 0; }
-.course h3 { font-size: 25px; }
-.course-meta { display: flex; flex-wrap: wrap; gap: 0 11px; margin-top: 4px; font-size: 14px; line-height: 1.25; font-weight: 700; color: var(--ink-soft); }
-.course-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 9px; }
+.course-body { display: flex; flex-direction: column; padding: 11px 13px 14px 14px; min-width: 0; }
+.course h3 { font-size: 24px; text-wrap: balance; }
+.course-meta { display: flex; flex-wrap: wrap; gap: 0 11px; margin-top: 5px; font-size: 14px; line-height: 1.25; font-weight: 700; color: var(--ink-soft); }
+.course-going { margin-top: 9px; font-size: 14px; line-height: 1.2; }
+.course-going .bar { height: 10px; margin-top: 4px; }
+.course-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 9px; }
 .course-foot .btn { min-height: 42px; padding: 0 20px 2px; white-space: nowrap; }
-.course-state { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
-.course-state .bar { height: 10px; margin: 6px 0 5px; max-width: 170px; }
-.course-state strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
-.course-state small { font-size: 18px; color: var(--ink-soft); }
+.course-best { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+.course-best strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
+.course-best small { font-size: 18px; color: var(--ink-soft); }
 
 @media (max-aspect-ratio: 11/10) {
   .backdrop { background-image: url("/img/hero-tall.webp"); }
 }
-@media (max-width: 359px), (max-height: 700px) and (orientation: portrait) {
-  .home { gap: 8px; }
-  .home-head p { font-size: 14.5px; margin-top: 6px; }
-  .course-body { padding: 8px 11px 11px 12px; }
-  .course h3 { font-size: 22px; }
-  .course-foot { margin-top: 5px; }
-  .course-foot .btn { min-height: 38px; font-size: 19px; padding: 0 16px 2px; }
+@media (max-height: 700px) and (orientation: portrait) {
+  .home-front { height: clamp(220px, 37svh, 270px); }
 }
-@media (min-width: 600px) and (orientation: portrait) {
-  .home { padding-left: 24px; padding-right: 24px; }
-  .home-settings { right: 24px; }
-  .courses { gap: 14px; max-width: 620px; }
-  .course-body { padding: 16px 18px 20px; }
-  .course h3 { font-size: 32px; }
-  .course-foot { margin-top: 16px; }
+@media (max-width: 359px), (max-height: 700px) and (orientation: portrait) {
+  .home-head p { font-size: 14.5px; margin-top: 6px; }
+  .course-body { padding: 9px 11px 12px 12px; }
+  .course h3 { font-size: 22px; }
+  .course-foot .btn { min-height: 38px; font-size: 19px; padding: 0 14px 2px; }
 }
 @media (orientation: landscape) and (min-width: 600px) {
-  .home { grid-template: "head cards" auto ". cards" 1fr / minmax(0, 1fr) minmax(300px, 41%); gap: 0 18px; padding-bottom: calc(var(--bottom) + 4px); }
+  .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 47%); }
+  .home-front { position: sticky; top: 0; height: 100dvh; }
   .home-head h1 { padding-right: 0; }
-  .courses { align-self: center; margin: 0; padding-top: 0; gap: 8px; max-width: 480px; justify-self: end; }
   .home-settings { top: auto; right: auto; left: var(--left); bottom: var(--bottom); }
   .home-credit { right: auto; left: calc(var(--left) + 58px); bottom: var(--bottom); }
-  .course-body { padding: 8px 11px 11px 13px; }
-  .course h3 { font-size: 22px; }
-  .course-foot { margin-top: 4px; }
-  .course-foot .btn { min-height: 38px; }
+  .courses { min-height: 100dvh; border-radius: 0; }
+  .search, .regions { padding-left: 14px; }
 }
-@media (orientation: landscape) and (min-width: 900px) and (min-height: 560px) {
-  .home { padding: 34px 40px 30px; }
+/* Enough space for two cards next to each other, the pictures move above the text. */
+@media (orientation: portrait) and (min-width: 600px), (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
+  .search { padding: 18px 24px; }
+  .search input { height: 52px; font-size: 18px; }
+  .regions { padding: 0 24px 32px; }
+  .region { padding-top: 24px; }
+  .region h2 { font-size: 28px; }
+  .region-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
+  .course { grid-template: auto 1fr / minmax(0, 1fr); }
+  .course-img { aspect-ratio: 18 / 10; }
+  .course-body { padding: 14px 16px 18px; }
+  .course h3 { font-size: 26px; }
+  .course-meta { font-size: 15px; }
+  .course-foot { padding-top: 12px; }
+}
+@media (orientation: portrait) and (min-width: 600px) {
+  .home-front { padding-left: 24px; padding-right: 24px; }
+  .home-settings, .home-credit { right: 24px; }
+}
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
+  .home { grid-template-columns: minmax(0, 1fr) clamp(560px, 52%, 860px); }
+  .home-front { padding: 34px 32px 0 40px; }
   .home-head p { margin-top: 16px; font-size: 20px; }
-  .courses { gap: 16px; }
-  .course { min-height: 174px; }
-  .course-body { padding: 17px 18px 21px 20px; }
-  .course h3 { font-size: 32px; }
-  .course-meta { margin-top: 7px; font-size: 16px; gap: 0 14px; }
-  .course-foot { margin-top: 14px; }
-  .course-foot .btn { min-height: 48px; padding: 0 26px 2px; font-size: 23px; }
-  .course-state { font-size: 15px; }
-  .course-state strong { font-size: 29px; }
   .home-settings { left: 40px; bottom: 30px; }
   .home-credit { left: 102px; bottom: 30px; font-size: 13px; }
 }
+/* On a low laptop two rows of cards still fit in. */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) and (max-height: 820px) {
+  .search { padding: 12px 24px; }
+  .search input { height: 48px; }
+  .region { padding-top: 16px; }
+  .region h2 { font-size: 25px; }
+  .region-cards { margin-top: 9px; }
+  .course-img { aspect-ratio: 25 / 10; }
+  .course-body { padding: 11px 14px 15px; }
+  .course h3 { font-size: 24px; }
+  .course-foot { padding-top: 8px; }
+}
 @media (orientation: landscape) and (min-width: 1500px) and (min-height: 860px) {
-  .home { padding: 56px 72px 48px; }
+  .home-front { padding: 56px 48px 0 72px; }
   .home-head h1 svg { width: min(100%, 760px); }
   .home-head p { font-size: 24px; }
-  .courses { max-width: 560px; gap: 22px; }
-  .course { min-height: 216px; }
-  .course h3 { font-size: 38px; }
-  .course-body { padding: 24px 24px 28px 26px; }
   .home-settings { left: 72px; bottom: 48px; }
   .home-credit { left: 134px; bottom: 48px; }
+  .search { padding: 26px 36px 22px; }
+  .regions { padding: 0 36px 44px; }
+  .region h2 { font-size: 32px; }
+  .region-cards { gap: 22px; }
+  .course h3 { font-size: 30px; }
+  .course-foot .btn { min-height: 48px; padding: 0 26px 2px; font-size: 23px; }
 }
 
 /* ---- game ----------------------------------------------------------------- */

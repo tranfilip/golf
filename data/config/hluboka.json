@@ -1,0 +1,33 @@
+{
+  "id": "hluboka",
+  "name": "Zámecký Resort Hluboká",
+  "city": "Hluboká nad Vltavou",
+  "region": "Jihočeský kraj",
+  "bbox": [14.4316, 49.0367, 14.4445, 49.0496],
+  "origin": [14.43805, 49.04315],
+  "osmCourse": "Hluboká",
+  "layout": "osm",
+  "relief": 1.8,
+  "decorTrees": 0.35,
+  "notes": "Linie jamek jsou z OSM, ale bez čísel. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
+  "holes": [
+    { "par": 4, "osm": "way/1410913375" },
+    { "par": 4, "osm": "way/1410913374" },
+    { "par": 5, "osm": "way/1410913367" },
+    { "par": 3, "osm": "way/1412155822" },
+    { "par": 4, "osm": "way/1410913384" },
+    { "par": 4, "osm": "way/1410913369" },
+    { "par": 4, "osm": "way/1410913371" },
+    { "par": 3, "osm": "way/1410913372" },
+    { "par": 5, "osm": "way/1410913378" },
+    { "par": 4, "osm": "way/1410913377" },
+    { "par": 4, "osm": "way/1410717833" },
+    { "par": 3, "osm": "way/1410717823" },
+    { "par": 4, "osm": "way/1410717831" },
+    { "par": 4, "osm": "way/1410717824" },
+    { "par": 3, "osm": "way/1410717798" },
+    { "par": 5, "osm": "way/1410717832" },
+    { "par": 4, "osm": "way/1410913382" },
+    { "par": 5, "osm": "way/1410913380" }
+  ]
+}
