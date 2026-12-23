@@ -2,7 +2,8 @@
 import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf, suggestClub, type Club, type ClubId } from "./clubs.ts";
 import { dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
 import { foresee, launch, type BallSim, type Launch } from "./physics.ts";
-import { lengthOf, overswing } from "./stroke.ts";
+import { drift, lengthOf, overswing } from "./stroke.ts";
+import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { windFor, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
@@ -150,17 +151,20 @@ export const rollLuck = (random: () => number = Math.random): Luck => ({ side: r
 export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId, yaw: number, power: number, sway = 0, luck = NO_LUCK): Launch {
   const club = clubById(clubId);
   const over = overswing(power);
+  const side = drift(sway);
+  // A perfect stroke starts exactly where it was aimed, the ball's own spread comes in with the distance from the line.
+  const loose = luck.side * Math.min(1, Math.abs(side) / SPREAD_FULL_AT);
   if (isPutter(club)) {
-    const off = sway * (1 + 0.5 * over) * club.push + luck.side * club.spread;
+    const off = side * (1 + 0.5 * over) * club.push + loose * club.spread;
     return launch(club, yaw + off * RAD, power * putterRange(dist(ball, world.hole.pin)));
   }
   const { spray } = SURFACES[lie];
   // An easy swing is under better control, a wild one multiplies whatever was wrong and adds some of its own.
-  const err = sway * (1 + over) + luck.side * 0.5 * over;
+  const err = side * (1 + over) + luck.side * 0.5 * over;
   const wide = club.spread * spray * (0.7 + 0.3 * Math.min(1, power));
   // A path is hard: the club bounces and the ball jumps off somewhere.
   const kick = lie === Surf.Path ? luck.kick : 0;
-  const off = err * club.push + luck.side * wide + kick * 6;
+  const off = err * club.push + loose * wide + kick * 6;
   const length = lengthOf(power) * (1 + 0.045 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
   return launch(club, yaw + off * RAD, length * liePower(club, lie), err * club.curve);
 }

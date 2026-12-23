@@ -4,7 +4,8 @@ import { clubById, isPutter, type ClubId } from "../src/game/clubs.ts";
 import { dist, rng, type Vec2 } from "../src/game/geom.ts";
 import { BallSim } from "../src/game/physics.ts";
 import { advise, isGimme, rollLuck, settle, strike, targetPower, type Luck } from "../src/game/rules.ts";
-import { POWER_MAX, rhythmOf } from "../src/game/stroke.ts";
+import { rhythmOf } from "../src/game/stroke.ts";
+import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import type { SurfId } from "../src/game/surface.ts";
 import { windFor } from "../src/game/weather.ts";
 import type { HoleWorld } from "../src/game/world.ts";
@@ -54,8 +55,8 @@ export function playStroke(world: HoleWorld, ball: Vec2, lie: SurfId, skill: Ski
   const r = rhythmOf(a.club, lie, random());
   // Now and then everybody taps far too early or too late.
   const tap = () => noise() * skill.timing * (random() < 0.07 ? 3 : 1);
-  const sway = Math.sin((2 * Math.PI * tap()) / r.sway);
-  const power = plain.power + (right.power - plain.power) * e2 + (tap() * POWER_MAX) / r.rise;
+  const sway = Math.sin((Math.PI * tap()) / r.cross);
+  const power = plain.power + (right.power - plain.power) * e2 + (tap() * POWER_MAX) / r.cross;
   return {
     club: a.club, yaw: plain.yaw + (right.yaw - plain.yaw) * e1, power: Math.min(POWER_MAX, Math.max(0.03, power)),
     sway, luck: skill.timing ? rollLuck(random) : { side: 0, length: 0, kick: 0 },

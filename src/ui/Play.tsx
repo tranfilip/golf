@@ -15,7 +15,7 @@ import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
-import { PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
+import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { push } from "./Press";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
@@ -352,6 +352,7 @@ function Controls() {
   const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
   const putt = isPutter(c);
+  const zone = zoneOf(sway);
   const share = Math.round(liePower(c, lie) * 100);
   const reach = putt
     ? t("hud.putt", { d: distance(putterRange(dist([live.ball.x, live.ball.y], world.hole.pin))) })
@@ -378,8 +379,8 @@ function Controls() {
           </button>
         ) : (
           <div className="club-panel" aria-live="polite">
-            {phase === "power" ? <strong>{t(zoneKey(zoneOf(sway), putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
-            <span>{phase === "power" ? t("hud.locked") : `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}`}</span>
+            {phase === "power" ? <strong>{t(zoneKey(zone, putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
+            <span>{phase === "power" ? (zone === "perfect" ? t("hud.locked") : t("hud.offLine", { n: offPercent(sway) })) : `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}`}</span>
           </div>
         )}
         <button
