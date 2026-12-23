@@ -52,6 +52,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
   useFrame(() => {
     const game = useGame.getState();
+    // Behind the final result the last picture stays as it is.
+    if (game.phase === "done") return;
     const now = nowSeconds();
     const aspect = size.width / size.height;
     const r = run.current;
@@ -207,21 +209,20 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     } else if (act === "swing") {
       stiff = 2.4;
       pivot = [ball.x, ball.y];
-    } else if (act === "holed" || act === "done") {
+    } else if (act === "holed") {
       // Around the golfer, with his face in the picture. He stands where the panel with the result leaves room.
-      const over = act === "done";
       const feat = golfer.act === "triumph";
       if (r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) {
         r.looked = now;
-        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : feat ? 150 : 70, over ? 0.42 : 0.36);
+        r.room = findRoom(".result", size, feat ? 150 : 70, 0.36);
       }
-      const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
+      const yaw = golfer.face + Math.PI + 0.55 + Math.sin(inPhase * 0.35) * 0.25;
       // The panel needs a moment before its size is known.
-      cut = !over && (r.act !== act || inPhase < 0.15);
-      want = { x: gx, y: gy, z: gz + 0.85, yaw, pitch: over ? 0.26 : 0.36, dist: distanceFor(r.room!, size, camera.fov) };
-      if (now - r.party > (feat ? 0.4 : over ? 0.9 : 1.5) && golfer.mood > 0 && (over || inPhase < (feat ? 9 : 5))) {
+      cut = r.act !== act || inPhase < 0.15;
+      want = { x: gx, y: gy, z: gz + 0.85, yaw, pitch: 0.36, dist: distanceFor(r.room!, size, camera.fov) };
+      if (now - r.party > (feat ? 0.4 : 1.5) && golfer.mood > 0 && inPhase < (feat ? 9 : 5)) {
         r.party = now;
-        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, feat ? 16 : over ? 12 : 9);
+        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, feat ? 16 : 9);
       }
     } else if (act === "aim") {
       // Aiming must feel attached to the finger, the camera turns around the ball together with it.
@@ -239,12 +240,12 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const cy = p.y - Math.sin(p.yaw) * flat;
     const cz = Math.max(p.z + Math.sin(p.pitch) * p.dist, world.height(cx, cy) + 0.9);
     live.camera = { x: cx, y: cy, z: cz };
-    const onGolfer = shot !== null || act === "holed" || act === "done" || act === "tap" || act === "swing" || isAiming(act);
+    const onGolfer = shot !== null || act === "holed" || act === "tap" || act === "swing" || isAiming(act);
     live.focus = onGolfer ? { x: gx, y: gy, z: gz + 0.9 } : { x: ball.x, y: ball.y, z: ball.z };
     camera.position.set(cx, cz, -cy);
     camera.up.set(0, 1, 0);
     camera.lookAt(target.current.set(p.x, p.z, -p.y));
-    const free = act === "holed" || act === "done" ? r.room : null;
+    const free = act === "holed" ? r.room : null;
     const g = cut ? 1 : 1 - Math.exp(-2.4 * dt);
     r.slideX += ((free ? free.x - size.width / 2 : 0) - r.slideX) * g;
     r.slideY += ((free ? free.y - size.height / 2 : 0) - r.slideY) * g;

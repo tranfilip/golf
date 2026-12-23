@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { useText } from "@/i18n";
 import { Icon } from "./Icon";
+import { Panel, type PanelProps } from "./Panel";
 
 /** Panel over the game. Uses the native dialog, so focus and Escape work by themselves. */
-export function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
+export function Sheet({ onClose, ...panel }: Omit<PanelProps, "corner"> & { onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
   useEffect(() => {
@@ -15,22 +16,21 @@ export function Sheet({ title, onClose, children }: { title: string; onClose(): 
   }, []);
   return (
     <dialog
-      ref={ref} className="sheet" aria-label={title}
+      ref={ref} className="sheet" aria-label={panel.title}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onPointerDown={(e) => e.target === ref.current && onClose()}
     >
-      <div className="sheet-body">
-        <header className="sheet-head">
-          <h2>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t("card.close")}>
-            <Icon name="close" />
+      <Panel
+        {...panel}
+        corner={
+          <button type="button" className="close-btn" onClick={onClose} aria-label={t("card.close")}>
+            <Icon name="close" size={30} stroke={4} />
           </button>
-        </header>
-        <div className="sheet-scroll">{children}</div>
-      </div>
+        }
+      />
     </dialog>
   );
 }

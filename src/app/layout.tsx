@@ -1,11 +1,4 @@
-import "@fontsource/barlow/latin-500.css";
-import "@fontsource/barlow/latin-ext-500.css";
-import "@fontsource/barlow/latin-700.css";
-import "@fontsource/barlow/latin-ext-700.css";
-import "@fontsource/barlow-condensed/latin-700.css";
-import "@fontsource/barlow-condensed/latin-ext-700.css";
-import "@fontsource/barlow-condensed/latin-800.css";
-import "@fontsource/barlow-condensed/latin-ext-800.css";
+import "@fontsource-variable/nunito/wght.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
@@ -22,7 +15,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#bfe6ee",
+  themeColor: "#a6e6ea",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

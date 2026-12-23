@@ -29,7 +29,7 @@ export const live = {
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   landing: null as Vec2 | null,
-  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null },
+  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as HTMLElement | null },
   golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 } as GolferState,
   cart: { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 } as CartState,
   trip: null as Trip | null,
@@ -45,13 +45,28 @@ export const swayNow = () => swayAt(nowSeconds() - live.strokeStart, live.rhythm
 export const powerNow = () => powerAt(nowSeconds() - live.strokeStart, live.rhythm);
 
 let latest = 0;
-/**
- * Clock of the game. Within one picture it stands still at the moment the picture belongs to, so nothing jerks when the
- * browser gets to its work a little earlier or later. It never runs backwards.
- */
-export function nowSeconds(): number {
+/** Seconds the clock has been held for so far, and the time at which it is being held right now. */
+let lost = 0;
+let held: number | null = null;
+
+/** Time of the current picture, so that nothing jerks when the browser gets to its work a little earlier or later. */
+function pictureTime(): number {
   const now = performance.now();
   const frame = Number(globalThis.document?.timeline?.currentTime ?? now);
-  const t = (now - frame >= 0 && now - frame < 60 ? frame : now) / 1000;
+  return (now - frame >= 0 && now - frame < 60 ? frame : now) / 1000;
+}
+
+/** Clock of the game. It stands still within one picture and while a panel covers the game. It never runs backwards. */
+export function nowSeconds(): number {
+  if (held !== null) return held;
+  const t = pictureTime() - lost;
   return (latest = t < latest - 1 ? t : Math.max(latest, t));
+}
+
+/** Stops the clock and lets it go on from the same moment. */
+export function holdClock(on: boolean): void {
+  if (on === (held !== null)) return;
+  if (on) return void (held = nowSeconds());
+  lost = pictureTime() - held!;
+  held = null;
 }

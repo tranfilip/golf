@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { CourseData } from "@/game/course/types";
 import { clamp } from "@/game/geom";
-import { live } from "@/game/live";
+import { live, nowSeconds } from "@/game/live";
 import { BALL_RADIUS } from "@/game/physics";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
@@ -68,11 +68,11 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
   const frames = useRef(0);
   const began = useRef(0);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     if (!room.current) return;
     // The first frame is the picture the visitor has been looking at until now.
-    if (!frames.current || live.still) began.current = clock.elapsedTime;
-    const t = clock.elapsedTime - began.current;
+    if (!frames.current || live.still) began.current = nowSeconds();
+    const t = nowSeconds() - began.current;
     const k = t % BEAT.end;
     const { golfer, at, yaw, delay } = kit;
     const act = k < BEAT.top ? "address" : k < BEAT.watch ? "swing" : k < BEAT.cheer ? "watch" : "cheer";

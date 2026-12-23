@@ -4,8 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { planDecor } from "@/game/decor";
-import { live } from "@/game/live";
+import { holdClock, live } from "@/game/live";
 import { C } from "@/game/palette";
+import { sound } from "@/game/sound";
 import { isAiming, useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
@@ -119,8 +120,24 @@ export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain
   );
 }
 
-/** Canvas with the settings all scenes share. */
+/** A resting scene is drawn once more when the screen is turned, otherwise the picture would be gone. */
+function Repaint({ paused }: { paused: boolean }) {
+  const size = useThree((s) => s.size);
+  const advance = useThree((s) => s.advance);
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    if (paused) advance(get().clock.elapsedTime);
+  }, [paused, size, advance, get]);
+  return null;
+}
+
+/** Canvas with the settings all scenes share. While it is paused, the clock of the game and the cart are quiet too. */
 export function Stage({ paused, children }: { paused: boolean; children: ReactNode }) {
+  useEffect(() => {
+    holdClock(paused);
+    if (paused) sound.cart(0);
+    return () => holdClock(false);
+  }, [paused]);
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
@@ -134,6 +151,7 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       }}
     >
       {children}
+      <Repaint paused={paused} />
     </Canvas>
   );
 }

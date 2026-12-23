@@ -591,7 +591,8 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   }
   (["smile", "laugh", "frown"] as const).forEach((n, i) => {
     const b = bone(n);
-    const size = p.mouth[i] < 0.12 ? 0.0001 : Math.min(1, p.mouth[i]) * big;
+    // One mouth at a time, whatever the poses in between would like.
+    const size = p.mouth[i] < 0.12 || p.mouth[i] < Math.max(...p.mouth) ? 0.0001 : Math.min(1, 0.35 + p.mouth[i]) * big;
     b.position.copy(on(0, [0.186, 0.138, 0.09][i] * big, [0.245, 0.238, 0.236][i] * big, headTurn, headAt));
     b.quaternion.copy(headTurn).multiply(new THREE.Quaternion().setFromAxisAngle(X, 0.03));
     b.scale.setScalar(size);
