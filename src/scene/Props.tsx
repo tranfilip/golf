@@ -13,6 +13,8 @@ import { finish, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import * as M from "./models";
 import { brightMaterial, build, flatMaterial } from "./shapes";
+import { laidShadow, shadowMaterial } from "./shadow";
+import { signFace } from "./signface";
 
 /** Rows of windows, drawn on walls by the shader. A wall knows its own length and height. */
 function houseMaterial(): THREE.MeshLambertMaterial {
@@ -120,6 +122,9 @@ function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null
 const at = (x: number, y: number, z: number, turn: number, s = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(s, s, s));
 
+/** Size of the squares small things are sorted into, in metres. */
+const CELL = 90;
+
 /** Everything that stands around the hole and does not move, merged into a few draw calls. */
 export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
   const objects = useMemo(() => {
@@ -136,22 +141,36 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
     put(M.bench(), decor.benches);
     put(M.bin(), decor.bins);
     if (decor.washer) put(M.washer(), [decor.washer]);
-    if (decor.sign) put(M.holeSign(world.hole.n, world.hole.par), [{ ...decor.sign, turn: decor.sign.turn + Math.PI / 2 }]);
+    const board = decor.sign && { ...decor.sign, turn: decor.sign.turn + Math.PI / 2 };
+    if (board) put(M.holeSign(), [board]);
     for (const p of decor.posts) put(M.distancePost(p.metres), [p]);
     put(M.rake(), decor.rakes);
     put(M.stake(C.white), decor.stakes.out);
     put(M.stake(C.red), decor.stakes.wet);
+    const small = pieces.splice(0);
     for (const kind of [0, 1] as const) put(M.stone(kind), decor.rocks.filter((r) => r.kind === kind), 0.06);
     for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
     const list: THREE.Mesh[] = [];
-    const add = (geo: THREE.BufferGeometry, m: THREE.Material) => {
+    const add = (geo: THREE.BufferGeometry, m: THREE.Material, cast = true) => {
       const mesh = new THREE.Mesh(geo, m);
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.castShadow = cast;
+      mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       list.push(mesh);
+      return mesh;
     };
-    add(mergeGeometries(pieces)!, mat);
-    pieces.forEach((g) => g.dispose());
+    if (pieces.length) add(mergeGeometries(pieces)!, mat);
+    // Small things are kept together by place, so that whatever is out of the picture is not drawn.
+    const shadow = shadowMaterial();
+    const near = new Map<string, THREE.BufferGeometry[]>();
+    for (const g of small) {
+      g.computeBoundingSphere();
+      const { x, z } = g.boundingSphere!.center;
+      const key = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
+      near.set(key, [...(near.get(key) ?? []), g]);
+    }
+    for (const group of near.values()) list.push(laidShadow(add(mergeGeometries(group)!, mat, false).geometry, terrain.floorAt, shadow));
+    for (const g of [...pieces, ...small]) g.dispose();
 
     const town = houses(world, terrain);
     if (town) add(town, brick);
@@ -162,7 +181,12 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
       // The terrace of the model looks towards +z.
       add(M.clubhouse().applyMatrix4(at(h.x, h.y, low + 0.05, h.yaw + Math.PI / 2)), bright);
     }
-    return { list, mat, bright, brick };
+    const face = board && signFace(world);
+    if (face) {
+      face.mesh.geometry.applyMatrix4(at(board.x, board.y, terrain.heightAt(board.x, board.y), board.turn, board.s));
+      list.push(face.mesh);
+    }
+    return { list, mat, bright, brick, face, shadow };
   }, [world, terrain, decor]);
 
   useEffect(
@@ -170,6 +194,8 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
       objects.mat.dispose();
       objects.bright.dispose();
       objects.brick.dispose();
+      objects.face?.dispose();
+      objects.shadow.dispose();
       for (const o of objects.list) o.geometry.dispose();
     },
     [objects],
@@ -184,7 +210,8 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
   );
 }
 
-const FLAG_SEGMENTS = 6;
+const FLAG_SEGMENTS = 14;
+const CLOTH = rgb(C.red);
 
 /** Pin with a cloth that moves in the breeze and shivers when the ball drops, and a cup that is really hollow. */
 export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
@@ -194,26 +221,25 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
   const pole = useRef<THREE.Group>(null);
   const kit = useMemo(() => {
     const bands = Array.from({ length: 8 }, (_, i) => ({
-      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.6, 8), color: i % 2 ? C.white : C.red,
-      at: [0, -0.18 + i * 0.6, 0] as [number, number, number],
+      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.6, 12, 1, true), color: i % 2 ? C.white : C.red,
+      at: [0, -0.18 + i * 0.6, 0] as [number, number, number], soft: true,
     }));
+    const knob = { geo: new THREE.SphereGeometry(0.062, 12, 8), color: C.yellow, at: [0, 4.36, 0] as [number, number, number], soft: true };
     const flag = new THREE.BufferGeometry();
     const p: number[] = [];
     const c: number[] = [];
-    const red = rgb(C.red);
     for (let i = 0; i < FLAG_SEGMENTS; i++) {
       const [a, b] = [i / FLAG_SEGMENTS, (i + 1) / FLAG_SEGMENTS];
       const w = (t: number) => 0.52 * (1 - t);
-      const f = shade(red, i % 2 ? 1 : 0.88);
       p.push(a, w(a), 0, a, -w(a), 0, b, -w(b), 0, a, w(a), 0, b, -w(b), 0, b, w(b), 0);
-      for (let k = 0; k < 6; k++) c.push(...f);
+      for (let k = 0; k < 6; k++) c.push(...CLOTH);
     }
     flag.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
     flag.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
     const wall = (top: number, deep: number) =>
       new THREE.CylinderGeometry(CUP_RADIUS, CUP_RADIUS, deep, 20, 1, true).translate(0, top - deep / 2, 0);
     return {
-      pole: build(bands), flag, mat: flatMaterial(),
+      pole: build([...bands, knob]), flag, mat: flatMaterial(),
       clothMat: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
       shade: new THREE.PlaneGeometry(3.9, 0.06).rotateX(-Math.PI / 2).translate(2.2, 0, 0),
       shadeMat: new THREE.MeshBasicMaterial({
@@ -247,14 +273,21 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
       const u = p.getX(i);
       p.setZ(i, (Math.sin(u * 4.2 - t * (3 + speed * 0.9)) * 0.12 + Math.sin(u * 7 - age * 34) * shiver * 0.9) * u);
     }
-    p.needsUpdate = true;
+    // A fold that turns away from the sun is a little darker.
+    const c = cloth.current.geometry.getAttribute("color") as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i += 6) {
+      const slope = (p.getZ(i + 2) - p.getZ(i)) * FLAG_SEGMENTS;
+      const k = 0.93 + Math.max(-0.11, Math.min(0.07, slope * 0.16));
+      for (let j = i; j < i + 6; j++) c.setXYZ(j, CLOTH[0] * k, CLOTH[1] * k, CLOTH[2] * k);
+    }
+    p.needsUpdate = c.needsUpdate = true;
     // The cloth streams with the wind, in a calm it only swings lazily.
     cloth.current.rotation.y = to + Math.sin(t * (0.5 + speed * 0.12)) * (0.1 + 0.3 / (1 + speed));
     pole.current.rotation.set(Math.sin(age * 41) * shiver * 0.16, 0, Math.cos(age * 37) * shiver * 0.13);
     // Seen from far away the flag grows, otherwise nobody would find it on a phone.
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - h);
     const { sim } = live;
-    const size = d < 15 ? Math.max(0.6, d / 15) : Math.min(3.2, Math.max(1, d / 62));
+    const size = d < 15 ? Math.max(0.5, d / 15) : Math.min(3.2, Math.max(1, d / 62));
     // Up close it is kept short, but never while a ball could seem to fly through the missing part.
     const now = pole.current.scale.x;
     pole.current.scale.setScalar(now + (Math.max(size, sim && !sim.rolling ? 1 : 0) - now) * (1 - Math.exp(-9 * Math.min(dt, 0.1))));

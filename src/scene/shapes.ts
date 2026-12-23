@@ -1,6 +1,7 @@
 /** Small kit for building low-poly objects from primitives with colours on the faces. */
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries, toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 import { rgb, type RGB } from "@/game/palette";
 
 export type XYZ = [number, number, number];
@@ -13,6 +14,10 @@ export type Part = {
   scale?: XYZ | number;
   /** Keeps the rounded normals of the primitive instead of flat faces. */
   smooth?: boolean;
+  /** Smooths everything except real edges, for shapes that come without rounded normals. */
+  soft?: boolean;
+  /** Whole place, turn and size at once, instead of the three above. */
+  matrix?: THREE.Matrix4;
   /** Index of the bone that carries the part, for buildRig only. */
   bone?: number;
 };
@@ -20,11 +25,43 @@ export type Part = {
 export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
 export const tube = (top: number, bottom: number, h: number, sides = 8) => new THREE.CylinderGeometry(top, bottom, h, sides);
 export const blob = (detail = 1) => new THREE.IcosahedronGeometry(1, detail);
+/** Box with rounded edges. Use it with `smooth`. */
+export const slab = (x: number, y: number, z: number, r = 0.02, segments = 1) =>
+  new RoundedBoxGeometry(x, y, z, segments, Math.min(r, x / 2.01, y / 2.01, z / 2.01));
 
-function shape({ geo, color, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, smooth }: Part): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+/** Something between a ball and a box: cushions, roofs, bags. The smaller the exponents, the squarer. Use it with `soft`. */
+export function pillow(x: number, y: number, z: number, side = 0.35, top = 0.5, across = 20, up = 8): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, across, up);
+  const p = g.getAttribute("position");
+  const bend = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
+  for (let i = 0; i < p.count; i++) {
+    const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const r = Math.hypot(a, c);
+    const ring = bend(Math.min(1, r), top);
+    p.setXYZ(i, (r > 1e-6 ? bend(a / r, side) * ring : 0) * (x / 2), bend(b, top) * (y / 2), (r > 1e-6 ? bend(c / r, side) * ring : 0) * (z / 2));
+  }
+  return g;
+}
+
+/** Turned on a lathe from points given as radius and height. They go up the outside, a dome ends in its middle. Use it with `soft`. */
+export const turned = (points: readonly (readonly [number, number])[], sides = 16) =>
+  new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides);
+
+/** Flat outline in x and y with a thickness along z and rounded edges, in the middle of the z axis. Use it with `soft`. */
+export function plate(outline: THREE.Shape, thick: number, round = 0.01, curve = 8, steps = 1): THREE.BufferGeometry {
+  const deep = Math.max(0.0001, thick - 2 * round);
+  return new THREE.ExtrudeGeometry(outline, { depth: deep, bevelEnabled: round > 0, bevelSize: round, bevelThickness: round, bevelOffset: -round, bevelSegments: steps, curveSegments: curve })
+    .translate(0, 0, -deep / 2);
+}
+
+/** Bent pipe through the given places. Use it with `smooth`. */
+export const pipe = (points: readonly XYZ[], r: number, along = 10, around = 7, closed = false) =>
+  new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, "catmullrom", 0.35), along, r, around, closed);
+
+function shape({ geo, color, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, matrix, smooth, soft }: Part): THREE.BufferGeometry {
+  let g = geo.index ? geo.toNonIndexed() : geo.clone();
   const s = typeof scale === "number" ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale);
-  const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), s);
+  const m = matrix ?? new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), s);
   if (smooth && geo.type.startsWith("Icosahedron")) {
     // Polyhedra come with flat faces, on a ball the position is the normal.
     const p = g.getAttribute("position").clone() as THREE.BufferAttribute;
@@ -32,7 +69,10 @@ function shape({ geo, color, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, smooth
   }
   g.applyMatrix4(m);
   for (const name of Object.keys(g.attributes)) if (name !== "position" && !(smooth && name === "normal")) g.deleteAttribute(name);
-  if (smooth) g.normalizeNormals();
+  // Mirrored parts would show their inside.
+  if (m.determinant() < 0) flip(g);
+  if (soft) g = toCreasedNormals(g, 0.75);
+  else if (smooth) g.normalizeNormals();
   else g.computeVertexNormals();
   const n = g.getAttribute("normal");
   const tones: RGB[] = typeof color === "string" ? [rgb(color)] : color.map(rgb);
@@ -45,16 +85,80 @@ function shape({ geo, color, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, smooth
   return g;
 }
 
-/** Merges the parts into one flat-shaded geometry with vertex colours. */
-export function build(parts: Part[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts.map(shape));
-  if (!merged) throw new Error("Parts could not be merged");
-  return merged;
+function flip(g: THREE.BufferGeometry): void {
+  for (const a of Object.values(g.attributes))
+    for (let i = 0; i < a.count; i += 3) {
+      const [x, y, z] = [a.getX(i), a.getY(i), a.getZ(i)];
+      a.setXYZ(i, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2));
+      a.setXYZ(i + 2, x, y, z);
+    }
 }
+
+/** Lets triangles share the corners that look the same, which leaves the graphics chip a third of the work. */
+function weld(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const attrs = Object.values(g.attributes) as THREE.BufferAttribute[];
+  const n = attrs[0].count;
+  const size = 1 << Math.ceil(Math.log2(n * 2 + 2));
+  const table = new Int32Array(size).fill(-1);
+  const index = new Uint32Array(n);
+  const keep = new Uint32Array(n);
+  const same = (a: number, b: number) =>
+    attrs.every((t) => {
+      for (let k = 0; k < t.itemSize; k++) if (Math.abs(t.array[a * t.itemSize + k] - t.array[b * t.itemSize + k]) > 1e-4) return false;
+      return true;
+    });
+  const [p, m] = [g.getAttribute("position").array, g.getAttribute("normal").array];
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    let h = 17;
+    for (let k = 0; k < 3; k++) h = Math.imul(Math.imul(h, 31) + Math.round(p[i * 3 + k] * 2e3), 0x9e3779b1) ^ Math.round(m[i * 3 + k] * 40);
+    let at = (h ^ (h >>> 15)) & (size - 1);
+    while (table[at] >= 0 && !same(keep[table[at]], i)) at = (at + 1) & (size - 1);
+    if (table[at] < 0) {
+      table[at] = count;
+      keep[count++] = i;
+    }
+    index[i] = table[at];
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, t] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+    const array = new (t.array.constructor as Float32ArrayConstructor)(count * t.itemSize);
+    for (let i = 0; i < count; i++) for (let k = 0; k < t.itemSize; k++) array[i * t.itemSize + k] = t.array[keep[i] * t.itemSize + k];
+    out.setAttribute(name, new THREE.BufferAttribute(array, t.itemSize, t.normalized));
+  }
+  out.setIndex(new THREE.BufferAttribute(count < 65536 ? new Uint16Array(index) : index, 1));
+  return out;
+}
+
+/** Parts smaller than this across, in metres, cannot be told in a shadow. */
+const DETAIL = 0.13;
+
+/** One geometry of all the pieces. Those that count in a shadow come first, `userData.large` says how far they go. */
+function join(pieces: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const across = new Map(pieces.map((g) => (g.computeBoundingSphere(), [g, g.boundingSphere!.radius * 2])));
+  const [large, small] = [pieces.filter((g) => across.get(g)! >= DETAIL), pieces.filter((g) => across.get(g)! < DETAIL)];
+  const merged = mergeGeometries([...large, ...small]);
+  if (!merged) throw new Error("Parts could not be merged");
+  const out = weld(merged);
+  out.userData.large = large.reduce((s, g) => s + g.getAttribute("position").count, 0);
+  return out;
+}
+
+/** The same geometry without its small parts, enough for a shadow. It shares all the data. */
+export function outlineOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const name of ["position", "skinIndex", "skinWeight"]) if (g.hasAttribute(name)) out.setAttribute(name, g.getAttribute(name));
+  out.setIndex(g.index);
+  out.setDrawRange(0, g.userData.large ?? Infinity);
+  return out;
+}
+
+/** Merges the parts into one flat-shaded geometry with vertex colours. */
+export const build = (parts: Part[]): THREE.BufferGeometry => join(parts.map(shape));
 
 /** Same, with every part tied to one bone. */
 export function buildRig(parts: Part[]): THREE.BufferGeometry {
-  const merged = mergeGeometries(
+  return join(
     parts.map((p) => {
       const g = shape(p);
       const n = g.getAttribute("position").count;
@@ -69,8 +173,6 @@ export function buildRig(parts: Part[]): THREE.BufferGeometry {
       return g;
     }),
   );
-  if (!merged) throw new Error("Parts could not be merged");
-  return merged;
 }
 
 /** Moves the vertices a little so that spheres stop looking like spheres. */

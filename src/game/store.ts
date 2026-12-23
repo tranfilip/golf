@@ -1,11 +1,12 @@
 import { create } from "zustand";
+import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
 import { clubById, clubChoice, isPutter, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { dist, type Vec2 } from "./geom";
 import { live, nowSeconds } from "./live";
 import { BallSim, foresee, preview, type Preview } from "./physics";
-import { advise, isFeat, newRound, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, targetPower, type Outcome, type Round } from "./rules";
+import { advise, isFeat, isGimme, newRound, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { BREATH, rhythmOf } from "./stroke";
 import { Surf, type SurfId } from "./surface";
@@ -18,7 +19,9 @@ import { HoleWorld } from "./world";
  * travel  golfer walks or drives to the ball
  * aim     player turns the shot and picks a club
  * line    aiming line swings to the sides until it is stopped
+ * locked  the line has stopped, for a moment the bar shows where
  * power   gauge is running
+ * tap     a ball right next to the hole is about to be tapped in, nobody has to do anything
  * swing   club is on its way down
  * flight  ball is moving
  * pause   ball has stopped, a short breath (and a message after a penalty)
@@ -26,7 +29,11 @@ import { HoleWorld } from "./world";
  * leave   golfer drives off to the next tee
  * done    round is over
  */
-export type Phase = "loading" | "intro" | "travel" | "aim" | "line" | "power" | "swing" | "flight" | "pause" | "holed" | "leave" | "done";
+export type Phase = "loading" | "intro" | "travel" | "aim" | "line" | "locked" | "power" | "tap" | "swing" | "flight" | "pause" | "holed" | "leave" | "done";
+/** The player stands over the ball. */
+export const isAiming = (p: Phase) => p === "aim" || p === "line" || p === "locked" || p === "power";
+/** Seconds the golfer needs to settle over a ball that is tapped in. */
+export const TAP_SECONDS = 0.7;
 /** Phases that a single tap ends. */
 export const canSkip = (p: Phase) => p === "intro" || p === "travel" || p === "leave";
 /** Length of the fly-over in seconds. */
@@ -58,6 +65,8 @@ type Game = {
   outcome: Outcome | null;
   newBest: boolean;
   overview: boolean;
+  /** The golfer finishes the hole on his own, from the moment he bends over the ball until it is in. */
+  auto: boolean;
   /** Covers the scene while the next hole is put in place. */
   curtain: boolean;
 
@@ -75,9 +84,13 @@ type Game = {
   /** Back to aiming. Possible only until the direction is locked. */
   cancelStroke(): void;
   lockDirection(sway: number): void;
+  /** Called when the stopped line has been looked at long enough. */
+  startPower(): void;
   /** Way of the ball if the aiming line stopped at `sway` now. */
   look(sway: number): Preview | null;
   hit(power: number): void;
+  /** Finishes the hole from a short distance. */
+  tapIn(): void;
   /** The club meets the ball. */
   impact(): void;
   shotEnded(): void;
@@ -106,7 +119,7 @@ export const useGame = create<Game>((set, get) => {
   const placeBall = (p: Vec2) => {
     const { world, terrain } = get();
     if (!world || !terrain) return;
-    const z = terrain.heightAt(p[0], p[1]);
+    const z = terrain.topAt(p[0], p[1]);
     live.ball = { x: p[0], y: p[1], z, ground: z };
     live.sim = null;
   };
@@ -145,16 +158,17 @@ export const useGame = create<Game>((set, get) => {
     refresh();
   };
 
-  const pose = (act: Act, mood: Mood = 0) => Object.assign(live.golfer, { act, mood, t: 0, back: 0, speed: 0, up: 0, sit: 0, armed: true });
+  const pose = (act: Act, mood: Mood = 0) => Object.assign(live.golfer, { act, mood, t: 0, back: 0, speed: 0, up: 0, board: 0, armed: true });
 
-  /** Golfer at the ball, ready to swing. */
+  /** Golfer at the ball, ready to swing. Next to the hole the game goes on by itself. */
   const takeStance = () => {
-    const { yaw, club } = get();
+    const { yaw, club, world, round } = get();
     pose("address");
     Object.assign(live.golfer, { club, ...stance(ballPos(), yaw, club) });
     live.trip = null;
-    set({ shot: null });
-    enter("aim");
+    const auto = !!world && !!round?.ball && useSettings.getState().gimme && isGimme(world, round.ball);
+    set({ shot: null, auto });
+    enter(auto ? "tap" : "aim");
   };
 
   /** `origin` is the place the cart comes from, null when the round begins. */
@@ -167,7 +181,7 @@ export const useGame = create<Game>((set, get) => {
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
     world.wind = roundWind(round);
-    set({ world, terrain, round, outcome: null, shot: null });
+    set({ world, terrain, round, outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
     const { yaw, club } = get();
@@ -215,6 +229,7 @@ export const useGame = create<Game>((set, get) => {
     outcome: null,
     newBest: false,
     overview: false,
+    auto: false,
     curtain: false,
 
     async open(courseId) {
@@ -304,8 +319,13 @@ export const useGame = create<Game>((set, get) => {
       const guide = plan(get().mark, sway);
       if (live.landing && guide) live.landing = guide.land;
       set({ sway, guide });
-      live.strokeStart = nowSeconds() + BREATH;
+      enter("locked");
+    },
+
+    startPower() {
+      if (get().phase !== "locked") return;
       enter("power");
+      live.strokeStart = live.since + BREATH;
     },
 
     look: (sway) => plan(get().mark, sway),
@@ -319,6 +339,23 @@ export const useGame = create<Game>((set, get) => {
       live.heading = yaw;
       pose("swing");
       live.golfer.back = power;
+      enter("swing");
+      live.swungAt = live.since;
+    },
+
+    tapIn() {
+      const { phase, world } = get();
+      if (phase !== "tap" || !world) return;
+      const l = tapIn(world, ballPos());
+      // A slope that no putt could hold does not exist on any green, but the player must never be stuck.
+      if (!l) {
+        set({ auto: false });
+        return enter("aim");
+      }
+      live.pending = l;
+      live.fate = foresee(world, ballPos(), l);
+      pose("swing");
+      live.golfer.back = 0.12;
       enter("swing");
       live.swungAt = live.since;
     },
@@ -385,7 +422,9 @@ export const useGame = create<Game>((set, get) => {
         }
         return;
       }
-      const mood = reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null);
+      const near = !!round.ball && useSettings.getState().gimme && isGimme(world, round.ball);
+      // Nobody sulks over a ball that is as good as in.
+      const mood = Math.max(near ? 0 : -1, reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null)) as Mood;
       if (round.ball) placeBall(round.ball);
       address();
       const { yaw, club } = get();

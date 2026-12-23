@@ -11,13 +11,14 @@ export const useSettings = create<Store>((set, get) => ({
   lang: "cs",
   units: "m",
   sound: true,
+  gimme: true,
   ready: false,
   init() {
     if (!get().ready) set({ ...loadSettings(), ready: true });
   },
   set(patch) {
     set(patch);
-    const { lang, units, sound } = get();
-    saveSettings({ lang, units, sound });
+    const { lang, units, sound, gimme } = get();
+    saveSettings({ lang, units, sound, gimme });
   },
 }));

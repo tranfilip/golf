@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clamp, hash2 } from "@/game/geom";
 import { live } from "@/game/live";
-import { useGame } from "@/game/store";
+import { isAiming, useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
@@ -40,7 +40,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
 
   useFrame(({ clock }) => {
     const { phase, club } = useGame.getState();
-    mesh.visible = club === "putter" && (phase === "aim" || phase === "line" || phase === "power") && !live.still;
+    mesh.visible = club === "putter" && isAiming(phase) && !live.still;
     if (!mesh.visible) return;
     const { x, y } = live.ball;
     const key = `${world.hole.n} ${x.toFixed(2)} ${y.toFixed(2)}`;

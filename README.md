@@ -47,12 +47,14 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 
 Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
-1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Čím dál od středu ji zastavíš, tím víc míč uhne a zatočí, vlevo je hook, vpravo slice.
-2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní. Přetažení přidá délku, ale až čtyřikrát zvětší chybu směru.
+1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Zůstane chvíli stát a lišta zvýrazní zónu, do které padla: rovně, hook, slice nebo mimo. Čím dál od středu ji zastavíš, tím víc míč uhne a zatočí, vlevo je hook, vpravo slice.
+2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní. Přetažení přidá délku, ale až dvakrát zvětší chybu směru.
 
-Čára i ukazatel se hýbou nejrychleji u driveru a dřev, pomaleji u želez a wedgí a nejpomaleji u putteru. Horší lže je zrychlí a zkrátí ránu: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Z cesty odskočí míč náhodně do strany.
+Čára i ukazatel se hýbou nejrychleji u driveru a dřev, pomaleji u želez a wedgí a nejpomaleji u putteru. S driverem trvá cesta čáry z jedné strany na druhou zhruba 1,7 sekundy. Horší lže je zrychlí a zkrátí ránu: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Z cesty odskočí míč náhodně do strany.
 
 Vítr se mění každou jamku a šipka vpravo nahoře ukazuje, kam fouká vzhledem k pohledu kamery. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
+
+Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a připočte se jedna rána. V nastavení se to dá vypnout přepínačem „Automaticky dohrát krátké paty“, pak dohraješ každý putt.
 
 Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv.
 
@@ -77,28 +79,28 @@ Délky platí pro rovnou fairway bez větru. Wedge mají zpětnou rotaci a na gr
 
 ## Obtížnost
 
-`node tests/stats.ts [hřiště] [počet kol]` nechá hřiště odehrát tři hráče, kteří se liší přesností klepnutí a čtením větru a sklonu. Při 14 kolech vychází v průměru k paru:
+`node tests/stats.ts [hřiště] [počet kol]` nechá hřiště odehrát tři hráče, kteří se liší přesností klepnutí a čtením větru a sklonu. Krátké paty dohrává hra sama. Při 14 kolech vychází v průměru k paru:
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Golf Hodkovičky (9 jamek) | −2,5 | +2,9 | +14,4 |
-| Golf Hostivař | −10,5 | +0,3 | +13,7 |
-| Zámecký Resort Hluboká | −8,9 | +2,8 | +18,8 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,4 | −0,6 | +5,1 |
-| Golf Resort Karlovy Vary | −6,4 | +8,0 | +27,6 |
-| Golf Resort Kynžvart | −7,1 | +4,9 | +22,4 |
-| Royal Golf Club Mariánské Lázně | −6,4 | +4,7 | +21,4 |
-| Ypsilon Golf | −9,1 | +3,1 | +19,6 |
-| Golf Resort Čeladná, New Course | −3,5 | +9,4 | +28,8 |
-| Golf Resort Čeladná, Old Course | −3,8 | +11,8 | +28,8 |
-| Golf Resort Lipiny (9 jamek) | −2,7 | +2,7 | +12,9 |
-| Golf Resort Lázně Bohdaneč | −7,5 | +5,9 | +22,1 |
-| Greensgate Golf Resort | −1,2 | +13,6 | +33,7 |
-| Greensgate Golf Resort, Akademie (6 jamek) | −4,1 | −1,4 | +2,0 |
-| Albatross Golf Resort | +0,6 | +15,6 | +31,6 |
-| Golf Resort Karlštejn | −3,5 | +7,3 | +21,9 |
-| Loreta Golf Club Pyšely | −8,9 | +1,6 | +16,1 |
-| Panorama Golf Resort Kácov | −6,9 | +4,7 | +26,3 |
+| Golf Hodkovičky (9 jamek) | −3,6 | +0,7 | +8,9 |
+| Golf Hostivař | −11,9 | −3,9 | +3,0 |
+| Zámecký Resort Hluboká | −9,2 | −1,8 | +6,4 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,6 | −3,3 | +0,2 |
+| Golf Resort Karlovy Vary | −7,2 | +0,9 | +15,9 |
+| Golf Resort Kynžvart | −8,7 | +0,1 | +9,1 |
+| Royal Golf Club Mariánské Lázně | −7,8 | 0,0 | +8,3 |
+| Ypsilon Golf | −9,4 | −1,9 | +7,1 |
+| Golf Resort Čeladná, New Course | −4,0 | +3,9 | +15,6 |
+| Golf Resort Čeladná, Old Course | −3,0 | +4,4 | +14,9 |
+| Golf Resort Lipiny (9 jamek) | −3,8 | −0,2 | +6,0 |
+| Golf Resort Lázně Bohdaneč | −8,4 | −0,4 | +10,6 |
+| Greensgate Golf Resort | −3,3 | +7,3 | +18,6 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −4,4 | −2,4 | −0,5 |
+| Albatross Golf Resort | −1,9 | +7,6 | +18,4 |
+| Golf Resort Karlštejn | −5,3 | +2,3 | +12,8 |
+| Loreta Golf Club Pyšely | −10,0 | −2,1 | +6,2 |
+| Panorama Golf Resort Kácov | −8,2 | +0,2 | +9,6 |
 
 ## Jak věrná hřiště jsou
 

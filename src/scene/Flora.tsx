@@ -78,13 +78,21 @@ function grow(bed: Bed, p: Plant): void {
         const [ox, oz] = [Math.cos(k * 2.1 + p.turn) * 0.24 * (k ? 1 : 0.2), Math.sin(k * 2.1 + p.turn) * 0.24 * (k ? 1 : 0.2)];
         const h = 0.26 + ((k * 7 + p.tone) % 3) * 0.06;
         bed.tri([ox - 0.015, 0, oz], [ox + 0.015, 0, oz], [ox, h, oz], STEM);
-        const r = 0.105;
+        // Five separate petals around a round middle.
+        const r = 0.118;
+        const dark = shade(petal, 0.86);
         for (let i = 0; i < 5; i++) {
-          const [a, b] = [(i / 5) * 6.283, ((i + 1) / 5) * 6.283];
-          bed.tri([ox, h, oz], [ox + Math.cos(b) * r, h + 0.035, oz + Math.sin(b) * r], [ox + Math.cos(a) * r, h + 0.035, oz + Math.sin(a) * r], petal, petal, shade(petal, 0.86));
+          const a = (i / 5) * 6.283 + k;
+          const on = (turn: number, far: number, up: number) => [ox + Math.cos(a + turn) * r * far, h + up, oz + Math.sin(a + turn) * r * far];
+          const [heart, tip] = [on(0, 0.12, 0.008), on(0, 1, 0.034)];
+          bed.tri(heart, on(0.5, 0.74, 0.036), tip, dark, petal, petal);
+          bed.tri(heart, tip, on(-0.5, 0.74, 0.036), dark, petal, petal);
         }
-        const q = 0.034;
-        bed.tri([ox - q, h + 0.032, oz - q], [ox, h + 0.032, oz + q], [ox + q, h + 0.032, oz - q], p.tone === 1 ? HEAD : SUN);
+        const q = 0.036;
+        for (let i = 0; i < 3; i++) {
+          const on = (n: number) => [ox + Math.cos(n * 1.257) * q, h + 0.034, oz + Math.sin(n * 1.257) * q];
+          bed.tri(on(0), on(i + 2), on(i + 1), p.tone === 1 ? HEAD : SUN);
+        }
       }
       bed.blade(p.turn, 0.12, 0.17, 0.04, STEM, TIP);
       bed.blade(p.turn + 2.5, 0.12, 0.16, 0.04, STEM, TIP);

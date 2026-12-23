@@ -3,7 +3,7 @@ import type { CourseData } from "../src/game/course/types.ts";
 import { clubById, isPutter, type ClubId } from "../src/game/clubs.ts";
 import { dist, rng, type Vec2 } from "../src/game/geom.ts";
 import { BallSim } from "../src/game/physics.ts";
-import { advise, rollLuck, settle, strike, targetPower, type Luck } from "../src/game/rules.ts";
+import { advise, isGimme, rollLuck, settle, strike, targetPower, type Luck } from "../src/game/rules.ts";
 import { POWER_MAX, rhythmOf } from "../src/game/stroke.ts";
 import type { SurfId } from "../src/game/surface.ts";
 import { windFor } from "../src/game/weather.ts";
@@ -82,6 +82,11 @@ export function playHole(world: HoleWorld, seed: number, skill: Skill = AVERAGE)
     if (s.club === "putter") putts++;
     ball = r.ball;
     if (r.outcome === "holed") break;
+    if (r.outcome === "rest" && isGimme(world, ball)) {
+      strokes++;
+      putts++;
+      break;
+    }
   }
   return { strokes, putts, first, log };
 }

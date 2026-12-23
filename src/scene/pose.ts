@@ -10,7 +10,7 @@ export type Pose = { x: number; y: number; z: number; yaw: number; pitch: number
 const RAD = Math.PI / 180;
 export const isTall = (aspect: number) => aspect < 1;
 /** Vertical field of view in degrees. */
-export const fovFor = (aspect: number) => (aspect < 0.7 ? 56 : aspect < 1 ? 50 : 40);
+export const fovFor = (aspect: number) => (aspect < 0.7 ? 56 : aspect < 1 ? 52 : 48);
 
 type Spot = { x: number; y: number; z: number };
 
@@ -23,8 +23,9 @@ function behind(ball: Spot, yaw: number, height: number, back: number, at: numbe
 }
 
 /**
- * Over the shoulder of the golfer. Dragging upwards lifts the camera until the whole way to the target lies below it.
- * The ball sits in the lower part of the picture, above the controls.
+ * Behind the golfer and above him, so that he, the ground around him and the way to the target are in the picture.
+ * The longer the shot, the flatter the view, otherwise the flag would be out of it. Dragging upwards lifts the camera
+ * until the whole way to the target lies below it. The ball sits in the lower part of the picture, above the controls.
  */
 export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: number; height: number }, lift: number, putting: boolean): Pose {
   const aspect = size.width / size.height;
@@ -32,9 +33,10 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
   // Just above the controls, whatever the height of the screen. A phone held sideways has them in one low row.
   const controls = !tall && size.height <= 540 ? 105 : 230;
   const at = -clamp(1 - (2 * controls) / size.height, 0.02, 0.44);
-  const [height, back] = putting
-    ? [1.8 + 0.075 * reach, (tall ? 4.4 : 3.9) + 0.13 * reach]
-    : [lerp(2.6, 3.7, smoothstep(reach / 190)), (tall ? 8.2 : 7.4) + 2.4 * smoothstep(reach / 190)];
+  const long = smoothstep((reach - 15) / 135);
+  const above = (putting ? 39 : lerp(39, 31, long)) * RAD;
+  const away = (putting ? 5.8 + 0.12 * reach : lerp(6.1, 7.1, long)) + (tall ? 0.35 : 0);
+  const [height, back] = [Math.sin(above) * away, Math.cos(above) * away];
   const low = behind(ball, yaw, height, back, at, aspect);
   if (lift <= 0) return low;
 
@@ -50,8 +52,14 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
     x: ball.x + Math.cos(yaw) * ahead, y: ball.y + Math.sin(yaw) * ahead, z: ball.z,
     yaw, pitch: pitch * RAD, dist: high / Math.sin(pitch * RAD),
   };
-  return ease(low, over, smoothstep(lift));
+  return between(low, over, smoothstep(lift));
 }
+
+/** How the camera follows somebody: metres away and the height above him as an angle. */
+export const WALK = { pitch: 37 * RAD, dist: 6.2 };
+export const RIDE = { pitch: 37 * RAD, dist: 7.6 };
+/** To the left behind the cart, where the driver gets in and where his bag is. */
+export const BESIDE = -0.85;
 
 /** Close to the hole. `down` leads from a look at the edge to a look at the bottom of the cup. */
 export function cupPose(world: HoleWorld, yaw: number, aspect: number, down: number): Pose {
@@ -99,7 +107,7 @@ export function introPose(world: HoleWorld, t: number, aspect: number, end: Pose
   return {
     x: at[0], y: at[1], z: world.height(at[0], at[1]),
     yaw: yaw + (1 - k) * 0.35 * (1 - t),
-    pitch: lerp(32, 30, k) * RAD,
+    pitch: lerp(34, 35, k) * RAD,
     dist: lerp(near, clamp(end.dist * 0.8, near, 190), smoothstep(k * 1.2)),
   };
 }
@@ -109,10 +117,66 @@ export function turnTowards(from: number, to: number, f: number): number {
   return from + d * f;
 }
 
-export function ease(p: Pose, to: Pose, f: number, turn = f): Pose {
+/** Somewhere between two poses. */
+export function between(p: Pose, to: Pose, f: number): Pose {
   return {
     x: lerp(p.x, to.x, f), y: lerp(p.y, to.y, f), z: lerp(p.z, to.z, f),
-    yaw: turnTowards(p.yaw, to.yaw, turn), pitch: lerp(p.pitch, to.pitch, f),
+    yaw: turnTowards(p.yaw, to.yaw, f), pitch: lerp(p.pitch, to.pitch, f),
     dist: Math.exp(lerp(Math.log(p.dist), Math.log(to.dist), f)),
   };
+}
+
+/** The same picture of `around` while the camera has not turned all the way yet and still looks along `yaw`. */
+export function turned(p: Pose, around: Vec2, yaw: number): Pose {
+  const [c, s] = [Math.cos(yaw - p.yaw), Math.sin(yaw - p.yaw)];
+  const [dx, dy] = [p.x - around[0], p.y - around[1]];
+  return { ...p, x: around[0] + dx * c - dy * s, y: around[1] + dx * s + dy * c };
+}
+
+const PARTS = ["x", "y", "z", "yaw", "pitch", "dist"] as const;
+
+/**
+ * Camera on springs. It speeds up and slows down softly, never overshoots, and whatever moves evenly stays exactly
+ * where it is in the picture.
+ */
+export class Glide {
+  at: Pose | null = null;
+  private v: Pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, dist: 0 };
+
+  /** Straight to the pose. `move` is the speed the camera goes on with. */
+  cut(want: Pose, move: Vec2 = [0, 0]): Pose {
+    this.v = { x: move[0], y: move[1], z: 0, yaw: 0, pitch: 0, dist: 0 };
+    return (this.at = { ...want });
+  }
+
+  /**
+   * @param stiff how quickly it gets there, the way is mostly done after 3 / stiff seconds
+   * @param turn  the same for the direction
+   * @param move  speed of what the camera follows
+   * @param pivot when given, the camera turns around this place
+   */
+  to(want: Pose, stiff: number, turn: number, dt: number, move: Vec2 = [0, 0], pivot?: Vec2): Pose {
+    const p = this.at;
+    if (!p) return this.cut(want, move);
+    if (dt <= 0) return p;
+    const lead = Math.min(2 / stiff, 0.9);
+    const goal: Pose = { ...want, x: want.x + move[0] * lead, y: want.y + move[1] * lead };
+    const before = p.yaw;
+    for (const k of PARTS) {
+      const w = k === "yaw" ? turn : stiff;
+      const off = k === "yaw" ? -Math.atan2(Math.sin(want.yaw - p.yaw), Math.cos(want.yaw - p.yaw)) : k === "dist" ? Math.log(p.dist / want.dist) : p[k] - goal[k];
+      // Exact solution of a critically damped spring, the same at any frame rate.
+      const e = Math.exp(-w * dt);
+      const c = (this.v[k] + w * off) * dt;
+      this.v[k] = (this.v[k] - w * c) * e;
+      const left = (off + c) * e;
+      p[k] = k === "yaw" ? p.yaw - off + left : k === "dist" ? want.dist * Math.exp(left) : goal[k] + left;
+    }
+    if (pivot) {
+      Object.assign(p, turned({ ...p, yaw: before }, pivot, p.yaw), { yaw: p.yaw });
+      const [c, s] = [Math.cos(p.yaw - before), Math.sin(p.yaw - before)];
+      [this.v.x, this.v.y] = [this.v.x * c - this.v.y * s, this.v.x * s + this.v.y * c];
+    }
+    return p;
+  }
 }

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { clamp } from "@/game/geom";
 import { live, swayNow } from "@/game/live";
 import { C } from "@/game/palette";
-import { useGame } from "@/game/store";
+import { isAiming, useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
 
 const DOTS = 24;
@@ -40,7 +40,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
 
   useFrame(({ clock }) => {
     const { phase, guide: still, overview, look } = useGame.getState();
-    const show = (phase === "aim" || phase === "line" || phase === "power") && !!still && !live.still;
+    const show = isAiming(phase) && !!still && !live.still;
     const guide = show && phase === "line" ? look(swayNow()) : still;
     if (guide && phase === "line" && live.landing) live.landing = guide.land;
     kit.dots.visible = show;
@@ -70,7 +70,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
         const [a, b] = [path[j - 1], path[j]];
         const x = a[0] + (b[0] - a[0]) * t;
         const y = a[1] + (b[1] - a[1]) * t;
-        const z = putt ? terrain.heightAt(x, y) + 0.05 : a[2] + (b[2] - a[2]) * t;
+        const z = putt ? terrain.topAt(x, y) + 0.05 : a[2] + (b[2] - a[2]) * t;
         const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
         size = d * (putt ? 0.0036 : 0.0042) * Math.min(1, s / gap, (total - s) / gap + 0.25);
         o.position.set(x, z, -y);

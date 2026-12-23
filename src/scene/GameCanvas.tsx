@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { planDecor } from "@/game/decor";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
-import { useGame, type Phase } from "@/game/store";
+import { isAiming, useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { Ball } from "./Ball";
@@ -138,8 +138,11 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
   );
 }
 
-const PLAYING: readonly Phase[] = ["aim", "line", "power", "swing", "flight"];
-const watched = () => (PLAYING.includes(useGame.getState().phase) ? live.golfer : null);
+/** From the moment the golfer stands over the ball until it lies still he has to be seen. */
+const watched = () => {
+  const { phase } = useGame.getState();
+  return isAiming(phase) || phase === "tap" || phase === "swing" || phase === "flight" ? live.golfer : null;
+};
 
 export function GameCanvas({ paused }: { paused: boolean }) {
   const world = useGame((s) => s.world);
@@ -149,11 +152,11 @@ export function GameCanvas({ paused }: { paused: boolean }) {
       {world && terrain && (
         <>
           <Scenery world={world} terrain={terrain} />
-          <Golfer state={live.golfer} cart={live.cart} height={terrain.heightAt} />
-          <Cart state={live.cart} height={terrain.heightAt} watched={watched} />
+          <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} />
+          <Cart state={live.cart} floor={terrain.floorAt} watched={watched} />
           <Guide terrain={terrain} />
           <Slopes world={world} terrain={terrain} />
-          <Ball />
+          <Ball world={world} />
           <Effects />
           <Director world={world} terrain={terrain} />
         </>

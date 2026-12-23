@@ -12,7 +12,13 @@ const KEY = {
 
 export type Lang = "cs" | "en";
 export type Units = "m" | "yd";
-export type Settings = { lang: Lang; units: Units; sound: boolean };
+export type Settings = {
+  lang: Lang;
+  units: Units;
+  sound: boolean;
+  /** A ball that stops right next to the hole is tapped in without asking. */
+  gimme: boolean;
+};
 export type Best = { strokes: number; date: string };
 
 function read<T>(key: string): T | null {
@@ -41,6 +47,7 @@ export function loadSettings(): Settings {
     lang: saved.lang === "cs" || saved.lang === "en" ? saved.lang : browser,
     units: saved.units === "yd" ? "yd" : "m",
     sound: saved.sound !== false,
+    gimme: saved.gimme !== false,
   };
 }
 export const saveSettings = (s: Settings) => write(KEY.settings, s);

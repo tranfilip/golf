@@ -10,8 +10,20 @@ import type { SurfId } from "./surface.ts";
 export const POWER_MAX = 1.2;
 /** Below this the swing is an easy one: less spin and a smaller spread. */
 export const POWER_LIGHT = 0.8;
-/** Short breath between locking the direction and the moment the gauge starts to fill, in seconds. */
-export const BREATH = 0.35;
+/** The stopped line stays on the screen for this long, so that everybody sees where it ended, in seconds. */
+export const LOCK_HOLD = 1.15;
+/** Short breath between the first look at the gauge and the moment it starts to fill, in seconds. */
+export const BREATH = 0.3;
+
+/** Zones of the direction bar, as distances from its middle: up to `fair` straight, beyond `wild` a miss. */
+export const ZONE = { fair: 0.13, wild: 0.66 };
+export type Zone = "straight" | "hook" | "slice" | "wildLeft" | "wildRight";
+export function zoneOf(sway: number): Zone {
+  const off = Math.abs(sway);
+  if (off <= ZONE.fair) return "straight";
+  if (off <= ZONE.wild) return sway > 0 ? "hook" : "slice";
+  return sway > 0 ? "wildLeft" : "wildRight";
+}
 
 export type Rhythm = {
   /** Seconds the line needs to swing there and back. */
@@ -40,5 +52,5 @@ export function powerAt(t: number, r: Rhythm): number {
 
 /** Overswinging adds length, but only about half of what the gauge says. */
 export const lengthOf = (power: number) => (power <= 1 ? power : 1 + (power - 1) * 0.55);
-/** … and makes every error of the direction larger, up to four times at the end of the gauge. */
+/** … and makes every error of the direction larger, up to twice at the end of the gauge. */
 export const overswing = (power: number) => Math.max(0, power - 1) / (POWER_MAX - 1);

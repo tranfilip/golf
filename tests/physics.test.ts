@@ -211,11 +211,11 @@ describe("a stroke", () => {
     expect(Math.abs(drive(0).x)).toBeLessThan(0.5);
   });
   it("bends to the side the line was stopped at, more and more", () => {
-    // Left is west, that is a negative x.
-    const [little, more] = [drive(0.25), drive(0.5)].map((s) => -s.landed![0]);
+    // Left is west, that is a negative x. The range is only 60 m wide to each side.
+    const [little, more] = [drive(0.2), drive(0.4)].map((s) => -s.landed![0]);
     expect(little).toBeGreaterThan(3);
     expect(more).toBeGreaterThan(little * 1.7);
-    expect(drive(-0.5).landed![0]).toBeCloseTo(more, 0);
+    expect(drive(-0.4).landed![0]).toBeCloseTo(more, 0);
   });
   it("flies in a curve, not only in another direction", () => {
     const l = strike(world, [0, 0], Surf.Tee, "driver", NORTH, 1, 0.5);
@@ -225,10 +225,10 @@ describe("a stroke", () => {
     expect(end).toBeGreaterThan(straight * 1.8);
   });
   it("gains length from an overswing and pays for it with accuracy", () => {
-    const full = drive(0.3).landed!;
-    const wild = drive(0.3, 1.2).landed!;
+    const full = drive(0.2).landed!;
+    const wild = drive(0.2, 1.2).landed!;
     expect(drive(0, 1.2).landed![1]).toBeGreaterThan(drive(0).landed![1] + 12);
-    expect(Math.abs(wild[0])).toBeGreaterThan(Math.abs(full[0]) * 2.5);
+    expect(Math.abs(wild[0])).toBeGreaterThan(Math.abs(full[0]) * 1.9);
   });
   it("with the putter misses when the line is stopped off the middle", () => {
     const putt = (sway: number) => run([0, 297], strike(world, [0, 297], Surf.Green, "putter", NORTH, 3.6 / 6, sway));

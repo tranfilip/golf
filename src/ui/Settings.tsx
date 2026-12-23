@@ -7,8 +7,8 @@ import { useSettings } from "@/lib/settings";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 
-function Choice<T extends string | boolean>({ label, value, options, onChange }: {
-  label: string; value: T; options: { value: T; text: string }[]; onChange(v: T): void;
+function Choice<T extends string | boolean>({ label, note, value, options, onChange }: {
+  label: string; note?: string; value: T; options: { value: T; text: string }[]; onChange(v: T): void;
 }) {
   return (
     <fieldset className="choice">
@@ -20,6 +20,7 @@ function Choice<T extends string | boolean>({ label, value, options, onChange }:
           </button>
         ))}
       </div>
+      {note && <p className="note">{note}</p>}
     </fieldset>
   );
 }
@@ -44,6 +45,10 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
           s.set({ sound: v });
           sound.tick();
         }}
+        options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
+      />
+      <Choice
+        label={t("settings.gimme")} note={t("settings.gimmeNote")} value={s.gimme} onChange={(gimme) => s.set({ gimme })}
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />
       {onLeave && (

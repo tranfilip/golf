@@ -43,4 +43,15 @@ export const live = {
 export const swayNow = () => swayAt(nowSeconds() - live.strokeStart, live.rhythm);
 /** What the power gauge shows right now. */
 export const powerNow = () => powerAt(nowSeconds() - live.strokeStart, live.rhythm);
-export const nowSeconds = () => performance.now() / 1000;
+
+let latest = 0;
+/**
+ * Clock of the game. Within one picture it stands still at the moment the picture belongs to, so nothing jerks when the
+ * browser gets to its work a little earlier or later. It never runs backwards.
+ */
+export function nowSeconds(): number {
+  const now = performance.now();
+  const frame = Number(globalThis.document?.timeline?.currentTime ?? now);
+  const t = (now - frame >= 0 && now - frame < 60 ? frame : now) / 1000;
+  return (latest = t < latest - 1 ? t : Math.max(latest, t));
+}
