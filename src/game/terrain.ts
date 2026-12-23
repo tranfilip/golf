@@ -1,0 +1,383 @@
+/**
+ * Low-poly ground of one hole. Points are laid along the edges of greens, bunkers,
+ * fairways and water first, the gaps are filled with a jittered grid that gets
+ * coarser with the distance, and a Delaunay triangulation joins them. Every
+ * triangle then takes the flat colour of the ground under its middle.
+ *
+ * The result is already in the Three.js frame: x east, y up, z south.
+ */
+import Delaunator from "delaunator";
+import { distToPath, hash2, inArea, noise2, resample, ringBox, rng, smoothstep, type Vec2 } from "./geom.ts";
+import { C, mix, rgb, shade, type RGB } from "./palette.ts";
+import { Surf, type SurfId } from "./surface.ts";
+import type { HoleWorld } from "./world.ts";
+
+export type FlatMesh = { position: Float32Array; normal: Float32Array; color: Float32Array };
+export type Terrain = {
+  land: FlatMesh;
+  water: FlatMesh;
+  /** Distance to the bank on a one metre grid, for the foam. */
+  shore: ShoreMap;
+  ribbons: FlatMesh;
+  /** Height of the drawn facets, which differ slightly from the smooth ground. */
+  heightAt(x: number, y: number): number;
+};
+
+/** Bytes hold metres from the bank: (metres + 2) * SHORE_SCALE. Row 0 is the south edge. */
+export type ShoreMap = { data: Uint8Array; w: number; h: number; x: number; y: number };
+export const SHORE_SCALE = 25;
+
+const TONES: Record<SurfId, RGB[]> = {
+  [Surf.Rough]: [rgb(C.rough)],
+  [Surf.Semi]: [rgb(C.semi)],
+  [Surf.Fairway]: [rgb(C.fairway), rgb(C.fairway2)],
+  [Surf.Fringe]: [rgb(C.fringe)],
+  [Surf.Green]: [rgb(C.green), rgb(C.green2)],
+  [Surf.Tee]: [rgb(C.tee)],
+  [Surf.Bunker]: [rgb(C.sand), rgb(C.sand2)],
+  [Surf.Water]: [rgb(C.water), rgb(C.water2)],
+  [Surf.Forest]: [rgb(C.forest)],
+  [Surf.Wetland]: [rgb(C.wetland)],
+  [Surf.Path]: [rgb(C.rough)],
+  [Surf.Field]: [rgb(C.field)],
+};
+const OUTER = rgb(C.outer);
+const HAZE = rgb(C.haze);
+const HILL = rgb(C.hill);
+const DEEP = rgb(C.waterDeep);
+const RIBBON = { path: rgb(C.path), road: rgb(C.road), rail: rgb(C.rail), stream: rgb(C.water) };
+
+/** Points with a minimum distance that depends on where they are. */
+class PointSet {
+  readonly xy: number[] = [];
+  private readonly grid = new Map<number, number[]>();
+  private static readonly CELL = 4;
+
+  private key(cx: number, cy: number) {
+    return (cx + 32768) * 65536 + cy + 32768;
+  }
+
+  add(x: number, y: number, gap: number): boolean {
+    const cell = PointSet.CELL;
+    const cx = Math.floor(x / cell);
+    const cy = Math.floor(y / cell);
+    const n = Math.ceil(gap / cell);
+    const g2 = gap * gap;
+    for (let i = cx - n; i <= cx + n; i++)
+      for (let j = cy - n; j <= cy + n; j++) {
+        const list = this.grid.get(this.key(i, j));
+        if (!list) continue;
+        for (const k of list) if ((this.xy[k] - x) ** 2 + (this.xy[k + 1] - y) ** 2 < g2) return false;
+      }
+    const k = this.key(cx, cy);
+    const list = this.grid.get(k);
+    if (list) list.push(this.xy.length);
+    else this.grid.set(k, [this.xy.length]);
+    this.xy.push(x, y);
+    return true;
+  }
+}
+
+function layPoints(world: HoleWorld): number[] {
+  const pts = new PointSet();
+  const [x0, y0, x1, y1] = world.view;
+  const inView = (x: number, y: number) => x > x0 && x < x1 && y > y0 && y < y1;
+  const detail = (x: number, y: number) => 1 + smoothstep((world.lineDistance(x, y) - 60) / 120) * 3;
+
+  /** Points `offset` metres outside (or inside, when negative) of an outline. */
+  const contour = (k: string, step: number, offset: number) => {
+    for (const s of world.shapes) {
+      if (s.area.k !== k) continue;
+      s.area.r.forEach((ring, index) => {
+        const p = resample(ring, step, true);
+        let area = 0;
+        for (let i = 0, j = p.length - 1; i < p.length; j = i++) area += p[j][0] * p[i][1] - p[i][0] * p[j][1];
+        const out = (area > 0 ? 1 : -1) * (index === 0 ? 1 : -1);
+        p.forEach((q, i) => {
+          if (!inView(q[0], q[1])) return;
+          const a = p[(i + p.length - 1) % p.length];
+          const b = p[(i + 1) % p.length];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const x = q[0] + ((b[1] - a[1]) / len) * offset * out;
+          const y = q[1] - ((b[0] - a[0]) / len) * offset * out;
+          if (offset !== 0 && distToPath(x, y, ring, true) < Math.abs(offset) * 0.8) return;
+          const f = detail(q[0], q[1]);
+          if (f > 1.6 && i % Math.round(f) !== 0) return;
+          pts.add(x, y, step * 0.6 * f);
+        });
+      });
+    }
+  };
+
+  // The cup sits on a flat spot, so give it a vertex of its own.
+  pts.add(world.hole.pin[0], world.hole.pin[1], 0.1);
+  contour("green", 2.2, 0);
+  contour("green", 2.6, 1.6);
+  contour("bunker", 1.8, 0);
+  contour("bunker", 2.2, -1.1);
+  contour("water", 3.2, 0);
+  contour("water", 3.4, -1.4);
+  contour("water", 4.5, 2.4);
+  for (const s of world.streams)
+    resample(s.line.p, 1.7, false).forEach((q, i, all) => {
+      if (!inView(q[0], q[1])) return;
+      const f = detail(q[0], q[1]);
+      if (f > 1.5 && i % 2 === 1) return;
+      const a = all[Math.max(0, i - 1)];
+      const b = all[Math.min(all.length - 1, i + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = -(b[1] - a[1]) / len;
+      const ny = (b[0] - a[0]) / len;
+      for (const o of [s.line.w / 2, -s.line.w / 2, 0]) pts.add(q[0] + nx * o, q[1] + ny * o, 1);
+    });
+  contour("tee", 2.5, 0);
+  contour("tee", 3, 1.4);
+  contour("fairway", 3.6, 0);
+  contour("fairway", 4.6, 3);
+  contour("wetland", 7, 0);
+  contour("forest", 8, 0);
+  contour("scrub", 8, 0);
+  contour("field", 12, 0);
+  for (const r of world.outline)
+    for (const [x, y] of resample(r, 9, true)) if (inView(x, y) && world.lineDistance(x, y) < 130) pts.add(x, y, 5);
+
+  // Fill the rest.
+  const rand = rng(77);
+  const fill = (step: number, use: (x: number, y: number) => boolean, box = world.view) => {
+    for (let x = box[0]; x < box[2]; x += step)
+      for (let y = box[1]; y < box[3]; y += step) {
+        const px = x + rand() * step;
+        const py = y + rand() * step;
+        if (use(px, py)) pts.add(px, py, step * 0.62);
+      }
+  };
+  const own = world.green;
+  for (const s of world.shapes) {
+    const near = s === own || world.lineDistance(s.cx, s.cy) < 70;
+    if (s.area.k === "green") fill(near ? 2.8 : 5, (x, y) => inArea(x, y, s.area.r), s.box);
+    if (s.area.k === "bunker" && near) fill(2.8, (x, y) => inArea(x, y, s.area.r), s.box);
+    if (s.area.k === "fairway" && near)
+      fill(6.5, (x, y) => inView(x, y) && inArea(x, y, s.area.r) && world.lineDistance(x, y) < 90, s.box);
+  }
+  fill(8, (x, y) => world.lineDistance(x, y) < 50, world.box);
+  fill(13, (x, y) => world.lineDistance(x, y) < 105);
+  fill(27, (x, y) => world.lineDistance(x, y) < 200);
+  fill(48, () => true);
+
+  // Two wide rings of hills behind everything.
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
+  for (const [r, n] of [[r0 + 110, 30], [r0 + 300, 26], [r0 + 520, 24], [r0 + 1300, 18]] as const)
+    for (let i = 0; i < n; i++) {
+      const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
+      pts.add(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 20);
+    }
+  return pts.xy;
+}
+
+export function buildTerrain(world: HoleWorld): Terrain {
+  const xy = layPoints(world);
+  const n = xy.length / 2;
+  const [x0, y0, x1, y1] = world.view;
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
+  const peak = 14 + world.course.relief * 14;
+
+  const z = new Float32Array(n);
+  const shoreAt = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = xy[2 * i];
+    const y = xy[2 * i + 1];
+    const far = Math.hypot(x - cx, y - cy) - r0;
+    if (far > 60) {
+      const swell = smoothstep((far - 60) / 420);
+      z[i] = world.base(x, y) + swell * peak * (0.55 + 0.75 * (noise2(x / 330, y / 330, 5) + 0.3)) - (far > 900 ? 60 : 0);
+    } else {
+      z[i] = world.exactHeight(x, y);
+      shoreAt[i] = Math.max(0, -Math.max(-20, world.waterDistance(x, y)));
+    }
+  }
+
+  const tri = new Delaunator(Float64Array.from(xy)).triangles;
+  const land: number[] = [];
+  const landColor: number[] = [];
+  const water: number[] = [];
+  const waterColor: number[] = [];
+  const buckets = new Map<number, number[]>();
+  const BUCKET = 8;
+  const bucketKey = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
+
+  for (let t = 0; t < tri.length; t += 3) {
+    // Delaunator winds clockwise with y up; seen from above that faces the sky after z = -y.
+    const [a, b, c] = [tri[t], tri[t + 1], tri[t + 2]];
+    const mx = (xy[2 * a] + xy[2 * b] + xy[2 * c]) / 3;
+    const my = (xy[2 * a + 1] + xy[2 * b + 1] + xy[2 * c + 1]) / 3;
+    const far = Math.hypot(mx - cx, my - cy) - r0;
+    const h = hash2(Math.round(mx * 10), Math.round(my * 10), 3);
+    let color: RGB;
+    let surf: SurfId = Surf.Rough;
+    if (far > 40) color = shade(mix(HILL, HAZE, smoothstep(far / 700) * 0.72), 0.95 + h * 0.1);
+    else {
+      surf = world.exactSurface(mx, my);
+      // Slivers that cut across a bend of the bank belong to the land.
+      if (surf === Surf.Water && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
+      const tones = TONES[surf];
+      color = tones[h > 0.5 ? tones.length - 1 : 0];
+      if ((surf === Surf.Rough || surf === Surf.Path) && !world.outline.some((r) => inArea(mx, my, [r]))) color = OUTER;
+      const off = world.lineDistance(mx, my);
+      if (surf === Surf.Water) {
+        if (Math.min(shoreAt[a], shoreAt[b], shoreAt[c]) > 7) color = DEEP;
+      } else {
+        // Faces away from the hole fade a little, the hole itself stands out.
+        color = shade(color, 0.965 + hash2(Math.round(mx * 7), Math.round(my * 7), 9) * 0.07);
+        color = mix(color, HAZE, smoothstep((off - 110) / 260) * 0.38);
+      }
+    }
+    const isWater = surf === Surf.Water;
+    const p = isWater ? water : land;
+    const col = isWater ? waterColor : landColor;
+    // Delaunator's order looked at in the x/-y plane has to be flipped to face up.
+    for (const v of [a, c, b]) {
+      p.push(xy[2 * v], z[v], -xy[2 * v + 1]);
+      col.push(...color);
+    }
+    if (far < 40) {
+      const id = t;
+      const bx0 = Math.floor(Math.min(xy[2 * a], xy[2 * b], xy[2 * c]) / BUCKET);
+      const bx1 = Math.floor(Math.max(xy[2 * a], xy[2 * b], xy[2 * c]) / BUCKET);
+      const by0 = Math.floor(Math.min(xy[2 * a + 1], xy[2 * b + 1], xy[2 * c + 1]) / BUCKET);
+      const by1 = Math.floor(Math.max(xy[2 * a + 1], xy[2 * b + 1], xy[2 * c + 1]) / BUCKET);
+      for (let i = bx0; i <= bx1; i++)
+        for (let j = by0; j <= by1; j++) {
+          const k = bucketKey(i, j);
+          const list = buckets.get(k);
+          if (list) list.push(id);
+          else buckets.set(k, [id]);
+        }
+    }
+  }
+
+  const heightAt = (x: number, y: number): number => {
+    const list = buckets.get(bucketKey(Math.floor(x / BUCKET), Math.floor(y / BUCKET)));
+    if (list)
+      for (const t of list) {
+        const [a, b, c] = [tri[t] * 2, tri[t + 1] * 2, tri[t + 2] * 2];
+        const d = (xy[b + 1] - xy[c + 1]) * (xy[a] - xy[c]) + (xy[c] - xy[b]) * (xy[a + 1] - xy[c + 1]);
+        const u = ((xy[b + 1] - xy[c + 1]) * (x - xy[c]) + (xy[c] - xy[b]) * (y - xy[c + 1])) / d;
+        const v = ((xy[c + 1] - xy[a + 1]) * (x - xy[c]) + (xy[a] - xy[c]) * (y - xy[c + 1])) / d;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return u * z[a / 2] + v * z[b / 2] + (1 - u - v) * z[c / 2];
+      }
+    return world.height(x, y);
+  };
+
+  return {
+    land: finish(land, landColor),
+    water: finish(water, waterColor),
+    shore: shoreMap(world),
+    ribbons: ribbons(world, heightAt),
+    heightAt,
+  };
+}
+
+function shoreMap(world: HoleWorld): ShoreMap {
+  const [x0, y0, x1, y1] = world.view;
+  const x = Math.floor(x0) - 12;
+  const y = Math.floor(y0) - 12;
+  const w = Math.ceil(x1) + 12 - x;
+  const h = Math.ceil(y1) + 12 - y;
+  const data = new Uint8Array(w * h);
+  // Two water areas that touch are one piece of water: no land behind the edge, no foam.
+  const waters = world.shapes.filter((s) => s.area.k === "water").map((s) => s.box);
+  const seam = (px: number, py: number, reach: number) => {
+    let near = 0;
+    for (const b of waters) if (px > b[0] - 3 && px < b[2] + 3 && py > b[1] - 3 && py < b[3] + 3) near++;
+    if (near < 2) return false;
+    for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2;
+      if (world.exactSurface(px + Math.cos(a) * reach, py + Math.sin(a) * reach) !== Surf.Water) return false;
+    }
+    return true;
+  };
+  const at = (px: number, py: number) => {
+    const d = world.waterDistance(px, py);
+    if (d > -2.8 && d < 0.5 && seam(px, py, Math.abs(d) + 0.9)) return 255;
+    return Math.max(0, Math.min(255, Math.round((2 - d) * SHORE_SCALE)));
+  };
+  const CELL = 8;
+  // Whole blocks far from any bank need a single look only.
+  for (let j = 0; j < h; j += CELL)
+    for (let i = 0; i < w; i += CELL) {
+      const d = world.waterDistance(x + i + CELL / 2, y + j + CELL / 2);
+      const flat = d > 8.5 ? 0 : d < -14 ? 255 : -1;
+      for (let v = j; v < Math.min(h, j + CELL); v++)
+        for (let u = i; u < Math.min(w, i + CELL); u++)
+          data[v * w + u] = flat >= 0 ? flat : at(x + u, y + v);
+    }
+  return { data, w, h, x, y };
+}
+
+/** Footpaths and roads: narrow strips laid on top of the facets. */
+function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): FlatMesh {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const [x0, y0, x1, y1] = world.view;
+  const lines = world.course.lines.filter((l) => {
+    if (l.k === "stream") return false;
+    const b = ringBox(l.p);
+    return b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
+  });
+  for (const l of lines) {
+    const pts = resample(l.p, l.k === "path" ? 2.6 : 3.6, false);
+    const half = l.w / 2;
+    let prev: { l: Vec2; m: Vec2; r: Vec2 } | null = null;
+    pts.forEach((p, i) => {
+      if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 150) return void (prev = null);
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const nx = (-(b[1] - a[1]) / len) * half;
+      const ny = ((b[0] - a[0]) / len) * half;
+      const cur = { l: [p[0] + nx, p[1] + ny] as Vec2, m: p, r: [p[0] - nx, p[1] - ny] as Vec2 };
+      if (prev) {
+        const f = 0.96 + hash2(Math.round(p[0] * 5), Math.round(p[1] * 5)) * 0.08;
+        const c = shade(RIBBON[l.k], f);
+        const quad = (a1: Vec2, b1: Vec2, c1: Vec2, d1: Vec2) => {
+          for (const q of [a1, b1, c1, a1, c1, d1]) {
+            pos.push(q[0], heightAt(q[0], q[1]) + 0.07, -q[1]);
+            col.push(...c);
+          }
+        };
+        quad(prev.l, prev.m, cur.m, cur.l);
+        quad(prev.m, prev.r, cur.r, cur.m);
+      }
+      prev = cur;
+    });
+  }
+  return finish(pos, col);
+}
+
+/** Computes one normal per face, always pointing up. */
+export function finish(pos: number[], col: number[]): FlatMesh {
+  const position = Float32Array.from(pos);
+  const normal = new Float32Array(position.length);
+  for (let i = 0; i < position.length; i += 9) {
+    const ux = position[i + 3] - position[i];
+    const uy = position[i + 4] - position[i + 1];
+    const uz = position[i + 5] - position[i + 2];
+    const vx = position[i + 6] - position[i];
+    const vy = position[i + 7] - position[i + 1];
+    const vz = position[i + 8] - position[i + 2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    for (let k = 0; k < 9; k += 3) {
+      normal[i + k] = nx / len;
+      normal[i + k + 1] = ny / len;
+      normal[i + k + 2] = nz / len;
+    }
+  }
+  return { position, normal, color: Float32Array.from(col) };
+}

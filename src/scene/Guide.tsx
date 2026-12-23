@@ -1,0 +1,97 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { live } from "@/game/live";
+import { C } from "@/game/palette";
+import { useGame } from "@/game/store";
+import type { Terrain } from "@/game/terrain";
+
+const DOTS = 24;
+
+/** Dotted path of the coming shot and a ring where the ball should land. */
+export function Guide({ terrain }: { terrain: Terrain }) {
+  const ring = useRef<THREE.Group>(null);
+  const kit = useMemo(() => {
+    const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true });
+    const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), dotMat, DOTS);
+    dots.frustumCulled = false;
+    const over = { depthTest: false, transparent: true } as const;
+    return {
+      dots, dotMat,
+      ring: new THREE.RingGeometry(0.72, 1, 28).rotateX(-Math.PI / 2),
+      core: new THREE.CircleGeometry(0.26, 14).rotateX(-Math.PI / 2),
+      ringMat: new THREE.MeshBasicMaterial({ color: C.yellow, ...over }),
+    };
+  }, []);
+  useEffect(
+    () => () => {
+      kit.dots.geometry.dispose();
+      kit.dots.dispose();
+      for (const k of [kit.dotMat, kit.ring, kit.core, kit.ringMat]) k.dispose();
+    },
+    [kit],
+  );
+  const o = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame(({ clock }) => {
+    const { phase, guide, overview } = useGame.getState();
+    const show = (phase === "aim" || phase === "power") && !!guide && !live.still;
+    kit.dots.visible = show;
+    if (ring.current) ring.current.visible = show && !!live.landing;
+    if (!show || !guide) return;
+    const { path } = guide;
+    const putt = !live.landing;
+
+    // Even spacing along the path, drifting forward to show the direction.
+    let total = 0;
+    const sums = [0];
+    for (let i = 1; i < path.length; i++) {
+      total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
+      sums.push(total);
+    }
+    const count = putt ? Math.min(DOTS, Math.max(5, Math.round(total / 0.45))) : DOTS - 5;
+    const gap = total / count;
+    const drift = (clock.elapsedTime * 0.7) % 1;
+    let j = 1;
+    for (let i = 0; i < DOTS; i++) {
+      const s = (i + drift) * gap;
+      let size = 0;
+      if (i < count && s <= total) {
+        while (j < path.length - 1 && sums[j] < s) j++;
+        const t = (s - sums[j - 1]) / (sums[j] - sums[j - 1] || 1);
+        const [a, b] = [path[j - 1], path[j]];
+        const x = a[0] + (b[0] - a[0]) * t;
+        const y = a[1] + (b[1] - a[1]) * t;
+        const z = putt ? terrain.heightAt(x, y) + 0.05 : a[2] + (b[2] - a[2]) * t;
+        const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
+        size = d * (putt ? 0.0036 : 0.0042) * Math.min(1, s / gap, (total - s) / gap + 0.25);
+        o.position.set(x, z, -y);
+      }
+      o.scale.setScalar(Math.max(0, size));
+      o.updateMatrix();
+      kit.dots.setMatrixAt(i, o.matrix);
+    }
+    kit.dots.instanceMatrix.needsUpdate = true;
+
+    if (ring.current && live.landing) {
+      const [x, y] = live.landing;
+      const z = terrain.heightAt(x, y);
+      const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
+      const s = d * (overview ? 0.018 : 0.024) * (1 + 0.06 * Math.sin(clock.elapsedTime * 4));
+      ring.current.position.set(x, z + 0.15, -y);
+      ring.current.scale.setScalar(s);
+    }
+  });
+
+  return (
+    <group>
+      <primitive object={kit.dots} />
+      <group ref={ring} renderOrder={5}>
+        <mesh geometry={kit.ring} material={kit.ringMat} renderOrder={5} />
+        <mesh geometry={kit.core} material={kit.ringMat} renderOrder={5} />
+      </group>
+    </group>
+  );
+}

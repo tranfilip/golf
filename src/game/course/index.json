@@ -1,0 +1,80 @@
+[
+  {
+    "id": "hodkovicky",
+    "name": "Golf Hodkovičky",
+    "city": "Praha",
+    "layout": "osm",
+    "holes": 9,
+    "par": 36,
+    "length": 2824,
+    "pars": [
+      4,
+      3,
+      5,
+      4,
+      3,
+      4,
+      4,
+      5,
+      4
+    ]
+  },
+  {
+    "id": "hostivar",
+    "name": "Golf Hostivař",
+    "city": "Praha",
+    "layout": "osm",
+    "holes": 18,
+    "par": 68,
+    "length": 4379,
+    "pars": [
+      4,
+      4,
+      3,
+      4,
+      3,
+      5,
+      3,
+      5,
+      4,
+      4,
+      4,
+      3,
+      4,
+      3,
+      4,
+      4,
+      4,
+      3
+    ]
+  },
+  {
+    "id": "ypsilon",
+    "name": "Ypsilon Golf",
+    "city": "Liberec",
+    "layout": "estimated",
+    "holes": 18,
+    "par": 72,
+    "length": 5745,
+    "pars": [
+      4,
+      4,
+      4,
+      3,
+      4,
+      3,
+      4,
+      5,
+      4,
+      4,
+      4,
+      4,
+      3,
+      5,
+      5,
+      3,
+      4,
+      5
+    ]
+  }
+]
