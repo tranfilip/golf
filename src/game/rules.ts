@@ -29,6 +29,18 @@ export function settle(world: HoleWorld, sim: BallSim, from: Vec2): { outcome: O
   return { outcome: "rest", strokes: 1, ball: [sim.x, sim.y] };
 }
 
+/** How the golfer feels about a shot that did not go in: 2 great, 1 good, 0 calm, −1 bad. */
+export function reactionTo(world: HoleWorld, outcome: Outcome, ball: Vec2, from: SurfId, lipped: boolean): 2 | 1 | 0 | -1 {
+  if (outcome !== "rest" || lipped) return -1;
+  const lie = world.surfaceAt(ball[0], ball[1]);
+  const left = dist(ball, world.hole.pin);
+  if (lie === Surf.Bunker) return -1;
+  if (from === Surf.Green) return left < 3.5 ? 0 : -1;
+  if (lie === Surf.Green) return left < 4 ? 2 : 1;
+  if (from === Surf.Tee) return lie === Surf.Fairway ? 1 : 0;
+  return 0;
+}
+
 export type ScoreKey = "ace" | "albatross" | "eagle" | "birdie" | "par" | "bogey" | "double" | "triple" | "over";
 export function scoreKey(strokes: number, par: number): ScoreKey {
   if (strokes === 1) return "ace";

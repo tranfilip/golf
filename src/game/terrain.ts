@@ -9,13 +9,16 @@
 import Delaunator from "delaunator";
 import { distToPath, hash2, inArea, noise2, resample, ringBox, rng, smoothstep, type Vec2 } from "./geom.ts";
 import { C, mix, rgb, shade, type RGB } from "./palette.ts";
+import { CUP_RADIUS } from "./physics.ts";
 import { Surf, type SurfId } from "./surface.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type FlatMesh = { position: Float32Array; normal: Float32Array; color: Float32Array };
 export type Terrain = {
-  land: FlatMesh;
-  water: FlatMesh;
+  /** `mow` tells the shader which mowing pattern to draw: 0 none, 1 fairway, 2 green, 3 tee. */
+  land: FlatMesh & { mow: Float32Array };
+  /** `calm` is 0 at the bank and 1 on open water, waves only move the latter. */
+  water: FlatMesh & { calm: Float32Array };
   /** Distance to the bank on a one metre grid, for the foam. */
   shore: ShoreMap;
   ribbons: FlatMesh;
@@ -28,24 +31,28 @@ export type ShoreMap = { data: Uint8Array; w: number; h: number; x: number; y: n
 export const SHORE_SCALE = 25;
 
 const TONES: Record<SurfId, RGB[]> = {
-  [Surf.Rough]: [rgb(C.rough)],
+  [Surf.Rough]: [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)],
   [Surf.Semi]: [rgb(C.semi)],
-  [Surf.Fairway]: [rgb(C.fairway), rgb(C.fairway2)],
+  [Surf.Fairway]: [rgb(C.fairway)],
   [Surf.Fringe]: [rgb(C.fringe)],
-  [Surf.Green]: [rgb(C.green), rgb(C.green2)],
+  [Surf.Green]: [rgb(C.green)],
   [Surf.Tee]: [rgb(C.tee)],
   [Surf.Bunker]: [rgb(C.sand), rgb(C.sand2)],
   [Surf.Water]: [rgb(C.water), rgb(C.water2)],
   [Surf.Forest]: [rgb(C.forest)],
   [Surf.Wetland]: [rgb(C.wetland)],
-  [Surf.Path]: [rgb(C.rough)],
+  [Surf.Path]: [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)],
   [Surf.Field]: [rgb(C.field)],
 };
-const OUTER = rgb(C.outer);
+const MOW: Partial<Record<SurfId, number>> = { [Surf.Fairway]: 1, [Surf.Green]: 2, [Surf.Tee]: 3 };
+const OUTER = [rgb(C.outer), rgb(C.outer2)];
 const HAZE = rgb(C.haze);
 const HILL = rgb(C.hill);
 const DEEP = rgb(C.waterDeep);
 const RIBBON = { path: rgb(C.path), road: rgb(C.road), rail: rgb(C.rail), stream: rgb(C.water) };
+const EDGE = { path: rgb(C.pathEdge), road: rgb(C.roadEdge), rail: rgb(C.rail), stream: rgb(C.water) };
+/** Corners of the hole that is really cut out of the green. */
+const CUP_CORNERS = 20;
 
 /** Points with a minimum distance that depends on where they are. */
 class PointSet {
@@ -109,8 +116,11 @@ function layPoints(world: HoleWorld): number[] {
     }
   };
 
-  // The cup sits on a flat spot, so give it a vertex of its own.
-  pts.add(world.hole.pin[0], world.hole.pin[1], 0.1);
+  // The cup comes first: its middle, its edge, and two rings that keep long thin faces away from it.
+  const [px, py] = world.hole.pin;
+  pts.add(px, py, 0.01);
+  for (const [r, n] of [[CUP_RADIUS, CUP_CORNERS], [0.42, 12], [1.2, 9]])
+    for (let i = 0; i < n; i++) pts.add(px + Math.cos((i / n) * 6.2832) * r, py + Math.sin((i / n) * 6.2832) * r, 0.01);
   contour("green", 2.2, 0);
   contour("green", 2.6, 1.6);
   contour("bunker", 1.8, 0);
@@ -203,8 +213,11 @@ export function buildTerrain(world: HoleWorld): Terrain {
   const tri = new Delaunator(Float64Array.from(xy)).triangles;
   const land: number[] = [];
   const landColor: number[] = [];
+  const mow: number[] = [];
   const water: number[] = [];
   const waterColor: number[] = [];
+  const calm: number[] = [];
+  const [hx, hy] = world.hole.pin;
   const buckets = new Map<number, number[]>();
   const BUCKET = 8;
   const bucketKey = (i: number, j: number) => (i + 4096) * 8192 + j + 4096;
@@ -223,26 +236,34 @@ export function buildTerrain(world: HoleWorld): Terrain {
       surf = world.exactSurface(mx, my);
       // Slivers that cut across a bend of the bank belong to the land.
       if (surf === Surf.Water && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
-      const tones = TONES[surf];
-      color = tones[h > 0.5 ? tones.length - 1 : 0];
-      if ((surf === Surf.Rough || surf === Surf.Path) && !world.outline.some((r) => inArea(mx, my, [r]))) color = OUTER;
+      let tones = TONES[surf];
+      if ((surf === Surf.Rough || surf === Surf.Path) && !world.outline.some((r) => inArea(mx, my, [r]))) tones = OUTER;
+      // Meadows change their tone in patches, everything else face by face.
+      const patch = tones.length > 2 || tones === OUTER ? noise2(mx / 26, my / 26, 31) * 0.5 + 0.5 + (h - 0.5) * 0.42 : h;
+      color = tones[Math.min(tones.length - 1, Math.max(0, Math.floor(patch * tones.length)))];
       const off = world.lineDistance(mx, my);
       if (surf === Surf.Water) {
         if (Math.min(shoreAt[a], shoreAt[b], shoreAt[c]) > 7) color = DEEP;
       } else {
         // Faces away from the hole fade a little, the hole itself stands out.
-        color = shade(color, 0.965 + hash2(Math.round(mx * 7), Math.round(my * 7), 9) * 0.07);
+        const even = MOW[surf] ? 0.4 : 1;
+        if (Math.hypot(mx - hx, my - hy) > 1.6) color = shade(color, 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * 0.08 * even);
         color = mix(color, HAZE, smoothstep((off - 110) / 260) * 0.38);
       }
     }
+    // Faces inside the edge of the cup are left out, the hole is a real hole.
+    const hole = Math.hypot(mx - hx, my - hy) < CUP_RADIUS * 0.97;
     const isWater = surf === Surf.Water;
     const p = isWater ? water : land;
     const col = isWater ? waterColor : landColor;
     // Delaunator's order looked at in the x/-y plane has to be flipped to face up.
-    for (const v of [a, c, b]) {
-      p.push(xy[2 * v], z[v], -xy[2 * v + 1]);
-      col.push(...color);
-    }
+    if (!hole)
+      for (const v of [a, c, b]) {
+        p.push(xy[2 * v], z[v], -xy[2 * v + 1]);
+        col.push(...color);
+        if (isWater) calm.push(Math.min(1, shoreAt[v] / 3));
+        else mow.push(MOW[surf] ?? 0);
+      }
     if (far < 40) {
       const id = t;
       const bx0 = Math.floor(Math.min(xy[2 * a], xy[2 * b], xy[2 * c]) / BUCKET);
@@ -273,8 +294,8 @@ export function buildTerrain(world: HoleWorld): Terrain {
   };
 
   return {
-    land: finish(land, landColor),
-    water: finish(water, waterColor),
+    land: { ...finish(land, landColor), mow: Float32Array.from(mow) },
+    water: { ...finish(water, waterColor), calm: Float32Array.from(calm) },
     shore: shoreMap(world),
     ribbons: ribbons(world, heightAt),
     heightAt,
@@ -318,43 +339,45 @@ function shoreMap(world: HoleWorld): ShoreMap {
   return { data, w, h, x, y };
 }
 
-/** Footpaths and roads: narrow strips laid on top of the facets. */
+/** Footpaths and roads: narrow strips laid on top of the facets, with a slightly darker border. */
 function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): FlatMesh {
   const pos: number[] = [];
   const col: number[] = [];
   const [x0, y0, x1, y1] = world.view;
-  const lines = world.course.lines.filter((l) => {
-    if (l.k === "stream") return false;
+  const rails = world.course.lines.filter((l) => l.k === "rail");
+  const lines = [...world.paths.map((p) => p.line), ...rails].filter((l) => {
     const b = ringBox(l.p);
     return b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   });
-  for (const l of lines) {
-    const pts = resample(l.p, l.k === "path" ? 2.6 : 3.6, false);
+  lines.forEach((l, rank) => {
+    const pts = resample(l.p, l.k === "path" ? 2.4 : 3.6, false);
     const half = l.w / 2;
-    let prev: { l: Vec2; m: Vec2; r: Vec2 } | null = null;
+    const cuts = [-half, -half + Math.min(0.32, l.w * 0.13), 0, half - Math.min(0.32, l.w * 0.13), half];
+    // Overlapping strips would flicker, so each lies a hair above the one before.
+    const lift = 0.06 + (rank % 9) * 0.004;
+    let prev: Vec2[] | null = null;
     pts.forEach((p, i) => {
-      if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 150) return void (prev = null);
+      const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;
+      if (off || (world.waterAreaDistance(p[0], p[1]) < 0 && world.deckAt(p[0], p[1]) !== null)) return void (prev = null);
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = (-(b[1] - a[1]) / len) * half;
-      const ny = ((b[0] - a[0]) / len) * half;
-      const cur = { l: [p[0] + nx, p[1] + ny] as Vec2, m: p, r: [p[0] - nx, p[1] - ny] as Vec2 };
+      const nx = -(b[1] - a[1]) / len;
+      const ny = (b[0] - a[0]) / len;
+      const cur = cuts.map((c): Vec2 => [p[0] + nx * c, p[1] + ny * c]);
       if (prev) {
         const f = 0.96 + hash2(Math.round(p[0] * 5), Math.round(p[1] * 5)) * 0.08;
-        const c = shade(RIBBON[l.k], f);
-        const quad = (a1: Vec2, b1: Vec2, c1: Vec2, d1: Vec2) => {
-          for (const q of [a1, b1, c1, a1, c1, d1]) {
-            pos.push(q[0], heightAt(q[0], q[1]) + 0.07, -q[1]);
+        for (let k = 0; k < 4; k++) {
+          const c = shade(k === 0 || k === 3 ? EDGE[l.k] : RIBBON[l.k], f);
+          for (const q of [prev[k], cur[k + 1], prev[k + 1], prev[k], cur[k], cur[k + 1]]) {
+            pos.push(q[0], heightAt(q[0], q[1]) + lift, -q[1]);
             col.push(...c);
           }
-        };
-        quad(prev.l, prev.m, cur.m, cur.l);
-        quad(prev.m, prev.r, cur.r, cur.m);
+        }
       }
       prev = cur;
     });
-  }
+  });
   return finish(pos, col);
 }
 

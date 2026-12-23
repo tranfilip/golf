@@ -7,17 +7,29 @@ import type { HoleWorld, Tree } from "./world.ts";
 const G = 9.81;
 const DRAG = 0.0046;
 export const STEP = 1 / 120;
-/** Larger than the real 5.4 cm, so that putting on a phone stays fair. */
+/** Larger than the real 5.4 cm, so that putting on a phone stays fair. The ball grows by the same share. */
 export const CUP_RADIUS = 0.15;
-const CUP_SPEED = 2;
+export const CUP_DEPTH = 0.3;
+export const BALL_RADIUS = 0.06;
+const POLE_RADIUS = 0.028;
 const POLE_HEIGHT = 2.4;
+/** A ball that meets the pole faster than this jumps on, a slower one drops next to it. */
+const POLE_SPEED = 2;
+/** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
+const CUP_PARTS = 8;
 
 export type Launch = { vx: number; vy: number; vz: number; spin: number; rolling: boolean };
 export type BallEvent =
   | { type: "bounce"; surface: SurfId; speed: number }
   | { type: "tree" }
-  | { type: "pole" }
-  | { type: "lip" }
+  | { type: "pole"; speed: number }
+  /** Touched the rim and stayed out, or is still running around it. */
+  | { type: "lip"; speed: number }
+  /** Fell below the rim, there is no way back out. */
+  | { type: "drop" }
+  /** Hit the wall or the bottom of the cup. */
+  | { type: "rattle"; speed: number }
+  | { type: "bottom"; speed: number }
   | { type: "splash"; entry: Vec2 }
   | { type: "holed" }
   | { type: "rest"; out: boolean };
@@ -92,6 +104,8 @@ export class BallSim {
   time = 0;
   /** Place where the ball first came down, null while it is still in the air. */
   landed: Vec2 | null = null;
+  /** Below the rim of the cup. */
+  captured = false;
   readonly events: BallEvent[] = [];
 
   private spin = 0;
@@ -99,7 +113,12 @@ export class BallSim {
   private slow = 0;
   private dry: Vec2;
   private hit = new Set<Tree>();
-  private lipped = false;
+  /** Seconds since the ball fell in. */
+  private inCup = 0;
+  private lipAt = -1;
+  private clipped = false;
+  /** Speed the ball rolled with when it fell in. */
+  private turn: Vec2 = [0, 0];
 
   private readonly world: HoleWorld;
   private readonly obstacles: boolean;
@@ -124,8 +143,10 @@ export class BallSim {
   step(): void {
     if (this.done) return;
     this.time += STEP;
-    if (this.rolling) this.roll();
-    else this.fly();
+    if (this.rolling) {
+      if (this.captured || this.nearCup()) this.cup();
+      else this.roll();
+    } else this.fly();
     if (this.time > 60 && !this.done) this.rest();
   }
 
@@ -147,8 +168,14 @@ export class BallSim {
     if (surface !== Surf.Water) this.dry = [this.x, this.y];
     if (this.z > ground) return;
 
-    this.z = ground;
     this.landed ??= [this.x, this.y];
+    const [hx, hy] = w.hole.pin;
+    if (Math.hypot(this.x - hx, this.y - hy) < CUP_RADIUS) {
+      // Straight into the hole. The cup takes over with the speed the ball came with.
+      this.rolling = true;
+      return;
+    }
+    this.z = ground;
     if (surface === Surf.Water) return this.splash();
     if (!w.inside(this.x, this.y)) return this.rest();
 
@@ -198,7 +225,6 @@ export class BallSim {
     const climb = (ground - this.z) / STEP;
     this.z = ground;
     if (this.obstacles) this.collide(px, py);
-    if (this.cup(px, py)) return;
     if (v > 9 && climb < -2.5) {
       this.rolling = false;
       this.vz = climb * 0.3;
@@ -211,35 +237,163 @@ export class BallSim {
     if (this.slow > 4) this.rest();
   }
 
-  private cup(px: number, py: number): boolean {
+  private nearCup(): boolean {
     const [hx, hy] = this.world.hole.pin;
-    const dx = this.x - px;
-    const dy = this.y - py;
-    const len2 = dx * dx + dy * dy;
-    const t = len2 > 0 ? Math.min(1, Math.max(0, ((hx - px) * dx + (hy - py) * dy) / len2)) : 0;
-    const d = Math.hypot(px + dx * t - hx, py + dy * t - hy);
-    if (d > CUP_RADIUS) {
-      if (d > CUP_RADIUS * 2) this.lipped = false;
-      return false;
+    const reach = CUP_RADIUS + BALL_RADIUS + Math.hypot(this.vx, this.vy) * STEP;
+    const near = Math.abs(this.x - hx) < reach && Math.abs(this.y - hy) < reach && Math.hypot(this.x - hx, this.y - hy) < reach;
+    if (!near) this.clipped = false;
+    return near;
+  }
+
+  /**
+   * The hole as it really is: a rim the ball can balance on, a wall, a bottom and the pole in the middle.
+   * Whether the ball drops, runs around the edge or jumps over follows from its speed and line alone.
+   */
+  private cup(): void {
+    const w = this.world;
+    const [hx, hy] = w.hole.pin;
+    const dt = STEP / CUP_PARTS;
+    const [sx, sy] = w.slope(this.x, this.y);
+    const { roll } = SURFACES[w.surfaceAt(this.x, this.y)];
+    const ax = (-G * sx * 5) / 7;
+    const ay = (-G * sy * 5) / 7;
+    let x = this.x - hx;
+    let y = this.y - hy;
+    /** Middle of the ball above the green. */
+    let c = this.z - w.height(this.x, this.y) + BALL_RADIUS;
+
+    for (let i = 0; i < CUP_PARTS; i++) {
+      const v = Math.hypot(this.vx, this.vy);
+      this.vz -= G * dt;
+      let d = Math.hypot(x, y);
+      if (d >= CUP_RADIUS && c <= BALL_RADIUS + 1e-4) {
+        // Still on the green.
+        const brake = v > 0 ? Math.min(roll * dt, v) / v : 0;
+        this.vx -= this.vx * brake;
+        this.vy -= this.vy * brake;
+        if (v > 0.05 || Math.hypot(ax, ay) > roll) {
+          this.vx += ax * dt;
+          this.vy += ay * dt;
+        }
+      }
+      x += this.vx * dt;
+      y += this.vy * dt;
+      c += this.vz * dt;
+      d = Math.hypot(x, y);
+      // Outward direction; a ball exactly in the middle is pushed back where it came from.
+      const [ux, uy] = d > 1e-6 ? [x / d, y / d] : [-this.vx / (v || 1), -this.vy / (v || 1)];
+
+      if (d >= CUP_RADIUS && !this.captured) {
+        if (c < BALL_RADIUS) {
+          c = BALL_RADIUS;
+          this.vz = this.vz < -0.6 ? this.vz * -0.24 : 0;
+        }
+        continue;
+      }
+      if (!this.captured && c < 0) {
+        this.captured = true;
+        // The ball keeps turning while it falls.
+        this.turn = [this.vx, this.vy];
+        this.events.push({ type: "drop" });
+      }
+
+      if (c > 0) {
+        // Resting on the rim: the edge pushes the ball up and towards the middle.
+        const gap = Math.hypot(CUP_RADIUS - d, c);
+        if (gap < BALL_RADIUS && gap > 0) {
+          const nr = (d - CUP_RADIUS) / gap;
+          const nz = c / gap;
+          const into = (this.vx * ux + this.vy * uy) * nr + this.vz * nz;
+          if (into < 0) {
+            const outward = this.vx * ux + this.vy * uy > 0.15;
+            const push = -into * 1.22;
+            this.vx += ux * nr * push;
+            this.vy += uy * nr * push;
+            this.vz += nz * push;
+            if (outward && this.time - this.lipAt > 0.12) {
+              this.lipAt = this.time;
+              this.events.push({ type: "lip", speed: Math.max(-into, v * 0.4) });
+            }
+          }
+          x += ux * nr * (BALL_RADIUS - gap);
+          y += uy * nr * (BALL_RADIUS - gap);
+          c += nz * (BALL_RADIUS - gap);
+        }
+      } else if (d > CUP_RADIUS - BALL_RADIUS) {
+        const out = this.vx * ux + this.vy * uy;
+        if (out > 0) {
+          this.vx -= ux * out * 1.62;
+          this.vy -= uy * out * 1.62;
+          if (out > 0.12) this.events.push({ type: "rattle", speed: out });
+        }
+        x = ux * (CUP_RADIUS - BALL_RADIUS);
+        y = uy * (CUP_RADIUS - BALL_RADIUS);
+      }
+
+      if (d < BALL_RADIUS + POLE_RADIUS && this.obstacles) {
+        const inward = -(this.vx * ux + this.vy * uy);
+        if (c > 0 && v > POLE_SPEED) {
+          // Too fast: clips the pole and hops on.
+          if (!this.clipped) {
+            this.clipped = true;
+            this.vx *= 0.55;
+            this.vy *= 0.55;
+            this.vz = 0.9;
+            this.events.push({ type: "pole", speed: v });
+          }
+        } else if (!this.clipped && inward > 0) {
+          this.vx += ux * inward * 1.35;
+          this.vy += uy * inward * 1.35;
+          x = ux * (BALL_RADIUS + POLE_RADIUS);
+          y = uy * (BALL_RADIUS + POLE_RADIUS);
+          if (inward > 0.2) this.events.push({ type: "pole", speed: inward });
+        }
+      }
+
+      if (this.captured) {
+        // Once below the rim the ball only settles.
+        if (c > -BALL_RADIUS * 0.4 && this.vz > 0) this.vz = 0;
+        if (c < BALL_RADIUS - CUP_DEPTH) {
+          c = BALL_RADIUS - CUP_DEPTH;
+          if (this.vz < -0.25) this.events.push({ type: "bottom", speed: -this.vz });
+          if (this.vz < -0.4) {
+            this.vz *= -0.46;
+            // What is left of the turning drives the ball against the wall: that is the rattle.
+            const [tx, ty] = this.turn;
+            this.vx = this.vx * 0.9 + tx * 0.34;
+            this.vy = this.vy * 0.9 + ty * 0.34;
+            this.turn = [tx * 0.4, ty * 0.4];
+          } else {
+            this.vz = 0;
+            this.vx *= 0.985;
+            this.vy *= 0.985;
+          }
+        }
+      }
     }
-    const v = Math.hypot(this.vx, this.vy);
-    // The further from the middle, the slower the ball has to be to drop.
-    if (v < CUP_SPEED * (1 - 0.55 * (d / CUP_RADIUS) ** 2)) {
-      this.x = hx;
-      this.y = hy;
-      this.events.push({ type: "holed" });
-      this.done = true;
-      return true;
+
+    this.x = hx + x;
+    this.y = hy + y;
+    this.dry = [this.x, this.y];
+    const ground = w.height(this.x, this.y);
+    this.z = ground + c - BALL_RADIUS;
+    if (this.captured) {
+      this.inCup += STEP;
+      if (this.inCup > 1.1 || (this.inCup > 0.45 && this.speed < 0.12)) {
+        this.vx = this.vy = this.vz = 0;
+        this.events.push({ type: "holed" });
+        this.done = true;
+      }
+      return;
     }
-    if (!this.lipped) {
-      this.lipped = true;
-      const side = Math.sign((hx - px) * dy - (hy - py) * dx) || 1;
-      const turn = 0.28 * side * (d / CUP_RADIUS);
-      const [c, s] = [Math.cos(turn) * 0.8, Math.sin(turn) * 0.8];
-      [this.vx, this.vy] = [this.vx * c - this.vy * s, this.vx * s + this.vy * c];
-      this.events.push({ type: "lip" });
+    const over = Math.hypot(x, y) < CUP_RADIUS;
+    if (!over && (c > BALL_RADIUS + 0.02 || this.vz > 0.5)) {
+      this.rolling = false;
+      this.bounces = Math.max(this.bounces, 1);
+      return;
     }
-    return false;
+    this.slow = !over && Math.hypot(this.vx, this.vy) < 0.06 && Math.hypot(ax, ay) <= roll ? this.slow + 1 : 0;
+    if (this.slow > 4) this.rest();
   }
 
   private collide(px: number, py: number): void {
@@ -256,7 +410,7 @@ export class BallSim {
         this.vz *= 0.4;
         this.x = px;
         this.y = py;
-        this.events.push({ type: "pole" });
+        this.events.push({ type: "pole", speed: Math.hypot(dx, dy) / STEP });
         return;
       }
     }
@@ -303,10 +457,35 @@ export function preview(world: HoleWorld, from: Vec2, l: Launch): Preview {
   const every = l.rolling ? 6 : 5;
   for (let i = 1; !sim.done && i < 3000; i++) {
     sim.step();
-    if (sim.landed && !l.rolling) break;
+    if ((sim.landed && !l.rolling) || sim.captured) break;
     if (i % every === 0) path.push([sim.x, sim.y, sim.z]);
   }
   path.push([sim.x, sim.y, sim.z]);
   const land = sim.landed ?? [sim.x, sim.y];
-  return { path, land, end: [sim.x, sim.y], carry: Math.hypot(land[0] - from[0], land[1] - from[1]) };
+  return { path, land, end: sim.captured ? world.hole.pin : [sim.x, sim.y], carry: Math.hypot(land[0] - from[0], land[1] - from[1]) };
+}
+
+/** What is going to happen to a shot, known the moment it is struck. The camera and the golfer use it. */
+export type Fate = {
+  holed: boolean;
+  /** Simulation time when the ball first gets next to the cup, null when it never does. */
+  cupAt: number | null;
+  /** Speed at that moment, horizontal. */
+  cupSpeed: number;
+  end: number;
+};
+
+export function foresee(world: HoleWorld, from: Vec2, l: Launch): Fate {
+  const sim = new BallSim(world, from, l);
+  const [hx, hy] = world.hole.pin;
+  let cupAt: number | null = null;
+  let cupSpeed = 0;
+  while (!sim.done) {
+    sim.step();
+    if (cupAt === null && Math.abs(sim.x - hx) < 0.34 && Math.hypot(sim.x - hx, sim.y - hy) < 0.34 && sim.z - world.height(sim.x, sim.y) < 0.3) {
+      cupAt = sim.time;
+      cupSpeed = Math.hypot(sim.vx, sim.vy);
+    }
+  }
+  return { holed: sim.captured, cupAt, cupSpeed, end: sim.time };
 }

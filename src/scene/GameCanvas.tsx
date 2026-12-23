@@ -1,17 +1,25 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
+import { planDecor } from "@/game/decor";
+import { live } from "@/game/live";
 import { C } from "@/game/palette";
-import { useGame } from "@/game/store";
+import { useGame, type Phase } from "@/game/store";
+import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { Ball } from "./Ball";
+import { Cart } from "./Cart";
 import { Director } from "./Director";
 import { Effects } from "./Effects";
+import { Flora } from "./Flora";
+import { Golfer } from "./golfer/Golfer";
 import { Ground } from "./Ground";
 import { Guide } from "./Guide";
+import { Life } from "./Life";
 import { Clouds, Flag, Props } from "./Props";
+import { SUN } from "./shadow";
 import { Trees } from "./Trees";
 
 /** Warm low sun. Shadows of the hole are drawn once and then reused. */
@@ -22,9 +30,8 @@ function Light({ world }: { world: HoleWorld }) {
     const cx = (x0 + x1) / 2;
     const cy = (y0 + y1) / 2;
     // Tight frame: long holes would otherwise waste most of the shadow map.
-    const dir = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
     const light = new THREE.DirectionalLight("#fff0d2", 2.05);
-    light.position.set(cx + dir.x * 500, dir.y * 500, -cy + dir.z * 500);
+    light.position.set(cx + SUN.x * 500, SUN.y * 500, -cy + SUN.z * 500);
     light.target.position.set(cx, 0, -cy);
     light.updateMatrixWorld();
     light.target.updateMatrixWorld();
@@ -93,36 +100,62 @@ function Pacer() {
   return null;
 }
 
-export function GameCanvas({ paused }: { paused: boolean }) {
-  const world = useGame((s) => s.world);
-  const terrain = useGame((s) => s.terrain);
+/** Everything that belongs to one hole, shared by the game and the home page. */
+export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
+  const decor = useMemo(() => planDecor(world), [world]);
+  return (
+    <>
+      <Light world={world} />
+      <Ground world={world} terrain={terrain} />
+      <Trees world={world} terrain={terrain} />
+      <Flora world={world} terrain={terrain} plants={decor.plants} />
+      <Props world={world} terrain={terrain} decor={decor} />
+      <Flag world={world} terrain={terrain} />
+      <Life world={world} terrain={terrain} decor={decor} />
+      <Clouds world={world} />
+      <Pacer />
+    </>
+  );
+}
+
+/** Canvas with the settings all scenes share. */
+export function Stage({ paused, children }: { paused: boolean; children: ReactNode }) {
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
       dpr={[1, 2]}
       frameloop={paused ? "never" : "always"}
-      gl={{ antialias: true, powerPreference: "high-performance", stencil: false }}
-      camera={{ near: 0.5, far: 3200, fov: 50 }}
+      gl={{ antialias: true, powerPreference: "high-performance", stencil: true }}
+      camera={{ near: 0.4, far: 3200, fov: 50 }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.NoToneMapping;
         scene.background = new THREE.Color(C.sky);
       }}
     >
+      {children}
+    </Canvas>
+  );
+}
+
+const PLAYING: readonly Phase[] = ["aim", "power", "swing", "flight"];
+const watched = () => (PLAYING.includes(useGame.getState().phase) ? live.golfer : null);
+
+export function GameCanvas({ paused }: { paused: boolean }) {
+  const world = useGame((s) => s.world);
+  const terrain = useGame((s) => s.terrain);
+  return (
+    <Stage paused={paused}>
       {world && terrain && (
         <>
-          <Light world={world} />
-          <Ground terrain={terrain} />
-          <Trees world={world} terrain={terrain} />
-          <Props world={world} terrain={terrain} />
-          <Flag world={world} terrain={terrain} />
-          <Clouds world={world} />
+          <Scenery world={world} terrain={terrain} />
+          <Golfer state={live.golfer} cart={live.cart} height={terrain.heightAt} />
+          <Cart state={live.cart} height={terrain.heightAt} watched={watched} />
           <Guide terrain={terrain} />
           <Ball />
           <Effects />
           <Director world={world} terrain={terrain} />
-          <Pacer />
         </>
       )}
-    </Canvas>
+    </Stage>
   );
 }

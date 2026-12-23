@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CourseData } from "../src/game/course/types.ts";
 import { CLUBS, clubById, suggestClub } from "../src/game/clubs.ts";
-import { BallSim, launch, preview, CUP_RADIUS } from "../src/game/physics.ts";
+import { BallSim, foresee, launch, preview, CUP_DEPTH, CUP_RADIUS } from "../src/game/physics.ts";
 import { formatToPar, scoreKey, settle } from "../src/game/rules.ts";
 import { Surf } from "../src/game/surface.ts";
 import { HoleWorld } from "../src/game/world.ts";
@@ -85,6 +85,30 @@ describe("cup", () => {
     expect(slow.events.at(-1)?.type).toBe("holed");
     const fast = run([0, 298], { vx: 0, vy: 5, vz: 0, spin: 0, rolling: true });
     expect(fast.events.at(-1)?.type).toBe("rest");
+  });
+  it("drops, knocks on the bottom and comes to rest inside", () => {
+    const sim = run([0.04, 298], { vx: 0, vy: 1.9, vz: 0, spin: 0, rolling: true });
+    const types = sim.events.map((e) => e.type);
+    expect(types).toContain("drop");
+    expect(types.indexOf("bottom")).toBeGreaterThan(types.indexOf("drop"));
+    // It bounces, each time more softly.
+    const knocks = sim.events.flatMap((e) => (e.type === "bottom" ? [e.speed] : []));
+    expect(knocks.length).toBeGreaterThan(1);
+    expect(knocks).toEqual([...knocks].sort((a, b) => b - a));
+    expect(Math.hypot(sim.x, sim.y - 300)).toBeLessThan(CUP_RADIUS);
+    expect(sim.z - world.height(sim.x, sim.y)).toBeCloseTo(-CUP_DEPTH, 1);
+  });
+  it("throws a ball off its line when it only catches the rim", () => {
+    const lipped = [0.1, 0.11, 0.12, 0.13, 0.14].map((dx) => run([dx, 298], { vx: 0, vy: 2.3, vz: 0, spin: 0, rolling: true })).filter((s) => s.events.some((e) => e.type === "lip") && s.events.at(-1)?.type === "rest");
+    expect(lipped.length).toBeGreaterThan(0);
+    expect(Math.max(...lipped.map((s) => Math.abs(s.x)))).toBeGreaterThan(0.25);
+  });
+  it("does what was foreseen", () => {
+    for (const vy of [1.6, 1.9, 2.3, 3.4]) {
+      const l = { vx: 0.02, vy, vz: 0, spin: 0, rolling: true };
+      const fate = foresee(world, [0, 298], l);
+      expect(fate.cupAt !== null).toBe(run([0, 298], l).events.some((e) => e.type === "drop" || e.type === "lip" || e.type === "pole"));
+    }
   });
   it("is missed when the ball passes next to it", () => {
     const wide = run([CUP_RADIUS + 0.15, 298], { vx: 0, vy: 2, vz: 0, spin: 0, rolling: true });

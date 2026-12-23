@@ -80,47 +80,92 @@ a { color: inherit; }
 
 /* ---- home ----------------------------------------------------------------- */
 
-.home { min-height: 100%; background: var(--grass); }
-.hero { position: relative; background: var(--sky); padding: var(--top) var(--right) 0 var(--left); }
-.hero-text { max-width: 1120px; margin: 0 auto; padding: 14px 6px 0; position: relative; z-index: 1; }
-.hero h1 { font-size: clamp(64px, 19vw, 120px); line-height: 0.98; margin-top: -0.06em; }
-.hero p { margin-top: 6px; font-size: 18px; font-weight: 700; max-width: 21em; }
-.hero > .icon-btn { position: absolute; top: calc(var(--top) + 4px); right: calc(var(--right) + 4px); z-index: 2; }
-.hero-img {
-  display: block; height: clamp(190px, 50vw, 470px); object-fit: cover; object-position: 50% 0;
-  width: calc(100% + var(--left) + var(--right)); margin: -5vw calc(var(--right) * -1) 0 calc(var(--left) * -1);
-}
-.courses { max-width: 1144px; margin: 0 auto; padding: 24px var(--right) 12px var(--left); }
-.courses h2 { font-size: 32px; padding: 0 6px; }
-.course-list { display: grid; gap: 18px; margin-top: 16px; }
-.course { display: flex; flex-direction: column; background: var(--white); border-radius: var(--r-panel); overflow: hidden; }
-.course-img { display: block; width: 100%; height: auto; aspect-ratio: 720 / 400; object-fit: cover; background: var(--grass-dark); }
-.course-body { display: flex; flex-direction: column; flex: 1; padding: 16px 18px 20px; }
-.course h3 { font-size: 31px; }
-.course-meta { display: flex; gap: 14px; margin-top: 6px; color: var(--ink-soft); font-weight: 700; }
-.course-note { margin-top: 10px; font-size: 14px; color: var(--ink-soft); }
-.course-progress { margin-top: 12px; font-size: 15px; font-weight: 700; }
-.course-progress .bar { margin-top: 6px; }
-.course-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 16px; }
-.course-best span { display: block; font-size: 14px; color: var(--ink-soft); }
-.course-best strong { display: block; font: 800 30px/1.1 var(--head); }
-.course-best small { font-size: 20px; color: var(--ink-soft); }
-.course-best .none { font-size: 21px; line-height: 33px; }
-.home-foot { max-width: 1144px; margin: 0 auto; padding: 10px calc(var(--left) + 6px) calc(var(--bottom) + 10px); }
+/* The scene fills the page. Cards stand on the right, on a tall screen at the bottom. */
+.backdrop { position: fixed; inset: 0; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; overflow: hidden; }
+.backdrop-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
+.backdrop.ready .backdrop-scene { opacity: 1; }
 
-@media (min-width: 640px) and (max-width: 899px) {
-  .course { flex-direction: row; }
-  .course-img { width: 44%; aspect-ratio: auto; min-height: 208px; }
+.home {
+  position: relative; display: grid; min-height: 100dvh; gap: 14px;
+  grid-template: "head" auto "." 1fr "cards" auto / minmax(0, 1fr);
+  padding: calc(var(--top) + 4px) var(--right) calc(var(--bottom) + 22px) var(--left);
 }
-@media (min-width: 900px) {
-  .hero p { margin-top: 18px; }
-  .course-list { grid-template-columns: repeat(3, 1fr); }
-  .courses h2 { font-size: 38px; }
+.home-head { position: relative; grid-area: head; padding: 6px 0 0 4px; }
+.home-head h1 { padding-right: 66px; }
+.home-head h1 svg { display: block; width: min(100%, 560px); height: auto; }
+.home-head p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
+.home-settings { position: absolute; top: calc(var(--top) + 4px); right: var(--right); }
+.home-credit { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 6px); padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
+
+.courses { position: relative; grid-area: cards; display: grid; gap: 10px; width: 100%; max-width: 560px; margin: 0 auto; }
+.course { display: grid; grid-template-columns: 31% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); overflow: hidden; }
+.course-img { position: relative; background: var(--grass-dark); }
+.course-img img { object-fit: cover; }
+.course-body { display: flex; flex-direction: column; justify-content: space-between; padding: 11px 13px 14px 14px; min-width: 0; }
+.course h3 { font-size: 25px; }
+.course-meta { display: flex; flex-wrap: wrap; gap: 0 11px; margin-top: 4px; font-size: 14px; line-height: 1.25; font-weight: 700; color: var(--ink-soft); }
+.course-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 9px; }
+.course-foot .btn { min-height: 42px; padding: 0 20px 2px; white-space: nowrap; }
+.course-state { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+.course-state .bar { height: 10px; margin: 6px 0 5px; max-width: 170px; }
+.course-state strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
+.course-state small { font-size: 18px; color: var(--ink-soft); }
+
+@media (max-aspect-ratio: 11/10) {
+  .backdrop { background-image: url("/img/hero-tall.webp"); }
 }
-@media (min-width: 640px) and (max-height: 500px) {
-  .hero h1 { font-size: 76px; }
-  .hero p { margin-top: 6px; }
-  .hero-img { height: 210px; }
+@media (max-width: 359px), (max-height: 700px) and (orientation: portrait) {
+  .home { gap: 8px; }
+  .home-head p { font-size: 14.5px; margin-top: 6px; }
+  .course-body { padding: 8px 11px 11px 12px; }
+  .course h3 { font-size: 22px; }
+  .course-foot { margin-top: 5px; }
+  .course-foot .btn { min-height: 38px; font-size: 19px; padding: 0 16px 2px; }
+}
+@media (min-width: 600px) and (orientation: portrait) {
+  .home { padding-left: 24px; padding-right: 24px; }
+  .home-settings { right: 24px; }
+  .courses { gap: 14px; max-width: 620px; }
+  .course-body { padding: 16px 18px 20px; }
+  .course h3 { font-size: 32px; }
+  .course-foot { margin-top: 16px; }
+}
+@media (orientation: landscape) and (min-width: 600px) {
+  .home { grid-template: "head cards" auto ". cards" 1fr / minmax(0, 1fr) minmax(300px, 41%); gap: 0 18px; padding-bottom: calc(var(--bottom) + 4px); }
+  .home-head h1 { padding-right: 0; }
+  .courses { align-self: center; margin: 0; padding-top: 0; gap: 8px; max-width: 480px; justify-self: end; }
+  .home-settings { top: auto; right: auto; left: var(--left); bottom: var(--bottom); }
+  .home-credit { right: auto; left: calc(var(--left) + 58px); bottom: var(--bottom); }
+  .course-body { padding: 8px 11px 11px 13px; }
+  .course h3 { font-size: 22px; }
+  .course-foot { margin-top: 4px; }
+  .course-foot .btn { min-height: 38px; }
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 560px) {
+  .home { padding: 34px 40px 30px; }
+  .home-head p { margin-top: 16px; font-size: 20px; }
+  .courses { gap: 16px; }
+  .course { min-height: 174px; }
+  .course-body { padding: 17px 18px 21px 20px; }
+  .course h3 { font-size: 32px; }
+  .course-meta { margin-top: 7px; font-size: 16px; gap: 0 14px; }
+  .course-foot { margin-top: 14px; }
+  .course-foot .btn { min-height: 48px; padding: 0 26px 2px; font-size: 23px; }
+  .course-state { font-size: 15px; }
+  .course-state strong { font-size: 29px; }
+  .home-settings { left: 40px; bottom: 30px; }
+  .home-credit { left: 102px; bottom: 30px; font-size: 13px; }
+}
+@media (orientation: landscape) and (min-width: 1500px) and (min-height: 860px) {
+  .home { padding: 56px 72px 48px; }
+  .home-head h1 svg { width: min(100%, 760px); }
+  .home-head p { font-size: 24px; }
+  .courses { max-width: 560px; gap: 22px; }
+  .course { min-height: 216px; }
+  .course h3 { font-size: 38px; }
+  .course-body { padding: 24px 24px 28px 26px; }
+  .home-settings { left: 72px; bottom: 48px; }
+  .home-credit { left: 134px; bottom: 48px; }
 }
 
 /* ---- game ----------------------------------------------------------------- */
@@ -168,7 +213,9 @@ a { color: inherit; }
   width: min(520px, calc(100% - var(--left) - var(--right)));
 }
 .controls.idle .controls-row { visibility: hidden; }
-.hint { width: max-content; max-width: 100%; margin: 0 auto 10px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
+/* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
+.controls.idle .meter { opacity: 0; transition: opacity 0.3s 0.9s; }
+.hint { width: max-content; max-width: 100%; margin: 0 auto 28px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
 
 .meter { position: relative; padding: 5px; border-radius: 12px; background: var(--ink); }
 .meter-track { position: relative; height: 20px; border-radius: 8px; background: #3b544d; overflow: hidden; }
@@ -192,6 +239,9 @@ a { color: inherit; }
 
 .credit.on-map { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 9px); font-size: 11px; line-height: 1; padding: 2px 5px 3px; border-radius: 5px; background: var(--white); }
 
+/* Hides the swap of one hole for the next. The length of the fade is CURTAIN in store.ts. */
+.curtain { position: absolute; inset: 0; background: var(--grass); opacity: 0; pointer-events: none; transition: opacity 0.24s; }
+.curtain.closed { opacity: 1; }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--grass); }
 .loading p { font: 800 26px/1 var(--head); }
 .loading-hole { position: relative; width: 150px; height: 26px; border-radius: 13px; background: var(--lime); overflow: hidden; }
@@ -207,16 +257,28 @@ a { color: inherit; }
 .result-line { margin-top: 6px; font-size: 17px; }
 .result-progress { display: flex; align-items: center; gap: 14px; margin: 18px 0 20px; font-weight: 700; white-space: nowrap; }
 
-.round-result { position: absolute; inset: 0; overflow-y: auto; background: var(--grass); padding: var(--top) var(--right) var(--bottom) var(--left); user-select: text; }
-.round-inner { max-width: 760px; margin: 0 auto; padding: 20px; background: var(--white); border-radius: var(--r-panel); }
+/* The table stands in the middle of the screen, the last green goes on living behind a flat dark veil. */
+.round-result { position: absolute; inset: 0; display: grid; overflow-y: auto; background: rgb(23 50 44 / 0.34); padding: var(--top) var(--right) var(--bottom) var(--left); user-select: text; }
+.round-inner { width: 100%; max-width: 460px; margin: auto; padding: 18px 20px 24px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 5px 0 var(--line); }
 .round-inner header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .round-inner h2 { font-size: 36px; }
 .big-score { text-align: right; font-family: var(--head); font-weight: 800; line-height: 0.85; }
 .big-score strong { font-size: 68px; }
 .big-score span { font-size: 28px; margin-left: 8px; color: var(--ink-soft); }
-.best-line { display: flex; align-items: center; gap: 10px; margin: 14px 0 18px; padding: 10px 14px; border-radius: 12px; background: var(--mist); font-weight: 700; }
+.best-line { display: flex; align-items: center; gap: 10px; margin: 12px 0 14px; padding: 8px 14px; border-radius: 12px; background: var(--mist); font-weight: 700; }
 .best-line.new { background: var(--yellow); }
-.round-inner .credit { display: inline-block; margin-top: 18px; }
+.round-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.round-actions .btn { padding: 0 10px 2px; white-space: nowrap; }
+
+@media (orientation: portrait) and (max-height: 700px) {
+  .home-head p { display: none; }
+  .round-inner { padding: 12px 16px 18px; }
+  .round-inner h2 { font-size: 28px; }
+  .big-score strong { font-size: 52px; }
+  .brief .scorecard th, .brief .scorecard td { height: 27px; }
+  .brief .mark { width: 23px; height: 23px; }
+  .best-line { margin: 8px 0 10px; padding: 6px 12px; }
+}
 
 /* ---- sheets --------------------------------------------------------------- */
 
@@ -242,6 +304,13 @@ a { color: inherit; }
 
 /* ---- scorecard ------------------------------------------------------------ */
 
+.card-tables.brief { display: flex; gap: 14px; }
+.card-tables.brief .scorecard { flex: 1; margin: 0; align-self: start; }
+.brief .scorecard th, .brief .scorecard td { height: 31px; padding: 0 6px; text-align: center; }
+.brief .scorecard th:first-child { padding-left: 10px; text-align: left; }
+.brief .scorecard th:last-child, .brief .scorecard td:last-child { width: 40%; }
+.brief .scorecard thead th { font-size: 15px; }
+.brief .mark { width: 25px; height: 25px; }
 .scorecard { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .scorecard + .scorecard { margin-top: 18px; }
 .scorecard th, .scorecard td { padding: 0 8px; height: 36px; text-align: right; font-weight: 500; }
@@ -264,13 +333,6 @@ a { color: inherit; }
 .card-total { display: flex; align-items: baseline; gap: 14px; margin-top: 16px; padding: 0 12px; font-weight: 700; }
 .card-total strong { font: 800 34px/1 var(--head); margin-left: auto; }
 .card-total .to-par { margin-left: 0; color: var(--ink-soft); }
-@media (min-width: 720px) {
-  .round-inner .card-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-items: start; }
-  .round-inner .scorecard + .scorecard { margin-top: 0; }
-  .round-inner .card-tables > .scorecard:only-of-type { grid-column: 1 / -1; }
-  .round-inner .card-total { grid-column: 1 / -1; }
-}
-
 .notice { min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 22px; padding: 24px; text-align: center; background: var(--sky); }
 .notice h1 { font-size: 34px; max-width: 14em; }
 
@@ -287,6 +349,14 @@ a { color: inherit; }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 330px; padding: 18px 20px 20px; }
   .credit.on-map { right: 50%; transform: translateX(50%); bottom: calc(var(--bottom) - 8px); }
   .toast { top: var(--top); }
+  .round-inner { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 1.5fr); grid-template-rows: auto auto 1fr; gap: 0 20px; max-width: 610px; padding: 14px 16px 18px; }
+  .round-inner header { display: block; }
+  .big-score { text-align: left; margin-top: 10px; }
+  .round-inner .card-tables { grid-column: 2; grid-row: 1 / 4; }
+  .round-actions { grid-template-columns: 1fr; align-self: end; margin: 0; gap: 10px; }
+  .round-actions .btn { min-height: 42px; }
+  .brief .scorecard th, .brief .scorecard td { height: 25px; font-size: 14px; }
+  .brief .mark { width: 21px; height: 21px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

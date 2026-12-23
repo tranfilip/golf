@@ -1,8 +1,8 @@
-# Odpal
+![Golfingers](public/logo.svg)
 
-3D golf v prohlížeči. Vybereš si skutečné české hřiště a hraješ jeho jamky popořadě. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
+3D golf v prohlížeči. Vybereš si skutečné české hřiště a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
-![Druhá jamka v Hodkovičkách](public/img/hero.webp)
+![Osmé odpaliště v Hodkovičkách](public/img/hero.webp)
 
 | Hřiště | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, převod z OSM a průchod všech jamek
+npm test           # fyzika, pravidla, převod z OSM, průchod všech jamek, přesuny a zvuky
 npm run typecheck
 ```
 
@@ -29,7 +29,10 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 - Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru.
 - **Úder** spustí ukazatel síly, další ťuknutí kamkoliv ho zastaví. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní.
 - Hůl se vybírá sama podle vzdálenosti a podkladu, šipkami ji změníš.
-- Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl, mezerník odpaluje, Esc vrací k míření.
+- Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv.
+- Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl, mezerník odpaluje a přeskakuje, Esc vrací k míření.
+
+Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo se odrazí od praporku a moc rychlý jamku přeskočí.
 
 ## Data hřišť
 
@@ -59,15 +62,31 @@ Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš
 ## Kde co je
 
 ```
-src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole, pravidla, stav
-src/scene    3D scéna v react-three-fiber: zem a voda, stromy, objekty, kamera
+src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole, pravidla, přesuny, zvuky, stav
+src/scene    3D scéna v react-three-fiber: zem a voda, rostliny, objekty, zvířata, golfista, vozítko, kamera
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre a nastavení se ukládají do `localStorage` pod klíči `odpal.*`.
+Rozehrané kolo, nejlepší skóre a nastavení se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
-## Licence dat
+## Zvuky
+
+Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Teď jsou z nahrávek švih, kroky a ptáci. Odpaly, míček v jamce a dopady jsou zatím počítané.
+
+Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
+
+```ts
+driver: ["driver-1.mp3", "driver-2.mp3"],
+```
+
+## Obrázky
+
+`node scripts/render-images.mjs http://localhost:3000` vyfotí ze spuštěné hry pozadí úvodní stránky i obrázky hřišť do `public/img`.
+
+## Licence
+
+Zdroje a licence zvuků, písem a dat jsou v [CREDITS.md](CREDITS.md).
 
 Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.
