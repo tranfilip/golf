@@ -7,8 +7,11 @@ import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { BALL_RADIUS } from "@/game/physics";
 import { useGame } from "@/game/store";
+import { golfBall } from "./golfball";
 
 const TRAIL = 46;
+/** Backspin in the air, in radians a second. Slower than a real one, that would only flicker. */
+const BACKSPIN = 15;
 
 /** Ball, its shadow on the ground and the white streak behind it. */
 export function Ball() {
@@ -20,11 +23,12 @@ export function Ball() {
     const index: number[] = [];
     for (let i = 0; i < TRAIL - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
     trail.setIndex(index);
+    const { geometry, material } = golfBall();
     return {
-      ball: new THREE.IcosahedronGeometry(1, 3),
-      ballMat: new THREE.MeshLambertMaterial({ color: C.white, emissive: C.white, emissiveIntensity: 0.28 }),
-      disc: new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2),
-      discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
+      ball: geometry,
+      ballMat: material,
+      disc: new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+      discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
       trail,
       trailMat: new THREE.MeshBasicMaterial({ color: C.white, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
     };
@@ -35,7 +39,7 @@ export function Ball() {
   const last = useRef<[number, number]>([0, 0]);
   const tmp = useMemo(() => ({ dir: new THREE.Vector3(), eye: new THREE.Vector3(), side: new THREE.Vector3() }), []);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera }, dt) => {
     const { x, y, z, ground } = live.ball;
     const { phase, outcome } = useGame.getState();
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
@@ -47,10 +51,16 @@ export function Ball() {
       ball.current.visible = !wet;
       ball.current.position.set(x, z + r, -y);
       ball.current.scale.setScalar(r);
-      // Rolls the way it moves.
       const [dx, dy] = [x - last.current[0], y - last.current[1]];
       const way = Math.hypot(dx, dy);
-      if (way > 1e-4 && way < 3) ball.current.rotateOnWorldAxis(tmp.dir.set(dy, 0, dx).normalize(), way / BALL_RADIUS);
+      const sim = phase === "flight" ? live.sim : null;
+      if (way > 1e-4 && way < 3) {
+        // Rolls the way it moves. Until it first touches the ground it spins backwards, a slice or a hook also sideways.
+        const air = !!sim && !sim.rolling && !sim.landed;
+        const by = air ? -BACKSPIN * Math.min(dt, 0.05) : Math.min(0.9, way / r);
+        ball.current.rotateOnWorldAxis(tmp.dir.set(-dy, 0, -dx).normalize(), by);
+        if (air) ball.current.rotateOnWorldAxis(tmp.dir.set(0, 1, 0), sim.curve * 160 * Math.min(dt, 0.05));
+      }
       last.current = [x, y];
     }
     if (shadow.current) {

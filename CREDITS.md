@@ -20,7 +20,7 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 
 The strokes and the cup come from the previews on Freesound, the licence was checked on the page of each recording. The swing, the steps and the birds were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The stroke from sand, the pole, the landings, the splash, the leaves, the motor of the cart and the signals are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand, the pole, the landings, the splash, the leaves, the motor of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
 
 ## Fonts
 

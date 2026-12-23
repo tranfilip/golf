@@ -9,7 +9,7 @@ import { C } from "@/game/palette";
 type Kind = "grass" | "sand" | "water" | "leaf" | "party";
 type Bit = { light: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number };
 
-const POOL = 90;
+const POOL = 220;
 const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: number; life: number }> = {
   grass: { colors: [C.rough, C.fairway, C.semi], up: 4.5, out: 2.6, size: 0.2, life: 0.7 },
   sand: { colors: [C.sand, C.sand2, C.white], up: 5.5, out: 2.8, size: 0.22, life: 0.7 },

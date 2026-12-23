@@ -71,7 +71,7 @@ describe.each(["hodkovicky", "hostivar", "ypsilon"])("around the holes of %s", (
 });
 
 describe("sounds", () => {
-  const names: SoundName[] = ["swing", "driver", "iron", "wedge", "putter", "sand", "rim", "rattle", "bottom", "pole", "turf", "bunker", "path", "leaves", "splash", "step", "motor", "birds", "tick", "good", "poor"];
+  const names: SoundName[] = ["swing", "driver", "iron", "wedge", "putter", "sand", "rim", "rattle", "bottom", "pole", "turf", "bunker", "path", "leaves", "splash", "step", "motor", "birds", "tick", "good", "poor", "triumph", "applause"];
   const energy = (d: Float32Array, from: number, to: number) => d.subarray(from, to).reduce((s, v) => s + v * v, 0);
 
   it.each(names)("%s can be computed", (name) => {

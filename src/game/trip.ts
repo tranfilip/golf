@@ -3,13 +3,13 @@
  * drive, get out, take a club and walk to the ball. A trip is planned once and then only read by time,
  * so it can be skipped at any moment by jumping to its end.
  */
-import { isPutter, clubById, type ClubId } from "./clubs.ts";
+import { clubById, type ClubId, type ClubKind } from "./clubs.ts";
 import { clamp, dist, smoothstep, type Vec2 } from "./geom.ts";
 import { Track } from "./route.ts";
 import { Surf } from "./surface.ts";
 import type { HoleWorld } from "./world.ts";
 
-export type Act = "idle" | "address" | "swing" | "watch" | "walk" | "climb" | "ride" | "stow" | "draw" | "cheer" | "sad" | "shrug" | "dance";
+export type Act = "idle" | "address" | "swing" | "watch" | "walk" | "climb" | "ride" | "stow" | "draw" | "cheer" | "sad" | "shrug" | "dance" | "triumph";
 /** 2 great, 1 good, 0 nothing special, −1 bad */
 export type Mood = 2 | 1 | 0 | -1;
 
@@ -43,8 +43,8 @@ export const STANCE: Record<"driver" | "iron" | "wedge" | "putter", { far: numbe
   putter: { far: 0.7, ahead: 0.04 },
 };
 export type Grip = keyof typeof STANCE;
-export const gripOf = (id: ClubId): Grip =>
-  id === "driver" ? "driver" : isPutter(clubById(id)) ? "putter" : id === "pw" || id === "sw" ? "wedge" : "iron";
+const GRIPS: Record<ClubKind, Grip> = { wood: "driver", iron: "iron", wedge: "wedge", putter: "putter" };
+export const gripOf = (id: ClubId): Grip => GRIPS[clubById(id).kind];
 
 /** Right-handed player: stands to the left of the line and looks across it. */
 export function stance(ball: Vec2, yaw: number, club: ClubId): { x: number; y: number; face: number } {

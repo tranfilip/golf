@@ -3,10 +3,10 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { clubById, isPutter, liePower, putterRange } from "@/game/clubs";
+import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf } from "@/game/clubs";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
-import { formatToPar, scoreKey, toPar } from "@/game/rules";
+import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
 import { canSkip, useGame } from "@/game/store";
 import { SURFACE_KEYS } from "@/game/surface";
 import { useText, type Key } from "@/i18n";
@@ -14,7 +14,7 @@ import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
-import { Meter, stopMeter } from "./Meter";
+import { PowerGauge, strokeTap, SwayGauge } from "./Meter";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
@@ -104,12 +104,12 @@ function Loading() {
   );
 }
 
-/** Whole screen is the controller: drag to aim, tap to stop the meter or skip the fly-over. */
+/** Whole screen is the controller: drag to aim, tap to lock the direction and the power or to skip the fly-over. */
 function Touch() {
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const down = (e: PointerEvent<HTMLDivElement>) => {
     const { phase, skip } = useGame.getState();
-    if (phase === "power") return stopMeter();
+    if (phase === "line" || phase === "power") return strokeTap();
     if (canSkip(phase)) return skip();
     if (phase !== "aim" || drag.current) return;
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -141,13 +141,13 @@ function Touch() {
       else if (e.key === "ArrowRight") g.turn(-fine);
       else if (e.key === "ArrowUp") g.changeClub(-1);
       else if (e.key === "ArrowDown") g.changeClub(1);
-      else if (e.key === "Escape") g.cancelMeter();
+      else if (e.key === "Escape") g.cancelStroke();
       else if (e.key === " ") {
         if (e.repeat) return;
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
-        else if (g.phase === "aim") g.startMeter();
-        else stopMeter();
+        else if (g.phase === "aim") g.startStroke();
+        else strokeTap();
       } else return;
       e.preventDefault();
     };
@@ -165,7 +165,7 @@ function Labels() {
   const guide = useGame((s) => s.guide);
   const phase = useGame((s) => s.phase);
   const pin = world?.hole.pin;
-  const toPin = pin && (phase === "aim" || phase === "power") ? dist([live.ball.x, live.ball.y], pin) : 0;
+  const toPin = pin && (phase === "aim" || phase === "line" || phase === "power") ? dist([live.ball.x, live.ball.y], pin) : 0;
   return (
     <div className="labels" aria-hidden="true">
       <div className="label pin" ref={(el) => void (live.labels.pin = el)}>
@@ -191,7 +191,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const { hole } = world;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
-  const controls = phase === "aim" || phase === "power" || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed");
+  const controls = phase === "aim" || phase === "line" || phase === "power" || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed");
   if (phase === "done") return <div className="hud"><Credit className="on-map" /></div>;
   return (
     <div className="hud">
@@ -220,8 +220,10 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
           <button type="button" className="icon-btn" onClick={() => onPanel("settings")} aria-label={t("hud.settings")}>
             <Icon name="gear" />
           </button>
+          <WindSock speed={world.wind.speed} />
         </nav>
       </div>
+      <Counter />
       {phase === "pause" && (outcome === "water" || outcome === "out") && (
         <div className="toast" role="status">
           <span className={outcome}><Icon name={outcome === "water" ? "drop" : "fence"} size={28} /></span>
@@ -238,53 +240,161 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   );
 }
 
+/** Arrow points where the wind blows as seen by the camera, the loop of the scene turns it. */
+function WindSock({ speed }: { speed: number }) {
+  const { t, wind } = useText();
+  return (
+    <div className="wind" role="img" aria-label={t("hud.wind", { v: wind(speed) })}>
+      <svg ref={(el) => void (live.labels.wind = el)} width={30} height={30} viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5l7 9h-4.200V21.500H9.200V11.500H5z" />
+      </svg>
+      <span>{wind(speed)}</span>
+    </div>
+  );
+}
+
+/** Counts the metres to the pin down while the ball is moving, then says how long the shot was. */
+function Counter() {
+  const { t, distance } = useText();
+  const phase = useGame((s) => s.phase);
+  const world = useGame((s) => s.world);
+  const shot = useGame((s) => s.shot);
+  const text = useRef<HTMLElement>(null);
+  const moving = phase === "swing" || phase === "flight";
+  useEffect(() => {
+    if (!moving || !world) return;
+    let raf = 0;
+    const loop = () => {
+      const el = text.current;
+      const now = distance(dist([live.ball.x, live.ball.y], world.hole.pin));
+      if (el && el.textContent !== now) el.textContent = now;
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  }, [moving, world, distance]);
+
+  if (moving)
+    return (
+      <p className="counter">
+        <strong ref={text} /> {t("hud.toPin")}
+      </p>
+    );
+  if (!shot || (phase !== "pause" && phase !== "travel")) return null;
+  return (
+    <p className="counter" role="status">
+      {t("hud.shot")} <strong>{distance(shot.length)}</strong>
+      <i />
+      {shot.left > 0 ? <><strong>{distance(shot.left)}</strong> {t("hud.toPin")}</> : t("hud.inCup")}
+    </p>
+  );
+}
+
+/** All clubs that make sense from here, side by side. The strip slides, the chosen club moves to its middle. */
+function ClubStrip() {
+  const { t, distance } = useText();
+  const club = useGame((s) => s.club);
+  const tip = useGame((s) => s.tip);
+  const lie = useGame((s) => s.lie);
+  const world = useGame((s) => s.world)!;
+  const pick = useGame((s) => s.pickClub);
+  const strip = useRef<HTMLDivElement>(null);
+  const drawn = useRef(false);
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: drawn.current ? "smooth" : "instant" });
+    drawn.current = true;
+  }, [club, lie]);
+  return (
+    <div
+      className="clubs" role="radiogroup" aria-label={t("hud.clubs")} ref={strip}
+      onWheel={(e) => void (strip.current!.scrollLeft += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 0 : e.deltaY)}
+    >
+      {clubChoice(lie).map((id) => {
+        const c = clubById(id);
+        const reach = isPutter(c) ? putterRange(dist([live.ball.x, live.ball.y], world.hole.pin)) : reachOf(c, lie);
+        return (
+          <button
+            key={id} type="button" role="radio" aria-checked={id === club} className="club" onClick={() => pick(id)}
+            aria-label={`${t(`club.${id}`)}, ${distance(reach)}${id === tip ? `, ${t("hud.tip")}` : ""}`}
+          >
+            <strong>{c.short}</strong>
+            <span>{distance(reach)}</span>
+            {id === tip && <Icon name="flag" size={12} />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Where the locked direction will take the ball. */
+function wayKey(sway: number, putt: boolean): Key {
+  const off = Math.abs(sway);
+  if (off < 0.1) return "way.straight";
+  if (putt) return sway > 0 ? "way.left" : "way.right";
+  if (sway > 0) return off < 0.4 ? "way.hook" : "way.hookBig";
+  return off < 0.4 ? "way.slice" : "way.sliceBig";
+}
+
 function Controls() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
   const club = useGame((s) => s.club);
   const lie = useGame((s) => s.lie);
+  const sway = useGame((s) => s.sway);
   const world = useGame((s) => s.world)!;
   const round = useGame((s) => s.round)!;
-  const { changeClub, startMeter, cancelMeter } = useGame.getState();
+  const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
-  const share = liePower(c, lie);
-  const reach = isPutter(c) ? putterRange(dist([live.ball.x, live.ball.y], world.hole.pin)) : c.carry * share;
-  const fresh = round.scores.length === 0 && round.strokes < 2;
+  const putt = isPutter(c);
+  const share = Math.round(liePower(c, lie) * 100);
+  const reach = putt
+    ? t("hud.putt", { d: distance(putterRange(dist([live.ball.x, live.ball.y], world.hole.pin))) })
+    : share === 100 ? t("hud.fullShot") : t("hud.lessShot", { n: share });
   const aiming = phase === "aim";
-  const running = phase === "power";
+  const running = phase === "line" || phase === "power";
+  const hint: Key | null = round.scores.length > 0 ? null
+    : aiming && putt ? "hud.hintPutt"
+    : round.strokes > 1 ? null
+    : phase === "line" ? "hud.hintLine" : phase === "power" ? "hud.hintPower"
+    : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
   return (
     <div className={`controls ${aiming || running ? "" : "idle"}`}>
-      {fresh && (aiming || running) && <p className="hint">{t(running ? "hud.hintStop" : "hud.hintAim")}</p>}
-      <Meter />
+      {hint && <p className="hint">{t(hint)}</p>}
+      <div className="slot">{aiming ? <ClubStrip /> : phase === "line" ? <SwayGauge /> : <PowerGauge />}</div>
       <div className="controls-row">
-        {running ? (
-          <button type="button" className="club-panel cancel" onClick={cancelMeter}>
+        {phase === "line" ? (
+          <button type="button" className="club-panel cancel" onClick={cancelStroke} aria-label={t("hud.cancel")}>
             <Icon name="back" />
-            {t("hud.cancel")}
           </button>
         ) : (
-          <div className="club-panel">
-            <button type="button" onClick={() => changeClub(-1)} disabled={!aiming} aria-label={t("hud.prevClub")}>
-              <Icon name="back" />
-            </button>
-            <div className="club-name" aria-live="polite">
-              <strong>{t(`club.${club}`)}</strong>
-              <span>
-                {t(`lie.${SURFACE_KEYS[lie]}` as Key)}, {t(isPutter(c) ? "hud.putt" : "hud.full", { d: distance(reach) })}
-              </span>
-            </div>
-            <button type="button" onClick={() => changeClub(1)} disabled={!aiming} aria-label={t("hud.nextClub")}>
-              <Icon name="next" />
-            </button>
+          <div className="club-panel" aria-live="polite">
+            {phase === "power" ? <strong>{t(wayKey(sway, putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
+            <span>{phase === "power" ? t("hud.locked") : `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}`}</span>
           </div>
         )}
         <button
-          type="button" className={`btn swing ${running ? "stop" : ""}`} disabled={!aiming && !running}
-          onPointerDown={() => running && stopMeter()} onClick={() => aiming && startMeter()}
+          type="button" className={`btn swing ${running ? "stop" : ""} ${phase === "line" ? "long" : ""}`} disabled={!aiming && !running}
+          onPointerDown={() => running && strokeTap()} onClick={() => aiming && startStroke()}
         >
-          {t(running ? "hud.stop" : "hud.swing")}
+          {t(phase === "line" ? "hud.lock" : phase === "power" ? "hud.hit" : "hud.swing")}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Big sign for a hole in one, an albatross or an eagle. Letters jump in one after another. */
+function Feat({ text }: { text: string }) {
+  let n = 0;
+  return (
+    <div className="feat" aria-hidden="true">
+      {text.split(" ").map((word, i) => (
+        <span key={i}>
+          {[...word].map((c, k) => <b key={k} style={{ animationDelay: `${0.12 + n++ * 0.06}s` }}>{c}</b>)}
+        </span>
+      ))}
     </div>
   );
 }
@@ -299,18 +409,22 @@ function HoleResult() {
   const { par } = course.holes[n - 1];
   const key = scoreKey(strokes, par);
   const last = n === course.holes.length;
+  const feat = isFeat(key);
   return (
-    <section className="result" aria-live="polite">
-      <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
-      <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
-      <div className="result-progress">
-        <progress className="bar" value={n} max={course.holes.length} aria-label={t("home.progress", { n, total: course.holes.length })} />
-        <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
-      </div>
-      <button type="button" className="btn wide" onClick={next}>
-        {t(last ? "result.finish" : "result.next")}
-      </button>
-    </section>
+    <>
+      {feat && <Feat text={t(`score.${key}`)} />}
+      <section className="result" aria-live="polite">
+        <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
+        <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
+        <div className="result-progress">
+          <progress className="bar" value={n} max={course.holes.length} aria-label={t("home.progress", { n, total: course.holes.length })} />
+          <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
+        </div>
+        <button type="button" className="btn wide" onClick={next}>
+          {t(last ? "result.finish" : "result.next")}
+        </button>
+      </section>
+    </>
   );
 }
 

@@ -10,7 +10,7 @@ export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole"
   | "turf" | "bunker" | "path" | "leaves" | "splash"
-  | "step" | "motor" | "birds" | "tick" | "good" | "poor";
+  | "step" | "motor" | "birds" | "tick" | "good" | "poor" | "triumph" | "applause";
 
 /** Frequency in Hz, time to fall to a third in milliseconds, loudness. */
 type Mode = [hz: number, ms: number, gain: number];
@@ -117,6 +117,8 @@ class Tape {
 /** Tones of the plastic cup: the first is the air inside, the rest its wall. */
 const CUP: Mode[] = [[640, 24, 1], [1180, 17, 0.8], [1930, 13, 0.7], [2870, 9, 0.5], [4350, 6, 0.3]];
 const shift = (modes: Mode[], f: number, ms = 1): Mode[] => modes.map(([hz, t, g]) => [hz * f, t * ms, g]);
+/** A horn: many overtones that die away one after another. */
+const horn = (hz: number, ms: number): Mode[] => [1, 2, 3, 4, 5, 6].map((k): Mode => [hz * k, ms / (0.7 + k * 0.3), [1, 0.8, 0.62, 0.36, 0.2, 0.1][k - 1]]);
 const bar = (hz: number): Mode[] => [[hz, 190, 1], [hz * 3.98, 48, 0.24], [hz * 9.2, 14, 0.09]];
 
 const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () => number) => Float32Array<ArrayBuffer>> = {
@@ -293,6 +295,27 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     const t = tape(1.0);
     [392, 329.63].forEach((f, i) => t.ring(bar(f), i * 0.17, 1, 0.001));
     return t.done();
+  },
+  /** Ta-ta-ta-taa: three short notes and a long chord on top. */
+  triumph(tape) {
+    const t = tape(3.2);
+    [0, 0.16, 0.32].forEach((at) => t.ring(horn(392, 90), at, 0.7, 0.003));
+    [523.25, 659.25, 783.99].forEach((f) => t.ring(horn(f, 620), 0.5, 0.55, 0.003));
+    [523.25, 783.99, 1046.5].forEach((f) => t.ring(bar(f), 0.5, 0.3, 0.001));
+    [587.33, 698.46, 880].forEach((f) => t.ring(horn(f, 160), 1.06, 0.36, 0.003));
+    [523.25, 659.25, 783.99, 1046.5].forEach((f) => t.ring(horn(f, 900), 1.32, 0.5, 0.003));
+    return t.done(1.3);
+  },
+  /** A small crowd: every clap is a short puff of air between two palms. */
+  applause(tape, random) {
+    const t = tape(3.4);
+    for (let i = 0; i < 230; i++) {
+      const at = 0.05 + random() * 3.1;
+      const loud = Math.min(1, at / 0.5) * Math.min(1, (3.3 - at) / 1.5) * (0.25 + 0.75 * random());
+      const tone = 700 + random() * 900;
+      t.hiss(at, 0.0008, 5 + random() * 6, tone * 0.6, tone * 2.6, 0.5 * loud);
+    }
+    return t.done(1.6);
   },
 };
 

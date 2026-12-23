@@ -3,14 +3,17 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { live } from "@/game/live";
+import { clamp } from "@/game/geom";
+import { live, swayNow } from "@/game/live";
 import { C } from "@/game/palette";
 import { useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
 
 const DOTS = 24;
+/** A putt shows only its beginning: this share of the way, at least and at most so many metres. The rest has to be read. */
+const PUTT = { share: 0.38, min: 0.8, max: 3 };
 
-/** Dotted path of the coming shot and a ring where the ball should land. */
+/** Dotted path of the coming shot and a ring where the ball should land. While the line swings, all of it swings. */
 export function Guide({ terrain }: { terrain: Terrain }) {
   const ring = useRef<THREE.Group>(null);
   const kit = useMemo(() => {
@@ -36,8 +39,10 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const o = useMemo(() => new THREE.Object3D(), []);
 
   useFrame(({ clock }) => {
-    const { phase, guide, overview } = useGame.getState();
-    const show = (phase === "aim" || phase === "power") && !!guide && !live.still;
+    const { phase, guide: still, overview, look } = useGame.getState();
+    const show = (phase === "aim" || phase === "line" || phase === "power") && !!still && !live.still;
+    const guide = show && phase === "line" ? look(swayNow()) : still;
+    if (guide && phase === "line" && live.landing) live.landing = guide.land;
     kit.dots.visible = show;
     if (ring.current) ring.current.visible = show && !!live.landing;
     if (!show || !guide) return;
@@ -51,7 +56,8 @@ export function Guide({ terrain }: { terrain: Terrain }) {
       total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
       sums.push(total);
     }
-    const count = putt ? Math.min(DOTS, Math.max(5, Math.round(total / 0.45))) : DOTS - 5;
+    if (putt) total = Math.min(total, clamp(total * PUTT.share, PUTT.min, PUTT.max));
+    const count = putt ? Math.min(DOTS, Math.max(4, Math.round(total / 0.28))) : DOTS - 5;
     const gap = total / count;
     const drift = (clock.elapsedTime * 0.7) % 1;
     let j = 1;

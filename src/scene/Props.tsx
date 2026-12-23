@@ -236,22 +236,28 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
   const dot = useRef<THREE.Mesh>(null);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, dt) => {
     if (!cloth.current || !pole.current) return;
     const t = clock.elapsedTime;
     const age = nowSeconds() - live.knock.at;
     const shiver = age < 2.2 ? live.knock.power * Math.exp(-2.6 * age) : 0;
+    const { speed, to } = world.wind;
     const p = cloth.current.geometry.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i);
-      p.setZ(i, (Math.sin(u * 4.2 - t * 4.4) * 0.12 + Math.sin(u * 7 - age * 34) * shiver * 0.9) * u);
+      p.setZ(i, (Math.sin(u * 4.2 - t * (3 + speed * 0.9)) * 0.12 + Math.sin(u * 7 - age * 34) * shiver * 0.9) * u);
     }
     p.needsUpdate = true;
-    cloth.current.rotation.y = 0.5 + Math.sin(t * 0.5) * 0.25;
+    // The cloth streams with the wind, in a calm it only swings lazily.
+    cloth.current.rotation.y = to + Math.sin(t * (0.5 + speed * 0.12)) * (0.1 + 0.3 / (1 + speed));
     pole.current.rotation.set(Math.sin(age * 41) * shiver * 0.16, 0, Math.cos(age * 37) * shiver * 0.13);
     // Seen from far away the flag grows, otherwise nobody would find it on a phone.
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - h);
-    pole.current.scale.setScalar(d < 15 ? Math.max(0.6, d / 15) : Math.min(3.2, Math.max(1, d / 62)));
+    const { sim } = live;
+    const size = d < 15 ? Math.max(0.6, d / 15) : Math.min(3.2, Math.max(1, d / 62));
+    // Up close it is kept short, but never while a ball could seem to fly through the missing part.
+    const now = pole.current.scale.x;
+    pole.current.scale.setScalar(now + (Math.max(size, sim && !sim.rolling ? 1 : 0) - now) * (1 - Math.exp(-9 * Math.min(dt, 0.1))));
     if (dot.current) dot.current.visible = d > 26;
   });
 

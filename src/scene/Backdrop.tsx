@@ -6,7 +6,6 @@ import * as THREE from "three";
 import type { CourseData } from "@/game/course/types";
 import { clamp } from "@/game/geom";
 import { live } from "@/game/live";
-import { C } from "@/game/palette";
 import { BALL_RADIUS } from "@/game/physics";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
@@ -16,6 +15,7 @@ import { HoleWorld } from "@/game/world";
 import { Cart } from "./Cart";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { Scenery, Stage } from "./GameCanvas";
+import { golfBall } from "./golfball";
 import { Golfer } from "./golfer/Golfer";
 import { strikeDelay } from "./golfer/pose";
 
@@ -52,7 +52,7 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
       x: at[0] + Math.cos(view) * deep - Math.sin(view) * left, y: at[1] + Math.sin(view) * deep + Math.cos(view) * left,
       yaw: view + turn, speed: 0, steer: 0, roll: 0,
     };
-    return { at, yaw, view, golfer, cart, delay: strikeDelay(club, POWER) };
+    return { at, yaw, view, golfer, cart, delay: strikeDelay(club, POWER), ball: golfBall() };
   }, [world]);
   const frames = useRef(0);
   const began = useRef(0);
@@ -105,10 +105,7 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
       <Scenery world={world} terrain={terrain} />
       <Golfer state={kit.golfer} cart={kit.cart} height={terrain.heightAt} />
       <Cart state={kit.cart} height={terrain.heightAt} />
-      <mesh ref={ball}>
-        <icosahedronGeometry args={[1, 3]} />
-        <meshLambertMaterial color={C.white} emissive={C.white} emissiveIntensity={0.28} />
-      </mesh>
+      <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
     </>
   );
 }

@@ -12,6 +12,7 @@ import {
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { Surf, type SurfId } from "./surface.ts";
+import { CALM, type Wind } from "./weather.ts";
 
 /** Playable margin around the hole line. Anything beyond is out of bounds. */
 export const PLAY_MARGIN = 85;
@@ -59,6 +60,8 @@ export class HoleWorld {
   readonly house: House | null;
   /** Where the cart waits next to the tee and next to the green. */
   readonly parking: { tee: Vec2; green: Vec2 };
+  /** Set by the round that is being played. */
+  wind: Wind = CALM;
 
   private readonly w: number;
   private readonly h: number;
@@ -645,7 +648,7 @@ export class HoleWorld {
           // Next to a green the bank is short and steep, so that the green itself stays level.
           bank = Math.min(bank, 2 + (BANK - 2) * smoothstep(Math.max(0, d) / 8));
           const top =
-            s.gz + (x - s.cx) * s.gx + (y - s.cy) * s.gy + 0.13 * noise2(x / 9, y / 9, this.seed + 2);
+            s.gz + (x - s.cx) * s.gx + (y - s.cy) * s.gy + 0.17 * noise2(x / 9, y / 9, this.seed + 2);
           h += (top - h) * smoothstep(1 - Math.max(0, d) / 8);
         }
       } else if (s.area.k === "tee") {
@@ -686,13 +689,13 @@ export class HoleWorld {
       }
       s.level = (low === Infinity ? this.base(cx, cy) : low) - 0.45;
     } else if (area.k === "green") {
-      // A gentle tilt, mostly falling towards the side the ball comes from.
+      // A tilt that has to be read, mostly falling towards the side the ball comes from.
       const rand = rng(Math.round(cx * 13 + cy * 7) + this.seed);
       const l = this.hole.line;
       const own = inArea(this.hole.pin[0], this.hole.pin[1], area.r);
       const a = own ? Math.atan2(cy - l[l.length - 2][1], cx - l[l.length - 2][0]) : rand() * 6.28;
       const dir = a + (rand() - 0.5) * 1.8;
-      const tilt = 0.012 + rand() * 0.012;
+      const tilt = 0.014 + rand() * 0.014;
       s.gx = Math.cos(dir) * tilt;
       s.gy = Math.sin(dir) * tilt;
       s.gz = this.base(cx, cy) + 0.45;
