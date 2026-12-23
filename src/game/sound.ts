@@ -1,6 +1,6 @@
 /** Plays the effects. Where they come from, a file or synth.ts, makes no difference here. */
 import { useSettings } from "@/lib/settings";
-import type { ClubId } from "./clubs";
+import { clubById, type ClubId, type ClubKind } from "./clubs";
 import { clamp } from "./geom";
 import { RECORDINGS } from "./recordings";
 import { Surf, type SurfId } from "./surface";
@@ -133,7 +133,7 @@ function start(): void {
   place = { birds: birds.g, motor: motor.g, pace: motor.src.playbackRate };
 }
 
-const HITS: Record<ClubId, SoundName> = { driver: "driver", iron3: "iron", iron5: "iron", iron7: "iron", iron9: "wedge", pw: "wedge", sw: "wedge", putter: "putter" };
+const HITS: Record<ClubKind, SoundName> = { wood: "driver", iron: "iron", wedge: "wedge", putter: "putter" };
 
 export const sound = {
   tick: () => play("tick", { gain: 0.16 }),
@@ -141,7 +141,7 @@ export const sound = {
   /** The club through the air, loudest just before it meets the ball. */
   swing(club: ClubId, power: number, impactIn: number) {
     if (club === "putter" || power < 0.25) return;
-    const rate = (club === "driver" ? 1.05 : 0.95) + power * 0.25;
+    const rate = (clubById(club).kind === "wood" ? 1.05 : 0.95) + power * 0.25;
     play("swing", { gain: 0.1 + 0.3 * power * power, rate, at: impactIn - 0.2 / rate });
   },
 
@@ -149,8 +149,9 @@ export const sound = {
     if (club === "putter") return play("putter", { gain: 0.2 + 0.4 * power, top: 3500 + 9000 * power });
     const how = { gain: 0.34 + 0.6 * power, top: 4500 + 15000 * power };
     if (lie === Surf.Bunker) return play("sand", how);
-    // Long irons ring a little lower than short ones.
-    play(HITS[club], { ...how, rate: club === "iron3" ? 0.95 : club === "iron7" ? 1.05 : club === "sw" ? 0.94 : 1 });
+    // Long irons ring a little lower than short ones, the solid heads of fairway woods lower than the driver.
+    const { kind, loft } = clubById(club);
+    play(HITS[kind], { ...how, rate: kind === "iron" ? 0.95 + (loft - 26) * 0.008 : kind === "wedge" ? 1.02 - (loft - 45) * 0.006 : club === "driver" ? 1 : 0.9 });
   },
 
   land(surface: SurfId, speed: number) {
@@ -190,4 +191,11 @@ export const sound = {
   },
 
   fanfare: (good: boolean) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: 0.2 }),
+
+  /** For a hole in one, an albatross or an eagle: horns and people clapping. */
+  triumph() {
+    play("triumph", { gain: 0.42, at: 0.1 });
+    play("applause", { gain: 0.5, at: 0.35 });
+    play("applause", { gain: 0.34, at: 1.9 });
+  },
 };

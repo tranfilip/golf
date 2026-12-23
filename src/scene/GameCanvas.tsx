@@ -20,6 +20,7 @@ import { Guide } from "./Guide";
 import { Life } from "./Life";
 import { Clouds, Flag, Props } from "./Props";
 import { SUN } from "./shadow";
+import { Slopes } from "./Slopes";
 import { Trees } from "./Trees";
 
 /** Warm low sun. Shadows of the hole are drawn once and then reused. */
@@ -137,7 +138,7 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
   );
 }
 
-const PLAYING: readonly Phase[] = ["aim", "power", "swing", "flight"];
+const PLAYING: readonly Phase[] = ["aim", "line", "power", "swing", "flight"];
 const watched = () => (PLAYING.includes(useGame.getState().phase) ? live.golfer : null);
 
 export function GameCanvas({ paused }: { paused: boolean }) {
@@ -151,6 +152,7 @@ export function GameCanvas({ paused }: { paused: boolean }) {
           <Golfer state={live.golfer} cart={live.cart} height={terrain.heightAt} />
           <Cart state={live.cart} height={terrain.heightAt} watched={watched} />
           <Guide terrain={terrain} />
+          <Slopes world={world} terrain={terrain} />
           <Ball />
           <Effects />
           <Director world={world} terrain={terrain} />

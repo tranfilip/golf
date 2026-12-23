@@ -1,0 +1,84 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { clamp, hash2 } from "@/game/geom";
+import { live } from "@/game/live";
+import { useGame } from "@/game/store";
+import { Surf } from "@/game/surface";
+import type { Terrain } from "@/game/terrain";
+import type { HoleWorld } from "@/game/world";
+
+const MARKS = 200;
+type Mark = { x: number; y: number; z: number; yaw: number; steep: number; at: number };
+
+/**
+ * Small arrowheads on the green that slide downhill while the player lines up a putt. The steeper the place, the
+ * larger and quicker they are. They tell which way the green falls, how much the ball will turn is up to the player.
+ */
+export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
+  const mesh = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute([0.6, 0, 0, -0.4, 0, -0.42, -0.14, 0, 0, -0.14, 0, 0, -0.4, 0, 0.42, 0.6, 0, 0], 3));
+    const mat = new THREE.MeshBasicMaterial({ color: "#74b545", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const m = new THREE.InstancedMesh(geo, mat, MARKS);
+    m.frustumCulled = false;
+    m.visible = false;
+    return m;
+  }, []);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      mesh.dispose();
+    },
+    [mesh],
+  );
+  const marks = useRef<{ key: string; list: Mark[] }>({ key: "", list: [] });
+  const o = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame(({ clock }) => {
+    const { phase, club } = useGame.getState();
+    mesh.visible = club === "putter" && (phase === "aim" || phase === "line" || phase === "power") && !live.still;
+    if (!mesh.visible) return;
+    const { x, y } = live.ball;
+    const key = `${world.hole.n} ${x.toFixed(2)} ${y.toFixed(2)}`;
+    if (marks.current.key !== key) marks.current = { key, list: lay(world, terrain, x, y) };
+    const { list } = marks.current;
+    mesh.count = list.length;
+    list.forEach((m, i) => {
+      const k = (clock.elapsedTime * (0.25 + m.steep * 9) + m.at) % 1;
+      const s = (k - 0.5) * 0.5;
+      o.position.set(m.x + Math.cos(m.yaw) * s, m.z, -m.y - Math.sin(m.yaw) * s);
+      o.rotation.y = m.yaw;
+      o.scale.setScalar(clamp(m.steep * 6.5, 0.05, 0.36) * Math.min(1, 4 * k, 4 * (1 - k)));
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
+}
+
+/** Places along the way from the ball to the hole. */
+function lay(world: HoleWorld, terrain: Terrain, x: number, y: number): Mark[] {
+  const [px, py] = world.hole.pin;
+  const far = Math.hypot(px - x, py - y);
+  const way = Math.atan2(py - y, px - x);
+  const gap = Math.max(0.75, far / 17);
+  const wide = clamp(far * 0.22, 1.4, 3);
+  const out: Mark[] = [];
+  for (let f = -gap; f < far + 1.6; f += gap)
+    for (let s = -wide; s <= wide; s += gap) {
+      const [i, j] = [Math.round(f / gap), Math.round(s / gap)];
+      const [a, b] = [f + (hash2(i, j, 3) - 0.5) * gap * 0.6, s + (hash2(i, j, 4) - 0.5) * gap * 0.6];
+      const mx = x + Math.cos(way) * a - Math.sin(way) * b;
+      const my = y + Math.sin(way) * a + Math.cos(way) * b;
+      if (out.length >= MARKS || world.surfaceAt(mx, my) !== Surf.Green || Math.hypot(mx - px, my - py) < 0.35) continue;
+      const [sx, sy] = world.slope(mx, my);
+      const steep = Math.hypot(sx, sy);
+      if (steep > 0.004) out.push({ x: mx, y: my, z: terrain.heightAt(mx, my) + 0.025, yaw: Math.atan2(-sy, -sx), steep, at: hash2(i, j, 5) });
+    }
+  return out;
+}

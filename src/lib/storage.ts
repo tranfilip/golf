@@ -66,6 +66,7 @@ export function loadRound(courseId: string, holes: number): Round | null {
     r.scores.length < holes &&
     r.scores.every((s) => Number.isInteger(s) && s > 0) &&
     Number.isInteger(r.strokes) &&
+    (r.seed === undefined || Number.isInteger(r.seed)) &&
     (r.ball === null || (Array.isArray(r.ball) && r.ball.length === 2 && r.ball.every(Number.isFinite)));
   return ok ? r : null;
 }

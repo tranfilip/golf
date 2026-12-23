@@ -1,6 +1,7 @@
 /** Values that change every frame. They stay out of React state on purpose. */
 import type { BallSim, Fate, Launch } from "./physics";
 import type { Vec2 } from "./geom";
+import { powerAt, swayAt, type Rhythm } from "./stroke";
 import type { CartState, GolferState, Trip } from "./trip";
 
 export const live = {
@@ -15,7 +16,9 @@ export const live = {
   swungAt: 0,
   /** Direction of the last shot, the camera follows it. */
   heading: 0,
-  meterStart: 0,
+  /** Moment when the line begins to swing, later the moment when the gauge begins to fill. May lie in the future. */
+  strokeStart: 0,
+  rhythm: { sway: 1, rise: 1, side: 1 } as Rhythm,
   /** Extra zoom-out from vertical dragging, 0 to 1. */
   lift: 0,
   /** Time when the current phase began, in seconds. */
@@ -26,7 +29,7 @@ export const live = {
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   landing: null as Vec2 | null,
-  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null },
+  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null },
   golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 } as GolferState,
   cart: { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 } as CartState,
   trip: null as Trip | null,
@@ -36,13 +39,8 @@ export const live = {
   knock: { power: 0, at: -10 },
 };
 
-/** Seconds the meter needs from empty to full. */
-export const METER_RISE = 1.15;
-
-/** Meter reading at a given moment: runs up and down between 0 and 1. */
-export function meterAt(now: number, slow: boolean): number {
-  const t = Math.max(0, now - live.meterStart) / (METER_RISE * (slow ? 1.35 : 1));
-  const phase = t % 2;
-  return phase < 1 ? phase : 2 - phase;
-}
+/** Where the aiming line is right now. */
+export const swayNow = () => swayAt(nowSeconds() - live.strokeStart, live.rhythm);
+/** What the power gauge shows right now. */
+export const powerNow = () => powerAt(nowSeconds() - live.strokeStart, live.rhythm);
 export const nowSeconds = () => performance.now() / 1000;

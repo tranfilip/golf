@@ -7,6 +7,7 @@ import en from "./en.json";
 export type Key = keyof typeof cs;
 const TEXTS: Record<Lang, Record<Key, string>> = { cs, en };
 const YARDS = 1.0936133;
+const MPH = 2.2369363;
 
 type Params = Record<string, string | number>;
 
@@ -36,6 +37,7 @@ export function useText() {
         return translate(lang, `${base}.${form === "one" || form === "few" ? form : "other"}`, { n });
       },
       distance: (metres: number) => formatDistance(metres, units, lang),
+      wind: (speed: number) => (units === "yd" ? `${Math.round(speed * MPH)} mph` : `${Math.round(speed)} m/s`),
     };
   }, [lang, units]);
 }

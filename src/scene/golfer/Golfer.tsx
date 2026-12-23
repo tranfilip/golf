@@ -8,7 +8,7 @@ import { gripOf } from "@/game/trip";
 import { brightMaterial } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { BONES, golferGeometry } from "./body";
-import { applyPose, blend, copy, poseOf, type Pose } from "./pose";
+import { applyPose, blend, copy, poseOf, twirl, type Pose } from "./pose";
 
 /** The golfer. Reads his state every frame and glides from pose to pose. */
 export function Golfer({ state, cart, height }: { state: GolferState; cart: CartState; height(x: number, y: number): number }) {
@@ -45,7 +45,7 @@ export function Golfer({ state, cart, height }: { state: GolferState; cart: Cart
     const goal = poseOf(g, now, cart.steer);
     // Strokes follow the clock exactly, everything else is smoothed.
     const direct = g.act === "swing" || (g.act === "address" && g.back > 0 && rig.act === "address");
-    const rate = g.act === "walk" || g.act === "ride" ? 16 : g.act === "climb" ? 18 : 11;
+    const rate = g.act === "walk" || g.act === "ride" ? 16 : g.act === "climb" || g.act === "triumph" ? 18 : 11;
     if (!rig.pose) rig.pose = copy(goal);
     else blend(rig.pose, goal, direct ? 1 : 1 - Math.exp(-rate * Math.min(rawDt, 0.05)));
     if (g.act === "address" && g.back > 0) rig.act = "address";
@@ -55,7 +55,7 @@ export function Golfer({ state, cart, height }: { state: GolferState; cart: Cart
     applyPose(rig.bones, rig.pose, gripOf(g.club), g.armed !== false, blink);
     const ground = height(g.x, g.y);
     rig.root.position.set(g.x, ground + (g.up ?? 0), -g.y);
-    rig.root.rotation.y = g.face + Math.PI / 2;
+    rig.root.rotation.y = g.face + Math.PI / 2 + (g.act === "triumph" ? twirl(g.t) : 0);
     pressAt(rig.shadow, g.x, g.y, height);
   });
 

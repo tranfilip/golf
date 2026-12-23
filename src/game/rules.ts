@@ -1,8 +1,10 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
-import { CLUBS, clubById, isPutter, liePower, putterRange, runOut, suggestClub, type Club, type ClubId } from "./clubs.ts";
-import { dist, lineLength, pointOnLine, projectOnLine, type Vec2 } from "./geom.ts";
+import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf, suggestClub, type Club, type ClubId } from "./clubs.ts";
+import { dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
 import { launch, type BallSim, type Launch } from "./physics.ts";
+import { lengthOf, overswing } from "./stroke.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
+import { windFor, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type Round = {
@@ -14,9 +16,14 @@ export type Round = {
   strokes: number;
   /** Ball position on the hole being played, null on the tee. */
   ball: Vec2 | null;
+  /** Decides the weather of the whole round. Rounds saved before there was any wind do not have it. */
+  seed?: number;
 };
 
-export const newRound = (courseId: string): Round => ({ v: 1, courseId, scores: [], strokes: 0, ball: null });
+export const newRound = (courseId: string, seed = Math.floor(Math.random() * 1e6)): Round => ({ v: 1, courseId, scores: [], strokes: 0, ball: null, seed });
+
+/** Wind on the hole that is being played. */
+export const roundWind = (r: Round): Wind => windFor(r.seed ?? stringSeed(r.courseId) % 1e6, r.scores.length);
 
 export type Outcome = "holed" | "rest" | "water" | "out";
 
@@ -52,18 +59,18 @@ export function scoreKey(strokes: number, par: number): ScoreKey {
 export const toPar = (scores: readonly number[], pars: readonly number[]) =>
   scores.reduce((sum, s, i) => sum + s - pars[i], 0);
 
+/** Results that deserve more than a dance: an ace and anything at least two under par. */
+export const isFeat = (key: ScoreKey) => key === "ace" || key === "albatross" || key === "eagle";
+
 /** Plus sign for scores over par, "E" for level. */
 export const formatToPar = (d: number) => (d === 0 ? "E" : d > 0 ? `+${d}` : `−${-d}`);
 
 // ---- caddie ----------------------------------------------------------------
 
-export const reachOf = (club: Club, lie: SurfId) => (club.carry + runOut(club)) * liePower(club, lie);
-
 /** Point the player probably wants to hit: the pin, or a safe spot down the fairway. */
 export function suggestTarget(world: HoleWorld, ball: Vec2, lie: SurfId): Vec2 {
   const pin = world.hole.pin;
-  const longest = CLUBS[lie === Surf.Tee ? 0 : 1];
-  const max = reachOf(longest, lie);
+  const max = Math.max(...clubChoice(lie).map((id) => reachOf(clubById(id), lie)));
   if (dist(ball, pin) <= max * 1.02) return pin;
   const line = world.hole.line;
   const total = lineLength(line);
@@ -93,24 +100,44 @@ export function advise(world: HoleWorld, ball: Vec2, lie: SurfId): Advice {
   return { target, yaw, club: suggestClub(dist(ball, target), lie) };
 }
 
-/** Meter reading (0 to 1) that covers the distance to the target, 1 when the club is too short. */
-export function targetPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club, target: Vec2): number {
+/**
+ * Gauge reading (0 to 1) that covers the distance to the target, 1 when the club is too short. It counts with level
+ * ground and still air. Slope and wind are up to the player.
+ */
+export function targetPower(ball: Vec2, lie: SurfId, club: Club, target: Vec2, pin: Vec2): number {
   const d = dist(ball, target);
-  if (isPutter(club)) {
-    // Uphill costs length, downhill gives it back; a little extra carries the ball to the cup.
-    const climb = world.height(target[0], target[1]) - world.height(ball[0], ball[1]);
-    const need = d + 0.35 + (climb * 9.81 * 5) / 7 / SURFACES[Surf.Green].roll;
-    return Math.min(1, Math.max(0.04, need / putterRange(dist(ball, world.hole.pin))));
-  }
+  // A putt needs a little extra to reach the cup with some life in it.
+  if (isPutter(club)) return Math.min(1, Math.max(0.04, (d + 0.35) / putterRange(dist(ball, pin))));
   return Math.min(1, Math.max(0.05, d / reachOf(club, lie)));
 }
 
-/** Turns a stopped meter into a launch. `luck` is a random number from -1 to 1. */
-export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId, yaw: number, power: number, luck = 0): Launch {
+/** Random part of a stroke, every number from -1 to 1. */
+export type Luck = { side: number; length: number; kick: number };
+export const NO_LUCK: Luck = { side: 0, length: 0, kick: 0 };
+export const rollLuck = (random: () => number = Math.random): Luck => ({ side: random() * 2 - 1, length: random() * 2 - 1, kick: random() * 2 - 1 });
+
+const RAD = Math.PI / 180;
+
+/**
+ * Turns what the player did into a launch.
+ *
+ * @param sway   where the aiming line was stopped, 1 is the far left (hook), −1 the far right (slice)
+ * @param power  reading of the gauge, above 1 it is an overswing
+ */
+export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId, yaw: number, power: number, sway = 0, luck = NO_LUCK): Launch {
   const club = clubById(clubId);
-  if (isPutter(club)) return launch(club, yaw, power * putterRange(dist(ball, world.hole.pin)));
-  const spray = (SURFACES[lie].spray * Math.PI) / 180;
-  // The same roll of the dice decides direction and, less visibly, length.
-  const length = 1 + 0.35 * spray * Math.sin(luck * 7);
-  return launch(club, yaw + luck * spray, power * length * liePower(club, lie));
+  const over = overswing(power);
+  if (isPutter(club)) {
+    const off = sway * (1 + 1.5 * over) * club.push + luck.side * club.spread;
+    return launch(club, yaw + off * RAD, power * putterRange(dist(ball, world.hole.pin)));
+  }
+  const { spray } = SURFACES[lie];
+  // An easy swing is under better control, a wild one multiplies whatever was wrong and adds some of its own.
+  const err = sway * (1 + 3 * over) + luck.side * 0.5 * over;
+  const wide = club.spread * spray * (0.7 + 0.3 * Math.min(1, power));
+  // A path is hard: the club bounces and the ball jumps off somewhere.
+  const kick = lie === Surf.Path ? luck.kick : 0;
+  const off = err * club.push + luck.side * wide + kick * 6;
+  const length = lengthOf(power) * (1 + 0.016 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
+  return launch(club, yaw + off * RAD, length * liePower(club, lie), err * club.curve);
 }

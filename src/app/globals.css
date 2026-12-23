@@ -193,10 +193,22 @@ a { color: inherit; }
 .hole-par span { font-weight: 700; color: var(--ink-soft); margin-left: 4px; }
 .hole-now { font-size: 14px; line-height: 1.2; margin-top: 2px; white-space: nowrap; }
 .hole-now b { margin-left: 8px; }
-.hud-nav { display: flex; gap: 8px; }
+.hud-nav { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 160px; flex: none; }
+
+/* The arrow shows where the wind blows, turned with the camera. */
+.wind { display: flex; align-items: center; gap: 5px; height: 42px; padding: 0 12px 0 7px; border-radius: var(--r-btn); background: var(--ink); color: var(--white); font: 800 20px/1 var(--head); white-space: nowrap; }
+.wind path { fill: var(--yellow); }
+
+.counter {
+  position: absolute; top: calc(var(--top) + 108px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: baseline; gap: 6px; width: max-content; max-width: calc(100% - 24px); padding: 8px 15px 10px;
+  border-radius: 12px; background: var(--ink); color: var(--white); font: 700 19px/1 var(--head); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.counter strong { font-weight: 800; font-size: 28px; }
+.counter i { align-self: center; width: 5px; height: 5px; margin: 0 4px; border-radius: 50%; background: var(--yellow); }
 
 .toast {
-  position: absolute; top: calc(var(--top) + 72px); left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(var(--top) + 164px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(360px, calc(100% - 24px));
   padding: 12px 18px 13px 12px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line);
 }
@@ -214,27 +226,48 @@ a { color: inherit; }
 }
 .controls.idle .controls-row { visibility: hidden; }
 /* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
-.controls.idle .meter { opacity: 0; transition: opacity 0.3s 0.9s; }
-.hint { width: max-content; max-width: 100%; margin: 0 auto 28px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
+.controls.idle .slot { opacity: 0; transition: opacity 0.3s 0.9s; }
+.hint { width: max-content; max-width: 100%; margin: 0 auto 32px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
 
-.meter { position: relative; padding: 5px; border-radius: 12px; background: var(--ink); }
-.meter-track { position: relative; height: 20px; border-radius: 8px; background: #3b544d; overflow: hidden; }
-.meter.running .meter-track { height: 28px; }
-.meter-fill { position: absolute; inset: 0; background: var(--yellow); transform: translateX(-100%); }
-.meter-track i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
-.meter-mark { position: absolute; top: 2px; bottom: 2px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--white); left: 50%; }
-.meter { --inset: 5px; }
-.meter-mark .icon { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--white); color: var(--red); }
+/* Clubs, or one of the two gauges. All of them are equally high, so nothing jumps between the taps. */
+.slot { display: grid; align-items: end; height: 56px; }
+.clubs { display: flex; gap: 6px; padding-bottom: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
+.clubs::-webkit-scrollbar { display: none; }
+.club { position: relative; flex: none; min-width: 61px; height: 52px; padding: 0 7px 2px; border-radius: 12px; background: var(--white); box-shadow: 0 3px 0 var(--line); text-align: center; touch-action: pan-x; }
+.club strong { display: block; font: 800 22px/1 var(--head); }
+.club span { display: block; margin-top: 3px; font: 700 14.5px/1 var(--head); color: var(--ink-soft); white-space: nowrap; }
+.club .icon { position: absolute; top: 3px; right: 3px; color: var(--red); }
+.club[aria-checked="true"] { background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-edge); }
+.club[aria-checked="true"] span { color: var(--ink); }
+.club:focus-visible { outline-offset: -3px; }
+
+.gauge { position: relative; padding: 5px; border-radius: 12px; background: var(--ink); }
+.gauge-track { position: relative; height: 38px; border-radius: 8px; overflow: hidden; background: var(--sand); }
+.gauge-track i { position: absolute; top: 0; bottom: 0; }
+.gauge-track b { position: absolute; top: 50%; transform: translate(-50%, -50%); font: 800 16px/1 var(--head); white-space: nowrap; }
+.gauge.sway .fair { left: 42%; width: 16%; background: var(--grass); }
+.gauge.sway .edge { width: 17%; background: var(--red); }
+.gauge.sway .left { left: 0; }
+.gauge.sway .right { right: 0; }
+.gauge.sway .at-left { left: 29.5%; }
+.gauge.sway .at-right { left: 70.5%; }
+.gauge.power .light { left: 0; background: var(--sand); }
+.gauge.power .full { background: var(--grass); }
+.gauge.power .over { background: var(--red); }
+.gauge.power b:last-child { color: var(--white); }
+.gauge-fill { position: absolute; top: 0; bottom: 0; left: 0; background: rgb(23 50 44 / 0.2); }
+.gauge-rail { position: absolute; inset: 0 5px; }
+.gauge-needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; border: 2px solid var(--ink); border-radius: 4px; background: var(--white); }
+.gauge-mark { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; background: var(--ink); }
+.gauge-mark .icon { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--white); color: var(--red); }
 
 .controls-row { display: flex; gap: 10px; margin-top: 10px; }
-.club-panel { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); height: 64px; }
-.club-panel > button { display: grid; place-items: center; width: 46px; height: 64px; flex: none; touch-action: manipulation; }
-.club-panel > button:disabled { color: #9db1a7; }
-.club-name { flex: 1; min-width: 0; text-align: center; }
-.club-name strong { display: block; font: 800 23px/1 var(--head); white-space: nowrap; }
-.club-name span { display: block; margin-top: 4px; font-size: 13.5px; line-height: 1.1; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.club-panel.cancel { justify-content: center; gap: 8px; font: 700 20px/1 var(--head); }
-.swing { min-width: 118px; height: 64px; font-size: 28px; border-radius: var(--r-panel); }
+.club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 4px 0 var(--line); }
+.club-panel strong { font: 800 24px/1 var(--head); white-space: nowrap; }
+.club-panel span { margin-top: 4px; font-size: 14px; line-height: 1.15; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.club-panel.cancel { flex: none; width: 64px; align-items: center; padding: 0; }
+.swing { min-width: 124px; height: 64px; font-size: 28px; border-radius: var(--r-panel); }
+.swing.long { flex: 1; }
 .swing:disabled { background: var(--mist); box-shadow: 0 4px 0 var(--line); }
 
 .credit.on-map { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 9px); font-size: 11px; line-height: 1; padding: 2px 5px 3px; border-radius: 5px; background: var(--white); }
@@ -254,6 +287,15 @@ a { color: inherit; }
   padding: 22px 22px 24px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 5px 0 var(--line);
 }
 .result h2 { font-size: 48px; }
+
+/* Only for a hole in one, an albatross and an eagle: tiles with letters that jump in one by one. */
+.feat { position: absolute; top: calc(var(--top) + 108px); left: 0; right: 0; display: flex; justify-content: center; gap: 0.42em; font: 800 min(9.2vw, 78px)/1 var(--head); text-transform: uppercase; pointer-events: none; }
+.feat span { display: flex; gap: 0.07em; }
+.feat b { display: grid; place-items: center; width: 0.84em; height: 1.16em; padding-bottom: 0.06em; border-radius: 0.14em; background: var(--yellow); box-shadow: 0 0.07em 0 var(--yellow-edge); animation: hop 0.55s backwards, bob 1.6s ease-in-out 1.6s infinite; }
+.feat b:nth-child(3n + 2) { background: var(--white); box-shadow: 0 0.07em 0 var(--line); }
+.feat b:nth-child(3n) { background: var(--red); color: var(--white); box-shadow: 0 0.07em 0 var(--red-edge); }
+@keyframes hop { 0% { transform: translateY(-90vh) rotate(-24deg); } 60% { transform: translateY(0.12em) rotate(5deg); } 80% { transform: translateY(-0.1em) rotate(-2deg); } 100% { transform: none; } }
+@keyframes bob { 50% { transform: translateY(-0.09em); } }
 .result-line { margin-top: 6px; font-size: 17px; }
 .result-progress { display: flex; align-items: center; gap: 14px; margin: 18px 0 20px; font-weight: 700; white-space: nowrap; }
 
@@ -339,16 +381,19 @@ a { color: inherit; }
 /* ---- phone held sideways -------------------------------------------------- */
 
 @media (orientation: landscape) and (max-height: 540px) {
-  .controls { width: auto; left: var(--left); right: var(--right); bottom: calc(var(--bottom) + 6px); transform: none; display: grid; grid-template-columns: 268px 1fr 128px; align-items: end; gap: 14px; }
+  .controls { width: auto; left: var(--left); right: var(--right); bottom: calc(var(--bottom) + 6px); transform: none; display: grid; grid-template-columns: 190px 1fr 128px; align-items: end; gap: 14px; }
   .controls-row { display: contents; }
   .club-panel { grid-column: 1; grid-row: 1; height: 58px; }
-  .club-panel > button { height: 58px; }
-  .meter { grid-column: 2; grid-row: 1; margin-bottom: 8px; }
-  .swing { grid-column: 3; grid-row: 1; height: 58px; min-width: 0; }
+  .club-panel.cancel { justify-self: end; }
+  .slot { grid-column: 2; grid-row: 1; min-width: 0; }
+  .swing { grid-column: 3; grid-row: 1; height: 58px; min-width: 0; padding: 0 8px 2px; }
+  .swing.long { font-size: 21px; }
   .hint { position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 330px; padding: 18px 20px 20px; }
   .credit.on-map { right: 50%; transform: translateX(50%); bottom: calc(var(--bottom) - 8px); }
-  .toast { top: var(--top); }
+  .toast { top: calc(var(--top) + 54px); }
+  .counter { top: var(--top); }
+  .feat { top: calc(var(--top) + 4px); left: var(--left); right: auto; width: calc(100% - 360px); font-size: min(6.2vw, 56px); }
   .round-inner { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 1.5fr); grid-template-rows: auto auto 1fr; gap: 0 20px; max-width: 610px; padding: 14px 16px 18px; }
   .round-inner header { display: block; }
   .big-score { text-align: left; margin-top: 10px; }
@@ -361,4 +406,5 @@ a { color: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .loading-hole span { animation-duration: 3s; }
+  .feat b { animation: none; }
 }

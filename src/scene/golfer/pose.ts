@@ -201,6 +201,16 @@ function ridePose(t: number, speed: number, steer = 0): Pose {
   return p;
 }
 
+/** Joy after an ace or an eagle: two star jumps, a jump with a full turn, two fist pumps. Then all over again. */
+const JOY = { star: 0.72, turn: 0.95, pump: 0.95 };
+const JOY_LOOP = 2 * JOY.star + JOY.turn + JOY.pump;
+const joyAt = (t: number) => t % JOY_LOOP;
+/** Turn of the whole body during the jump in the middle. */
+export function twirl(t: number): number {
+  const k = (joyAt(t) - 2 * JOY.star) / JOY.turn;
+  return k > 0 && k < 1 ? 2 * Math.PI * smoothstep((k - 0.12) / 0.7) : 0;
+}
+
 const LEN: Record<Grip, number> = { driver: 0.918, iron: 0.785, wedge: 0.72, putter: 0.665 };
 
 /** The pose the golfer is heading for. The caller smooths the way there. */
@@ -334,6 +344,41 @@ export function poseOf(g: GolferState, now: number, steer: number): Pose {
       p.dir = arr(new THREE.Vector3(-0.3 - side * 0.35, 0.9, 0.05).normalize());
       p.mouth = [0.2, 0.9, 0];
       p.brow = [0.9, 0.2];
+      return p;
+    }
+    case "triumph": {
+      const t = joyAt(g.t);
+      const p = upright(len);
+      p.mouth = [0, 1, 0];
+      p.brow = [1, 0.25];
+      const stars = 2 * JOY.star;
+      if (t < stars + JOY.turn) {
+        const star = t < stars;
+        const k = star ? (t % JOY.star) / JOY.star : (t - stars) / JOY.turn;
+        // Knees first, then up.
+        const air = Math.sin(Math.PI * clamp((k - 0.16) / 0.68, 0, 1));
+        const crouch = Math.max(0, 1 - Math.abs(k - (k < 0.5 ? 0.06 : 0.94)) / 0.12) * 0.1;
+        const up = air * (star ? 0.36 : 0.46);
+        const wide = star ? air : 0;
+        p.hips = [0, 0.6 - crouch + up, 0];
+        p.chest = [crouch * 2 - 0.05 * air, 0, 0];
+        p.head = [-0.25 * air, 0, 0];
+        p.footL = [0.13 + 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.12 * air, 0.3 + 0.3 * wide, 0.5 * air];
+        p.footR = [-0.13 - 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.16 * air, -0.3 - 0.3 * wide, 0.5 * air];
+        p.handL = [0.32 + 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1];
+        p.handR = p.grip = [-0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1];
+        p.dir = arr(new THREE.Vector3(-0.2 - 0.5 * wide, 0.9, 0.05).normalize());
+        return p;
+      }
+      const beat = Math.sin(((t - stars - JOY.turn) / JOY.pump) * Math.PI * 4);
+      p.hips = [0, 0.54 - Math.max(0, -beat) * 0.05, -0.05];
+      p.chest = [0.3 + beat * 0.06, 0.2, 0];
+      p.head = [-0.2, 0, 0.05];
+      p.footL = [0.2, A, 0.08, 0.35, 0];
+      p.footR = [-0.2, A, -0.06, -0.35, 0];
+      p.handL = [0.22, 1.02 + beat * 0.16, 0.34];
+      p.handR = p.grip = [-0.33, 1.34, 0.08];
+      p.dir = [-0.35, 0.92, 0.1];
       return p;
     }
     default: {

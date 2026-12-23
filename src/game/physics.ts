@@ -1,27 +1,39 @@
 /** Ball flight, bounce and roll. Deterministic: randomness is added to the launch only. */
 import { CLUBS, isPutter, type Club } from "./clubs.ts";
-import { type Vec2 } from "./geom.ts";
+import { clamp, hash2, type Vec2 } from "./geom.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
+import { CALM, windShare, windVector } from "./weather.ts";
 import type { HoleWorld, Tree } from "./world.ts";
 
 const G = 9.81;
 const DRAG = 0.0046;
 export const STEP = 1 / 120;
 /** Larger than the real 5.4 cm, so that putting on a phone stays fair. The ball grows by the same share. */
-export const CUP_RADIUS = 0.15;
+export const CUP_RADIUS = 0.13;
 export const CUP_DEPTH = 0.3;
-export const BALL_RADIUS = 0.06;
-const POLE_RADIUS = 0.028;
-const POLE_HEIGHT = 2.4;
-/** A ball that meets the pole faster than this jumps on, a slower one drops next to it. */
-const POLE_SPEED = 2;
+export const BALL_RADIUS = 0.05;
+const POLE_RADIUS = 0.022;
+/** The drawn pole is as tall as this, so a ball never seems to fly through it. */
+export const POLE_HEIGHT = 4.3;
+/** Middle of the ball never gets closer to the middle of the pole. */
+const POLE_REACH = BALL_RADIUS + POLE_RADIUS;
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
 const CUP_PARTS = 8;
 
-export type Launch = { vx: number; vy: number; vz: number; spin: number; rolling: boolean };
+export type Launch = {
+  vx: number;
+  vy: number;
+  vz: number;
+  /** Backspin, 0 to 1. */
+  spin: number;
+  /** Sidespin: how fast the flight turns to the left, in radians a second. */
+  curve: number;
+  rolling: boolean;
+};
 export type BallEvent =
   | { type: "bounce"; surface: SurfId; speed: number }
   | { type: "tree" }
+  /** Bounced off the pole. */
   | { type: "pole"; speed: number }
   /** Touched the rim and stayed out, or is still running around it. */
   | { type: "lip"; speed: number }
@@ -68,19 +80,22 @@ function solveSpeed(c: Club, carry = c.carry): number {
 /**
  * @param yaw    direction in radians, 0 is east, counter-clockwise
  * @param reach  share of the club's full distance (power × lie), or metres for the putter
+ * @param curve  sidespin, see Launch
  */
-export function launch(club: Club, yaw: number, reach: number): Launch {
+export function launch(club: Club, yaw: number, reach: number, curve = 0): Launch {
   if (isPutter(club)) {
     const v = Math.sqrt(2 * SURFACES[Surf.Green].roll * Math.max(0.02, reach));
-    return { vx: Math.cos(yaw) * v, vy: Math.sin(yaw) * v, vz: 0, spin: 0, rolling: true };
+    return { vx: Math.cos(yaw) * v, vy: Math.sin(yaw) * v, vz: 0, spin: 0, curve: 0, rolling: true };
   }
-  const v = reach >= 1 ? fullSpeed.get(club.id)! : solveSpeed(club, Math.max(1, club.carry * reach));
+  const v = reach === 1 ? fullSpeed.get(club.id)! : solveSpeed(club, Math.max(1, club.carry * reach));
   const a = (club.loft * Math.PI) / 180;
   return {
     vx: Math.cos(yaw) * Math.cos(a) * v,
     vy: Math.sin(yaw) * Math.cos(a) * v,
     vz: Math.sin(a) * v,
-    spin: club.spin,
+    // A soft swing hardly spins the ball.
+    spin: club.spin * (0.4 + 0.6 * Math.min(1, reach)),
+    curve,
     rolling: false,
   };
 }
@@ -106,9 +121,12 @@ export class BallSim {
   landed: Vec2 | null = null;
   /** Below the rim of the cup. */
   captured = false;
+  /** Sidespin that is left, see Launch. */
+  curve = 0;
   readonly events: BallEvent[] = [];
 
   private spin = 0;
+  private readonly wind: Vec2;
   private bounces = 0;
   private slow = 0;
   private dry: Vec2;
@@ -116,16 +134,18 @@ export class BallSim {
   /** Seconds since the ball fell in. */
   private inCup = 0;
   private lipAt = -1;
-  private clipped = false;
+  private knockAt = -1;
   /** Speed the ball rolled with when it fell in. */
   private turn: Vec2 = [0, 0];
 
   private readonly world: HoleWorld;
   private readonly obstacles: boolean;
 
-  constructor(world: HoleWorld, start: Vec2, l: Launch, obstacles = true) {
+  /** `obstacles` are the trees and the pole. */
+  constructor(world: HoleWorld, start: Vec2, l: Launch, { obstacles = true, wind = world.wind } = {}) {
     this.world = world;
     this.obstacles = obstacles;
+    this.wind = windVector(wind);
     [this.x, this.y] = start;
     this.z = world.height(start[0], start[1]);
     this.dry = [start[0], start[1]];
@@ -133,6 +153,7 @@ export class BallSim {
     this.vy = l.vy;
     this.vz = l.vz;
     this.spin = l.spin;
+    this.curve = l.curve;
     this.rolling = l.rolling;
   }
 
@@ -152,29 +173,33 @@ export class BallSim {
 
   private fly(): void {
     const w = this.world;
-    const k = DRAG * this.speed;
-    this.vx -= this.vx * k * STEP;
-    this.vy -= this.vy * k * STEP;
-    this.vz -= (G + this.vz * k) * STEP;
     const px = this.x;
     const py = this.y;
+    const pz = this.z;
+    if (this.curve) {
+      const turn = this.curve * STEP;
+      [this.vx, this.vy] = [this.vx - this.vy * turn, this.vy + this.vx * turn];
+    }
+    // The air holds the ball back and takes it along where it moves itself.
+    const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) : 0;
+    const ax = this.vx - this.wind[0] * share;
+    const ay = this.vy - this.wind[1] * share;
+    const k = DRAG * Math.hypot(ax, ay, this.vz);
+    this.vx -= ax * k * STEP;
+    this.vy -= ay * k * STEP;
+    this.vz -= (G + this.vz * k) * STEP;
     this.x += this.vx * STEP;
     this.y += this.vy * STEP;
     this.z += this.vz * STEP;
 
-    if (this.obstacles) this.collide(px, py);
+    if (this.obstacles) this.collide(px, py, pz);
     const ground = w.height(this.x, this.y);
     const surface = w.surfaceAt(this.x, this.y);
     if (surface !== Surf.Water) this.dry = [this.x, this.y];
     if (this.z > ground) return;
 
     this.landed ??= [this.x, this.y];
-    const [hx, hy] = w.hole.pin;
-    if (Math.hypot(this.x - hx, this.y - hy) < CUP_RADIUS) {
-      // Straight into the hole. The cup takes over with the speed the ball came with.
-      this.rolling = true;
-      return;
-    }
+    if (this.dunk(px, py, pz, ground)) return;
     this.z = ground;
     if (surface === Surf.Water) return this.splash();
     if (!w.inside(this.x, this.y)) return this.rest();
@@ -191,8 +216,46 @@ export class BallSim {
     this.vx = (this.vx - into * nx) * grip + nx * up;
     this.vy = (this.vy - into * ny) * grip + ny * up;
     this.vz = (this.vz - into * nz) * grip + nz * up;
+    this.bite(surface);
+    if (surface === Surf.Path) {
+      // Gravel and roots throw the ball anywhere. The place decides, so the same shot always ends the same way.
+      const at = [Math.round(this.x * 40), Math.round(this.y * 40)] as const;
+      const a = (hash2(at[0], at[1], 71) - 0.5) * 1.5;
+      const [vx, vy] = [this.vx, this.vy];
+      this.vx = vx * Math.cos(a) - vy * Math.sin(a);
+      this.vy = vx * Math.sin(a) + vy * Math.cos(a);
+      this.vz *= 0.7 + 0.9 * hash2(at[0], at[1], 72);
+    }
+    this.curve = 0;
     this.bounces++;
     if (up < 0.9 || this.bounces > 8) this.rolling = true;
+  }
+
+  /** Backspin: the ball grabs soft grass and is pulled back, a wedge on a green can even roll towards the player. */
+  private bite(surface: SurfId): void {
+    const grab = surface === Surf.Green || surface === Surf.Fringe ? 1 : surface === Surf.Fairway || surface === Surf.Tee ? 0.45 : 0;
+    const v = Math.hypot(this.vx, this.vy);
+    if (!grab || v < 1e-3 || this.bounces > 2) return;
+    const pull = (Math.max(0, this.spin - 0.5) * 4.6 * grab) / (1 + this.bounces);
+    const keep = Math.max(v - pull, -1.3) / v;
+    this.vx *= keep;
+    this.vy *= keep;
+  }
+
+  /** A ball that comes down over the hole falls straight in. The cup takes over with the speed it came with. */
+  private dunk(px: number, py: number, pz: number, ground: number): boolean {
+    const w = this.world;
+    const [hx, hy] = w.hole.pin;
+    if (Math.abs(this.x - hx) > 1 || Math.abs(this.y - hy) > 1) return false;
+    const before = Math.max(0, pz - w.height(px, py));
+    const t = before / (before + ground - this.z || 1);
+    const x = px + (this.x - px) * t;
+    const y = py + (this.y - py) * t;
+    if (Math.hypot(x - hx, y - hy) >= CUP_RADIUS) return false;
+    [this.x, this.y] = [x, y];
+    this.z = w.height(x, y);
+    this.rolling = true;
+    return true;
   }
 
   private roll(): void {
@@ -224,7 +287,7 @@ export class BallSim {
     // A fast ball leaves the ground over a crest.
     const climb = (ground - this.z) / STEP;
     this.z = ground;
-    if (this.obstacles) this.collide(px, py);
+    if (this.obstacles) this.trees();
     if (v > 9 && climb < -2.5) {
       this.rolling = false;
       this.vz = climb * 0.3;
@@ -240,9 +303,7 @@ export class BallSim {
   private nearCup(): boolean {
     const [hx, hy] = this.world.hole.pin;
     const reach = CUP_RADIUS + BALL_RADIUS + Math.hypot(this.vx, this.vy) * STEP;
-    const near = Math.abs(this.x - hx) < reach && Math.abs(this.y - hy) < reach && Math.hypot(this.x - hx, this.y - hy) < reach;
-    if (!near) this.clipped = false;
-    return near;
+    return Math.abs(this.x - hx) < reach && Math.abs(this.y - hy) < reach && Math.hypot(this.x - hx, this.y - hy) < reach;
   }
 
   /**
@@ -324,31 +385,13 @@ export class BallSim {
         if (out > 0) {
           this.vx -= ux * out * 1.62;
           this.vy -= uy * out * 1.62;
-          if (out > 0.12) this.events.push({ type: "rattle", speed: out });
+          if (out > 0.12) this.knock({ type: "rattle", speed: out });
         }
         x = ux * (CUP_RADIUS - BALL_RADIUS);
         y = uy * (CUP_RADIUS - BALL_RADIUS);
       }
 
-      if (d < BALL_RADIUS + POLE_RADIUS && this.obstacles) {
-        const inward = -(this.vx * ux + this.vy * uy);
-        if (c > 0 && v > POLE_SPEED) {
-          // Too fast: clips the pole and hops on.
-          if (!this.clipped) {
-            this.clipped = true;
-            this.vx *= 0.55;
-            this.vy *= 0.55;
-            this.vz = 0.9;
-            this.events.push({ type: "pole", speed: v });
-          }
-        } else if (!this.clipped && inward > 0) {
-          this.vx += ux * inward * 1.35;
-          this.vy += uy * inward * 1.35;
-          x = ux * (BALL_RADIUS + POLE_RADIUS);
-          y = uy * (BALL_RADIUS + POLE_RADIUS);
-          if (inward > 0.2) this.events.push({ type: "pole", speed: inward });
-        }
-      }
+      if (this.obstacles) [x, y] = this.pole(x, y);
 
       if (this.captured) {
         // Once below the rim the ball only settles.
@@ -396,25 +439,62 @@ export class BallSim {
     if (this.slow > 4) this.rest();
   }
 
-  private collide(px: number, py: number): void {
+  /** Between the wall and the pole there is hardly any room, only knocks that an ear can tell apart are reported. */
+  private knock(e: BallEvent): void {
+    if (this.time - this.knockAt < 0.045) return;
+    this.knockAt = this.time;
+    this.events.push(e);
+  }
+
+  /**
+   * The pole is solid. Whatever touches it, given relative to the hole, stays outside and bounces off, a slow ball so
+   * softly that it drops into the hole, a fast one well away from it.
+   */
+  private pole(x: number, y: number): Vec2 {
+    const d = Math.hypot(x, y);
+    if (d >= POLE_REACH) return [x, y];
+    const v = Math.hypot(this.vx, this.vy) || 1;
+    const [ux, uy] = d > 1e-6 ? [x / d, y / d] : [-this.vx / v, -this.vy / v];
+    const into = -(this.vx * ux + this.vy * uy);
+    if (into > 0) {
+      // Fibreglass gives way: the harder the hit, the more of it the pole swallows.
+      const back = Math.min(into * (0.2 + 0.018 * Math.min(into, 8)), 3 + into * 0.07);
+      this.vx = (this.vx + ux * into) * 0.8 + ux * back;
+      this.vy = (this.vy + uy * into) * 0.8 + uy * back;
+      if (into > 0.2) this.knock({ type: "pole", speed: into });
+    }
+    return [ux * POLE_REACH, uy * POLE_REACH];
+  }
+
+  private collide(px: number, py: number, pz: number): void {
     const [hx, hy] = this.world.hole.pin;
-    const above = this.z - this.world.height(this.x, this.y);
-    if (!this.rolling && above < POLE_HEIGHT && Math.hypot(this.x - hx, this.y - hy) < 1.2) {
-      const dx = this.x - px;
-      const dy = this.y - py;
-      const len2 = dx * dx + dy * dy || 1;
-      const t = Math.min(1, Math.max(0, ((hx - px) * dx + (hy - py) * dy) / len2));
-      if (Math.hypot(px + dx * t - hx, py + dy * t - hy) < 0.09) {
-        this.vx *= -0.12;
-        this.vy *= -0.12;
-        this.vz *= 0.4;
-        this.x = px;
-        this.y = py;
-        this.events.push({ type: "pole", speed: Math.hypot(dx, dy) / STEP });
+    if (Math.abs(this.x - hx) < 1.5 && Math.abs(this.y - hy) < 1.5) {
+      // One step is longer than the pole is thick, so the whole way of the step counts.
+      const [fx, fy] = [px - hx, py - hy];
+      const [dx, dy] = [this.x - px, this.y - py];
+      const a = dx * dx + dy * dy;
+      const b = fx * dx + fy * dy;
+      const c = fx * fx + fy * fy - POLE_REACH * POLE_REACH;
+      const root = b * b - a * c;
+      // Only a ball on its way towards the pole can hit it, one that has just bounced off is let go.
+      const t = b >= 0 ? -1 : c <= 0 ? 0 : root >= 0 ? (-b - Math.sqrt(root)) / a : -1;
+      const z = pz + (this.z - pz) * t;
+      if (t >= 0 && t <= 1 && z - this.world.height(hx, hy) < POLE_HEIGHT) {
+        // A hair inside, so that the contact is certain.
+        const [x, y] = this.pole((fx + dx * t) * 0.999, (fy + dy * t) * 0.999);
+        this.x = hx + x;
+        this.y = hy + y;
+        this.z = z;
+        this.vz *= 0.6;
+        this.curve = 0;
         return;
       }
     }
-    if (above > 14) return;
+    this.trees();
+  }
+
+  private trees(): void {
+    if (this.z - this.world.height(this.x, this.y) > 14) return;
     for (const t of this.world.treesNear(this.x, this.y)) {
       if (this.hit.has(t)) continue;
       const c = CROWN[t.kind];
@@ -450,9 +530,9 @@ export class BallSim {
 
 export type Preview = { path: [number, number, number][]; land: Vec2; end: Vec2; carry: number };
 
-/** Ideal path of a shot, without trees and without luck. Putts are followed to the end. */
+/** Path of a shot as planned: without trees, wind and luck. Putts are followed to the end. */
 export function preview(world: HoleWorld, from: Vec2, l: Launch): Preview {
-  const sim = new BallSim(world, from, l, false);
+  const sim = new BallSim(world, from, l, { obstacles: false, wind: CALM });
   const path: Preview["path"] = [[sim.x, sim.y, sim.z]];
   const every = l.rolling ? 6 : 5;
   for (let i = 1; !sim.done && i < 3000; i++) {

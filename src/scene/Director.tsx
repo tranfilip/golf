@@ -5,8 +5,9 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { clubById, isPutter } from "@/game/clubs";
 import { clamp, smoothstep } from "@/game/geom";
-import { live, meterAt, nowSeconds } from "@/game/live";
+import { live, nowSeconds, powerNow } from "@/game/live";
 import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
+import { isFeat, scoreKey } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { INTRO_SECONDS, useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
@@ -89,7 +90,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       if (game.outcome === "holed") {
         const { round, course } = game;
         const n = round!.scores.length - 1;
-        sound.fanfare(round!.scores[n] <= course!.holes[n].par);
+        const [strokes, { par }] = [round!.scores[n], course!.holes[n]];
+        if (isFeat(scoreKey(strokes, par))) sound.triumph();
+        else sound.fanfare(strokes <= par);
       }
       game.resume();
     }
@@ -98,9 +101,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const act = useGame.getState().phase;
     let shot: Shot | null = null;
     let cut = false;
-    if (act === "aim" || act === "power") {
+    if (act === "aim" || act === "line" || act === "power") {
       Object.assign(golfer, stance([live.ball.x, live.ball.y], game.yaw, game.club), {
-        act: "address", club: game.club, back: act === "power" ? meterAt(now, game.club === "putter") : 0, t: now - live.since,
+        act: "address", club: game.club, back: act === "power" ? powerNow() : 0, t: now - live.since,
       });
     } else if (act === "swing" || act === "flight" || (act === "pause" && golfer.act === "swing")) {
       const t = now - live.swungAt;
@@ -175,17 +178,18 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     } else if (act === "holed" || act === "done") {
       // Around the golfer, with his face in the picture. He stands where the panel with the result leaves room.
       const over = act === "done";
+      const feat = golfer.act === "triumph";
       if (r.act !== act || now - r.looked > 0.5) {
         r.looked = now;
-        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : 70, over ? 0.42 : 0.36);
+        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : feat ? 150 : 70, over ? 0.42 : 0.36);
       }
       const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
       cut = r.act !== act && !over;
       want = { x: gx, y: gy, z: gz + 0.85, yaw, pitch: over ? 0.15 : 0.2, dist: distanceFor(r.room!, size, camera.fov) };
       speed = 1.9;
-      if (now - r.party > (act === "done" ? 0.9 : 1.5) && golfer.mood > 0 && (act === "done" || inPhase < 5)) {
+      if (now - r.party > (feat ? 0.4 : over ? 0.9 : 1.5) && golfer.mood > 0 && (over || inPhase < (feat ? 9 : 5))) {
         r.party = now;
-        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, act === "done" ? 12 : 9);
+        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, feat ? 16 : over ? 12 : 9);
       }
     }
 
@@ -202,7 +206,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const cy = p.y - Math.sin(p.yaw) * flat;
     const cz = Math.max(p.z + Math.sin(p.pitch) * p.dist, world.height(cx, cy) + 0.9);
     live.camera = { x: cx, y: cy, z: cz };
-    const onGolfer = shot !== null || act === "holed" || act === "done" || act === "aim" || act === "power" || act === "swing";
+    const onGolfer = shot !== null || act === "holed" || act === "done" || act === "aim" || act === "line" || act === "power" || act === "swing";
     live.focus = onGolfer ? { x: gx, y: gy, z: gz + 0.9 } : { x: ball.x, y: ball.y, z: ball.z };
     camera.position.set(cx, cz, -cy);
     camera.up.set(0, 1, 0);
@@ -215,8 +219,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     camera.updateMatrixWorld();
 
     // --- labels -------------------------------------------------------------
+    if (live.labels.wind) live.labels.wind.style.transform = `rotate(${(p.yaw - world.wind.to).toFixed(3)}rad)`;
     const flagTop = world.height(px, py) + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz) / 48));
-    const showPin = (act === "aim" || act === "power") && toPin > 1.2;
+    const showPin = (act === "aim" || act === "line" || act === "power") && toPin > 1.2;
     label(live.labels.pin, showPin, px, py, flagTop, camera, size);
     const l = live.landing;
     const showLanding = act === "aim" && !putting && !game.overview && !!l && Math.hypot(l[0] - px, l[1] - py) > 12;
