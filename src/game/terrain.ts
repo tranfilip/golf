@@ -476,7 +476,7 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     pts.forEach((p, i) => {
       const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;
       // Over water there are bridges, those of the railway included.
-      if (off || (world.waterAreaDistance(p[0], p[1]) < 0 && (l.k === "rail" || world.deckAt(p[0], p[1]) !== null))) return void (prev = null);
+      if (off || world.waterAreaDistance(p[0], p[1]) < 0) return void (prev = null);
       const a = pts[Math.max(0, i - 1)];
       const b = pts[Math.min(pts.length - 1, i + 1)];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;

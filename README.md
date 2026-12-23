@@ -56,7 +56,7 @@ Vítr se mění každou jamku a šipka vpravo nahoře ukazuje, kam fouká vzhled
 
 Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a připočte se jedna rána. V nastavení se to dá vypnout přepínačem „Automaticky dohrát krátké paty“, pak dohraješ každý putt.
 
-Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv.
+Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Na greenu ukazuje jen to, co k jamce zbývá. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv.
 
 Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 

@@ -17,7 +17,8 @@
     "courses": "npm run courses:fetch && npm run courses:build"
   },
   "dependencies": {
-    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
     "delaunator": "^5.1.0",
     "next": "^16.5.3",

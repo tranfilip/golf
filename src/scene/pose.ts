@@ -31,7 +31,7 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
   const aspect = size.width / size.height;
   const tall = isTall(aspect);
   // Just above the controls, whatever the height of the screen. A phone held sideways has them in one low row.
-  const controls = !tall && size.height <= 540 ? 105 : 250;
+  const controls = !tall && size.height <= 540 ? 105 : 230;
   const at = -clamp(1 - (2 * controls) / size.height, 0.02, 0.44);
   const long = smoothstep((reach - 15) / 135);
   const above = (putting ? 39 : lerp(39, 31, long)) * RAD;

@@ -94,7 +94,7 @@ export function PowerGauge() {
         <b style={{ left: share((1 + POWER_MAX) / 2) }}>{t("hud.over")}</b>
       </div>
       <div className="gauge-rail">
-        <div className="gauge-mark" style={{ left: share(mark) }}><Icon name="flag" size={18} stroke={2.8} /></div>
+        <div className="gauge-mark" style={{ left: share(mark) }}><Icon name="flag" size={16} /></div>
         <div className="gauge-needle" ref={needle} />
       </div>
     </div>

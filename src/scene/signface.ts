@@ -10,7 +10,7 @@ import { SIGN } from "./models";
 
 const H = 640;
 const W = Math.round((H * SIGN.w) / SIGN.h);
-const FONT = '"Nunito Variable", "Nunito", sans-serif';
+const FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
 /** Ground of the map from the bottom to the top layer. */
 const LAYERS: [Area["k"], string][] = [["water", C.water], ["fairway", C.fairway], ["tee", C.tee], ["green", C.green], ["bunker", C.sand]];
 
@@ -107,16 +107,13 @@ function paint(ctx: CanvasRenderingContext2D, world: HoleWorld, far: string): vo
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = C.white;
-  ctx.font = `900 ${n > 9 ? 330 : 380}px ${FONT}`;
+  ctx.font = `800 400px ${FONT}`;
   ctx.fillText(String(n), middle, 356);
   // Par and length share one line below the number.
   const [a, b] = [`PAR ${par}`, far];
-  const gap = 30;
-  const wide = () => [ctx.measureText(a).width, ctx.measureText(b).width];
-  let type = 74;
-  do ctx.font = `900 ${type}px ${FONT}`;
-  while (wide()[0] + gap + wide()[1] > split - 88 && (type -= 4) > 30);
-  const [wa, wb] = wide();
+  const gap = 34;
+  ctx.font = `800 84px ${FONT}`;
+  const [wa, wb] = [ctx.measureText(a).width, ctx.measureText(b).width];
   const left = middle - (wa + gap + wb) / 2;
   ctx.textAlign = "left";
   ctx.fillStyle = C.yellow;
@@ -149,7 +146,7 @@ export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void 
   draw();
   const forget = useSettings.subscribe((now, was) => (now.units !== was.units || now.lang !== was.lang) && draw());
   // The first drawing may come before the font.
-  void document.fonts?.load(`900 100px "Nunito Variable"`, "0123456789 PARmyd").then(draw, () => {});
+  void document.fonts?.load(`800 100px "Barlow Condensed"`, "0123456789 PARmyd").then(draw, () => {});
   const material = new THREE.MeshLambertMaterial({ map: texture, transparent: true, emissive: "#ffffff", emissiveMap: texture, emissiveIntensity: 0.4 });
   const geometry = new THREE.PlaneGeometry(SIGN.w, SIGN.h).translate(0, SIGN.y, SIGN.z);
   const mesh = new THREE.Mesh(geometry, material);

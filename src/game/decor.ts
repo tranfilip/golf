@@ -194,7 +194,15 @@ function viaducts(world: HoleWorld): Pier[] {
       if (wet && !start) start = last ?? q;
       if (!wet && start) {
         const [dx, dy] = [q[0] - start[0], q[1] - start[1]];
-        out.push({ x: start[0], y: start[1], z: Math.max(world.height(...start), world.height(...q)) + 0.12, yaw: Math.atan2(dy, dx), len: Math.hypot(dx, dy), w: l.w + 1 });
+        const len = Math.hypot(dx, dy);
+        // A footbridge that runs close by keeps its planks free of the girders.
+        let w = l.w + 1;
+        for (const b of world.bridges) {
+          const along = ((b.x - start[0]) * dx + (b.y - start[1]) * dy) / len;
+          const beside = Math.abs((b.x - start[0]) * dy - (b.y - start[1]) * dx) / len;
+          if (along > -b.len / 2 && along < len + b.len / 2) w = Math.max(3, Math.min(w, 2 * (beside - b.w / 2 - 0.35)));
+        }
+        out.push({ x: start[0], y: start[1], z: Math.max(world.height(...start), world.height(...q)) + 0.12, yaw: Math.atan2(dy, dx), len, w });
         start = null;
       }
       last = q;

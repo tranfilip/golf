@@ -146,8 +146,19 @@ function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null
 const at = (x: number, y: number, z: number, turn: number, s = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(s, s, s));
 
-/** Size of the squares small things are sorted into, in metres. */
-const CELL = 90;
+/** Merges things by place, in squares of 90 metres, so that whatever is out of the picture is not drawn. */
+function byPlace(pieces: readonly THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+  const squares = new Map<string, THREE.BufferGeometry[]>();
+  for (const g of pieces) {
+    g.computeBoundingSphere();
+    const { x, z } = g.boundingSphere!.center;
+    const key = `${Math.floor(x / 90)}:${Math.floor(z / 90)}`;
+    const list = squares.get(key);
+    if (list) list.push(g);
+    else squares.set(key, [g]);
+  }
+  return [...squares.values()].map((list) => mergeGeometries(list)!);
+}
 
 /** Everything that stands around the hole and does not move, merged into a few draw calls. */
 export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
@@ -220,7 +231,7 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
       list.push(mesh);
       return mesh;
     };
-    if (pieces.length) add(mergeGeometries(pieces)!, mat);
+    for (const g of byPlace(pieces)) add(g, mat);
     const deep: THREE.BufferGeometry[] = [];
     for (const kind of [0, 1, 2, 3] as const) {
       const geo = M.sunken(kind);
@@ -233,18 +244,10 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
       }
       geo.dispose();
     }
-    if (deep.length) add(mergeGeometries(deep)!, mat, false);
+    for (const g of byPlace(deep)) add(g, mat, false);
     if (foam.length) add(mergeGeometries(foam)!, bright, false);
-    // Small things are kept together by place, so that whatever is out of the picture is not drawn.
     const shadow = shadowMaterial();
-    const near = new Map<string, THREE.BufferGeometry[]>();
-    for (const g of small) {
-      g.computeBoundingSphere();
-      const { x, z } = g.boundingSphere!.center;
-      const key = `${Math.floor(x / CELL)}:${Math.floor(z / CELL)}`;
-      near.set(key, [...(near.get(key) ?? []), g]);
-    }
-    for (const group of near.values()) list.push(laidShadow(add(mergeGeometries(group)!, mat, false).geometry, terrain.floorAt, shadow));
+    for (const g of byPlace(small)) list.push(laidShadow(add(g, mat, false).geometry, terrain.floorAt, shadow));
     for (const g of [...pieces, ...small, ...deep, ...foam]) g.dispose();
 
     const town = houses(world, terrain);

@@ -29,7 +29,7 @@ export const live = {
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   landing: null as Vec2 | null,
-  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as HTMLElement | null },
+  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null },
   golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 } as GolferState,
   cart: { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 } as CartState,
   trip: null as Trip | null,

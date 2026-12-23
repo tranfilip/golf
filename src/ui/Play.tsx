@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf } from "@/game/clubs";
@@ -17,9 +16,7 @@ import { loadBest } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
-import { Panel } from "./Panel";
 import { push } from "./Press";
-import { Progress } from "./Progress";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
@@ -27,14 +24,9 @@ import { Sheet } from "./Sheet";
 const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.GameCanvas), { ssr: false });
 
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
-  Object.assign(window, {
-    golfingers: {
-      game: useGame, live,
-      portrait: async (...a: Parameters<typeof import("@/scene/portrait").portrait>) => (await import("@/scene/portrait")).portrait(...a),
-    },
-  });
+  Object.assign(window, { golfingers: { game: useGame, live } });
 
-type Open = "card" | "settings" | null;
+type Panel = "card" | "settings" | null;
 
 export function Play({ courseId }: { courseId: string }) {
   const { t, lang } = useText();
@@ -48,7 +40,7 @@ export function Play({ courseId }: { courseId: string }) {
   const round = useGame((s) => s.round);
   const restart = useGame((s) => s.restart);
   const curtain = useGame((s) => s.curtain);
-  const [panel, setPanel] = useState<Open>(null);
+  const [panel, setPanel] = useState<Panel>(null);
   const [webgl, setWebgl] = useState(true);
 
   useEffect(() => {
@@ -68,7 +60,7 @@ export function Play({ courseId }: { courseId: string }) {
   return (
     <main className="play" data-phase={phase}>
       <div className="canvas">
-        <GameCanvas paused={panel !== null || phase === "done"} />
+        <GameCanvas paused={panel !== null} />
       </div>
       <div className={curtain ? "curtain closed" : "curtain"} />
       <Touch />
@@ -77,7 +69,8 @@ export function Play({ courseId }: { courseId: string }) {
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
       {panel === "card" && course && round && (
-        <Sheet title={t("card.title")} sub={course.name} tone="cyan" art={<Icon name="card" size={52} stroke={1.9} />} onClose={() => setPanel(null)}>
+        <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
+          <p className="sheet-sub">{course.name}</p>
           <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
         </Sheet>
       )}
@@ -97,7 +90,6 @@ export function Play({ courseId }: { courseId: string }) {
 function Notice({ text, action, onAction }: { text: string; action: string; onAction(): void }) {
   return (
     <main className="notice">
-      <Image src="/img/golfer-shrug.webp" alt="" width={240} height={300} loading="eager" />
       <h1>{text}</h1>
       <button type="button" className="btn" onClick={onAction}>{action}</button>
     </main>
@@ -108,8 +100,8 @@ function Loading() {
   const { t } = useText();
   return (
     <div className="loading" role="status">
+      <div className="loading-hole"><span /></div>
       <p>{t("loading")}</p>
-      <div className="loading-way"><i /><span /></div>
     </div>
   );
 }
@@ -192,7 +184,7 @@ function Labels() {
   );
 }
 
-function Hud({ onPanel }: { onPanel(p: Open): void }) {
+function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const { t, count, distance } = useText();
   const phase = useGame((s) => s.phase);
   const course = useGame((s) => s.course);
@@ -222,9 +214,9 @@ function Hud({ onPanel }: { onPanel(p: Open): void }) {
               {sunk
                 ? count("strokes", round.scores[round.scores.length - 1])
                 : t("hud.stroke", { n: round.strokes + (phase === "pause" ? 0 : 1) })}
+              {round.scores.length > 0 && <b>{formatToPar(total)}</b>}
             </p>
           </div>
-          {round.scores.length > 0 && <b className="hole-total">{formatToPar(total)}</b>}
         </section>
         <nav className="hud-nav">
           <button type="button" className="icon-btn" aria-pressed={overview} disabled={phase !== "aim"} onClick={() => toggle()} aria-label={t("hud.overview")}>
@@ -242,7 +234,7 @@ function Hud({ onPanel }: { onPanel(p: Open): void }) {
       <Counter />
       {phase === "pause" && (outcome === "water" || outcome === "out") && (
         <div className="toast" role="status">
-          <span className={outcome}><Icon name={outcome === "water" ? "drop" : "fence"} size={34} /></span>
+          <span className={outcome}><Icon name={outcome === "water" ? "drop" : "fence"} size={28} /></span>
           <div>
             <strong>{t(outcome === "water" ? "toast.water" : "toast.out")}</strong>
             <p>{t(outcome === "water" ? "toast.waterText" : "toast.outText")}</p>
@@ -261,16 +253,15 @@ function WindSock({ speed }: { speed: number }) {
   const { t, wind } = useText();
   return (
     <div className="wind" role="img" aria-label={t("hud.wind", { v: wind(speed) })}>
-      <i ref={(el) => void (live.labels.wind = el)}><Icon name="wind" size={20} stroke={3.6} /></i>
+      <svg ref={(el) => void (live.labels.wind = el)} width={30} height={30} viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5l7 9h-4.200V21.500H9.200V11.500H5z" />
+      </svg>
       <span>{wind(speed)}</span>
     </div>
   );
 }
 
-/**
- * Counts the metres to the pin down while the ball is moving, then says how long the shot was and what is left.
- * On the green only what is left matters.
- */
+/** Counts the metres to the pin down while the ball is moving, then says how long the shot was. On the green only what is left matters. */
 function Counter() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
@@ -323,9 +314,8 @@ function ClubStrip() {
   const strip = useRef<HTMLDivElement>(null);
   const drawn = useRef(false);
   useEffect(() => {
-    const box = strip.current;
-    const el = box?.querySelector<HTMLElement>("[aria-checked=true]");
-    if (box && el) box.scrollTo({ left: el.offsetLeft - box.offsetLeft - (box.clientWidth - el.offsetWidth) / 2, behavior: drawn.current ? "smooth" : "instant" });
+    const el = strip.current?.querySelector<HTMLElement>("[aria-checked=true]");
+    if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: drawn.current ? "smooth" : "instant" });
     drawn.current = true;
   }, [club, lie]);
   return (
@@ -343,7 +333,7 @@ function ClubStrip() {
           >
             <strong>{c.short}</strong>
             <span>{distance(reach)}</span>
-            {id === tip && <Icon name="flag" size={12} stroke={3} />}
+            {id === tip && <Icon name="flag" size={12} />}
           </button>
         );
       })}
@@ -384,7 +374,7 @@ function Controls() {
       <div className="controls-row">
         {choosing ? (
           <button type="button" className="club-panel cancel" disabled={locked} onClick={cancelStroke} aria-label={t("hud.cancel")}>
-            <Icon name="back" size={28} stroke={3.2} />
+            <Icon name="back" />
           </button>
         ) : (
           <div className="club-panel" aria-live="polite">
@@ -433,70 +423,52 @@ function HoleResult() {
   return (
     <>
       {feat && <Feat text={t(`score.${key}`)} />}
-      <section className={`result ${strokes < par ? "orange" : strokes === par ? "cyan" : "grey"}`} aria-live="polite">
-        <div className="result-side" aria-hidden="true">
-          <strong>{strokes}</strong>
-          <span>{formatToPar(strokes - par)}</span>
+      <section className="result" aria-live="polite">
+        <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
+        <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
+        <div className="result-progress">
+          <progress className="bar" value={n} max={course.holes.length} aria-label={t("home.progress", { n, total: course.holes.length })} />
+          <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
         </div>
-        <div className="result-main">
-          <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
-          <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
-          <div className="result-progress">
-            <Progress value={n} max={course.holes.length} text={t("home.progress", { n, total: course.holes.length })} />
-            <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
-          </div>
-          <button type="button" className="btn wide" onClick={next}>
-            {t(last ? "result.finish" : "result.next")}
-          </button>
-        </div>
+        <button type="button" className="btn wide" onClick={next}>
+          {t(last ? "result.finish" : "result.next")}
+        </button>
       </section>
     </>
   );
 }
 
-/** The end of the round: the golfer on the left, numbers and the card on the right. */
 function RoundResult({ onLeave }: { onLeave(): void }) {
-  const { t, count } = useText();
+  const { t } = useText();
   const course = useGame((s) => s.course)!;
   const round = useGame((s) => s.round)!;
   const newBest = useGame((s) => s.newBest);
   const restart = useGame((s) => s.restart);
+  const pars = course.holes.map((h) => h.par);
   const total = round.scores.reduce((a, b) => a + b, 0);
-  const over = round.scores.map((s, i) => s - course.holes[i].par);
-  const tally = ([["eagle", (d) => d <= -2], ["birdie", (d) => d === -1], ["par", (d) => d === 0], ["over", (d) => d > 0]] as [("eagle" | "birdie" | "par" | "over"), (d: number) => boolean][])
-    .map(([key, is]) => ({ key, n: over.filter(is).length }));
   return (
     <section className="round-result" aria-label={t("done.title")}>
-      <Panel
-        title={t("done.title")} sub={course.name} tone="orange"
-        art={<Image src="/img/golfer-joy.webp" alt="" width={240} height={300} loading="eager" />}
-        foot={
-          <button type="button" onClick={onLeave}>
-            <Icon name="home" />
-            {t("done.home")}
-          </button>
-        }
-      >
-        <div className="round-top">
+      <div className="round-inner">
+        <header>
+          <div>
+            <h2>{t("done.title")}</h2>
+            <p>{course.name}</p>
+          </div>
           <p className="big-score">
             <strong>{total}</strong>
-            <span>{formatToPar(toPar(round.scores, course.holes.map((h) => h.par)))}</span>
-            <small>{count("strokes", total).replace(/^\d+\s*/, "")}</small>
+            <span>{formatToPar(toPar(round.scores, pars))}</span>
           </p>
-          <ul className="tally">
-            {tally.map(({ key, n }) => <li key={key}><b>{n}</b> {t(`tally.${key}`)}</li>)}
-          </ul>
-        </div>
-        <p className={newBest ? "ribbon new" : "ribbon"}>
-          <Icon name="trophy" size={26} />
+        </header>
+        <p className={newBest ? "best-line new" : "best-line"}>
+          <Icon name="trophy" size={22} />
           {newBest ? t("done.best") : t("done.previous", { n: loadBest()[course.id]?.strokes ?? total })}
         </p>
         <Scorecard holes={course.holes} scores={round.scores} brief />
-        <button type="button" className="btn wide" onClick={restart}>
-          <Icon name="again" stroke={3} />
-          {t("done.again")}
-        </button>
-      </Panel>
+        <div className="round-actions">
+          <button type="button" className="btn" onClick={restart}>{t("done.again")}</button>
+          <button type="button" className="btn plain" onClick={onLeave}>{t("done.home")}</button>
+        </div>
+      </div>
     </section>
   );
 }

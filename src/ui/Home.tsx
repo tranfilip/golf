@@ -14,7 +14,6 @@ import { isStarted, loadBest, loadRound, type Best } from "@/lib/storage";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
-import { Progress } from "./Progress";
 import { Credit, Settings } from "./Settings";
 
 const Backdrop = dynamic(() => import("@/scene/Backdrop").then((m) => m.Backdrop), { ssr: false });
@@ -23,8 +22,8 @@ const courses = index as CourseSummary[];
 
 type Saved = { best: Record<string, Best>; rounds: Record<string, Round | null> };
 
-/** The whole card is one link, the button in it only shows what happens. `first` marks pictures seen at once. */
-function CourseCard({ course, best, round, first }: { course: CourseSummary; best?: Best; round?: Round | null; first: boolean }) {
+/** The whole card is one link, the button in it only shows what happens. */
+function CourseCard({ course, best, round }: { course: CourseSummary; best?: Best; round?: Round | null }) {
   const { t, count } = useText();
   const going = isStarted(round ?? null);
   const done = round?.scores.length ?? 0;
@@ -34,26 +33,31 @@ function CourseCard({ course, best, round, first }: { course: CourseSummary; bes
     <article className="course">
       <Link className="course-link" href={href} aria-label={`${t(going ? "home.continue" : "home.play")}: ${course.name}`} />
       <div className="course-img">
-        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 600px) 400px, 34vw" loading={first ? "eager" : "lazy"} />
+        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="(min-width: 600px) 400px, 34vw" />
       </div>
       <div className="course-body">
-        <h4>{course.name}</h4>
+        <h3>{course.name}</h3>
         <p className="course-meta">
           <span>{course.city}</span>
           <span>{count("holes", course.holes)}</span>
           <span>{t("home.par", { n: course.par })}</span>
         </p>
-        {going && <Progress value={done} max={course.holes} text={progress} />}
+        {going && (
+          <p className="course-going">
+            <span>{progress}</span>
+            <progress className="bar" value={done} max={course.holes} aria-label={progress} />
+          </p>
+        )}
         <div className="course-foot">
           <p className="course-best">
-            {(best || !going) && <span>{t(best ? "home.best" : "home.noBest")}</span>}
+            <span>{t(best ? "home.best" : going ? "home.noScore" : "home.noBest")}</span>
             {best && (
               <strong>
                 {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
               </strong>
             )}
           </p>
-          <span className={going ? "btn small go" : "btn small"} aria-hidden="true">{t(going ? "home.continue" : "home.play")}</span>
+          <span className="btn" aria-hidden="true">{t(going ? "home.continue" : "home.play")}</span>
         </div>
       </div>
     </article>
@@ -70,11 +74,9 @@ function CourseList({ saved }: { saved: Saved }) {
     setQuery(text);
     // The list gets shorter, so it is shown from its beginning.
     panel.current?.scrollIntoView();
-    panel.current?.scrollTo(0, 0);
   };
   return (
     <section className="courses" aria-label={t("home.pick")} ref={panel}>
-      <h2 className="courses-title"><Icon name="flag" size={30} stroke={2.6} />{t("home.pick")}</h2>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); field.current?.blur(); }}>
         <Icon name="search" size={22} />
         <input
@@ -83,16 +85,16 @@ function CourseList({ saved }: { saved: Saved }) {
         />
         {query && (
           <button type="button" onClick={() => { search(""); field.current?.focus(); }} aria-label={t("home.clear")}>
-            <Icon name="close" size={20} stroke={3.4} />
+            <Icon name="close" size={20} />
           </button>
         )}
       </form>
       <div className="regions">
-        {groups.map(({ region, courses: list }, g) => (
+        {groups.map(({ region, courses: list }) => (
           <section key={region} className="region" aria-label={region}>
-            <h3>{region}</h3>
+            <h2>{region}</h2>
             <div className="region-cards">
-              {list.map((c, i) => <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} first={!g && i < 4} />)}
+              {list.map((c) => <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} />)}
             </div>
           </section>
         ))}

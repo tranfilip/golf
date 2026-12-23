@@ -310,7 +310,7 @@ export function viaduct(len: number, w: number): THREE.BufferGeometry {
     const bays = Math.max(2, Math.round(len / 3));
     for (let i = 0; i <= bays; i++) parts.push({ geo: chunk(0.2, 1.6, 0.2, 0.04), color: C.teal, at: [(i / bays) * len, 0.7, s * (w / 2)] });
   }
-  for (let x = 0.4; x < len; x += 0.9) parts.push({ geo: chunk(0.3, 0.1, 2.2, 0.02), color: C.woodDark, at: [x, 0.02, 0] });
+  for (let x = 0.4; x < len; x += 0.9) parts.push({ geo: new THREE.BoxGeometry(0.3, 0.1, 2.2), color: C.woodDark, at: [x, 0.02, 0] });
   for (let x = 6; x < len - 3; x += 9) parts.push({ geo: chunk(1.4, 3.2, w * 0.9, 0.16, 0.86), color: S[1], at: [x, -1.8, 0] });
   return build(parts);
 }
