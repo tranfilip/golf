@@ -1,0 +1,87 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo } from "react";
+import * as THREE from "three";
+import { C } from "@/game/palette";
+
+type Kind = "grass" | "sand" | "water" | "leaf" | "party";
+type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number };
+
+const POOL = 56;
+const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: number; life: number }> = {
+  grass: { colors: [C.rough, C.fairway, C.semi], up: 4.5, out: 2.6, size: 0.2, life: 0.7 },
+  sand: { colors: [C.sand, C.sand2, C.white], up: 5.5, out: 2.8, size: 0.22, life: 0.7 },
+  water: { colors: [C.foam, C.water, C.white], up: 8.5, out: 2.4, size: 0.34, life: 0.95 },
+  leaf: { colors: [...C.leaf], up: 1.5, out: 3.2, size: 0.3, life: 1 },
+  party: { colors: [C.yellow, C.red, C.white, C.water, C.fairway], up: 6.5, out: 2.6, size: 0.13, life: 1.5 },
+};
+
+const queue: { kind: Kind; x: number; y: number; z: number; n: number }[] = [];
+/** Throws a handful of flat-coloured chips into the air. */
+export const burst = (kind: Kind, x: number, y: number, z: number, n: number) => void queue.push({ kind, x, y, z, n });
+
+export function Effects() {
+  const { mesh, bits } = useMemo(() => {
+    const mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
+    mesh.frustumCulled = false;
+    const bits: Bit[] = Array.from({ length: POOL }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, full: 1, size: 0, spin: 0 }));
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < POOL; i++) {
+      mesh.setMatrixAt(i, hidden);
+      mesh.setColorAt(i, new THREE.Color("#fff"));
+    }
+    mesh.visible = false;
+    return { mesh, bits };
+  }, []);
+  useEffect(
+    () => () => {
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+      mesh.dispose();
+    },
+    [mesh],
+  );
+  const o = useMemo(() => new THREE.Object3D(), []);
+  const color = useMemo(() => new THREE.Color(), []);
+
+  useFrame((_, raw) => {
+    const dt = Math.min(raw, 0.05);
+    while (queue.length) {
+      const q = queue.pop()!;
+      const look = LOOK[q.kind];
+      let left = q.n;
+      for (let i = 0; i < POOL && left > 0; i++) {
+        if (bits[i].life > 0) continue;
+        left--;
+        const a = Math.random() * Math.PI * 2;
+        const r = look.out * (0.3 + Math.random());
+        bits[i] = {
+          x: q.x, y: q.y, z: q.z + 0.1, vx: Math.cos(a) * r, vy: Math.sin(a) * r, vz: look.up * (0.5 + Math.random() * 0.7),
+          life: look.life, full: look.life, size: look.size * (0.6 + Math.random() * 0.8), spin: Math.random() * 6,
+        };
+        mesh.setColorAt(i, color.set(look.colors[i % look.colors.length]));
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    let any = false;
+    bits.forEach((b, i) => {
+      if (b.life <= 0) return;
+      any = true;
+      b.life -= dt;
+      b.vz -= 13 * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt;
+      const s = b.life > 0 ? b.size * Math.min(1, (b.life / b.full) * 2.2) : 0;
+      o.position.set(b.x, b.z, -b.y);
+      o.rotation.set(b.spin + b.life * 7, b.spin * 2 + b.life * 5, 0);
+      o.scale.setScalar(s);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+    });
+    mesh.visible = any;
+    if (any) mesh.instanceMatrix.needsUpdate = true;
+  });
+  return <primitive object={mesh} />;
+}
