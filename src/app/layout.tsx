@@ -11,6 +11,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import cs from "@/i18n/cs.json";
 import { Press } from "@/ui/Press";
+import { Speaker } from "@/ui/Speaker";
 
 export const metadata: Metadata = {
   title: { default: `${cs["app.name"]}: golf na českých hřištích`, template: `%s | ${cs["app.name"]}` },
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         {children}
         <Press />
+        <Speaker />
       </body>
     </html>
   );

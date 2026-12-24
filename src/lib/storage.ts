@@ -15,10 +15,22 @@ const KEY = {
 
 export type Lang = "cs" | "en";
 export type Units = "m" | "yd";
+/** The main volume and the groups of sounds below it. */
+export const CHANNELS = ["master", "music", "effects", "ambience"] as const;
+export type Channel = (typeof CHANNELS)[number];
+/** `level` goes from 0 to 100. A channel that is switched off remembers where its slider was. */
+export type Volumes = Record<Channel, { on: boolean; level: number }>;
+export const VOLUMES: Volumes = {
+  master: { on: true, level: 100 },
+  music: { on: true, level: 40 },
+  effects: { on: true, level: 80 },
+  ambience: { on: true, level: 30 },
+};
+
 export type Settings = {
   lang: Lang;
   units: Units;
-  sound: boolean;
+  volumes: Volumes;
   /** A ball that stops right next to the hole is tapped in without asking. */
   gimme: boolean;
   /** Ribbon along the way of a flying ball. */
@@ -49,13 +61,22 @@ function write(key: string, value: unknown): void {
   }
 }
 
+/** There used to be a single switch for all sounds. Whoever had it off still has the main volume off. */
+function loadVolumes(saved: Partial<Settings> & { sound?: boolean }): Volumes {
+  const one = (c: Channel) => {
+    const { on, level } = saved.volumes?.[c] ?? { on: c !== "master" || saved.sound !== false, level: NaN };
+    return { on: on !== false, level: Number.isFinite(level) ? Math.min(100, Math.max(0, level)) : VOLUMES[c].level };
+  };
+  return Object.fromEntries(CHANNELS.map((c) => [c, one(c)])) as Volumes;
+}
+
 export function loadSettings(): Settings {
   const saved = read<Partial<Settings>>(KEY.settings) ?? {};
   const browser: Lang = navigator.language.toLowerCase().match(/^(cs|sk)/) ? "cs" : "en";
   return {
     lang: saved.lang === "cs" || saved.lang === "en" ? saved.lang : browser,
     units: saved.units === "yd" ? "yd" : "m",
-    sound: saved.sound !== false,
+    volumes: loadVolumes(saved),
     gimme: saved.gimme !== false,
     tracer: saved.tracer !== false,
     realWeather: saved.realWeather !== false,

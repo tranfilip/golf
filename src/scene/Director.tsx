@@ -34,10 +34,13 @@ const CLOSE_UP = 0.95;
 /** Metres before the ball where the camera begins to move in on the golfer and where it is as close to him as for aiming. */
 const MOVE_UP = [16, 6] as const;
 
+/** So far into climbing aboard, from 0 to 1, the golfer lets himself down on the seat. */
+const SEATED = 0.76;
+
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
   owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
-  swung: 0, foot: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
+  swung: 0, foot: 0, board: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
   /** Where the camera would like to be, when the player aims, when everybody stays put, on foot and on the way. */
   want: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
   /** Place the ball was struck from. */
@@ -177,7 +180,12 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const foot = golfer.act === "walk" ? Math.floor((2 * golfer.t) / gait(golfer.speed).stride) : 0;
     if (foot !== r.foot && golfer.act === "walk" && act !== "intro") sound.step(golfer.speed);
     r.foot = foot;
-    sound.cart(golfer.act === "ride" && act !== "intro" ? cart.speed : 0);
+    const aboard = (golfer.act === "ride" || golfer.act === "climb") && act !== "intro";
+    const board = golfer.board ?? 0;
+    if (aboard && golfer.act === "climb" && r.board < SEATED && board >= SEATED) sound.sit();
+    r.board = board;
+    if (aboard) sound.cart(cart.speed, world.surfaceAt(cart.x, cart.y), true);
+    else sound.cart(0);
 
     // --- camera -------------------------------------------------------------
     const toPin = long(px - ball.x, py - ball.y);
