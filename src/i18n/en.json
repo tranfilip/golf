@@ -30,6 +30,7 @@
   "hud.card": "Scorecard",
   "hud.settings": "Settings",
   "hud.power": "Shot power",
+  "hud.cup": "hole",
   "hud.toPin": "to the pin",
   "hud.skip": "Skip",
   "hud.lock": "Lock direction",

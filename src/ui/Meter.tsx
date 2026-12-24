@@ -88,6 +88,7 @@ export function PowerGauge() {
   const { t } = useText();
   const running = useGame((s) => s.phase === "power");
   const mark = useGame((s) => s.mark);
+  const putt = useGame((s) => s.club === "putter");
   const needle = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
   useNeedle(running, () => {
@@ -107,7 +108,10 @@ export function PowerGauge() {
         <b style={{ left: share((1 + POWER_MAX) / 2) }}>{t("hud.over")}</b>
       </div>
       <div className="gauge-rail">
-        <div className="gauge-mark" style={{ left: share(mark) }}><Icon name="flag" size={16} /></div>
+        {putt ? (
+          // Where the target lies far in front of the hole, no power on the gauge gets there.
+          mark <= POWER_MAX && <div className="gauge-mark cup" style={{ left: share(mark), "--at": `${(-mark / POWER_MAX) * 100}%` } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
+        ) : <div className="gauge-mark" style={{ left: share(mark) }}><Icon name="flag" size={16} /></div>}
         <div className="gauge-needle" ref={needle} />
       </div>
     </div>

@@ -9,7 +9,7 @@ import type { WeatherKind } from "./weather.ts";
 export type GroundEffect = {
   /** The rolling ball is braked this many times harder on fairways, tees and all longer grass. */
   roll: number;
-  /** The same for greens and the fringe around them. The mark on the power gauge counts with it. */
+  /** The same for greens and the fringe around them. The power gauge does not count with it. */
   green: number;
   /** Share of the usual height after a bounce … */
   bounce: number;

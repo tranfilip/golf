@@ -3,7 +3,7 @@
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { clubById, isPutter } from "@/game/clubs";
+import { clubById, isPutter, puttSwing } from "@/game/clubs";
 import { clamp, lerp, long, smoothstep, type Vec2 } from "@/game/geom";
 import { live, nowSeconds, powerNow } from "@/game/live";
 import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
@@ -135,6 +135,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     let shot: Shot | null = null;
     let cut = false;
     const { ball } = live;
+    const putting = isPutter(clubById(game.club));
     if (isAiming(act) || act === "tap") {
       r.spot[0] = ball.x;
       r.spot[1] = ball.y;
@@ -142,7 +143,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       golfer.act = "address";
       golfer.club = game.club;
       golfer.t = Math.max(0, now - live.since);
-      golfer.back = act === "power" ? powerNow() : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
+      golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.aim) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
       golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * ballSize(ball.x, ball.y, ball.z) : 0;
     } else if (act === "swing" || act === "flight" || (act === "pause" && golfer.act === "swing")) {
       const t = Math.max(0, now - live.swungAt);
@@ -168,9 +169,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     sound.cart(golfer.act === "ride" && act !== "intro" ? cart.speed : 0);
 
     // --- camera -------------------------------------------------------------
-    const putting = isPutter(clubById(game.club));
     const toPin = long(px - ball.x, py - ball.y);
-    const reach = putting ? toPin : live.guide ? Math.max(live.guide.carry, Math.min(toPin, live.guide.carry * 1.15)) : game.range;
+    // The target of a putt stays in the picture even when it lies behind the hole.
+    const reach = putting ? (isAiming(act) || act === "swing" ? Math.max(toPin, live.aim) : toPin) : live.guide ? Math.max(live.guide.carry, Math.min(toPin, live.guide.carry * 1.15)) : game.range;
     const aim = aimPose(r.aim, ball, live.heading, reach, size, live.lift, putting);
     const gx = golfer.x;
     const gy = golfer.y;

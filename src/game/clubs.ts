@@ -68,11 +68,14 @@ export function liePower(club: Club, lie: SurfId): number {
   return SURFACES[lie].power;
 }
 
-/** Full-power putting range picked so that the meter stays usable from any distance. */
-export function putterRange(toPin: number): number {
-  for (const r of [6, 10, 16, 25, 40]) if (toPin <= r * 0.72) return r;
-  return 60;
-}
+/** A putt at 100 % rolls this many metres past the point it is aimed at, so that it reaches a hole there with some life in it. */
+export const PUTT_PAST = 0.35;
+/** Nobody aims a putt farther than this, in metres. */
+export const PUTT_MAX = 60;
+/** Metres a putt at 100 % rolls on a level, dry green when it is aimed at a point `aim` metres away. */
+export const puttReach = (aim: number) => aim + PUTT_PAST;
+/** How far the golfer takes the putter back, 1 is the longest stroke. The speed of the ball grows with the root of its way, and so does this. */
+export const puttSwing = (power: number, aim: number) => Math.min(1.2, Math.sqrt((power * puttReach(aim)) / 20));
 
 /** Metres from the ball to where it stops after a full shot. */
 export const reachOf = (club: Club, lie: SurfId) => (club.carry + club.run) * liePower(club, lie);
