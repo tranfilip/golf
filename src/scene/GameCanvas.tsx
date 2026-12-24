@@ -22,6 +22,7 @@ import { Flag, Props } from "./Props";
 import { slowDown } from "./skylight";
 import { Sky } from "./Sky";
 import { Slopes } from "./Slopes";
+import { Strike } from "./Strike";
 import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
 
@@ -225,6 +226,7 @@ function Hole(place: Place) {
       <Ball world={world} />
       <Tracer world={world} terrain={terrain} />
       <Effects />
+      <Strike world={world} terrain={terrain} />
       <Director world={world} terrain={terrain} />
       <WarmUp world={world} onShown={shown} />
     </>

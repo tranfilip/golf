@@ -9,6 +9,7 @@ import { C } from "@/game/palette";
 import { useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
+import { throwsTee } from "./divot";
 import { golfBall } from "./golfball";
 import { ballSize, blades, bladesOf, crater, flyTee, onTee, sinkOf, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
@@ -75,7 +76,7 @@ export function Ball({ world }: { world: HoleWorld }) {
       peg.z = ground + b.up * r;
       peg.r = r;
       peg.yaw = live.heading;
-      peg.thrown = club === "driver";
+      peg.thrown = throwsTee(club, live.golfer.back);
     }
     if (sim && !b.hit) b.hit = nowSeconds();
     if (!sim && phase !== "pause") b.hit = 0;
