@@ -395,9 +395,9 @@ a { color: inherit; }
 .curtain.closed { opacity: 1; }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--grass); }
 .loading p { font: 800 26px/1 var(--head); }
-.loading-hole { position: relative; width: 150px; height: 26px; border-radius: 13px; background: var(--lime); overflow: hidden; }
-.loading-hole span { position: absolute; top: 5px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--white); animation: putt 1.1s ease-in-out infinite alternate; }
-@keyframes putt { to { transform: translateX(122px); } }
+.loading .bar { width: min(260px, 70vw); }
+.loading .bar span { display: block; height: 100%; border-radius: 6px; background: var(--yellow); transition: transform 0.7s cubic-bezier(0.2, 0.6, 0.4, 1); }
+.loading .bar.full span { transition: transform 0.28s ease-out; }
 
 .result {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%);
@@ -552,6 +552,5 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course { transition: none; }
   .gauge-tag :is(span, i) { animation: none !important; }
-  .loading-hole span { animation-duration: 3s; }
   .feat b { animation: none; }
 }

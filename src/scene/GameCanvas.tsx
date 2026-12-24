@@ -4,6 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { holdClock, live } from "@/game/live";
+import { loaded } from "@/game/loading";
+import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
 import type { Place } from "@/game/prepare";
 import { sound } from "@/game/sound";
@@ -70,7 +72,7 @@ const pause = () => new Promise<void>((done) => setTimeout(done));
 const kept = new WeakSet<object>();
 
 /** Has all shaders made and all textures sent, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
-async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }, gone: () => boolean): Promise<void> {
+async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }, gone: () => boolean, onStep: OnStep): Promise<void> {
   const known = new Set<string>();
   const first: THREE.Object3D[] = [];
   const textures = new Set<THREE.Texture>();
@@ -88,22 +90,35 @@ async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: 
     await pause();
     since = performance.now();
   };
+  let sent = 0;
+  /** Sending things over is one half of the work, then the graphics chip has to get ready with them. */
+  const send = () => onStep((0.5 * ++sent) / (first.length + textures.size));
   for (const o of first) {
     if (gone()) return;
     gl.compile(o, camera, scene);
+    send();
     await breathe();
   }
   for (const texture of textures) {
     if (gone()) return;
     gl.initTexture(texture);
+    send();
     await breathe();
   }
   const programs = () => (gl.info.programs ?? []) as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[];
-  while (!gone() && !programs().every((p) => p.isReady())) await pause();
+  while (!gone()) {
+    const all = programs();
+    const ready = all.filter((p) => p.isReady()).length;
+    onStep(0.5 + (0.3 * ready) / Math.max(1, all.length));
+    if (ready === all.length) break;
+    await pause();
+  }
   // Asking for the inputs of a shader waits until it is linked. Better now than in the middle of a stroke.
-  for (const program of programs()) {
+  const linked = programs();
+  for (const [i, program] of linked.entries()) {
     if (gone()) return;
     program.getUniforms();
+    onStep(0.8 + (0.2 * (i + 1)) / linked.length);
     // One more user than there is: the shaders of a hole outlive its materials, the next hole needs the very same ones.
     if (!kept.has(program)) program.usedTimes++;
     kept.add(program);
@@ -114,22 +129,23 @@ async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: 
 const Warm = createContext<() => void>(() => {});
 /** Pictures of a hole after which it counts as drawn: the first one sends everything to the graphics chip. */
 const PICTURES = 2;
+const ignore = () => {};
 
 /** Gets a hole ready to be looked at: first the shaders, then two pictures, and only then it is shown. */
-export function WarmUp({ world, onShown }: { world: HoleWorld; onShown(): void }) {
+export function WarmUp({ world, onShown, onStep = ignore }: { world: HoleWorld; onShown(): void; onStep?: OnStep }) {
   const get = useThree((s) => s.get);
   const warm = useContext(Warm);
   const left = useRef(Infinity);
   useEffect(() => {
     let gone = false;
     left.current = Infinity;
-    void compile(get(), () => gone).finally(() => {
+    void compile(get(), () => gone, onStep).finally(() => {
       if (gone) return;
       left.current = PICTURES;
       warm();
     });
     return () => void (gone = true);
-  }, [get, world, warm]);
+  }, [get, world, warm, onStep]);
   useFrame(() => {
     if (left.current-- === 0) onShown();
   });
@@ -213,6 +229,7 @@ export function GameCanvas({ paused }: { paused: boolean }) {
 }
 
 const shown = () => useGame.getState().show();
+const shaders = (share: number) => loaded("shaders", share);
 
 function Hole(place: Place) {
   const { world, terrain } = place;
@@ -228,7 +245,7 @@ function Hole(place: Place) {
       <Effects />
       <Strike world={world} terrain={terrain} />
       <Director world={world} terrain={terrain} />
-      <WarmUp world={world} onShown={shown} />
+      <WarmUp world={world} onShown={shown} onStep={shaders} />
     </>
   );
 }

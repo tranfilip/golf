@@ -9,7 +9,7 @@ import { live, nowSeconds, powerNow } from "@/game/live";
 import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
 import { isFeat, scoreKey } from "@/game/rules";
 import { sound } from "@/game/sound";
-import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame } from "@/game/store";
+import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame, type Phase } from "@/game/store";
 import { LOCK_HOLD } from "@/game/strokeconfig";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
@@ -35,15 +35,20 @@ const CLOSE_UP = 0.95;
 /** Metres before the ball where the camera begins to move in on the golfer and where it is as close to him as for aiming. */
 const MOVE_UP = [16, 6] as const;
 
+/** Seconds the camera takes to the next stroke when nobody is seen on his way there. */
+const HOP = 0.45;
+
 /** So far into climbing aboard, from 0 to 1, the golfer lets himself down on the seat. */
 const SEATED = 0.76;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
   owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
+  /** When the camera set off from `hop` to the next stroke, how far from that pose it stood and how much less far ahead it looked, see `Sight`. */
+  hopAt: -Infinity, hopOff: { x: 0, y: 0, z: 0 }, hopBack: 0, back: 0,
   swung: 0, foot: 0, board: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
   /** Where the camera would like to be, when the player aims, when everybody stays put, on foot and on the way. */
-  want: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
+  want: newPose(), hop: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
   /** Place the ball was struck from. */
   from: [0, 0] as Vec2,
   move: [0, 0] as Vec2, pivot: [0, 0] as Vec2, spot: [0, 0] as Vec2,
@@ -61,6 +66,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
   useEffect(() => {
     glide.current.at = null;
+    if (run.current) run.current.hopAt = -Infinity;
   }, [world]);
 
   useEffect(() => {
@@ -309,20 +315,34 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       swivel = lerp(3.4, 24, held);
       pivot = around(ball.x, ball.y);
     } else pivot = around(ball.x, ball.y);
-    if (pivot && cam.at) turned(want, pivot, cam.at.yaw);
+    if ((act === "aim" || act === "tap") && r.act !== act && !isAiming(r.act as Phase) && cam.at && useSettings.getState().skipMoves) {
+      copyPose(r.hop, cam.at);
+      r.hopAt = now;
+      r.hopBack = r.back;
+      const plain = eyeOf(r.hopOff, cam.at);
+      plain.x = live.camera.x - plain.x;
+      plain.y = live.camera.y - plain.y;
+      plain.z = live.camera.z - plain.z;
+    }
+    const hop = (now - r.hopAt) / HOP;
+    const hopping = Number.isFinite(hop) && (isAiming(act) || act === "tap") && !!cam.at;
+    // The picture in which the time is up still belongs to it, so it ends exactly where the camera has to be.
+    if (hop >= 1 || !hopping) r.hopAt = -Infinity;
+    if (pivot && cam.at && !hopping) turned(want, pivot, cam.at.yaw);
     // Whoever skips a ride does not have to sit through the flight of the camera.
-    if ((act === "aim" || act === "tap") && r.act !== act && cam.at && long(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
+    if (!hopping && (act === "aim" || act === "tap") && r.act !== act && cam.at && long(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
     r.act = act;
 
-    const p = live.still ? cam.cut(live.still) : cut ? cam.cut(want, r.move) : cam.to(want, stiff, swivel || stiff, dt, r.move, pivot);
-    const { x: cx, y: cy, z: cz } = live.still ? eyeOf(live.camera, live.still) : sight.stand(live.camera, p, dt, cut);
+    const way = smoothstep(hop);
+    const p = live.still ? cam.cut(live.still) : hopping ? cam.cut(between(r.other, r.hop, want, way)) : cut ? cam.cut(want, r.move) : cam.to(want, stiff, swivel || stiff, dt, r.move, pivot);
+    const { x: cx, y: cy, z: cz } = live.still ? eyeOf(live.camera, live.still) : hopping ? sight.hop(live.camera, p, r.hopOff, want, way) : sight.stand(live.camera, p, dt, cut);
     const onGolfer = shot !== null || act === "holed" || act === "done" || act === "tap" || act === "swing" || isAiming(act);
     live.focus.x = onGolfer ? gx : ball.x;
     live.focus.y = onGolfer ? gy : ball.y;
     live.focus.z = onGolfer ? gz + 0.9 : ball.z;
     camera.position.set(cx, cz, -cy);
     camera.up.set(0, 1, 0);
-    const back = live.still ? 0 : sight.back(p, live.focus.x, live.focus.y);
+    const back = (r.back = live.still ? 0 : hopping ? lerp(r.hopBack, sight.back(want, live.focus.x, live.focus.y), way) : sight.back(p, live.focus.x, live.focus.y));
     camera.lookAt(target.current.set(p.x - Math.cos(p.yaw) * back, p.z, Math.sin(p.yaw) * back - p.y));
     const room = act === "holed" || act === "done" ? r.room : null;
     const g = cut ? 1 : 1 - Math.exp(-2.4 * dt);

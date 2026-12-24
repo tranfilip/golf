@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { finishLoading, loaded, startLoading, useLoading } from "../src/game/loading.ts";
+import { loadSettings, saveSettings } from "../src/lib/storage.ts";
+import { makeStock } from "../src/scene/stock.ts";
+
+const done = () => useLoading.getState().done;
+
+describe("the bar on the loading screen", () => {
+  beforeEach(startLoading);
+
+  it("grows with every part, never goes back and is full only when the hole can be played", () => {
+    let last = 0;
+    const steps = [["stock", 0.5], ["course", 1], ["stock", 0.2], ["stock", 1], ["hole", 0.4], ["hole", 1], ["sky", 1], ["shaders", 0.5], ["shaders", 1]] as const;
+    for (const [part, share] of steps) {
+      loaded(part, share);
+      expect(done()).toBeGreaterThanOrEqual(last);
+      last = done();
+    }
+    expect(last).toBeGreaterThan(0.9);
+    expect(last).toBeLessThan(1);
+    finishLoading();
+    expect(done()).toBe(1);
+    loaded("shaders");
+    expect(done()).toBe(1);
+  });
+  it("begins again with the next course", () => {
+    finishLoading();
+    startLoading();
+    expect(done()).toBe(0);
+  });
+  it("hears of every step while the models are made", () => {
+    const steps: number[] = [];
+    makeStock((share) => steps.push(share));
+    expect(steps.length).toBeGreaterThan(5);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(steps.at(-1)).toBeCloseTo(1);
+  }, 30_000);
+});
+
+describe("skipping all ways", () => {
+  const kept = new Map<string, string>();
+  beforeEach(() => {
+    kept.clear();
+    const localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+    vi.stubGlobal("window", { localStorage });
+    vi.stubGlobal("navigator", { language: "cs" });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is off until somebody turns it on, and is remembered", () => {
+    expect(loadSettings().skipMoves).toBe(false);
+    saveSettings({ ...loadSettings(), skipMoves: true });
+    expect(loadSettings().skipMoves).toBe(true);
+  });
+});

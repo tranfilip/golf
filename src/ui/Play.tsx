@@ -7,6 +7,7 @@ import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
 import { timeOf } from "@/game/daylight";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
+import { useLoading } from "@/game/loading";
 import { reachOf } from "@/game/reach";
 import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
 import { canSkip, isAiming, useGame } from "@/game/store";
@@ -102,11 +103,18 @@ function Notice({ text, action, onAction }: { text: string; action: string; onAc
   );
 }
 
+/** The bar moves by a transition of the style, so it runs smoothly from step to step even while the page is busy. */
 function Loading() {
   const { t } = useText();
+  const done = useLoading((s) => s.done);
   return (
     <div className="loading" role="status">
-      <div className="loading-hole"><span /></div>
+      <div
+        className={done < 1 ? "bar" : "bar full"} role="progressbar" aria-label={t("loading")}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
+      >
+        <span style={{ transform: `translateX(${100 * done - 100}%)` }} />
+      </div>
       <p>{t("loading")}</p>
     </div>
   );
@@ -230,6 +238,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const auto = useGame((s) => s.auto);
   const skip = useGame((s) => s.skip);
   const windSpeed = useGame((s) => s.wind.speed);
+  const skipMoves = useSettings((s) => s.skipMoves);
   if (!course || !world || !round) return null;
   const { hole } = world;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
@@ -277,7 +286,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
           </div>
         </div>
       )}
-      {canSkip(phase) && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
+      {canSkip(phase) && !skipMoves && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
       {controls && <Controls />}
       <Credit className="on-map" />
     </div>

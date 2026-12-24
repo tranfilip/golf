@@ -74,6 +74,21 @@ export class Sight {
     return out;
   }
 
+  /**
+   * Where the camera stands on its quick way to the pose `end`, `k` goes from 0 to 1. `off` is how far from its pose it stood
+   * when it set off. It gives way evenly to whatever stands at the end, so once it is there it does not move any more.
+   */
+  hop(out: Spot, p: Pose, off: Spot, end: Pose, k: number): Spot {
+    const { x, y, z } = this.stand(out, end, 0, true);
+    const plain = eyeOf(this.eye, end);
+    const [dx, dy, dz] = [x - plain.x, y - plain.y, z - plain.z];
+    eyeOf(out, p);
+    out.x += lerp(off.x, dx, k);
+    out.y += lerp(off.y, dy, k);
+    out.z = Math.max(out.z + lerp(off.z, dz, k), this.world.height(out.x, out.y) + ABOVE);
+    return out;
+  }
+
   /** Metres from a place to the nearest thing, `room` when nothing is closer than that. */
   room(at: Spot, room: number): number {
     let best = room;
