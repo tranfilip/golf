@@ -47,7 +47,9 @@ export type CourseData = {
   id: string;
   name: string;
   city: string;
-  /** Kraj, the heading that the home screen lists the course under. */
+  /** ISO 3166-1 code of the country, "CZ". The home screen filters by it and works out its name in the language of the player. */
+  country: string;
+  /** Kraj, Bundesland, county: whatever the country is divided into. The second filter on the home screen. */
   region: string;
   /** "osm": every hole is mapped in OpenStreetMap. "estimated": some of them are not. */
   layout: "osm" | "estimated";
@@ -74,6 +76,7 @@ export type CourseSummary = {
   id: string;
   name: string;
   city: string;
+  country: string;
   region: string;
   layout: "osm" | "estimated";
   holes: number;

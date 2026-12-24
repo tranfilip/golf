@@ -15,7 +15,7 @@ const LENGTHS = [2, 5, 10, 20];
 
 /** A green of 60 by 60 metres with the hole in the middle. */
 const course: CourseData = {
-  format: 1, id: "green", name: "", city: "", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
+  format: 1, id: "green", name: "", city: "", country: "CZ", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
   outline: [[-80, -80, 80, -80, 80, 280, -80, 280]],
   areas: [{ k: "tee", r: [[-4, 196, 4, 196, 4, 204, -4, 204]] }, { k: "green", r: [[-30, -30, 30, -30, 30, 30, -30, 30]] }],
   lines: [], trees: [], buildings: [],

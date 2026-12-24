@@ -26,7 +26,7 @@ import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
 
 type Par = 3 | 4 | 5;
 type Config = {
-  id: string; name: string; city: string; region: string; origin: Pos;
+  id: string; name: string; city: string; country: string; region: string; origin: Pos;
   /** Name of the golf course in OSM or a part of it. Pieces without a name go by id, "way/123". */
   osmCourse: string | string[];
   /** Another course of the same resort, whose data/osm file holds this one too. */
@@ -548,6 +548,7 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     id: cfg.id,
     name: cfg.name,
     city: cfg.city,
+    country: cfg.country,
     region: cfg.region,
     layout: estimated.length ? "estimated" : "osm",
     estimated,
@@ -568,16 +569,17 @@ const read = async (p: string) => JSON.parse(await readFile(new URL(p, root), "u
 await mkdir(new URL("public/courses/", root), { recursive: true });
 const files = (await readdir(new URL("data/config/", root))).filter((f) => f.endsWith(".json"));
 const configs: Config[] = await Promise.all(files.map((f) => read(`data/config/${f}`)));
-// The home screen shows the courses in this order: the capital first, then region by region.
-const rank = (region: string) => (region === "Praha" ? "" : region);
-configs.sort((a, b) => rank(a.region).localeCompare(rank(b.region), "cs") || a.name.localeCompare(b.name, "cs"));
+for (const { id, country } of configs) if (!/^[A-Z]{2}$/.test(country)) throw new Error(`${id}: "country" has to be a code of two capital letters`);
+// The home screen shows the courses in this order: Czech ones first, the capital before everything else, then region by region.
+const rank = (place: string) => (place === "CZ" || place === "Praha" ? "" : place);
+configs.sort((a, b) => rank(a.country).localeCompare(rank(b.country)) || rank(a.region).localeCompare(rank(b.region), "cs") || a.name.localeCompare(b.name, "cs"));
 const index: CourseSummary[] = [];
 for (const cfg of configs) {
   const { id } = cfg;
   const course = build(cfg, await read(`data/osm/${cfg.source ?? id}.geojson`));
   await writeFile(new URL(`public/courses/${id}.json`, root), JSON.stringify(course));
   index.push({
-    id, name: course.name, city: course.city, region: course.region, layout: course.layout, holes: course.holes.length,
+    id, name: course.name, city: course.city, country: course.country, region: course.region, layout: course.layout, holes: course.holes.length,
     par: course.holes.reduce((s, h) => s + h.par, 0), length: course.holes.reduce((s, h) => s + h.length, 0),
     pars: course.holes.map((h) => h.par),
   });

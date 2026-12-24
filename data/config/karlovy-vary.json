@@ -2,6 +2,7 @@
   "id": "karlovy-vary",
   "name": "Golf Resort Karlovy Vary",
   "city": "Karlovy Vary",
+  "country": "CZ",
   "region": "Karlovarský kraj",
   "bbox": [12.9187, 50.2105, 12.9424, 50.2186],
   "origin": [12.93055, 50.21455],

@@ -6,8 +6,8 @@ import { useEffect } from "react";
 const HOLD = 130;
 /** A finger that begins to scroll the list rests on a card for a moment first. Only then the card reacts. */
 const SCROLL = 70;
-const TARGETS = "button, a.btn, .course";
-const SCROLLED = ".course, .club";
+const TARGETS = "button:not(.course-pick), a.btn, .course";
+const SCROLLED = ".course, .course .btn, .club, .pill";
 
 const idle = (el: HTMLElement) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
 

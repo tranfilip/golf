@@ -2,6 +2,7 @@
   "id": "marianske-lazne",
   "name": "Royal Golf Club Mariánské Lázně",
   "city": "Mariánské Lázně",
+  "country": "CZ",
   "region": "Karlovarský kraj",
   "bbox": [12.7306, 49.9761, 12.7458, 49.9859],
   "origin": [12.7371, 49.9796],

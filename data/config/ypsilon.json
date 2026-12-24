@@ -2,6 +2,7 @@
   "id": "ypsilon",
   "name": "Ypsilon Golf",
   "city": "Liberec",
+  "country": "CZ",
   "region": "Liberecký kraj",
   "bbox": [15.051, 50.808, 15.075, 50.824],
   "origin": [15.063, 50.816],

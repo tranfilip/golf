@@ -13,7 +13,7 @@ const NORTH = Math.PI / 2;
 const field = [-300, -60, 300, -60, 300, 500, -300, 500];
 /** One level fairway, so that nothing but the stroke decides where the ball goes. */
 const plain: CourseData = {
-  format: 1, id: "plain", name: "", city: "", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
+  format: 1, id: "plain", name: "", city: "", country: "CZ", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
   outline: [field],
   areas: [{ k: "fairway", r: [field] }, { k: "green", r: [[-9, 471, 9, 471, 9, 489, -9, 489]] }],
   lines: [], trees: [], buildings: [],
