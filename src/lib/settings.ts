@@ -12,6 +12,7 @@ export const useSettings = create<Store>((set, get) => ({
   units: "m",
   sound: true,
   gimme: true,
+  tracer: true,
   realWeather: true,
   daytime: "day",
   weather: "clear",
@@ -21,7 +22,7 @@ export const useSettings = create<Store>((set, get) => ({
   },
   set(patch) {
     set(patch);
-    const { lang, units, sound, gimme, realWeather, daytime, weather } = get();
-    saveSettings({ lang, units, sound, gimme, realWeather, daytime, weather });
+    const { lang, units, sound, gimme, tracer, realWeather, daytime, weather } = get();
+    saveSettings({ lang, units, sound, gimme, tracer, realWeather, daytime, weather });
   },
 }));

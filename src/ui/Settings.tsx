@@ -54,6 +54,10 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />
       <Choice
+        label={t("settings.tracer")} value={s.tracer} onChange={(tracer) => s.set({ tracer })}
+        options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
+      />
+      <Choice
         label={t("settings.realWeather")} note={t("settings.realWeatherNote")} value={s.realWeather} onChange={(realWeather) => s.set({ realWeather })}
         options={[{ value: true, text: t("settings.weatherOn") }, { value: false, text: t("settings.weatherOff") }]}
       />

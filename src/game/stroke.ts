@@ -5,7 +5,7 @@
  */
 import type { ClubId } from "./clubs.ts";
 import { clamp } from "./geom.ts";
-import { CROSSING, GROUND_TIME, PERFECT_WIDTH, POWER_MAX, SAND_WEDGE_IN_BUNKER, WIDE_WIDTH } from "./strokeconfig.ts";
+import { CROSSING, GROUND_TIME, PERFECT_WIDTH, POWER_MAX, SAND_WEDGE_IN_BUNKER, WIDE_EXTRA, WIDE_WIDTH } from "./strokeconfig.ts";
 import { Surf, type SurfId } from "./surface.ts";
 
 /** Marks of the direction bar as distances from its middle, the end of the bar is 1. */
@@ -26,6 +26,9 @@ export function drift(sway: number): number {
   const off = Math.abs(sway) - PERFECT;
   return off <= 0 ? 0 : Math.sign(sway) * Math.min(1, off / (1 - PERFECT));
 }
+
+/** Sidespin of a flying ball, 1 for a hook at the end of the bar if it grew evenly all the way. In the wide band it grows faster. */
+export const sidespin = (sway: number): number => drift(sway) * (1 + WIDE_EXTRA * clamp((Math.abs(sway) - WIDE) / (1 - WIDE), 0, 1));
 
 export type Rhythm = {
   /** Seconds the line needs from one side to the other, and the gauge from empty to POWER_MAX. */

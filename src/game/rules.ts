@@ -1,14 +1,16 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
 import { clubById, clubChoice, isPutter, liePower, PUTT_MAX, puttReach, reachOf, suggestClub, type Club, type ClubId } from "./clubs.ts";
-import { dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
+import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
 import { foresee, launch, type BallSim, type Launch } from "./physics.ts";
-import { drift, lengthOf, overswing } from "./stroke.ts";
+import { drift, lengthOf, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { greenDrag, windFor, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
 const RAD = Math.PI / 180;
+/** More sidespin than this no stroke gives, the ball would fly back to the player. A stroke at the end of the bar has 1.3. */
+const SPIN_MAX = 1.6;
 
 export type Round = {
   v: 1;
@@ -187,11 +189,12 @@ export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId
   }
   const { spray } = SURFACES[lie];
   // An easy swing is under better control, a wild one multiplies whatever was wrong and adds some of its own.
-  const err = side * (1 + over) + luck.side * 0.5 * over;
+  const err = clamp(sidespin(sway) * (1 + over) + luck.side * 0.5 * over, -SPIN_MAX, SPIN_MAX);
   const wide = club.spread * spray * (0.7 + 0.3 * Math.min(1, power));
   // A path is hard: the club bounces and the ball jumps off somewhere.
   const kick = lie === Surf.Path ? luck.kick : 0;
-  const off = err * club.push + loose * wide + kick * 6;
+  // A slice sets off a little to the left and a hook to the right, only then does the spin take them to their side.
+  const off = clamp(err, -1, 1) * club.push + loose * wide + kick * 6;
   const length = lengthOf(power) * (1 + 0.045 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
   return launch(club, yaw + off * RAD, length * liePower(club, lie), err * club.curve);
 }

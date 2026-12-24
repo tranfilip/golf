@@ -15,12 +15,14 @@ import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { playTrip, stance, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
+import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
-import { aimPose, BESIDE, between, copyPose, cupPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, tripPose, turned, turnTowards, type Pose } from "./pose";
+import { aimPose, BESIDE, between, copyPose, cupPose, flightPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
+import { TRACE_SECONDS } from "./Tracer";
 
 /** Balls in games fly a little faster than real ones. */
 const PACE = 1.25;
@@ -28,6 +30,8 @@ const PACE = 1.25;
 const SLOW = 0.42;
 /** Seconds before the ball reaches the cup when the camera starts to move in. */
 const CLOSE_UP = 0.95;
+/** Seconds the camera takes to get to a ball that has come down. */
+const MOVE_IN = 2.6;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
@@ -35,6 +39,8 @@ const memory = () => ({
   swung: 0, foot: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
   /** Where the camera would like to be, when the player aims, when everybody stays put, on foot and on the way. */
   want: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
+  /** Place the ball was struck from. */
+  from: [0, 0] as Vec2,
   move: [0, 0] as Vec2, pivot: [0, 0] as Vec2, spot: [0, 0] as Vec2,
   feet: { x: 0, y: 0, z: 0 },
 });
@@ -83,8 +89,12 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       game.impact();
       r.owed = r.seen = r.landed = r.bz = 0;
       r.close = false;
+      r.from[0] = live.ball.x;
+      r.from[1] = live.ball.y;
       if (live.sim && !live.sim.rolling) burst(game.lie === Surf.Bunker ? "sand" : "grass", live.ball.x, live.ball.y, live.ball.z, 8);
     }
+    /** Seconds after the ball has stopped until its ribbon is gone. Nobody turns away before that. */
+    const shown = r.landed && useSettings.getState().tracer ? r.landed + TRACE_SECONDS - live.since : 0;
     const sim = live.sim;
     const phase = useGame.getState().phase;
     const inPhase = Math.max(0, now - live.since);
@@ -117,7 +127,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now);
       if (sim.landed && !r.landed) r.landed = now;
       if (sim.done) game.shotEnded();
-    } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? 0.5 : game.outcome === "holed" ? 1.25 : 1.6)) {
+    } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? Math.max(0.5, shown) : game.outcome === "holed" ? 1.25 : 1.6)) {
       if (game.outcome === "holed") {
         const { round, course } = game;
         const n = round!.scores.length - 1;
@@ -220,7 +230,6 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       copyPose(want, above(world, aspect));
     } else if (act === "flight" || act === "pause") {
       const s = live.sim ?? sim;
-      const v = s ? long(s.vx, s.vy) : 0;
       const done = act === "pause" && game.outcome === "holed" && !game.auto;
       if (game.auto && r.stayed) copyPose(want, r.stay);
       else if (atCup || done) {
@@ -241,13 +250,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         aimPose(want, ball, live.heading, Math.max(2.5, toPin), size, 0, true).yaw = cam.at?.yaw ?? live.heading;
         stiff = 2;
       } else {
-        const high = ball.z - ball.ground;
-        setPose(
-          want, ball.x + Math.cos(live.heading) * v * 0.14, ball.y + Math.sin(live.heading) * v * 0.14, ball.ground + high * 0.75,
-          live.heading, (aspect < 1 ? 31 : 27) * (Math.PI / 180), clamp(12 + v * 0.8 + high * 0.7, 12, 70),
-        );
+        flightPose(want, ball, r.from, live.heading, aspect, r.landed ? smoothstep((now - r.landed) / MOVE_IN) : 0);
         // First a moment with the golfer, then after the ball.
-        const go = smoothstep((now - live.swungAt - 0.55) / 1.1);
+        const go = smoothstep((now - live.swungAt - 0.45) / 0.8);
         stiff = lerp(0.5, 4.6, go);
         if (s) {
           r.move[0] = s.vx * PACE * go;
