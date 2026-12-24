@@ -240,7 +240,7 @@ describe("a stroke", () => {
   });
   it("with the putter misses when the line is stopped off the middle", () => {
     // This green rises a little towards the hole.
-    const putt = (sway: number) => run([0, 297], strike(world, [0, 297], Surf.Green, "putter", NORTH, 1.1, sway, undefined, 3.35));
+    const putt = (sway: number) => run([0, 297], strike(world, [0, 297], Surf.Green, "putter", NORTH, 1, sway));
     expect(putt(0).captured).toBe(true);
     expect(putt(0.4).captured).toBe(false);
     expect(putt(-0.4).captured).toBe(false);

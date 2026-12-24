@@ -13,7 +13,7 @@ import { finishLoading, loaded, startLoading } from "./loading";
 import { isCapped } from "./outfit";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
-import { pinPower } from "./reach";
+import { cupPutt, pinPower } from "./reach";
 import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
@@ -81,7 +81,7 @@ type Game = {
   sway: number;
   /** Where the shot is meant to end up; moves with the aim. */
   range: number;
-  /** Metres a putt at 100 % rolls, which is the way to its target, to a tenth, so that it does not change with every move of a finger. */
+  /** Metres to the hole, to a tenth. That is what a putt at 100 % is made for. Less where no putt gets there. */
   putt: number;
   /** Gauge reading that stops the ball at the hole, see `live.mark`. */
   mark: number;
@@ -109,7 +109,7 @@ type Game = {
   turn(delta: number): void;
   /** Works out the way of the ball for the direction the player has turned to. */
   renew(): void;
-  /** Moves the point a putt is aimed at away from the ball or closer. As cheap as `turn`. */
+  /** Moves the point that shows the direction of a putt away from the ball or closer. The power has nothing to do with it. As cheap as `turn`. */
   stretch(step: number): void;
   changeClub(step: number): void;
   pickClub(club: ClubId): void;
@@ -176,7 +176,7 @@ export const useGame = create<Game>((set, get) => {
   /** Way of the ball with the aiming line stopped at `sway`, without wind and luck. */
   const plan = (power: number, sway: number, out: Preview | null): Preview | null => {
     const { world, club, lie } = get();
-    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway, undefined, live.aim), out ?? undefined);
+    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway), out ?? undefined);
   };
 
   /** Recomputes the drawn path for the current club and direction. */
@@ -190,11 +190,15 @@ export const useGame = create<Game>((set, get) => {
     const putting = isPutter(c);
     live.power = targetPower(world, from, lie, c, range);
     // The strip of clubs shows the length of a putt even while another club is chosen.
-    if (clubChoice(lie).includes("putter")) live.aim = onGreen(world, from, yaw, live.wish);
+    if (clubChoice(lie).includes("putter")) {
+      live.aim = onGreen(world, from, yaw, live.wish);
+      const { load, metres } = cupPutt(world, from);
+      live.load = load;
+      const putt = Math.round(metres * 10) / 10;
+      if (putt !== get().putt) set({ putt });
+    }
     live.target = putting ? ahead(live.aim) : null;
-    live.mark = putting ? cupPower(from, world.hole.pin, live.aim) : pinPower(world, from, lie, c);
-    const putt = Math.round(live.aim * 10) / 10;
-    if (putt !== get().putt) set({ putt });
+    live.mark = putting ? cupPower(world, from) : pinPower(world, from, lie, c);
     live.guide = plan(live.power, 0, live.guide)!;
     live.landing = putting ? null : live.guide.land;
     live.stale = false;
@@ -524,11 +528,11 @@ export const useGame = create<Game>((set, get) => {
       const { yaw } = live;
       if (phase !== "power" || !world || !round) return;
       const from = ballPos();
-      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck(), live.aim);
+      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck());
       live.fate = foresee(world, from, live.pending);
       live.heading = yaw;
       pose("swing");
-      live.golfer.back = isPutter(clubById(club)) ? puttSwing(power, live.aim) : power;
+      live.golfer.back = isPutter(clubById(club)) ? puttSwing(power, live.load) : power;
       enter("swing");
       live.swungAt = live.since;
     },

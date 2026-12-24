@@ -23,6 +23,7 @@ import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { push } from "./Press";
+import { PuttDebug } from "./PuttDebug";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
@@ -76,6 +77,7 @@ export function Play({ courseId }: { courseId: string }) {
       <Touch />
       <Labels />
       {phase === "loading" || (!drawn && !curtain) ? <Loading /> : <Hud onPanel={setPanel} />}
+      <PuttDebug />
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
       {panel === "card" && course && round && (

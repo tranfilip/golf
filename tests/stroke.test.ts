@@ -173,7 +173,7 @@ describe("difficulty", () => {
       for (let i = 0; i < 120; i++) {
         world.wind = windFor(i, hole.n);
         const s = playStroke(world, tee, lie, sharp, random);
-        const sim = new BallSim(world, tee, strike(world, tee, lie, s.club, s.yaw, s.power, s.sway, s.luck, s.aim));
+        const sim = new BallSim(world, tee, strike(world, tee, lie, s.club, s.yaw, s.power, s.sway, s.luck));
         while (!sim.done) sim.step();
         shots++;
         if (sim.captured) aces++;

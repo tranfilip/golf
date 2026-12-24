@@ -4,7 +4,7 @@
  */
 import { clubById, clubChoice, isPutter, liePower, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { dist, long, type Vec2 } from "./geom.ts";
-import { BallSim, fullLength, launch, lengthOn, levelField, speedFor, struck, type Launch } from "./physics.ts";
+import { BallSim, fullLength, launch, lengthOn, levelField, speedFor, struck, type Field, type Launch } from "./physics.ts";
 import { POWER_MAX } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import type { Grounds } from "./weather.ts";
@@ -61,6 +61,57 @@ export function puttLoad(world: HoleWorld, ball: Vec2, yaw: number, metres: numb
 
 /** Farthest point up to `metres` away that a putt at 100 % still gets to. Nobody hits it harder than for the longest putt on a green. */
 export const puttLimit = (world: HoleWorld, ball: Vec2, yaw: number, metres: number): number => puttLoad(world, ball, yaw, metres, PUTT_MAX * 1.001).metres;
+
+/** A putt at the mark of the hole would roll this far past it, in metres, so that it does not die in front of the cup. */
+export const PUTT_PAST = 0.3;
+/** The search for the speed of a putt ends when it is this exact, as metres on a dry level green. */
+const PUTT_EXACT = 0.002;
+
+let cup = { world: null as HoleWorld | null, ground: null as Grounds | null, x: 0, y: 0, load: 0, metres: 0 };
+
+/**
+ * The putt that 100 % on the gauge stands for: rolled by the same simulation as the real one, over the ground between
+ * the ball and the hole with its rises, falls and wet grass, it stops `PUTT_PAST` behind the hole. Only the slope across
+ * the line is left out, how much the ball turns is up to the player. `load` is what `launch` wants, `metres` is the way
+ * to the hole. Where even the hardest putt does not get there, it is that putt and how far it rolls.
+ */
+export function cupPutt(world: HoleWorld, ball: Vec2): { load: number; metres: number } {
+  const [x, y] = ball;
+  if (cup.world === world && cup.ground === world.ground && cup.x === x && cup.y === y) return cup;
+  const { pin } = world.hole;
+  const far = dist(ball, pin);
+  const yaw = Math.atan2(pin[1] - y, pin[0] - x);
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const along = ([gx, gy]: Vec2): Vec2 => [(gx * c + gy * s) * c, (gx * c + gy * s) * s];
+  // There is no cup here, the ball has to show how far it rolls.
+  const field: Field = {
+    ...levelField(world.ground, (x, y) => world.surfaceAt(x, y), (x, y) => world.inside(x, y)),
+    height: (x, y) => world.height(x, y),
+    topAt: (x, y) => world.topAt(x, y),
+    slope: (x, y) => along(world.slope(x, y)),
+    topSlope: (x, y) => along(world.topSlope(x, y)),
+  };
+  /** Metres such a putt rolls, not followed any farther than to where it should stop. */
+  const roll = (load: number): number => {
+    const sim = new BallSim(field, ball, launch(clubById("putter"), yaw, load), { obstacles: false });
+    let most = 0;
+    while (!sim.done && most < far + PUTT_PAST) {
+      sim.step();
+      most = Math.max(most, (sim.x - x) * c + (sim.y - y) * s);
+    }
+    return most;
+  };
+  let [lo, hi] = [0, PUTT_MAX];
+  const longest = roll(hi);
+  if (longest >= far + PUTT_PAST)
+    while (hi - lo > PUTT_EXACT) {
+      const mid = (lo + hi) / 2;
+      if (roll(mid) < far + PUTT_PAST) lo = mid;
+      else hi = mid;
+    }
+  cup = { world, ground: world.ground, x, y, load: hi, metres: Math.min(far, longest) };
+  return cup;
+}
 
 // ---- the hole on the gauge -----------------------------------------------------
 

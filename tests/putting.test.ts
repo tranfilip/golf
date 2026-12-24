@@ -3,6 +3,7 @@ import type { CourseData } from "../src/game/course/types.ts";
 import { PUTT_MAX } from "../src/game/clubs.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
 import { BallSim, CUP_RADIUS } from "../src/game/physics.ts";
+import { cupPutt, PUTT_PAST } from "../src/game/reach.ts";
 import { cupPower, moveAim, NO_LUCK, onGreen, puttAim, strike } from "../src/game/rules.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import { Surf } from "../src/game/surface.ts";
@@ -32,14 +33,18 @@ class Plane extends HoleWorld {
 const plane = (fall: Vec2 = [0, 0]) => Object.assign(new Plane(course, course.holes[0]), { fall });
 const flat = plane();
 
-type Putt = { power?: number; aim?: number; yaw?: number; world?: HoleWorld };
-function putt(from: Vec2, { power = 1, aim, yaw = NORTH, world = flat }: Putt = {}): BallSim {
-  const sim = new BallSim(world, from, strike(world, from, Surf.Green, "putter", yaw, power, 0, NO_LUCK, aim));
+type Putt = { power?: number; yaw?: number; world?: HoleWorld };
+function putt(from: Vec2, { power = 1, yaw = NORTH, world = flat }: Putt = {}): BallSim {
+  const sim = new BallSim(world, from, strike(world, from, Surf.Green, "putter", yaw, power, 0, NO_LUCK));
   while (!sim.done) sim.step();
   return sim;
 }
-/** From here a putt to the north has nothing in its way, the hole is far to the side. */
-const beside = (d: number): Vec2 => [8, -d];
+const speedOf = (from: Vec2, world: HoleWorld) => {
+  const l = strike(world, from, Surf.Green, "putter", NORTH, 1);
+  return Math.hypot(l.vx, l.vy);
+};
+/** From the south as far from the hole, but played to the east. There is nothing in the way of the ball. */
+const aside = (d: number, power: number, world = flat) => putt([0, -d], { power, yaw: 0, world }).x;
 
 describe("a putt on a level green", () => {
   it.each(LENGTHS)("hit with 100 %% from %i m drops into the hole without jumping over it", (d) => {
@@ -49,63 +54,51 @@ describe("a putt on a level green", () => {
     // It falls in at the first try, it does not have to come back from the pole or from behind.
     expect(sim.events.map((e) => e.type)).not.toContain("lip");
   });
-  it.each(LENGTHS)("hit with 100 %% at a point %i m away stops there", (d) => {
-    expect(Math.abs(putt(beside(d), { aim: d }).y)).toBeLessThan(0.05);
-  });
   it.each(LENGTHS)("comes from %i m to the hole at a speed that lets it drop", (d) => {
-    const from = beside(d);
-    const sim = new BallSim(flat, from, strike(flat, from, Surf.Green, "putter", NORTH, 1, 0, NO_LUCK, d));
-    while (sim.y < -CUP_RADIUS) sim.step();
+    const sim = new BallSim(flat, [0, -d], strike(flat, [0, -d], Surf.Green, "putter", 0, 1));
+    while (sim.x < d - CUP_RADIUS) sim.step();
     expect(sim.speed).toBeGreaterThan(0.3);
-    expect(sim.speed).toBeLessThan(0.9);
+    expect(sim.speed).toBeLessThan(1);
   });
-  it.each(LENGTHS)("rolls as far as the gauge says when aimed %i m away", (d) => {
-    for (const power of [0.25, 0.5, 0.8, 1.1, POWER_MAX]) {
-      const rolled = putt(beside(d), { aim: d, power }).y + d;
-      expect(Math.abs(rolled - power * d), `at ${power}`).toBeLessThan(0.05);
-    }
-  });
-  it.each(LENGTHS)("gets exactly to the hole from %i m at its mark on the gauge, wherever it is aimed", (d) => {
-    for (const aim of [d * 0.9, d, d * 1.5]) {
-      const from = beside(d);
-      const power = cupPower([0, -d], [0, 0], aim);
-      expect(Math.abs(putt(from, { aim, power }).y), `aimed at ${aim}`).toBeLessThan(0.05);
-    }
-    expect(putt([0, -d], { power: cupPower([0, -d], [0, 0], d) }).captured).toBe(true);
+  it.each(LENGTHS)("would stop a little behind a hole %i m away, less power takes it evenly less far", (d) => {
+    for (const power of [0.25, 0.5, 0.8, 1, 1.1, POWER_MAX]) expect(Math.abs(aside(d, power) - power * (d + PUTT_PAST)), `at ${power}`).toBeLessThan(0.05);
   });
 });
 
 describe("slope", () => {
-  it("changes the way of the ball but not the gauge", () => {
-    const from = beside(10);
-    const level = putt(from, { aim: 10 });
-    const uphill = plane([0, 0.02]);
-    const downhill = plane([0, -0.02]);
+  it.each([[0, 0.03], [0, -0.03], [0, 0.015], [0, -0.015]] as Vec2[])("along the way is in the gauge: 100 %% drops on a fall of %f, %f", (...fall) => {
+    for (const d of LENGTHS) expect(putt([0, -d], { world: plane(fall) }).captured, `from ${d} m`).toBe(true);
+  });
+  it("across the way is not, the ball turns and the player has to read it", () => {
     const across = plane([0.02, 0]);
-    expect(putt(from, { aim: 10, world: uphill }).y).toBeLessThan(level.y - 1);
-    expect(putt(from, { aim: 10, world: downhill }).y).toBeGreaterThan(level.y + 1);
-    expect(putt(from, { aim: 10, world: across }).x).toBeLessThan(level.x - 0.5);
-    const speed = (world: HoleWorld) => strike(world, from, Surf.Green, "putter", NORTH, 1, 0, NO_LUCK, 10).vy;
-    for (const world of [uphill, downhill, across]) expect(speed(world)).toBe(speed(flat));
+    expect(speedOf([0, -10], across)).toBeCloseTo(speedOf([0, -10], flat), 6);
+    const sim = putt([0, -10], { world: across });
+    expect(sim.captured).toBe(false);
+    expect(sim.x).toBeLessThan(-0.5);
+  });
+  it("that no putt can stop on still gets the ball to the hole", () => {
+    expect(cupPower(plane([0, -0.12]), [0, -10])).toBe(1);
+    expect(cupPower(plane([0, 0.12]), [0, -10])).toBe(1);
   });
 });
 
 describe("rain and longer grass", () => {
-  it.each(["rain", "snow"] as const)("are in the gauge: 100 %% on a green in the %s still ends at the point", (kind) => {
+  it.each(["rain", "snow"] as const)("are in the gauge: 100 %% on a green in the %s still drops", (kind) => {
     const wet = plane();
     wet.ground = groundIn(kind);
-    for (const d of LENGTHS) for (const power of [0.5, 1, POWER_MAX]) expect(Math.abs(putt(beside(d), { aim: d, power, world: wet }).y + d - power * d)).toBeLessThan(0.05);
+    for (const d of LENGTHS) {
+      expect(putt([0, -d], { world: wet }).captured).toBe(true);
+      expect(speedOf([0, -d], wet)).toBeGreaterThan(speedOf([0, -d], flat));
+    }
   });
   it("are in the gauge of a putt from off the green, up to where a putt gets at all", () => {
     // The green ends 30 m from the hole, before it there is rough.
-    const from: Vec2 = [8, -33];
-    expect(flat.surfaceAt(...from)).toBe(Surf.Rough);
-    expect(onGreen(flat, from, NORTH, 20)).toBe(20);
-    expect(Math.abs(putt(from, { aim: 20 }).y + 13)).toBeLessThan(0.2);
-    const far: Vec2 = [8, -60];
-    const most = onGreen(flat, far, NORTH, PUTT_MAX);
-    expect(most).toBeLessThan(15);
-    expect(Math.abs(putt(far, { aim: most }).y + 60 - most)).toBeLessThan(0.2);
+    expect(flat.surfaceAt(0, -33)).toBe(Surf.Rough);
+    expect(cupPower(flat, [0, -33])).toBe(1);
+    expect(putt([0, -33]).captured).toBe(true);
+    expect(cupPower(flat, [0, -60])).toBe(Infinity);
+    const { metres } = cupPutt(flat, [0, -60]);
+    expect(Math.abs(putt([0, -60]).y + 60 - metres)).toBeLessThan(0.01);
   });
 });
 

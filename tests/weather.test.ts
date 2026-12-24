@@ -170,8 +170,8 @@ describe("weather in the game", () => {
     const usual = speed();
     for (const kind of ["rain", "snow"] as const) {
       expect(Math.abs(length(kind) - dry), kind).toBeLessThan(dry * 0.05);
-      expect(speed() / usual, kind).toBeCloseTo(Math.sqrt(greenDrag(groundIn(kind))), 6);
-      expect(cupPower(from, pin, 6), kind).toBeCloseTo(1, 6);
+      expect(speed() / usual, kind).toBeCloseTo(Math.sqrt(greenDrag(groundIn(kind))), 1);
+      expect(cupPower(world, from), kind).toBe(1);
     }
   });
   it("keeps the effects small", () => {
