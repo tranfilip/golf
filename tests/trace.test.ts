@@ -1,7 +1,8 @@
 /** The line behind a flying ball: where it ends, how it is wiped away and how wide it is on the screen. */
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { BALL } from "../src/scene/lie.ts";
+import { live } from "../src/game/live.ts";
+import { ballSize } from "../src/scene/lie.ts";
 import { fovFor } from "../src/scene/pose.ts";
 import { POINTS, ribbon, Trace, TRACE_SECONDS, WIDTH } from "../src/scene/trace.ts";
 
@@ -74,5 +75,9 @@ describe("on the screen", () => {
 });
 
 describe("the ball", () => {
-  it("is as large as a real one", () => expect(2 * BALL).toBeCloseTo(0.043, 3));
+  it("has a radius of 5 cm close by and never gets smaller than a few pixels far away", () => {
+    live.camera = { x: 0, y: 0, z: 0 };
+    expect(ballSize(3, 0, 0)).toBe(0.05);
+    expect(ballSize(50, 0, 0)).toBeCloseTo(0.31);
+  });
 });

@@ -12,10 +12,9 @@ const SIDE_KICK = 0.7;
 /** Share of the sidespin that a bounce leaves. */
 const SPIN_KEPT = 0.35;
 export const STEP = 1 / 120;
-/** Larger than the real 5.4 cm, so that putting on a phone stays fair. */
+/** Larger than the real 5.4 cm, so that putting on a phone stays fair. The ball grows by the same share. */
 export const CUP_RADIUS = 0.13;
 export const CUP_DEPTH = 0.3;
-/** What the cup and the pole reckon with. It goes with the larger cup, the ball itself is drawn in its real size, see `BALL` in lie.ts. */
 export const BALL_RADIUS = 0.05;
 const POLE_RADIUS = 0.022;
 /** The drawn pole is as tall as this, so a ball never seems to fly through it. */
