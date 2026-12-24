@@ -2,6 +2,7 @@
   "id": "karlstejn",
   "name": "Golf Resort Karlštejn",
   "city": "Karlštejn",
+  "country": "CZ",
   "region": "Středočeský kraj",
   "bbox": [14.1638, 49.9162, 14.1833, 49.9285],
   "origin": [14.17355, 49.92235],

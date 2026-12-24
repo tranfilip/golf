@@ -2,6 +2,7 @@
   "id": "panorama",
   "name": "Panorama Golf Resort Kácov",
   "city": "Kácov",
+  "country": "CZ",
   "region": "Středočeský kraj",
   "bbox": [15.0109, 49.7631, 15.0413, 49.777],
   "origin": [15.0261, 49.77005],

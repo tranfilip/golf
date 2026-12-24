@@ -47,19 +47,19 @@ a { color: inherit; }
  * Everything that can be pressed is a flat plate with an edge below it. A mouse lifts the plate a little,
  * a press pushes it down to its edge. `data-pressed` comes from ui/Press.tsx and works for fingers and keys too.
  */
-.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course {
+.btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button, .course {
   --edge: var(--line); --h: 4px; --up: 0px; --ring: 0 0 0 0 var(--white);
   transform: translateY(calc(0px - var(--up)));
   box-shadow: var(--ring), 0 calc(var(--h) + var(--up)) 0 var(--edge);
   transition: transform 0.12s, box-shadow 0.12s, background-color 0.12s;
 }
-.icon-btn, .club, .choice-row button { --h: 3px; }
+.icon-btn, .pill, .club, .choice-row button { --h: 3px; }
 /* Pushed in: one pixel of the edge is left. It goes down at once and comes back softly. */
-:is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):not(:disabled)[data-pressed], .btn.held {
+:is(.btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button):not(:disabled)[data-pressed], .btn.held {
   --up: calc(1px - var(--h)) !important;
   transition-duration: 0.04s;
 }
-:is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):focus-visible { --ring: 0 0 0 3px var(--white); outline-offset: 3px; }
+:is(.btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button):focus-visible { --ring: 0 0 0 3px var(--white); outline-offset: 3px; }
 
 .btn {
   --face: var(--yellow); --dark: #f5b70d; --edge: var(--yellow-edge);
@@ -84,7 +84,7 @@ a { color: inherit; }
 .icon-btn:disabled { color: #9db1a7; cursor: default; }
 
 @media (hover: hover) {
-  :is(.btn, .icon-btn, .club, .club-panel.cancel, .choice-row button):not(:disabled, .held):hover { --up: 1px; }
+  :is(.btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button):not(:disabled, .held):hover { --up: 1px; }
   .btn:not(:disabled, .held):hover { background: var(--dark); }
   .icon-btn:not(:disabled):hover { background: var(--mist); }
 }
@@ -103,138 +103,166 @@ a { color: inherit; }
 
 /* ---- home ----------------------------------------------------------------- */
 
-/* The scene stays in place behind the page. On a tall screen the list slides over it, on a wide one it stands on the right. */
-.backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100lvh; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; overflow: hidden; }
+/* The scene fills the screen, everything else lies on it: the name of the game at the top, the cards of the courses at the bottom. */
+.home { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.backdrop { position: absolute; inset: 0; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; }
 .backdrop-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
 .backdrop.ready .backdrop-scene { opacity: 1; }
 
-.home { position: relative; min-height: 100dvh; }
-.home-front { position: relative; height: clamp(270px, 46svh, 620px); padding: calc(var(--top) + 4px) var(--right) 0 var(--left); }
-.home-head { padding: 6px 0 0 4px; }
-.home-head h1 { padding-right: 66px; }
-.home-head h1 svg { display: block; width: min(100%, 560px); height: auto; }
-.home-head p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
-:is(.home-settings, .home-wardrobe) { position: absolute; top: calc(var(--top) + 4px); right: var(--right); }
-/* Next to the settings: below them at the top of the page, above them at its bottom. */
-.home-wardrobe { margin: 60px 0; }
-.home-credit { position: absolute; right: var(--right); bottom: 8px; padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
+/*
+ * The keyboard of a phone pushes the cards up, so that whoever searches sees what has been found.
+ * --card is the width of a card, --shot the height of its picture and --text of all below it with the longest name there is.
+ * So the row stays as high as it is, whichever courses are found.
+ */
+.home-front {
+  --card: min(77vw, 340px); --shot: clamp(84px, 11.5svh, 150px); --text: 178px; --tall: calc(var(--shot) + var(--text)); --under: 14px;
+  position: absolute; inset: 0 0 var(--keyboard, 0px); display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: calc(var(--bottom) - 4px);
+}
+.home-head { position: absolute; top: calc(var(--top) + 4px); left: calc(var(--left) + 4px); right: var(--right); display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+.home-name { flex: 0 1 560px; min-width: 0; padding-top: 6px; }
+.home-name svg { display: block; width: 100%; height: auto; }
+.home-name p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
+.home-tools { display: flex; flex-direction: column; gap: 12px; }
+.home-credit { align-self: center; justify-content: center; margin: 0 var(--right) 0 var(--left); padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
 
-.courses { position: relative; min-height: 100svh; background: var(--mist); border-radius: 22px 22px 0 0; overflow: clip; }
-.search { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; padding: max(12px, env(safe-area-inset-top)) var(--right) 12px var(--left); background: var(--mist); box-shadow: 0 2px 0 var(--line); }
-.search > .icon { position: absolute; margin-left: 14px; color: var(--ink-soft); pointer-events: none; }
+/* Search and filters in one row above the cards. */
+.courses { display: flex; flex-direction: column; }
+.filters { display: flex; gap: 8px; padding: 0 var(--right) 0 var(--left); }
+.filters > :is(.icon-btn, .search) { margin: 2px 0 5px; }
+.search { position: relative; flex: none; display: flex; align-items: center; width: 320px; height: 46px; border-radius: var(--r-btn); background: var(--white); box-shadow: 0 3px 0 var(--line); animation: unfold 0.18s ease-out; }
+@keyframes unfold { from { width: 48px; } }
+.search > .icon { position: absolute; left: 13px; color: var(--ink-soft); pointer-events: none; }
 .search input {
-  appearance: none; flex: 1; min-width: 0; height: 48px; margin: 0; padding: 0 50px 0 46px; border: 0; border-radius: var(--r-btn);
-  background: var(--white); color: var(--ink); font: 700 17px/1.2 var(--body);
+  appearance: none; flex: 1; width: 0; min-width: 0; height: 100%; margin: 0; padding: 0 46px 0 45px; border: 0; border-radius: inherit;
+  background: none; color: var(--ink); font: 700 17px/1.2 var(--body); user-select: text; -webkit-user-select: text;
 }
 .search input::placeholder { color: var(--ink-soft); opacity: 1; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search input:focus-visible { outline-offset: -3px; }
-.search button { display: grid; place-items: center; width: 48px; height: 48px; margin-left: -48px; border-radius: var(--r-btn); transition: transform 0.12s; }
+.search button { display: grid; place-items: center; width: 46px; height: 46px; margin-left: -46px; border-radius: inherit; transition: transform 0.12s; }
 .search button[data-pressed] { transform: translateY(2px); color: var(--ink-soft); }
 .search button:focus-visible { outline-offset: -4px; }
 
-.regions { padding: 0 var(--right) calc(var(--bottom) + 16px) var(--left); }
-.region { padding-top: 18px; }
-.region h2 { padding-left: 2px; font-size: 23px; }
-.region-cards { display: grid; gap: 12px; margin-top: 10px; }
-.nothing { max-width: 34ch; font-size: 17px; font-weight: 700; }
-.nothing:not(:empty) { padding: 24px 2px; }
-
-/* The card is one big link. It moves as a whole and takes its button with it. */
-.course { position: relative; display: grid; grid-template-columns: 32% minmax(0, 1fr); background: var(--white); border-radius: var(--r-panel); overflow: hidden; }
-.course-link { position: absolute; z-index: 1; inset: 0; border-radius: inherit; outline: none; }
-.course:has(.course-link:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px; }
-.course:has(.course-link:focus-visible) .btn { background: var(--dark); }
-.course[data-pressed] { --up: -3px !important; background: #f6faf7; transition-duration: 0.04s; }
-.course[data-pressed] .btn { --up: -3px; background: var(--dark); transition-duration: 0.04s; }
+.pills { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 7px; margin-right: calc(0px - var(--right)); padding: 5px var(--right) 8px 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
+.pills::-webkit-scrollbar { display: none; }
+.pill { display: flex; align-items: center; gap: 5px; flex: none; height: 40px; padding: 0 15px 2px; border-radius: 20px; background: var(--white); font: 700 17px/1 var(--head); white-space: nowrap; touch-action: pan-x; }
+.pill .icon { margin: 2px -4px 0 0; }
+.pill[data-pressed] { background: var(--mist); }
+.pill[aria-pressed="true"] { --edge: var(--yellow-edge); background: var(--yellow); }
 @media (hover: hover) {
-  .course:hover { --up: 3px; }
-  .course:not([data-pressed]):hover .btn { --up: 1px; background: var(--dark); }
+  .pill:not([aria-pressed="true"]):hover { background: var(--mist); }
 }
-.course-img { position: relative; background: var(--grass-dark); }
-.course-img img { object-fit: cover; }
-.course-body { display: flex; flex-direction: column; padding: 11px 13px 14px 14px; min-width: 0; }
+/* Fingers swipe, only a mouse needs something to click on. */
+.steps { display: none; gap: 8px; margin: 2px 0 5px; }
+@media (hover: hover) and (pointer: fine) {
+  .steps { display: flex; }
+  .pills { margin-right: 0; padding-right: 3px; }
+}
+
+/* The strip always stops with a card in the middle. Its padding leaves room for the first and the last one to get there. */
+.strip {
+  display: flex; margin: 0; padding: 7px calc(50% - var(--card) / 2) var(--under); list-style: none;
+  overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x;
+}
+.strip[hidden] { display: none; }
+.strip::-webkit-scrollbar { display: none; }
+.course {
+  --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall); scroll-snap-align: center;
+  border-radius: var(--r-panel); background: var(--mist); color: var(--ink-soft); overflow: hidden;
+  transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
+}
+.course[data-active] { --size: 1; z-index: 1; background: var(--white); color: var(--ink); box-shadow: 0 0 0 4px var(--yellow), 0 5px 0 4px var(--yellow-edge); }
+.course[data-pressed]:not([data-active]) { --up: -3px !important; transition-duration: 0.04s; }
+@media (hover: hover) {
+  .course:not([data-active]):hover { --up: 4px; }
+}
+/* All of the card picks the course, only the button in it plays. */
+.course-pick { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
+.course-pick:focus-visible { outline-offset: -4px; }
+.course-img { position: relative; flex: none; height: var(--shot); background: var(--grass-dark); }
+.course-img img { object-fit: cover; transition: opacity 0.2s; }
+.course:not([data-active]) .course-img { background: var(--mist); }
+.course:not([data-active]) img { opacity: 0.72; }
+.course-going { position: absolute; inset: auto 0 0; }
+.course-going p { width: fit-content; margin: 0 8px 7px; padding: 5px 9px 6px; border-radius: 9px; background: var(--ink); color: var(--white); font: 700 16px/1 var(--head); }
+.course-going .bar { height: 8px; border-radius: 0; }
+.course-going .bar::-webkit-progress-bar, .course-going .bar::-webkit-progress-value { border-radius: 0; }
+.course-body { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 11px 14px 14px; }
 .course h3 { font-size: 24px; text-wrap: balance; }
-.course-meta { display: flex; flex-wrap: wrap; gap: 0 11px; margin-top: 5px; font-size: 14px; line-height: 1.25; font-weight: 700; color: var(--ink-soft); }
-.course-going { margin-top: 9px; font-size: 14px; line-height: 1.2; }
-.course-going .bar { height: 10px; margin-top: 4px; }
-.course-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 9px; }
-.course-foot .btn { min-height: 42px; padding: 0 20px 2px; white-space: nowrap; }
-.course-best { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+.course-meta { margin-top: 5px; font-size: 14px; line-height: 1.3; font-weight: 700; color: var(--ink-soft); }
+.course-meta span + span { margin-left: 11px; }
+.course-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; margin-top: auto; padding-top: 8px; box-sizing: content-box; }
+.course-foot .btn { z-index: 2; flex: 0 1 180px; min-height: 52px; margin-bottom: 4px; padding: 0 14px 2px; font-size: 25px; white-space: nowrap; touch-action: pan-x; }
+.course-best { font-size: 14px; line-height: 1.2; white-space: nowrap; }
 .course-best strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
 .course-best small { font-size: 18px; color: var(--ink-soft); }
+.nothing:not(:empty) { display: grid; gap: 14px; place-content: center; justify-items: center; width: var(--card); min-height: var(--tall); margin: 7px auto var(--under); padding: 22px; border-radius: var(--r-panel); background: var(--white); box-shadow: 0 4px 0 var(--line); }
+.nothing p { font: 800 24px/1 var(--head); text-align: center; }
 
 @media (max-aspect-ratio: 11/10) {
   .backdrop { background-image: url("/img/hero-tall.webp"); }
 }
-@media (max-height: 700px) and (orientation: portrait) {
-  .home-front { height: clamp(220px, 37svh, 270px); }
+@media (max-width: 599px) {
+  .search { width: 100%; }
+  .search ~ :is(.pills, .steps) { display: none; }
 }
-@media (max-width: 359px), (max-height: 700px) and (orientation: portrait) {
-  .home-head p { font-size: 14.5px; margin-top: 6px; }
-  .course-body { padding: 9px 11px 12px 12px; }
+/* Little height: the picture moves beside the text. */
+@media (max-height: 700px) {
+  .home-front { --card: min(82vw, 340px); --text: 164px; --tall: var(--text); }
+  .course { flex-direction: row; }
+  .course-img { width: 30%; height: auto; }
+  .course-going p { margin: 0 6px 6px; padding: 4px 7px 5px; font-size: 14px; }
+  .course-body { padding: 10px 12px 11px; }
   .course h3 { font-size: 22px; }
-  .course-foot .btn { min-height: 38px; font-size: 19px; padding: 0 14px 2px; }
+  .course-foot { min-height: 50px; gap: 10px; }
+  .course-foot .btn { min-height: 46px; font-size: 22px; flex-basis: 130px; }
 }
-@media (orientation: landscape) and (min-width: 600px) {
-  .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 47%); }
-  .home-front { position: sticky; top: 0; height: 100dvh; }
-  .home-head h1 { padding-right: 0; }
-  :is(.home-settings, .home-wardrobe) { top: auto; right: auto; left: var(--left); bottom: var(--bottom); }
-  .home-credit { right: auto; left: calc(var(--left) + 58px); bottom: var(--bottom); }
-  .courses { min-height: 100dvh; border-radius: 0; }
-  .search, .regions { padding-left: 14px; }
+@media (max-height: 700px) and (max-width: 374px) {
+  .home-front { --text: 186px; }
 }
-/* Enough space for two cards next to each other, the pictures move above the text. */
-@media (orientation: portrait) and (min-width: 600px), (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
-  .search { padding: 18px 24px; }
-  .search input { height: 52px; font-size: 18px; }
-  .regions { padding: 0 24px 32px; }
-  .region { padding-top: 24px; }
-  .region h2 { font-size: 28px; }
-  .region-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 12px; }
-  .course { grid-template: auto 1fr / minmax(0, 1fr); }
-  .course-img { aspect-ratio: 18 / 10; }
-  .course-body { padding: 14px 16px 18px; }
-  .course h3 { font-size: 26px; }
-  .course-meta { font-size: 15px; }
-  .course-foot { padding-top: 12px; }
+@media (max-width: 359px) {
+  .home-front { --text: 205px; }
+  .home-name p { font-size: 14px; }
+  .course-foot .btn { font-size: 20px; padding: 0 8px 2px; }
 }
 @media (orientation: portrait) and (min-width: 600px) {
-  .home-front { padding-left: 24px; padding-right: 24px; }
-  .home-settings, .home-wardrobe, .home-credit { right: 24px; }
+  .home-front { --card: 360px; --shot: 170px; }
+  .home-tools { flex-direction: row; }
 }
-@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
-  .home { grid-template-columns: minmax(0, 1fr) clamp(560px, 52%, 860px); }
-  .home-front { padding: 34px 32px 0 40px; }
-  .home-head p { margin-top: 16px; font-size: 20px; }
-  :is(.home-settings, .home-wardrobe) { left: 40px; bottom: 30px; }
-  .home-credit { left: 102px; bottom: 30px; font-size: 13px; }
+/* A phone held sideways: two or three cards, everything in low rows. */
+@media (orientation: landscape) {
+  .home-tools { flex-direction: row; gap: 10px; }
 }
-/* On a low laptop two rows of cards still fit in. */
-@media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) and (max-height: 820px) {
-  .search { padding: 12px 24px; }
-  .search input { height: 48px; }
-  .region { padding-top: 16px; }
-  .region h2 { font-size: 25px; }
-  .region-cards { margin-top: 9px; }
-  .course-img { aspect-ratio: 25 / 10; }
-  .course-body { padding: 11px 14px 15px; }
-  .course h3 { font-size: 24px; }
-  .course-foot { padding-top: 8px; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .home-front { --card: 320px; --under: 13px; }
+  .home-name { flex-basis: 290px; padding-top: 3px; }
+  .home-name p { margin-top: 6px; font-size: 14px; }
+  .filters { margin-bottom: -4px; }
+  .course-img { width: 27%; }
+  .home-credit { font-size: 11px; padding: 1px 6px 2px; }
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 541px) {
+  .home-front { --card: 330px; --shot: clamp(84px, 15svh, 170px); --text: 189px; --under: 18px; padding-bottom: 16px; }
+  .home-head { top: 34px; left: 40px; right: 40px; }
+  .home-name p { margin-top: 14px; font-size: 20px; }
+  .filters { padding: 0 40px; margin-bottom: 4px; }
+  .course-body { padding: 13px 16px 16px; }
+  .course h3 { font-size: 26px; }
+  .course-meta { font-size: 15px; }
+  .home-credit { font-size: 13px; }
+}
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 541px) and (max-height: 700px) {
+  .home-front { --text: 209px; }
 }
 @media (orientation: landscape) and (min-width: 1500px) and (min-height: 860px) {
-  .home-front { padding: 56px 48px 0 72px; }
-  .home-head h1 svg { width: min(100%, 760px); }
-  .home-head p { font-size: 24px; }
-  :is(.home-settings, .home-wardrobe) { left: 72px; bottom: 48px; }
-  .home-credit { left: 134px; bottom: 48px; }
-  .search { padding: 26px 36px 22px; }
-  .regions { padding: 0 36px 44px; }
-  .region h2 { font-size: 32px; }
-  .region-cards { gap: 22px; }
+  .home-front { --card: 390px; --text: 203px; padding-bottom: 24px; }
+  .home-head { top: 52px; left: 64px; right: 64px; }
+  .home-name { flex-basis: 720px; }
+  .home-name p { font-size: 24px; }
+  .filters { padding: 0 64px; margin-bottom: 8px; }
   .course h3 { font-size: 30px; }
-  .course-foot .btn { min-height: 48px; padding: 0 26px 2px; font-size: 23px; }
+  .course-foot { min-height: 62px; }
+  .course-foot .btn { flex-basis: 220px; min-height: 58px; font-size: 28px; }
 }
 
 /* ---- game ----------------------------------------------------------------- */
@@ -433,7 +461,6 @@ a { color: inherit; }
 .round-actions .btn { padding: 0 10px 2px; white-space: nowrap; }
 
 @media (orientation: portrait) and (max-height: 700px) {
-  .home-head p { display: none; }
   .round-inner { padding: 12px 16px 18px; }
   .round-inner h2 { font-size: 28px; }
   .big-score strong { font-size: 52px; }
@@ -614,7 +641,8 @@ a { color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course, .fitting-hint { transition: none; }
+  .btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button, .course, .course-img img, .fitting-hint { transition: none; }
+  .search { animation: none; }
   .gauge-tag :is(span, i) { animation: none !important; }
   .feat b { animation: none; }
 }

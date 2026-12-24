@@ -122,7 +122,7 @@ describe("real wind", () => {
 describe("weather in the game", () => {
   const square = (x: number, y: number, r: number) => [x - r, y - r, x + r, y - r, x + r, y + r, x - r, y + r];
   const range: CourseData = {
-    format: 1, id: "range", name: "", city: "", region: "", layout: "osm", estimated: [], origin: [14, 50], attribution: "", source: "", relief: 0,
+    format: 1, id: "range", name: "", city: "", country: "CZ", region: "", layout: "osm", estimated: [], origin: [14, 50], attribution: "", source: "", relief: 0,
     outline: [[-60, -30, 60, -30, 60, 340, -60, 340]],
     areas: [{ k: "tee", r: [square(0, 0, 4)] }, { k: "fairway", r: [[-20, 20, 20, 20, 20, 280, -20, 280]] }, { k: "green", r: [square(0, 300, 14)] }],
     lines: [], trees: [], buildings: [],

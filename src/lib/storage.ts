@@ -11,6 +11,7 @@ const KEY = {
   settings: "settings",
   best: "best",
   outfit: "outfit",
+  last: "last",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -121,6 +122,9 @@ export function loadRound(courseId: string, holes: number): Round | null {
 }
 export const saveRound = (r: Round) => write(KEY.round(r.courseId), r);
 export const clearRound = (courseId: string) => write(KEY.round(courseId), null);
+/** Course that was opened last, the home page begins with it. */
+export const loadLast = (): string | null => read<string>(KEY.last);
+export const saveLast = (courseId: string) => write(KEY.last, courseId);
 /** A round counts as started after the first stroke. */
 export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
 

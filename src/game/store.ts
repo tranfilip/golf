@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
-import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
+import { clearRound, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
@@ -365,6 +365,7 @@ export const useGame = create<Game>((set, get) => {
         const course = (await res.json()) as CourseData;
         if (ticket !== request) return;
         loaded("course");
+        saveLast(courseId);
         real = null;
         set({ course });
         const sky = askSky(course);

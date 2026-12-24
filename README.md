@@ -2,9 +2,9 @@
 
 3D golf v prohlížeči. Vybereš si skutečné české hřiště a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
-![Osmé odpaliště v Hodkovičkách](public/img/hero.webp)
+![Deváté odpaliště v Hodkovičkách](public/img/hero.webp)
 
-Zatím je tu 18 hřišť. Úvodní stránka je řadí podle krajů a hledá v nich podle názvu nebo města, i bez diakritiky. Data hřiště se stahují až ve chvíli, kdy si ho vybereš, a mají 42 až 188 kB.
+Zatím je tu 18 hřišť. Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 42 až 188 kB.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
@@ -193,6 +193,8 @@ Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, př
 
 Na všech 285 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
 
+Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
+
 ## Plynulost
 
 Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Shadery se přeloží, než se zvedne opona. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
@@ -268,7 +270,7 @@ Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké u li
 ## Data hřišť
 
 ```
-data/config/<id>.json      ručně psané: výřez mapy, kraj, pořadí jamek, par, odhadnuté linie a bunkry, zvlnění
+data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, odhadnuté linie a bunkry, zvlnění
 data/osm/<id>.geojson      stažené objekty z OpenStreetMap s původními tagy
 public/courses/<id>.json   hotové hřiště, které načítá hra (vytváří skript, needituj)
 ```
@@ -290,6 +292,8 @@ Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejso
 
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
+Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu.
+
 ## Kde co je
 
 ```
@@ -300,7 +304,7 @@ src/i18n     texty cs.json a en.json
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, oblečení, nastavení a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 ## Zvuky
 

@@ -1,23 +1,35 @@
-/** Searching and grouping of the courses on the home page. */
+/** Searching and filtering of the courses on the home page. Countries and regions come from the courses, nothing about them is written down here. */
 import type { CourseSummary } from "@/game/course/types";
+import type { Lang } from "./storage";
 
 /** Small letters without accents, so that "celadna" finds Čeladná. */
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-type Named = Pick<CourseSummary, "name" | "city">;
+const LANGS: Lang[] = ["cs", "en"];
+const names = new Map<string, string>();
+/** Name of a country from its code, "CZ" is Česko or Czechia. */
+export function countryName(code: string, lang: Lang): string {
+  const key = `${lang} ${code}`;
+  let name = names.get(key);
+  if (!name) names.set(key, (name = new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code));
+  return name;
+}
 
-/** Every word has to appear in the name of the course or of the town. */
-export function findCourses<T extends Named>(courses: T[], query: string): T[] {
+type Placed = Pick<CourseSummary, "name" | "city" | "country" | "region">;
+export type Filter = { query: string; country: string | null; region: string | null };
+export const NO_FILTER: Filter = { query: "", country: null, region: null };
+
+/** Every word has to appear in the name of the course, of the town or of the country, in any language of the game. */
+export function findCourses<T extends Placed>(courses: readonly T[], { query, country, region }: Filter): T[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   return courses.filter((c) => {
-    const text = plain(`${c.name} ${c.city}`);
+    if ((country && c.country !== country) || (region && c.region !== region)) return false;
+    const text = plain([c.name, c.city, ...LANGS.map((l) => countryName(c.country, l))].join(" "));
     return words.every((w) => text.includes(w));
   });
 }
 
-/** Keeps the order of the courses, a region stands where its first course does. */
-export function groupByRegion<T extends { region: string }>(courses: T[]): { region: string; courses: T[] }[] {
-  const groups = new Map<string, T[]>();
-  for (const c of courses) groups.set(c.region, [...(groups.get(c.region) ?? []), c]);
-  return [...groups].map(([region, list]) => ({ region, courses: list }));
-}
+const distinct = (list: string[]) => [...new Set(list)];
+/** Countries with a course, in the order of the courses. */
+export const countriesOf = (courses: readonly Placed[]): string[] => distinct(courses.map((c) => c.country));
+export const regionsOf = (courses: readonly Placed[], country: string): string[] => distinct(courses.filter((c) => c.country === country).map((c) => c.region));

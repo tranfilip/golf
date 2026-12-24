@@ -2,6 +2,7 @@
   "id": "albatross",
   "name": "Albatross Golf Resort",
   "city": "Vysoký Újezd",
+  "country": "CZ",
   "region": "Středočeský kraj",
   "bbox": [14.185, 49.9913, 14.2035, 49.999],
   "origin": [14.19425, 49.99515],

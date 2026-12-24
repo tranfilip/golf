@@ -2,6 +2,7 @@
   "id": "greensgate",
   "name": "Greensgate Golf Resort",
   "city": "Dýšina",
+  "country": "CZ",
   "region": "Plzeňský kraj",
   "bbox": [13.5003, 49.756, 13.5119, 49.7755],
   "origin": [13.5061, 49.76575],

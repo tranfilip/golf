@@ -28,7 +28,7 @@ class Level extends HoleWorld {
 const field = [-60, -60, 60, -60, 60, 500, -60, 500];
 /** Fairway all the way, a green of 30 by 30 metres around the hole. */
 const plain = (pin: number): CourseData => ({
-  format: 1, id: "plain", name: "", city: "", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
+  format: 1, id: "plain", name: "", city: "", country: "CZ", region: "", layout: "osm", estimated: [], origin: [0, 0], attribution: "", source: "", relief: 0,
   outline: [field],
   areas: [{ k: "fairway", r: [field] }, { k: "green", r: [[-15, pin - 15, 15, pin - 15, 15, pin + 15, -15, pin + 15]] }],
   lines: [], trees: [], buildings: [],

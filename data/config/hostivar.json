@@ -2,6 +2,7 @@
   "id": "hostivar",
   "name": "Golf Hostivař",
   "city": "Praha",
+  "country": "CZ",
   "region": "Praha",
   "bbox": [14.5455, 50.0462, 14.565, 50.0552],
   "origin": [14.55525, 50.0507],
