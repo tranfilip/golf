@@ -332,9 +332,11 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   sky.cloud.lerp(mixed.copy(grey).multiplyScalar(1.12), closed * 0.9);
   sky.flat.copy(own).lerp(WHITE, 0.12);
 
-  shared.uLamps.value = sky.lamps;
+  // Snow is so bright that half of the light is plenty.
+  shared.uLamps.value = sky.lamps * (world.frozen ? 0.55 : 1);
   shared.uWet.value = smoothstep(sky.rain * 2.2);
-  shared.uSnow.value = smoothstep(sky.snow * 2.2);
+  // On a course in winter it stays lying, whatever the sky looks like.
+  shared.uSnow.value = world.frozen ? 1 : smoothstep(sky.snow * 2.2);
   shared.uMirror.value.copy(sky.middle).lerp(sky.horizon, 0.5).multiplyScalar(1 + 3.6 * light.night);
   shared.uMirrorTop.value.copy(sky.top).multiplyScalar(1 + 3.6 * light.night);
   SHOWER.value = (SHOWER.value + Math.min(dt, 0.1)) % 600;

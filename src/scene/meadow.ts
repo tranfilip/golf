@@ -1,14 +1,28 @@
 /** Models of grass, flowers, reeds and lilies. All plants of a patch are one model, so that a patch is a single draw call. */
 import * as THREE from "three";
+import type { Theme } from "@/game/course/types";
 import { TUFT, type Plant } from "@/game/decor";
 import { hash2 } from "@/game/geom";
+import { tonesOf } from "@/game/look";
 import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 
 const PATCH = 44;
 export const TUFT_PATCH = 26;
 
-const GRASS = [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)];
+/** Tones of the long grass and its tips. It has those of the ground it grows on. */
+type Blades = { grass: readonly RGB[]; tip: RGB };
+const dressed = new Map<Theme | undefined, Blades>();
+function bladesOf(theme: Theme | undefined): Blades {
+  let b = dressed.get(theme);
+  if (!b) {
+    // What looks out of the snow is dry.
+    const { rough, rough2, rough3 } = theme === "winter" ? { rough: "#c9ad72", rough2: "#d8c08a", rough3: "#a98d5c" } : tonesOf(theme);
+    const tip = theme === "winter" ? "#f1e7c8" : theme === "vines" ? "#e3d67c" : theme === "heap" ? "#b9cf7a" : "#a8df66";
+    dressed.set(theme, (b = { grass: [rgb(rough), rgb(rough2), rgb(rough3)], tip: rgb(tip) }));
+  }
+  return b;
+}
 const TIP = rgb("#a8df66");
 const GOLD = rgb("#d9cf6a");
 const PETALS = C.petals.map(rgb);
@@ -100,11 +114,12 @@ export class Bed {
   }
 }
 
-export function grow(bed: Bed, p: Plant): void {
-  const base = GRASS[Math.floor(p.tone * 2.99)] ?? GRASS[0];
+export function grow(bed: Bed, p: Plant, theme?: Theme): void {
+  const { grass, tip } = bladesOf(theme);
+  const base = grass[Math.floor(p.tone * 2.99)] ?? grass[0];
   switch (p.kind) {
     case "tuft":
-      for (let i = 0; i < 4; i++) bed.blade(i * 1.7 + p.tone * 4, 0.1 + (i % 2) * 0.07, 0.26 + (i % 3) * 0.07, 0.045, base, mix(base, TIP, 0.55));
+      for (let i = 0; i < 4; i++) bed.blade(i * 1.7 + p.tone * 4, 0.1 + (i % 2) * 0.07, 0.26 + (i % 3) * 0.07, 0.045, base, mix(base, tip, 0.55));
       break;
     case "tall":
       for (let i = 0; i < 5; i++) bed.blade(i * 1.4 + p.tone * 4, 0.16 + (i % 2) * 0.1, 0.5 + (i % 3) * 0.13, 0.04, mix(base, GOLD, 0.35), GOLD, 0.06);
@@ -195,11 +210,12 @@ export function grow(bed: Bed, p: Plant): void {
 }
 
 /** One clump of grass: broad blades that bend outwards, dark at the foot and light at the tips. */
-export function clump(): THREE.BufferGeometry {
+export function clump(theme?: Theme): THREE.BufferGeometry {
+  const { grass, tip: light } = bladesOf(theme);
   const pos: number[] = [];
   const col: number[] = [];
   const index: number[] = [];
-  const [foot, middle, tip] = [shade(GRASS[2], 0.62), shade(GRASS[0], 0.96), mix(GRASS[1], TIP, 0.85)];
+  const [foot, middle, tip] = [shade(grass[2], 0.62), shade(grass[0], 0.96), mix(grass[1], light, 0.85)];
   const N = 9;
   for (let i = 0; i < N; i++) {
     const [a, b] = [hash2(i, 1, 71), hash2(i, 2, 71)];
@@ -236,13 +252,13 @@ function squares(n: number, side: number, at: (i: number) => readonly [number, n
   return [...lists.values()];
 }
 
-export function patchesOf(plants: readonly Plant[], terrain: Terrain): THREE.BufferGeometry[] {
+export function patchesOf(plants: readonly Plant[], terrain: Terrain, theme?: Theme): THREE.BufferGeometry[] {
   const bed = new Bed();
   return squares(plants.length, PATCH, (i) => [plants[i].x, plants[i].y]).map((list) => {
     for (const i of list) {
       const p = plants[i];
       bed.at(p, terrain.heightAt(p.x, p.y) - 0.01);
-      grow(bed, p);
+      grow(bed, p, theme);
     }
     return bed.finish();
   });

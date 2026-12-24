@@ -8,7 +8,7 @@ import index from "@/game/course/index.json";
 import type { CourseSummary } from "@/game/course/types";
 import { formatToPar, type Round } from "@/game/rules";
 import { useText } from "@/i18n";
-import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, type Filter } from "@/lib/courses";
+import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf, type Filter } from "@/lib/courses";
 import { calm } from "@/lib/motion";
 import { isStarted, type Best } from "@/lib/storage";
 import { Icon } from "./Icon";
@@ -16,6 +16,8 @@ import { Icon } from "./Icon";
 export const courses = index as CourseSummary[];
 
 export type Saved = { best: Record<string, Best>; rounds: Record<string, Round | null>; last: string | null };
+
+const NOWHERE = { country: null, region: null, series: null };
 
 /** A card counts as picked once it has been in the middle for this long, in milliseconds. Whoever only passes by loads nothing. */
 const SETTLE = 350;
@@ -36,6 +38,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
       <button type="button" className="course-pick" aria-current={active || undefined} aria-label={t("home.select", { name: course.name })} onClick={() => onPick(course.id)} />
       <div className="course-img">
         <Image src={`/img/${course.id}.webp`} alt="" fill sizes="380px" loading={near ? "eager" : "lazy"} draggable={false} />
+        {course.series && <p className="course-badge">{t("home.badge")}</p>}
         {going && (
           <div className="course-going">
             <p>{t("home.resume", { n: done + 1 })}</p>
@@ -75,7 +78,7 @@ function Search({ filter, onChange }: { filter: Filter; onChange(query: string):
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const show = open || filter.query !== "";
-  const place = filter.region ?? (filter.country && countryName(filter.country, lang));
+  const place = filter.series ? t(`home.${filter.series}`) : filter.region ?? (filter.country && countryName(filter.country, lang));
   const hint = place ? t("home.searchIn", { place }) : t("home.search");
   const close = () => {
     onChange("");
@@ -115,22 +118,29 @@ function Search({ filter, onChange }: { filter: Filter; onChange(query: string):
   );
 }
 
-/** Countries first, and once one of them is chosen, its regions. Both lists are read from the courses. */
-function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filter, "country" | "region">): void }) {
+/** The series and the countries first, and once one of these is chosen, its regions. All lists are read from the courses. */
+function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filter, "country" | "region" | "series">): void }) {
   const { t, lang } = useText();
-  const { country, region } = filter;
+  const { country, region, series } = filter;
+  const all = useMemo(() => seriesOf(courses), []);
   const countries = useMemo(() => countriesOf(courses), []);
   const regions = useMemo(() => (country ? regionsOf(courses, country) : []), [country]);
   return (
     <div className="pills" role="group" aria-label={t("home.filter")}>
-      {countries.filter((c) => !country || c === country).map((c) => (
-        <button key={c} type="button" className="pill" aria-pressed={c === country} onClick={() => onChange({ country: country ? null : c, region: null })}>
+      {!country && all.filter((s) => !series || s === series).map((s) => (
+        <button key={s} type="button" className="pill" aria-pressed={s === series} onClick={() => onChange({ ...NOWHERE, series: series ? null : s })}>
+          {t(`home.${s}`)}
+          {series && <Icon name="close" size={15} />}
+        </button>
+      ))}
+      {!series && countries.filter((c) => !country || c === country).map((c) => (
+        <button key={c} type="button" className="pill" aria-pressed={c === country} onClick={() => onChange({ ...NOWHERE, country: country ? null : c })}>
           {countryName(c, lang)}
           {country && <Icon name="close" size={15} />}
         </button>
       ))}
       {regions.map((r) => (
-        <button key={r} type="button" className="pill" aria-pressed={r === region} onClick={() => onChange({ country, region: r === region ? null : r })}>
+        <button key={r} type="button" className="pill" aria-pressed={r === region} onClick={() => onChange({ ...NOWHERE, country, region: r === region ? null : r })}>
           {r}
         </button>
       ))}

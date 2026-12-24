@@ -18,6 +18,7 @@ import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
+import { rulesOf, weatherOver, windOver } from "./themes";
 import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
 import { CALM, groundIn, PRESETS, type Weather, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
@@ -198,9 +199,10 @@ export const useGame = create<Game>((set, get) => {
   const settleWeather = () => {
     const { world, round, weather } = get();
     if (!world || !round) return;
-    world.ground = groundIn(weather.kind);
-    world.wind = weather.wind ?? roundWind(round);
-    set({ wind: world.wind });
+    world.ground = groundIn(weather.kind, world.course.theme);
+    world.wind = windOver(world.rules, weather.wind ?? roundWind(round));
+    // What the player reads is the wind around the ball.
+    set({ wind: { ...world.wind, speed: world.wind.speed * world.gust(live.ball.z) } });
   };
 
   /** Sky as it is over the course right now or as it was picked in the settings. */
@@ -211,7 +213,7 @@ export const useGame = create<Game>((set, get) => {
     const [lon, lat] = course.origin;
     // Without an answer from the service it is a clear day, whatever the clock says.
     const light = !realWeather ? lightOf(daytime) : real ? lightAt(new Date(), lat, lon) : DAYLIGHT;
-    const weather = realWeather ? (real ?? PRESETS.clear) : PRESETS[picked];
+    const weather = weatherOver(rulesOf(course), realWeather ? (real ?? PRESETS.clear) : PRESETS[picked], realWeather);
     if (DAYTIMES.some((t) => Math.abs(light[t] - old[t]) > 1e-4)) set({ light });
     if (weather === was) return;
     set({ weather });

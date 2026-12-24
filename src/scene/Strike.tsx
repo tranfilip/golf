@@ -10,7 +10,7 @@ import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
-import { blade, crumb, dent, DROPS, flyTo, GRAVEL, KEPT, landing, ROOM, SAND, scar, SCRAPS, SOIL, sprayOf, turfOf, turfRoots, turfTop, WET_SAND, type Blow, type Flight } from "./divot";
+import { blade, crumb, dent, DROPS, flyTo, GRAVEL, KEPT, landing, ROOM, sandOf, scar, SCRAPS, SNOW, SOIL, sprayOf, turfOf, turfRoots, turfTop, WET_SAND, type Blow, type Flight } from "./divot";
 import { burst } from "./Effects";
 import { brightMaterial, drawAlways, type XYZ } from "./shapes";
 import { plenty, shared, sky } from "./skylight";
@@ -340,14 +340,14 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
         const size = some(0.017, 0.042) * (1 + 0.3 * wet) * (i % 9 ? 1 : 1.5);
         // Most of it is sand among sand again, a few lumps stay lying on top.
         loose(b, size, size * some(0.7, 1), i % 5 ? some(0, 0.25) : some(2, 3.4), some(-9, 9));
-        crumbs.setColorAt(n, color.set(lie === Surf.Path ? pick(GRAVEL) : pick(SAND)).lerp(wetTone.set(pick(WET_SAND)), lie === Surf.Path ? 0 : wet));
+        crumbs.setColorAt(n, color.set(lie === Surf.Path ? pick(GRAVEL) : pick(sandOf(world.course.theme))).lerp(wetTone.set(pick(WET_SAND)), lie === Surf.Path ? 0 : wet));
       }
       for (let i = 0; i < spray.soil; i++, n++) {
         const b = kit.crumbs[n];
         send(b, (1.7 + 3.1 * hard) * some(0.4, 1.05), some(-0.62, 0.62), some(0.55, 1.25), 0.7, 0.3, 0.07);
         const size = some(0.016, 0.038);
         loose(b, size * 1.15, size * some(0.7, 1), some(1.4, 3), some(-9, 9));
-        crumbs.setColorAt(n, color.set(pick(SOIL)).multiplyScalar(1 - 0.25 * wet));
+        crumbs.setColorAt(n, color.set(pick(world.frozen ? SNOW : SOIL)).multiplyScalar(1 - 0.25 * wet));
       }
       for (let i = 0; i < spray.drops; i++, n++) {
         const b = kit.crumbs[n];
@@ -361,7 +361,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       crumbs.instanceColor!.needsUpdate = true;
 
       // --- blades of grass
-      const tones = turfOf(lie);
+      const tones = turfOf(lie, world.frozen);
       const lush = 1 - 0.14 * wet;
       const longer = lie === Surf.Rough || lie === Surf.Field || lie === Surf.Wetland ? 1.45 : 1;
       for (let i = 0; i < spray.blades; i++) {

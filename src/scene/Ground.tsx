@@ -3,9 +3,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
+import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
 import { FRAY, SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { grain } from "./grain";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER } from "./skylight";
 import { breeze } from "./wind";
@@ -37,9 +39,19 @@ type Maps = {
   uArea: { value: THREE.Vector4 };
   /** Way of the first shot, the stripes of the tee lie across it. */
   uAlong: { value: THREE.Vector2 };
+  /** 1 where the ponds are covered with ice. */
+  uFrozen: { value: number };
 };
 
-const paint = (hex: string) => ({ value: new THREE.Color(hex) });
+/** Tones that the shaders mix themselves, with the names they have there. */
+const INKS = {
+  uSemi: "semi", uFairway: "fairway", uFairwayRim: "fairwayRim", uFringe: "fringe", uGreen: "green", uGreenRim: "greenRim", uTee: "tee", uTeeRim: "teeRim",
+  uSand: "sand", uSandShade: "sandShade", uSandRim: "sandRim", uBeach: "beach", uBeachRim: "beachRim", uHaze: "haze",
+  uFoam: "foam", uShallow: "waterShallow", uWater: "water", uDeep: "waterDeep",
+} as const satisfies Record<string, Tone>;
+type Inks = Record<keyof typeof INKS, { value: THREE.Color }>;
+const names = Object.keys(INKS) as (keyof typeof INKS)[];
+const newInks = () => Object.fromEntries(names.map((k) => [k, { value: new THREE.Color(C[INKS[k]]) }])) as Inks;
 const share = (n: number) => n.toFixed(4);
 
 /** What the shaders of land and paths have in common. */
@@ -57,15 +69,10 @@ const PAINT = /* glsl */ `
  * these edges is a line: one kind of grass grows into the next. On top of the plain colours lie the stripes of the mower,
  * patches, clumps and blades or the waves and grains of the sand. A strip of sand runs along the water.
  */
-function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
+function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, {
-      ...maps,
-      uSemi: paint(C.semi), uFairway: paint(C.fairway), uFairwayRim: paint(C.fairwayRim), uFringe: paint(C.fringe),
-      uGreen: paint(C.green), uGreenRim: paint(C.greenRim), uTee: paint(C.tee), uTeeRim: paint(C.teeRim),
-      uSand: paint(C.sand), uSandShade: paint(C.sandShade), uSandRim: paint(C.sandRim), uBeach: paint(C.beach), uBeachRim: paint(C.beachRim), uHaze: paint(C.haze),
-    });
+    Object.assign(s.uniforms, maps, inks);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 tint;\nattribute float lane;\nvarying vec4 vGround;\nvarying vec2 vLay;")
       // The second number tells how level the ground is, water does not stay on a slope.
@@ -75,6 +82,7 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
         "#include <common>",
         `#include <common>
         uniform vec2 uAlong;
+        uniform float uFrozen;
         uniform vec4 uArea;
         uniform sampler2D uShore, uTurf;
         uniform vec3 uSemi, uFairway, uFairwayRim, uFringe, uGreen, uGreenRim, uTee, uTeeRim, uSand, uSandShade, uSandRim, uBeach, uBeachRim, uHaze;
@@ -115,7 +123,8 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
         // Rough: patches of yellow and of deep green, coarse and uneven. Fields of corn, which are not green, have less of them.
         float tone = broad.r * 0.9 + mid.r * 0.6;
         float lush = clamp(0.35 + (diffuseColor.g - diffuseColor.r) * 6.0, 0.35, 1.0);
-        vec3 c = diffuseColor.rgb * mix(vec3(1.0), mix(vec3(0.76, 0.92, 0.98), vec3(1.15, 1.06, 0.76), clamp(0.5 + tone * 1.15, 0.0, 1.0)), lush);
+        lush *= 1.0 - 0.75 * uFrozen;
+        vec3 c = diffuseColor.rgb * mix(vec3(1.0), mix(vec3(0.76, 0.92, 0.98), mix(vec3(1.15, 1.06, 0.76), vec3(1.0), uFrozen), clamp(0.5 + tone * 1.15, 0.0, 1.0)), lush);
         c *= 0.95 + (tone * 0.62 + mid.g * 0.3) * lush + mid.a * 0.32 + fine.a * 0.36;
         if (turf.x < 5.5) {
           // Every step closer to the fairway the grass gets shorter and more even.
@@ -227,39 +236,58 @@ const bedMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
  * Clear water: the deeper, the less of the bottom shows through. A white wavy rim of foam along the bank,
  * a second broken line behind it, drifting ripples and glints of the sun.
  */
-function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
+function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea, uOwn: shared.uOwn, uWet: shared.uWet, uShower: SHOWER,
-      uFoam: paint(C.foam), uShallow: paint(C.waterShallow), uWater: paint(C.water), uDeep: paint(C.waterDeep),
+      uFrozen: maps.uFrozen, uGrain: { value: grain() }, uMirror: shared.uMirror, uFoam: inks.uFoam, uShallow: inks.uShallow, uWater: inks.uWater, uDeep: inks.uDeep,
     });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 wet;\nuniform float uTime;\nvarying vec3 vSpot;")
+      .replace("#include <common>", "#include <common>\nattribute vec2 wet;\nuniform float uTime, uFrozen;\nvarying vec3 vSpot;")
       .replace(
         "#include <beginnormal_vertex>",
         `#include <beginnormal_vertex>
         // Two waves that cross. They are drawn steeper than they are, so that the light plays on them.
         vec2 swell = uTime * vec2(1.1, 0.83) + position.x * vec2(0.42, -0.19) + position.z * vec2(0.23, 0.47);
-        vec2 fall = cos(swell);
+        vec2 fall = cos(swell) * (1.0 - uFrozen);
         objectNormal = normalize(vec3(-dot(fall, vec2(0.42, -0.19)) * wet.x * 0.13, 1.0, -dot(fall, vec2(0.23, 0.47)) * wet.x * 0.13));`,
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        transformed.y += wet.x * (sin(swell.x) + sin(swell.y)) * 0.05;
+        transformed.y += wet.x * (sin(swell.x) + sin(swell.y)) * 0.05 * (1.0 - uFrozen);
         vSpot = vec3(position.x, -position.z, wet.y);`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-        uniform float uTime, uWet, uShower;
-        uniform vec3 uFoam, uShallow, uWater, uDeep, uSun, uOwn;
+        uniform float uTime, uWet, uShower, uFrozen;
+        uniform vec3 uFoam, uShallow, uWater, uDeep, uSun, uOwn, uMirror;
         uniform vec4 uArea;
-        uniform sampler2D uShore;
+        uniform sampler2D uShore, uGrain;
         varying vec3 vSpot;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+        vec4 grained(vec2 p, float size, float pixel) { return textureLod(uGrain, p / size, log2(max(1.0, pixel * 256.0 / size))) - 0.5; }
+        /** Cracks run where two kinds of noise are the same, thin and pale. */
+        float crack(float n, float wide, float pixel) { return (1.0 - smoothstep(wide * 0.4, wide + pixel * 0.02, abs(n))) * (1.0 - smoothstep(0.12, 0.6, pixel)); }
+        /** Ice in place of the water: clear and blue over deep places, milky at the bank, with cracks and drifts of snow on it. */
+        vec3 frozen(vec2 p, float deep, float bank, float pixel) {
+          vec4 broad = grained(p, 37.0, pixel);
+          vec4 mid = grained(vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8), 11.0, pixel);
+          vec4 fine = grained(p.yx, 2.3, pixel);
+          vec3 c = mix(uShallow, uWater, smoothstep(0.3, 1.3, deep + mid.r));
+          c = mix(c, uDeep, smoothstep(1.1, 3.0, deep + broad.r * 1.6) * 0.75);
+          c *= 1.0 + mid.g * 0.12 + fine.r * 0.07;
+          float lines = max(crack(broad.r - 0.02 + mid.r * 0.16, 0.007, pixel), crack(broad.g + 0.05 + mid.g * 0.2, 0.005, pixel) * 0.7);
+          c = mix(c, vec3(0.93, 0.98, 1.0), lines * 0.75);
+          // Skates and the wind have left fine scratches.
+          c += vec3(0.06, 0.07, 0.08) * smoothstep(0.22, 0.36, fine.a);
+          float drift = smoothstep(0.1, 0.24, broad.r * 0.7 + mid.r * 0.5 + fine.r * 0.08) * 0.85;
+          drift = max(drift, 1.0 - smoothstep(0.35, 1.3, bank + mid.r * 1.6 + fine.r * 0.3));
+          return mix(c, vec3(0.93, 0.97, 1.0), drift);
+        }
         // Three rows of waves on top of each other, between 0 and 1.
         float wavy(vec2 p) { return 0.5 + 0.5 * dot(cos(vec3(p.x * 1.95 + p.y * 1.07, p.y * 2.7 - p.x * 0.69 + 1.9, p.x * 6.1 + p.y * 4.46)), vec3(0.5, 0.3, 0.2)); }
         // Short dashes that swim along the wind, each in a cell of its own.
@@ -288,6 +316,7 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
         float bank = mix(8.0, texture2D(uShore, spot).r * ${share(255 / SHORE_SCALE)} - 2.0, known);
         float soft = max(0.02, fwidth(bank));
         float deep = vSpot.z;
+        float pixel = max(fwidth(vSpot.x), fwidth(vSpot.y));
         diffuseColor.rgb = mix(mix(uShallow, uWater, smoothstep(0.2, 1.3, deep)), uDeep, smoothstep(1.2, 3.1, deep));
         diffuseColor.a = mix(0.46, 0.85, 1.0 - exp(-deep * 0.8));
         float open = smoothstep(1.2, 2.2, bank);
@@ -312,7 +341,11 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
           diffuseColor.a = max(diffuseColor.a, ring * 0.7);
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
-        diffuseColor.a = mix(diffuseColor.a, 1.0, foam);`,
+        diffuseColor.a = mix(diffuseColor.a, 1.0, foam);
+        if (uFrozen > 0.5) {
+          foam = 0.0;
+          diffuseColor = vec4(frozen(vSpot.xy, deep, bank, pixel), 1.0);
+        }`,
       )
       .replace(
         "#include <opaque_fragment>",
@@ -325,7 +358,13 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
         vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
         float glint = step(0.93, dot(reflect(-sun, tilt), eye)) * step(0.35, sin(uTime * (1.4 + spark) + spark * 50.0));
         glint *= (1.0 - smoothstep(0.24, 0.3, length(inside * vec2(1.0, 2.1)))) * open;
-        glint *= 1.0 - uWet;
+        glint *= (1.0 - uWet) * (1.0 - uFrozen);
+        if (uFrozen > 0.5) {
+          // It mirrors the sky towards the horizon and shines where the sun stands.
+          float low = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);
+          outgoingLight = mix(outgoingLight, uMirror, 0.55 * low * low * low);
+          outgoingLight += directionalLights[0].color * pow(max(0.0, dot(reflect(-sun, normal), eye)), 60.0) * 0.12;
+        }
         outgoingLight = mix(outgoingLight, uFoam * uOwn, max(glint, foam * 0.85));
         diffuseColor.a = max(diffuseColor.a, glint);
         #include <opaque_fragment>`,
@@ -345,14 +384,15 @@ export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: T
     [terrain],
   );
   useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts]);
-  const { maps, mats } = useMemo(() => {
-    const maps: Maps = { uShore: { value: null }, uTurf: { value: null }, uArea: { value: new THREE.Vector4() }, uAlong: { value: new THREE.Vector2() } };
+  const { maps, inks, mats } = useMemo(() => {
+    const maps: Maps = { uShore: { value: null }, uTurf: { value: null }, uArea: { value: new THREE.Vector4() }, uAlong: { value: new THREE.Vector2() }, uFrozen: { value: 0 } };
+    const inks = newInks();
     return {
-      maps,
+      maps, inks,
       mats: {
-        land: landMaterial(maps),
+        land: landMaterial(maps, inks),
         bed: bedMaterial(),
-        water: waterMaterial(maps),
+        water: waterMaterial(maps, inks),
         ribbons: ribbonMaterial(),
       },
     };
@@ -367,11 +407,14 @@ export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: T
     maps.uTurf.value = turf;
     maps.uArea.value.set(x - 0.5, y - 0.5, w, h);
     maps.uAlong.value.set(Math.cos(along), Math.sin(along));
+    maps.uFrozen.value = world.frozen ? 1 : 0;
+    const tones = tonesOf(world.course.theme);
+    for (const k of names) inks[k].value.set(tones[INKS[k]]);
     return () => {
       shore.dispose();
       turf.dispose();
     };
-  }, [world, terrain, banks, maps]);
+  }, [world, terrain, banks, maps, inks]);
   useFrame((_, dt) => void (breeze.value += Math.min(dt, 0.1)));
 
   const wet = terrain.water.position.length > 0;

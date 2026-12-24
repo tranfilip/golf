@@ -27,12 +27,15 @@ export const TREE_SIZE: Record<LookName, { wide: number; base: number; trunk: nu
 export function lookOf(world: HoleWorld, t: Pick<Tree, "x" | "y" | "kind">): LookName {
   const h = hash2(Math.round(t.x * 3), Math.round(t.y * 3), 71);
   const stand = noise2(t.x / 38, t.y / 38, 72);
+  const { theme } = world.course;
+  // Nothing that would have lost its leaves grows where it is always winter.
+  if (theme === "winter") return t.kind === 3 ? "bush" : stand > 0.35 && h < 0.5 ? "pine" : h < 0.62 ? "spruce" : "fir";
   if (t.kind === 0) return stand > 0.25 ? (h < 0.75 ? "pine" : "spruce") : h < 0.68 ? "spruce" : "fir";
   if (t.kind === 2) return "birch";
   if (t.kind === 3) return h < 0.36 ? "blossom" : "bush";
   if (world.inside(t.x, t.y) && world.waterDistance(t.x, t.y) < 8 && h < 0.5) return "willow";
   if (stand > 0.45 && h < 0.7) return "poplar";
-  return h < 0.4 ? "round" : h < 0.74 ? "oak" : h < 0.84 ? "maple" : h < 0.94 ? "cherry" : "poplar";
+  return h < 0.4 ? "round" : h < 0.74 ? "oak" : h < 0.84 ? "maple" : h < 0.94 && theme !== "vines" ? "cherry" : "poplar";
 }
 
 /** Crown and trunk of a tree. */
@@ -52,6 +55,7 @@ export function horizon(world: HoleWorld): Tree[] {
   for (const t of world.trees) taken.add(...treeSolids(t.look, t.x, t.y, t.s));
   taken.add(...world.course.buildings.map(buildingSolid), ...world.bridges.map(bridgeSolid));
   if (world.house) taken.add(houseSolid(world.house));
+  taken.add(...world.marks.flatMap((m) => m.solids));
   for (let i = 0; i < 2600 && out.length < 620; i++) {
     const a = hash2(i, 1, 81) * 6.283;
     const r = r0 * 0.9 + hash2(i, 2, 81) ** 1.4 * 520;

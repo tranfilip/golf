@@ -5,6 +5,7 @@
 import type { Decor } from "../src/game/decor.ts";
 import { bridgeSolid, buildingSolid, clumpAt, furniture, houseSolid, pierSolid, plantAt, thingAt, viaductSolid } from "../src/game/footprints.ts";
 import { boxesTouch, dist, distToPath, inArea, ringBox, type Box, type Vec2 } from "../src/game/geom.ts";
+import { landmarkSolids } from "../src/game/landmarks.ts";
 import { gapBetween, passes, Solids, type Solid } from "../src/game/solids.ts";
 import { treeSolids } from "../src/game/woods.ts";
 import type { HoleWorld, Tree } from "../src/game/world.ts";
@@ -26,6 +27,10 @@ export function everything(world: HoleWorld, decor: Decor): Item[] {
   // Two buildings of the map may share a wall, they count as one.
   put("building", ...world.course.buildings.filter((b) => boxesTouch(ringBox(b.r), world.view)).map(buildingSolid));
   if (world.house) put("clubhouse", houseSolid(world.house));
+  // The walls of a castle and rows of vines are built from pieces that touch each other.
+  const built = (k: string) => k === "wall" || k === "tower" || k === "gate" || k === "vines";
+  put("landmark", ...world.marks.filter((m) => built(m.at.k)).flatMap((m) => landmarkSolids(m.at)));
+  for (const { at } of world.marks) if (!built(at.k)) put(at.k, ...landmarkSolids(at));
   for (const b of world.bridges) put("bridge", bridgeSolid(b));
   for (const p of world.piers) put("jetty", pierSolid(p));
   put("viaduct", ...decor.viaducts.map(viaductSolid));
@@ -84,6 +89,8 @@ export function trespassers(world: HoleWorld, items: Item[]): string[] {
     const { solid, name } = item;
     // Bridges carry a path, railways and houses are where the map has them.
     if (name === "bridge" || name === "viaduct" || name === "building") continue;
+    // The cart drives through under the arch of a gate.
+    if (solid.from > 3) continue;
     const box = [solid.x - solid.reach, solid.y - solid.reach, solid.x + solid.reach, solid.y + solid.reach] as Box;
     const onTee = areas.some((s) => s.area.k === "tee" && inArea(solid.x, solid.y, s.area.r));
     const near = areas.filter((s) => boxesTouch(s.box, box) && !(name === "marker" && (onTee || s.area.k === "tee")));

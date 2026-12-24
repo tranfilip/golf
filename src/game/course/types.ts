@@ -1,6 +1,6 @@
 /**
  * Course data format. Files in public/courses/<id>.json are written by
- * scripts/build-courses.ts and must never be edited by hand.
+ * scripts/build-courses.ts and scripts/build-originals.ts and must never be edited by hand.
  *
  * All coordinates are metres in a local frame: x points east, y points north.
  */
@@ -32,6 +32,32 @@ export type CourseLine = { k: LineKind; w: number; p: Ring };
 /** 0 spruce, 1 broadleaf, 2 birch, 3 bush */
 export type TreeKind = 0 | 1 | 2 | 3;
 
+/** Courses that the game has made up itself, see scripts/build-originals.ts. */
+export type Series = "originals";
+/** Landscape of such a course. It decides about colours, trees and the one special rule of the ball, see game/themes.ts. */
+export type Theme = "rocks" | "ponds" | "vines" | "winter" | "heap" | "castle";
+
+/**
+ * Large things that no map has: sandstone towers, castle walls, a round tower, a gate, the ruin of a palace, rows of vine,
+ * a wine cellar, an angler on the bank, the winding tower of a mine and a hut in the mountains.
+ */
+export type LandmarkKind = "rock" | "wall" | "tower" | "gate" | "palace" | "vines" | "cellar" | "angler" | "headframe" | "hut";
+export type Landmark = {
+  k: LandmarkKind;
+  x: number;
+  y: number;
+  /** Direction in which it is `l` long, in radians, 0 is east. */
+  turn: number;
+  l: number;
+  w: number;
+  h: number;
+  /** Decides about small differences between things of one kind. */
+  seed: number;
+};
+
+/** Hills of a made up course: heights in decimetres on a square grid, row by row from the south west. */
+export type Hills = { x: number; y: number; step: number; w: number; z: number[] };
+
 export type HoleData = {
   n: number;
   par: 3 | 4 | 5;
@@ -51,8 +77,8 @@ export type CourseData = {
   country: string;
   /** Kraj, Bundesland, county: whatever the country is divided into. The second filter on the home screen. */
   region: string;
-  /** "osm": every hole is mapped in OpenStreetMap. "estimated": some of them are not. */
-  layout: "osm" | "estimated";
+  /** "osm": every hole is mapped in OpenStreetMap. "estimated": some of them are not. "fiction": there is no such course. */
+  layout: "osm" | "estimated" | "fiction";
   /** Numbers of the holes whose line, green or fairway is an estimate. */
   estimated: number[];
   /** WGS84 longitude and latitude of the local origin. */
@@ -69,6 +95,10 @@ export type CourseData = {
   trees: number[];
   buildings: { r: Ring; h: number }[];
   holes: HoleData[];
+  series?: Series;
+  theme?: Theme;
+  hills?: Hills;
+  landmarks?: Landmark[];
 };
 
 /** Small extract used by the home screen, generated into src/game/course/index.json. */
@@ -78,7 +108,9 @@ export type CourseSummary = {
   city: string;
   country: string;
   region: string;
-  layout: "osm" | "estimated";
+  layout: "osm" | "estimated" | "fiction";
+  /** Only for courses that the game has made up. */
+  series?: Series;
   holes: number;
   par: number;
   length: number;

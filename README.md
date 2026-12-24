@@ -1,10 +1,10 @@
 ![Golfingers](public/logo.svg)
 
-3D golf v prohlížeči. Vybereš si skutečné české hřiště a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
+3D golf v prohlížeči. Vybereš si skutečné české hřiště, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
 ![Deváté odpaliště v Hodkovičkách](public/img/hero.webp)
 
-Zatím je tu 39 hřišť. Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 188 kB.
+Zatím je tu 39 skutečných hřišť a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 188 kB.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
@@ -49,6 +49,27 @@ Zatím je tu 39 hřišť. Na úvodní stránce se vybírají v pruhu karet, kter
 | Golf Resort Ústí nad Labem | Ústí nad Labem, Ústecký kraj | 18 | 71 | 5 612 m | vše z OSM |
 
 Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou).
+
+## Golfingers Originals
+
+Šest devítek, které si hra vymyslela. Inspirovala je česká krajina, místa ani názvy ale skutečným hřištím neodpovídají. Každá má vlastní barvy, stromy a stavby a jednu věc, která se hraje jinak. Před první ranou na první jamce ji vysvětlí jedna věta nápovědy.
+
+| Hřiště | Par | Délka | Jak vypadá | Co je jinak |
+| --- | --- | --- | --- | --- |
+| Skalní město | 35 | 2 637 m | fairwaye mezi pískovcovými věžemi, borovice | skály blokují výhled a míč se od nich odráží |
+| Rybníky | 35 | 2 485 m | greeny na ostrůvcích, dřevěné lávky, rybáři na hrázích | na green se hraje přes vodu |
+| Vinice | 35 | 2 712 m | svahy s řádky révy, sklípky u greenů | suchá půda je rychlá a míč se kutálí z kopce, réva ho zpomalí |
+| Krkonoše v zimě | 35 | 2 547 m | sníh, smrky, roubenky, zamrzlé rybníky | po ledu míč klouže, zledovatělé greeny jsou o třetinu rychlejší, ve sněhu míč skoro zapadne |
+| Halda | 35 | 2 778 m | zelená halda s břízami a výhledem na těžní věže, bunkry z černé strusky | odpaliště jsou nahoře, greeny dole a nahoře fouká třikrát víc než u paty |
+| Hradní příkop | 34 | 2 563 m | zřícenina s věžemi, palácem a bránou | hraje se přes příkop a hradby, které míč zastaví, jeden green je na nádvoří |
+
+Krajinu každého hřiště skládá skript v `scripts/originals`, vždy stejně:
+
+```bash
+npm run courses:originals  # znovu vytvoří všech šest souborů v public/courses
+```
+
+Pravidla motivů (stromy, povrchy, vítr, zima) jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`, půdorysy skal, hradeb a ostatních staveb v `src/game/landmarks.ts` a jejich modely v `src/scene/landmarkmodels.ts`. V zimě neprší a aspoň pár vloček padá za každého počasí. Míček je tam oranžový, aby byl na sněhu vidět.
 
 ## Spuštění
 
@@ -212,7 +233,7 @@ Jen za letícím míčkem se vzdálenost řídí jeho rychlostí a výškou.
 
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 
-Na všech 615 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+Na všech 669 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
 
 Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
 
@@ -265,6 +286,12 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 | Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
 | PGA National Czech Republic, Oaks Prague | −6,2 | +2,1 | +11,6 |
 | Golf Resort Ústí nad Labem | −10,8 | −2,1 | +8,0 |
+| Skalní město (9 jamek) | −6,5 | −2,4 | +2,1 |
+| Rybníky (9 jamek) | −7,1 | −1,6 | +4,5 |
+| Vinice (9 jamek) | −7,9 | −3,4 | +0,6 |
+| Krkonoše v zimě (9 jamek) | −4,3 | −0,5 | +5,6 |
+| Halda (9 jamek) | −5,6 | −0,7 | +4,5 |
+| Hradní příkop (9 jamek) | −6,2 | −2,1 | +3,5 |
 
 ## Jak věrná hřiště jsou
 

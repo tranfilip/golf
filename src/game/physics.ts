@@ -1,9 +1,10 @@
 /** Ball flight, bounce and roll. Deterministic: randomness is added to the launch only. */
 import { isPutter, type Club } from "./clubs.ts";
 import { clamp, hash2, long, type Vec2 } from "./geom.ts";
+import { gapTo } from "./solids.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { CALM, windShare, windVector, type Grounds } from "./weather.ts";
-import type { HoleWorld, Tree } from "./world.ts";
+import type { Barrier, HoleWorld } from "./world.ts";
 
 const G = 9.81;
 const DRAG = 0.0046;
@@ -25,6 +26,13 @@ const POLE_REACH = BALL_RADIUS + POLE_RADIUS;
 const POLE_FOOT = 0.15;
 /** Steps in the ground higher than this are the sides of bridges and jetties. No slope is as steep. */
 const LEDGE = 0.25;
+/** Share of its speed that a ball keeps when a rock or a wall throws it back, and of that along the stone. */
+const REBOUND = 0.52;
+const SCRAPE = 0.8;
+/** How far the face of a stone may look aside, in radians. No rock is as smooth as its outline. */
+const ROUGHNESS = 0.3;
+/** No ball stays on top of a rock, it hops on at least this fast until it falls off, in metres a second. */
+const HOP = 2.4;
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
 const CUP_PARTS = 8;
 
@@ -41,6 +49,8 @@ export type Launch = {
 export type BallEvent =
   | { type: "bounce"; surface: SurfId; speed: number }
   | { type: "tree" }
+  /** Thrown back by a rock or a wall. */
+  | { type: "rock"; speed: number }
   /** Bounced off the pole. `foot` is the end of it that stands in the cup. */
   | { type: "pole"; speed: number; foot: boolean }
   /** Touched the rim and stayed out, or is still running around it. */
@@ -55,12 +65,12 @@ export type BallEvent =
   | { type: "rest"; out: boolean };
 
 /** Everything the ball asks the ground it flies over. A hole knows it all, a level stretch of grass is enough to measure a club. */
-export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "inside" | "isOut" | "treesNear"> & { hole: { pin: Vec2 } };
+export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust"> & { hole: { pin: Vec2 } };
 
 /** Level ground in still air without trees and without a cup. Only what grows on it and how wet it is can differ. */
 export const levelField = (ground: Grounds, surfaceAt: Field["surfaceAt"] = () => Surf.Fairway, inside: Field["inside"] = () => true): Field => ({
   ground, surfaceAt, inside, wind: CALM, hole: { pin: [Infinity, Infinity] },
-  height: () => 0, topAt: () => 0, slope: () => [0, 0], topSlope: () => [0, 0], isOut: () => false, treesNear: () => [],
+  height: () => 0, topAt: () => 0, slope: () => [0, 0], topSlope: () => [0, 0], isOut: () => false, treesNear: () => [], barrier: () => null, gust: () => 1,
 });
 
 /** Metres from the ball to where it stops after a full shot from a good lie: through the air, the bounces and the roll on a level, dry fairway. */
@@ -182,7 +192,8 @@ export class BallSim {
   private bounces = 0;
   private slow = 0;
   private readonly dry: Vec2;
-  private hit = new Set<Tree>();
+  /** Trees and vines that have had their share of the ball. */
+  private hit = new Set<object>();
   /** Seconds since the ball fell in. */
   private inCup = 0;
   private lipAt = -1;
@@ -193,7 +204,7 @@ export class BallSim {
   private readonly world: Field;
   private readonly obstacles: boolean;
 
-  /** `obstacles` are the trees and the pole. */
+  /** `obstacles` are the trees, the pole and on some courses rocks, walls and vines. */
   constructor(world: Field, start: Vec2, l: Launch, { obstacles = true, wind = world.wind } = {}) {
     this.world = world;
     this.obstacles = obstacles;
@@ -231,7 +242,7 @@ export class BallSim {
     const py = this.y;
     const pz = this.z;
     // The air holds the ball back and takes it along where it moves itself.
-    const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) : 0;
+    const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) * w.gust(pz) : 0;
     const ax = this.vx - this.wind[0] * share;
     const ay = this.vy - this.wind[1] * share;
     const k = DRAG * long(long(ax, ay), this.vz);
@@ -245,7 +256,10 @@ export class BallSim {
     this.y += this.vy * STEP;
     this.z += this.vz * STEP;
 
-    if (this.obstacles) this.collide(px, py, pz);
+    if (this.obstacles) {
+      this.collide(px, py, pz);
+      this.barriers(px, py, pz);
+    }
     const ground = w.topAt(this.x, this.y);
     const surface = w.surfaceAt(this.x, this.y);
     if (surface !== Surf.Water) {
@@ -368,7 +382,10 @@ export class BallSim {
     // A fast ball leaves the ground over a crest.
     const climb = (ground - this.z) / STEP;
     this.z = ground;
-    if (this.obstacles) this.trees();
+    if (this.obstacles) {
+      this.trees();
+      this.barriers(px, py, this.z);
+    }
     if (v > 9 && climb < -2.5) {
       this.rolling = false;
       this.vz = climb * 0.3;
@@ -599,6 +616,69 @@ export class BallSim {
       this.events.push({ type: "tree" });
       return;
     }
+  }
+
+  /** Stone throws the ball back, vines let it through with what is left of its speed. */
+  private barriers(px: number, py: number, pz: number): void {
+    const b = this.world.barrier(this.x, this.y, this.z + BALL_RADIUS, BALL_RADIUS);
+    if (!b) return;
+    if (b.stuff === "leaves") return this.brush(b);
+    const { solid: s } = b;
+    const [top, below] = [b.z + s.to, b.z + s.from];
+    const dice = (seed: number) => hash2(Math.round(this.x * 40), Math.round(this.y * 40), seed) - 0.5;
+    if (pz + BALL_RADIUS >= top) {
+      // From above. The ball hops down on the side it has come down on.
+      const away = Math.atan2(this.y - s.y, this.x - s.x) + dice(73) * 1.4;
+      this.events.push({ type: "rock", speed: long(long(this.vx, this.vy) * 0.3, this.vz) });
+      this.z = top;
+      this.vx = this.vx * 0.6 + Math.cos(away) * HOP;
+      this.vy = this.vy * 0.6 + Math.sin(away) * HOP;
+      this.vz = Math.max(HOP, -this.vz * REBOUND * 0.8);
+      this.curve = 0;
+      return;
+    }
+    if (pz + BALL_RADIUS <= below) {
+      this.z = pz;
+      this.vz = -Math.abs(this.vz) * 0.4;
+      return;
+    }
+    // Which way the stone looks where the ball has met it, told from the last place outside.
+    const e = 0.03;
+    let nx = gapTo(s, px + e, py) - gapTo(s, px - e, py);
+    let ny = gapTo(s, px, py + e) - gapTo(s, px, py - e);
+    let l = long(nx, ny);
+    if (l < 1e-6) [nx, ny, l] = [px - s.x, py - s.y, long(px - s.x, py - s.y) || 1];
+    const face = Math.atan2(ny, nx);
+    const into = -(this.vx * Math.cos(face) + this.vy * Math.sin(face));
+    if (into > 0) {
+      const a = face + dice(74) * ROUGHNESS * 2;
+      const [ux, uy] = [Math.cos(a), Math.sin(a)];
+      const along = this.vx * -uy + this.vy * ux;
+      this.vx = (ux * into * REBOUND - uy * along) * SCRAPE;
+      this.vy = (uy * into * REBOUND + ux * along) * SCRAPE;
+      // Not back into the stone, however crooked it is.
+      const out = this.vx * Math.cos(face) + this.vy * Math.sin(face);
+      if (out < 0.3) {
+        this.vx += Math.cos(face) * (0.3 - out);
+        this.vy += Math.sin(face) * (0.3 - out);
+      }
+      this.vz *= 0.85;
+      this.curve = 0;
+      if (into > 0.4) this.events.push({ type: "rock", speed: into });
+    }
+    const inside = Math.max(0, BALL_RADIUS + 0.01 - gapTo(s, px, py));
+    this.x = px + Math.cos(face) * inside;
+    this.y = py + Math.sin(face) * inside;
+  }
+
+  private brush(b: Barrier): void {
+    if (this.hit.has(b)) return;
+    this.hit.add(b);
+    this.vx *= 0.34;
+    this.vy *= 0.34;
+    this.vz *= 0.3;
+    this.curve = 0;
+    this.events.push({ type: "tree" });
   }
 
   private splash(): void {

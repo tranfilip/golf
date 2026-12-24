@@ -411,11 +411,15 @@ function react(e: BallEvent, now: number): void {
       sound.land(e.surface, e.speed);
       if (wetNow() && e.surface !== Surf.Bunker) burst("splash", x, y, z, e.speed > 6 ? 10 : 6);
       if (e.surface === Surf.Bunker) burst("sand", x, y, z, 9);
-      else if (e.speed > 6 && e.surface !== Surf.Path) burst("grass", x, y, z, 5);
+      else if (e.speed > 6 && e.surface !== Surf.Path && e.surface !== Surf.Ice) burst(useGame.getState().world?.frozen ? "snow" : "grass", x, y, z, 5);
       return;
     case "tree":
       sound.tree();
       return burst("leaf", x, y, z, 10);
+    case "rock":
+      if (e.speed < 0.8) return;
+      sound.rock(e.speed);
+      return burst("rock", x, y, z, e.speed > 8 ? 9 : 4);
     case "splash":
       sound.splash();
       return burst("water", x, y, z, 14);

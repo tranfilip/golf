@@ -112,10 +112,10 @@ const DEEP_REACH = 110;
 
 /** Everything that stands around the hole and does not move, merged into a few draw calls. The models come from furniture.ts. */
 export function Props({ world, terrain, decor, models }: { world: HoleWorld; terrain: Terrain; decor: Decor; models: SceneModels }) {
-  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true, YARD), bright: brightMaterial(0.2, true, HOUSE), brick: houseMaterial(), shadow: shadowMaterial() }), []);
+  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true, YARD), bright: brightMaterial(0.2, true, HOUSE), hewn: brightMaterial(0.12, true, HOUSE), brick: houseMaterial(), shadow: shadowMaterial() }), []);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   const objects = useMemo(() => {
-    const { mat, bright, brick, shadow } = mats;
+    const { mat, bright, hewn, brick, shadow } = mats;
     const list: THREE.Mesh[] = [];
     /** Things that are left out when the camera is far away, with the distance from which on. */
     const faint: { mesh: THREE.Mesh; reach: number }[] = [];
@@ -133,6 +133,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
     for (const g of models.small) add(g, mat, false, SMALL_REACH);
     for (const g of models.bright) add(g, bright, false);
     for (const g of models.houses) add(g, brick, true);
+    for (const g of models.marks) add(g, hewn, true);
     /** Shadows that lie on the ground for as long as the sun stays where it is. */
     const laid = models.laid.map((g) => {
       const mesh = add(g, shadow, false, SMALL_REACH);

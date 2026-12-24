@@ -1,7 +1,9 @@
 /** Weather of a hole: its wind, what falls from the sky and what that does to the ground. */
 import { hash2, type Vec2 } from "./geom.ts";
 import { Surf, SURFACES, type SurfaceProps, type SurfId } from "./surface.ts";
+import { THEMES } from "./themes.ts";
 import { FOG_BELOW, GROUND_EFFECT, WIND_MAX } from "./weatherconfig.ts";
+import type { Theme } from "./course/types.ts";
 
 export type Wind = {
   /** Metres a second, high above the ground. */
@@ -103,22 +105,26 @@ export function readForecast(answer: unknown): Weather {
 // ---- ground -----------------------------------------------------------------
 
 export type Grounds = Record<SurfId, SurfaceProps>;
-const grounds = new Map<WeatherKind, Grounds>();
+const grounds = new Map<string, Grounds>();
 
-/** How the ball behaves on each kind of ground in some weather. */
-export function groundIn(kind: WeatherKind): Grounds {
-  let made = grounds.get(kind);
+/** How the ball behaves on each kind of ground in some weather. A course with a theme has some ground of its own. */
+export function groundIn(kind: WeatherKind, theme?: Theme): Grounds {
+  const key = `${kind} ${theme ?? ""}`;
+  let made = grounds.get(key);
   if (!made) {
-    const { roll, green, bounce, grip } = GROUND_EFFECT[kind];
+    const own = theme && THEMES[theme];
+    // Where it is always winter, a little more snow makes no difference.
+    const { roll, green, bounce, grip } = GROUND_EFFECT[own?.winter ? "clear" : kind];
     made = Object.fromEntries(
-      Object.entries(SURFACES).map(([id, p]) => {
+      Object.entries(SURFACES).map(([id, usual]) => {
         const surf = Number(id) as SurfId;
-        if (surf === Surf.Water || surf === Surf.Bunker || surf === Surf.Path) return [id, p];
+        const p = { ...usual, ...own?.ground?.[surf] };
+        if (surf === Surf.Water || surf === Surf.Bunker || surf === Surf.Path || surf === Surf.Ice) return [id, p];
         const slow = surf === Surf.Green || surf === Surf.Fringe ? green : roll;
         return [id, { ...p, roll: p.roll * slow, bounce: p.bounce * bounce, grip: p.grip * grip }];
       }),
     ) as Grounds;
-    grounds.set(kind, made);
+    grounds.set(key, made);
   }
   return made;
 }

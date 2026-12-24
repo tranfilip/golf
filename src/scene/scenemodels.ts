@@ -14,6 +14,8 @@ export type SceneModels = {
   deep: Model[];
   bright: Model[];
   houses: Model[];
+  /** Rocks, walls and vines. */
+  marks: Model[];
   /** Shadows of the small things on the ground, for the sun from `sun`. */
   laid: Model[];
   sun: number[];
@@ -26,8 +28,8 @@ export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneM
   const sun = towardsSun(time, world).toArray();
   const small = all.small.map(modelIn);
   return {
-    large: all.large.map(modelIn), small, deep: all.deep.map(modelIn), bright: all.bright.map(modelIn), houses: all.houses.map(modelIn),
-    laid: shadowsOf(small, terrain, sun), sun, plants: patchesOf(decor.plants, terrain).map(modelIn), tufts: clumpsOf(decor.tufts, terrain),
+    large: all.large.map(modelIn), small, deep: all.deep.map(modelIn), bright: all.bright.map(modelIn), houses: all.houses.map(modelIn), marks: all.marks.map(modelIn),
+    laid: shadowsOf(small, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain),
   };
 }
 

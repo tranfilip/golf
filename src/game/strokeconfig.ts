@@ -37,6 +37,7 @@ export const GROUND_TIME: Record<SurfId, number> = {
   [Surf.Forest]: 0.75,
   [Surf.Wetland]: 0.75,
   [Surf.Bunker]: 0.65,
+  [Surf.Ice]: 0.7,
   // Nobody plays from water.
   [Surf.Water]: 1,
 };

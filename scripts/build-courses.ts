@@ -25,6 +25,7 @@ import {
   ringBox, ringCentroid, rng, stringSeed, type Box, type Vec2,
 } from "../src/game/geom.ts";
 import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
+import { summaryOf } from "./lib-summary.ts";
 
 type Par = 3 | 4 | 5;
 /** Centre, both half axes in metres and the direction of the long one in degrees. */
@@ -621,10 +622,9 @@ for (const cfg of configs) {
   const { id } = cfg;
   const course = build(cfg, await read(`data/osm/${cfg.source ?? id}.geojson`));
   await writeFile(new URL(`public/courses/${id}.json`, root), JSON.stringify(course));
-  index.push({
-    id, name: course.name, city: course.city, country: course.country, region: course.region, layout: course.layout, holes: course.holes.length,
-    par: course.holes.reduce((s, h) => s + h.par, 0), length: course.holes.reduce((s, h) => s + h.length, 0),
-    pars: course.holes.map((h) => h.par),
-  });
+  index.push(summaryOf(course));
 }
-await writeFile(new URL("src/game/course/index.json", root), `${JSON.stringify(index, null, 2)}\n`);
+// The courses that the game has made up come from build-originals.ts and stay as they are.
+const list = new URL("src/game/course/index.json", root);
+index.push(...(JSON.parse(await readFile(list, "utf8")) as CourseSummary[]).filter((c) => c.series));
+await writeFile(list, `${JSON.stringify(index, null, 2)}\n`);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { long, smoothstep } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
@@ -10,7 +10,7 @@ import { useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
 import { throwsTee } from "./divot";
-import { golfBall } from "./golfball";
+import { dyeBall, golfBall } from "./golfball";
 import { ballSize, blades, bladesOf, crater, flyTee, onTee, sinkOf, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
 import { sky } from "./skylight";
@@ -25,7 +25,7 @@ export function Ball({ world }: { world: HoleWorld }) {
   const kit = useMemo(() => {
     const { geometry, material } = golfBall();
     return {
-      peg: teePeg(), blades: blades("#7fd05a", "#4fa446"), crater: crater(),
+      peg: teePeg(), blades: blades("#7fd05a", "#4fa446"), flakes: blades("#ffffff", "#cfe0ec"), crater: crater(),
       props: brightMaterial(0.1),
       ball: geometry,
       ballMat: material,
@@ -34,6 +34,7 @@ export function Ball({ world }: { world: HoleWorld }) {
     };
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
+  useLayoutEffect(() => dyeBall(kit.ballMat, world.frozen), [kit, world]);
   const last = useRef<[number, number]>([0, 0]);
   const props = { peg: useRef<THREE.Mesh>(null), blades: useRef<THREE.Mesh>(null), crater: useRef<THREE.Mesh>(null) };
   /** How far the ball has settled: height of the tee, depth in the ground, height of the blades, size of the crater. */
@@ -128,7 +129,7 @@ export function Ball({ world }: { world: HoleWorld }) {
     <group>
       <mesh ref={ball} geometry={kit.ball} material={kit.ballMat} />
       <mesh ref={props.peg} geometry={kit.peg} material={kit.props} visible={false} />
-      <mesh ref={props.blades} geometry={kit.blades} material={kit.props} visible={false} />
+      <mesh ref={props.blades} geometry={world.frozen ? kit.flakes : kit.blades} material={kit.props} visible={false} />
       <mesh ref={props.crater} geometry={kit.crater} material={kit.props} visible={false} />
       <mesh ref={shadow} geometry={kit.disc} material={kit.discMat} renderOrder={2} />
     </group>

@@ -375,7 +375,8 @@ function ClubStrip() {
   const putt = useGame((s) => s.putt);
   const pick = useGame((s) => s.pickClub);
   // Wet ground takes some of the length away.
-  const ground = groundIn(useGame((s) => s.weather.kind));
+  const theme = useGame((s) => s.course?.theme);
+  const ground = groundIn(useGame((s) => s.weather.kind), theme);
   const strip = useRef<HTMLDivElement>(null);
   const drawn = useRef(false);
   useEffect(() => {
@@ -415,6 +416,8 @@ function Controls() {
   const length = useGame((s) => s.putt);
   const near = useGame((s) => s.mark <= POWER_MAX);
   const round = useGame((s) => s.round)!;
+  /** Courses with a trick of their own explain it before the first stroke. */
+  const theme = useGame((s) => s.course?.theme);
   const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
   const putt = isPutter(c);
@@ -433,7 +436,7 @@ function Controls() {
     : aiming && putt ? "hud.hintPutt"
     : round.strokes > 1 ? null
     : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")
-    : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
+    : aiming ? (round.strokes ? "hud.hintWind" : theme ? `hint.${theme}` : "hud.hintAim") : null;
   return (
     <div className={`controls ${aiming || running || locked ? "" : "idle"}`}>
       {hint && <p className="hint">{t(hint)}</p>}
