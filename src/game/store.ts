@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
-import { clubById, clubChoice, isPutter, puttReach, puttSwing, type ClubId } from "./clubs";
+import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
 import { knownWeather, weatherAt } from "./forecast";
@@ -10,6 +10,7 @@ import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
+import { pinPower } from "./reach";
 import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
@@ -74,9 +75,9 @@ type Game = {
   sway: number;
   /** Where the shot is meant to end up; moves with the aim. */
   range: number;
-  /** Metres a putt at 100 % rolls, to a tenth, so that it does not change with every move of a finger. */
+  /** Metres a putt at 100 % rolls, which is the way to its target, to a tenth, so that it does not change with every move of a finger. */
   putt: number;
-  /** Meter reading that reaches the target, with the putter the hole. */
+  /** Gauge reading that stops the ball at the hole, see `live.mark`. */
   mark: number;
   /** Length of the last shot and what is left to the pin, in metres. */
   shot: { length: number; left: number } | null;
@@ -177,12 +178,12 @@ export const useGame = create<Game>((set, get) => {
     const c = clubById(club);
     const ahead = (d: number): Vec2 => [from[0] + Math.cos(yaw) * d, from[1] + Math.sin(yaw) * d];
     const putting = isPutter(c);
-    live.power = live.mark = targetPower(from, lie, c, ahead(range));
-    live.aim = putting ? onGreen(world, from, yaw, live.wish) : live.wish;
+    live.power = targetPower(world, from, lie, c, range);
+    // The strip of clubs shows the length of a putt even while another club is chosen.
+    if (clubChoice(lie).includes("putter")) live.aim = onGreen(world, from, yaw, live.wish);
     live.target = putting ? ahead(live.aim) : null;
-    if (putting) live.mark = cupPower(from, world.hole.pin, live.aim);
-    // The strip of clubs shows it even while another club is chosen.
-    const putt = Math.round(puttReach(live.aim) * 10) / 10;
+    live.mark = putting ? cupPower(from, world.hole.pin, live.aim) : pinPower(world, from, lie, c);
+    const putt = Math.round(live.aim * 10) / 10;
     if (putt !== get().putt) set({ putt });
     live.guide = plan(live.power, 0, live.guide)!;
     live.landing = putting ? null : live.guide.land;

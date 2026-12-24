@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CourseData } from "../src/game/course/types.ts";
-import { CLUBS, clubById, clubChoice, liePower, reachOf, suggestClub, type ClubId } from "../src/game/clubs.ts";
+import { CLUBS, clubById, clubChoice, liePower, type ClubId } from "../src/game/clubs.ts";
 import { BallSim, foresee, launch, preview, BALL_RADIUS, CUP_DEPTH, CUP_RADIUS, type Launch } from "../src/game/physics.ts";
+import { reachOf, suggestClub } from "../src/game/reach.ts";
 import { formatToPar, isFeat, scoreKey, settle, strike } from "../src/game/rules.ts";
 import { Surf, type SurfId } from "../src/game/surface.ts";
 import { CALM } from "../src/game/weather.ts";
@@ -234,13 +235,13 @@ describe("a stroke", () => {
   });
   it("with the putter misses when the line is stopped off the middle", () => {
     // This green rises a little towards the hole.
-    const putt = (sway: number) => run([0, 297], strike(world, [0, 297], Surf.Green, "putter", NORTH, 1.1, sway));
+    const putt = (sway: number) => run([0, 297], strike(world, [0, 297], Surf.Green, "putter", NORTH, 1.1, sway, undefined, 3.35));
     expect(putt(0).captured).toBe(true);
     expect(putt(0.4).captured).toBe(false);
     expect(putt(-0.4).captured).toBe(false);
   });
   it("jumps off to the side from a path", () => {
-    const from = (kick: number) => run([0, 0], strike(world, [0, 0], Surf.Path, "iron7", NORTH, 1, 0, { side: 0, length: 0, kick }));
+    const from = (kick: number) => run([0, 0], strike(world, [0, 0], Surf.Path, "iron7", NORTH, 1, 0, { side: 0, kick }));
     expect(Math.abs(from(1).x - from(0).x)).toBeGreaterThan(6);
   });
 });

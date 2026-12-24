@@ -1,8 +1,9 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
-import { clubById, clubChoice, isPutter, liePower, PUTT_MAX, puttReach, reachOf, suggestClub, type Club, type ClubId } from "./clubs.ts";
+import { clubById, clubChoice, isPutter, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
-import { foresee, launch, type BallSim, type Launch } from "./physics.ts";
-import { drift, lengthOf, overswing, sidespin } from "./stroke.ts";
+import { foresee, fullLength, launch, type BallSim, type Launch } from "./physics.ts";
+import { pinPower, puttLimit, puttLoad, reachOf, suggestClub } from "./reach.ts";
+import { drift, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { greenDrag, windFor, type Wind } from "./weather.ts";
@@ -102,7 +103,7 @@ export const formatToPar = (d: number) => (d === 0 ? "E" : d > 0 ? `+${d}` : `âˆ
 /** Point the player probably wants to hit: the pin, or a safe spot down the fairway. */
 export function suggestTarget(world: HoleWorld, ball: Vec2, lie: SurfId): Vec2 {
   const pin = world.hole.pin;
-  const max = Math.max(...clubChoice(lie).map((id) => reachOf(clubById(id), lie)));
+  const max = Math.max(...clubChoice(lie).map((id) => reachOf(clubById(id), lie, world.ground)));
   if (dist(ball, pin) <= max * 1.02) return pin;
   const line = world.hole.line;
   const total = lineLength(line);
@@ -129,31 +130,35 @@ export type Advice = { target: Vec2; yaw: number; club: ClubId };
 export function advise(world: HoleWorld, ball: Vec2, lie: SurfId): Advice {
   const target = suggestTarget(world, ball, lie);
   const yaw = Math.atan2(target[1] - ball[1], target[0] - ball[0]);
-  return { target, yaw, club: suggestClub(dist(ball, target), lie) };
+  return { target, yaw, club: suggestClub(dist(ball, target), lie, world.ground) };
 }
 
 /**
- * Gauge reading (0 to 1) that covers the distance to the target, 1 when the club is too short. It counts with level
- * ground and still air, slope and wind are up to the player. The gauge of a putt is made for its target, so that is always 1.
+ * Gauge reading (0 to 1) that covers `far` metres, 1 when the club is too short. It counts with level ground and still
+ * air, slope and wind are up to the player. The gauge of a putt is made for its target, so that is always 1.
  */
-export function targetPower(ball: Vec2, lie: SurfId, club: Club, target: Vec2): number {
-  return isPutter(club) ? 1 : Math.min(1, Math.max(0.05, dist(ball, target) / reachOf(club, lie)));
+export function targetPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club, far: number): number {
+  if (isPutter(club)) return 1;
+  // At the hole it is the mark on the gauge, which knows the ground around it.
+  const power = Math.abs(far - dist(ball, world.hole.pin)) < 1e-6 ? pinPower(world, ball, lie, club) : far / reachOf(club, lie, world.ground);
+  return Math.min(1, Math.max(0.05, power));
 }
 
 /** Metres to the point a putt is aimed at before the player moves it: the hole. */
 export const puttAim = (ball: Vec2, pin: Vec2): number => Math.min(PUTT_MAX, dist(ball, pin));
 
-/** Gauge reading at which a putt aimed `aim` metres away gets exactly to the hole on a level, dry green. May lie beyond the end of the gauge. */
-export const cupPower = (ball: Vec2, pin: Vec2, aim: number): number => dist(ball, pin) / puttReach(aim);
+/** Gauge reading at which a putt aimed `aim` metres away gets exactly to the hole on level ground. May lie beyond the end of the gauge. */
+export const cupPower = (ball: Vec2, pin: Vec2, aim: number): number => dist(ball, pin) / aim;
 
-/** Keeps the point a putt is aimed at on the green or its fringe: the farthest one up to `aim` metres away. Where there is no green in that direction, nothing changes. */
+/** Keeps the point a putt is aimed at on the green or its fringe: the farthest one up to `aim` metres away that a putt can get to. Where there is no green in that direction, it is that farthest point. */
 export function onGreen(world: HoleWorld, ball: Vec2, yaw: number, aim: number): number {
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-  for (let d = aim; d > 0; d -= 0.2) {
+  const most = puttLimit(world, ball, yaw, aim);
+  for (let d = most; d > 0; d -= 0.2) {
     const k = world.surfaceAt(ball[0] + c * d, ball[1] + s * d);
     if (k === Surf.Green || k === Surf.Fringe) return d;
   }
-  return aim;
+  return most;
 }
 
 /** The point of a putt can be moved this close to the ball, in metres. */
@@ -165,16 +170,16 @@ export function moveAim(world: HoleWorld, ball: Vec2, yaw: number, aim: number, 
   return onGreen(world, ball, yaw, Math.min(PUTT_MAX, Math.max(Math.min(AIM_MIN, now), next)));
 }
 
-/** Random part of a stroke, every number from -1 to 1. */
-export type Luck = { side: number; length: number; kick: number };
-export const NO_LUCK: Luck = { side: 0, length: 0, kick: 0 };
-export const rollLuck = (random: () => number = Math.random): Luck => ({ side: random() * 2 - 1, length: random() * 2 - 1, kick: random() * 2 - 1 });
+/** Random part of a stroke, every number from -1 to 1. It turns the ball aside, the length is always what the gauge says. */
+export type Luck = { side: number; kick: number };
+export const NO_LUCK: Luck = { side: 0, kick: 0 };
+export const rollLuck = (random: () => number = Math.random): Luck => ({ side: random() * 2 - 1, kick: random() * 2 - 1 });
 
 /**
  * Turns what the player did into a launch.
  *
  * @param sway   where the aiming line was stopped, 1 is the far left (hook), âˆ’1 the far right (slice)
- * @param power  reading of the gauge, above 1 it is an overswing
+ * @param power  reading of the gauge as a share of the length shown next to the club, above 1 it is an overswing
  * @param aim    metres to the point a putt is aimed at, other clubs do not need it
  */
 export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId, yaw: number, power: number, sway = 0, luck = NO_LUCK, aim = puttAim(ball, world.hole.pin)): Launch {
@@ -185,7 +190,7 @@ export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId
   const loose = luck.side * Math.min(1, Math.abs(side) / SPREAD_FULL_AT);
   if (isPutter(club)) {
     const off = side * (1 + 0.5 * over) * club.push + loose * club.spread;
-    return launch(club, yaw + off * RAD, power * puttReach(aim));
+    return launch(club, yaw + off * RAD, puttLoad(world, ball, yaw, power * aim).load);
   }
   const { spray } = SURFACES[lie];
   // An easy swing is under better control, a wild one multiplies whatever was wrong and adds some of its own.
@@ -195,6 +200,5 @@ export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId
   const kick = lie === Surf.Path ? luck.kick : 0;
   // A slice sets off a little to the left and a hook to the right, only then does the spin take them to their side.
   const off = clamp(err, -1, 1) * club.push + loose * wide + kick * 6;
-  const length = lengthOf(power) * (1 + 0.045 * spray * luck.length) * (1 - 0.16 * Math.abs(kick));
-  return launch(club, yaw + off * RAD, length * liePower(club, lie), err * club.curve);
+  return launch(club, yaw + off * RAD, (power * reachOf(club, lie, world.ground)) / fullLength(club), err * club.curve, world.ground);
 }

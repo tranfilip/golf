@@ -53,7 +53,5 @@ export function powerAt(t: number, r: Rhythm): number {
   return POWER_MAX * clamp(phase < 1 ? phase : 2 - phase, 0, 1);
 }
 
-/** Overswinging adds length, but only about half of what the gauge says. */
-export const lengthOf = (power: number) => (power <= 1 ? power : 1 + (power - 1) * 0.55);
-/** … and makes every error of the direction larger, up to twice at the end of the gauge. */
+/** Overswinging adds as much length as the gauge says, and makes every error of the direction larger, up to twice at the end of the gauge. */
 export const overswing = (power: number) => Math.max(0, power - 1) / (POWER_MAX - 1);

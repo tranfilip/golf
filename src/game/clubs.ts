@@ -11,9 +11,9 @@ export type Club = {
   kind: ClubKind;
   /** What the strip of clubs shows. The same in every language. */
   short: string;
-  /** Metres through the air on flat ground at 100 %. */
+  /** Metres through the air on flat ground at 100 %, about. Exact is the sum with the roll: the ball stops there on a level fairway. */
   carry: number;
-  /** Metres of roll after such a shot on a level fairway. */
+  /** Metres of bounces and roll after such a shot on a level fairway, about. */
   run: number;
   /** Launch angle in degrees, it decides how high the ball flies. */
   loft: number;
@@ -71,26 +71,7 @@ export function liePower(club: Club, lie: SurfId): number {
   return SURFACES[lie].power;
 }
 
-/** A putt at 100 % rolls this many metres past the point it is aimed at, so that it reaches a hole there with some life in it. */
-export const PUTT_PAST = 0.35;
 /** Nobody aims a putt farther than this, in metres. */
 export const PUTT_MAX = 60;
-/** Metres a putt at 100 % rolls on a level, dry green when it is aimed at a point `aim` metres away. */
-export const puttReach = (aim: number) => aim + PUTT_PAST;
 /** How far the golfer takes the putter back, 1 is the longest stroke. The speed of the ball grows with the root of its way, and so does this. */
-export const puttSwing = (power: number, aim: number) => Math.min(1.2, Math.sqrt((power * puttReach(aim)) / 20));
-
-/** Metres from the ball to where it stops after a full shot. */
-export const reachOf = (club: Club, lie: SurfId) => (club.carry + club.run) * liePower(club, lie);
-
-/** Shortest club that still gets there; the longest one if none does. */
-export function suggestClub(toTarget: number, lie: SurfId): ClubId {
-  if (lie === Surf.Green || (lie === Surf.Fringe && toTarget < 25)) return "putter";
-  const bag = clubChoice(lie).map(clubById).filter((c) => !isPutter(c));
-  let pick = bag[0];
-  for (const c of bag) {
-    const reach = reachOf(c, lie);
-    if (reach >= toTarget || reach > reachOf(pick, lie)) pick = c;
-  }
-  return pick.id;
-}
+export const puttSwing = (power: number, aim: number) => Math.min(1.2, Math.sqrt((power * aim) / 20));

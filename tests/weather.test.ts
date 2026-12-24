@@ -154,24 +154,24 @@ describe("weather in the game", () => {
     }
     expect(runOut("snow", club).run).toBeLessThan(runOut("rain", club).run);
   });
-  it("slows the green down and leaves it to the player to count with that", () => {
+  it("slows the green down, and the gauge counts with that", () => {
     const { pin } = world.hole;
     const from: [number, number] = [pin[0] - 6, pin[1]];
     // A little past the hole, so that the ball does not fall in.
     const yaw = 0.35;
-    const length = (kind: WeatherKind, power: number) => {
+    const length = (kind: WeatherKind) => {
       world.ground = groundIn(kind);
-      const sim = new BallSim(world, from, strike(world, from, Surf.Green, "putter", yaw, power), { wind: CALM });
+      const sim = new BallSim(world, from, strike(world, from, Surf.Green, "putter", yaw, 1), { wind: CALM });
       while (!sim.done) sim.step();
       return dist([sim.x, sim.y], from);
     };
-    const dry = length("clear", 1);
+    const dry = length("clear");
+    const speed = () => { const l = strike(world, from, Surf.Green, "putter", yaw, 1); return Math.hypot(l.vx, l.vy); };
+    const usual = speed();
     for (const kind of ["rain", "snow"] as const) {
-      expect(length(kind, 1), kind).toBeLessThan(dry * 0.95);
-      expect(Math.abs(length(kind, greenDrag(groundIn(kind))) - dry), kind).toBeLessThan(dry * 0.05);
-      // The mark of the hole is where it would be on a dry day.
-      world.ground = groundIn(kind);
-      expect(cupPower(from, pin, 6), kind).toBeCloseTo(6 / 6.35, 6);
+      expect(Math.abs(length(kind) - dry), kind).toBeLessThan(dry * 0.05);
+      expect(speed() / usual, kind).toBeCloseTo(Math.sqrt(greenDrag(groundIn(kind))), 6);
+      expect(cupPower(from, pin, 6), kind).toBeCloseTo(1, 6);
     }
   });
   it("keeps the effects small", () => {

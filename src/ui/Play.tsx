@@ -3,14 +3,17 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { clubById, clubChoice, isPutter, liePower, reachOf } from "@/game/clubs";
+import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
 import { timeOf } from "@/game/daylight";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
+import { reachOf } from "@/game/reach";
 import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
 import { canSkip, isAiming, useGame } from "@/game/store";
 import { zoneOf } from "@/game/stroke";
+import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
+import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
@@ -131,7 +134,7 @@ function Touch() {
     // The newest finger takes over. One whose end has got lost must not keep the shot for itself.
     grab(e);
     const { phase, skip } = useGame.getState();
-    if (phase === "line" || phase === "power") strokeTap();
+    if (phase === "line" || phase === "power") strokeTap(e.timeStamp);
     else if (canSkip(phase)) skip();
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
@@ -175,7 +178,7 @@ function Touch() {
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
         else if (g.phase === "aim") g.startStroke();
-        else strokeTap();
+        else strokeTap(e.timeStamp);
       } else return;
       e.preventDefault();
     };
@@ -359,6 +362,8 @@ function ClubStrip() {
   const lie = useGame((s) => s.lie);
   const putt = useGame((s) => s.putt);
   const pick = useGame((s) => s.pickClub);
+  // Wet ground takes some of the length away.
+  const ground = groundIn(useGame((s) => s.weather.kind));
   const strip = useRef<HTMLDivElement>(null);
   const drawn = useRef(false);
   useEffect(() => {
@@ -373,7 +378,7 @@ function ClubStrip() {
     >
       {clubChoice(lie).map((id) => {
         const c = clubById(id);
-        const reach = isPutter(c) ? putt : reachOf(c, lie);
+        const reach = isPutter(c) ? putt : reachOf(c, lie, ground);
         return (
           <button
             key={id} type="button" role="radio" aria-checked={id === club} className="club" onClick={() => pick(id)}
@@ -396,6 +401,7 @@ function Controls() {
   const lie = useGame((s) => s.lie);
   const sway = useGame((s) => s.sway);
   const length = useGame((s) => s.putt);
+  const near = useGame((s) => s.mark <= POWER_MAX);
   const round = useGame((s) => s.round)!;
   const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
@@ -414,7 +420,7 @@ function Controls() {
   const hint: Key | null = round.scores.length > 0 ? null
     : aiming && putt ? "hud.hintPutt"
     : round.strokes > 1 ? null
-    : phase === "line" ? "hud.hintLine" : phase === "power" ? "hud.hintPower"
+    : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")
     : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
   return (
     <div className={`controls ${aiming || running || locked ? "" : "idle"}`}>
@@ -434,8 +440,8 @@ function Controls() {
         <button
           type="button" className={`btn swing ${running || held ? "stop" : ""} ${choosing ? "long" : ""} ${held ? "held" : ""}`}
           disabled={!aiming && !running && !held} aria-disabled={held}
-          onPointerDown={() => running && strokeTap()}
-          onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap())}
+          onPointerDown={(e) => running && strokeTap(e.timeStamp)}
+          onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap(e.timeStamp))}
         >
           {t(locked ? "hud.locked" : phase === "line" ? "hud.lock" : phase === "power" || held ? "hud.hit" : "hud.swing")}
         </button>

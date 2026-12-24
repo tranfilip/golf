@@ -342,6 +342,12 @@ a { color: inherit; }
 .gauge.power .full { background: var(--grass); }
 .gauge.power .over { background: var(--red); }
 .gauge.power b:last-child { color: var(--white); }
+/* 100 % is this line and nothing else, its name ends right in front of it. */
+.gauge.power .line { width: 4px; margin-left: -2px; background: var(--white); }
+.gauge.power .hundred { transform: translate(calc(-100% - 6px), -50%); }
+@media (max-width: 400px) {
+  .gauge.power b:last-child { font-size: 13px; }
+}
 @media (max-width: 359px) {
   .gauge.power b { font-size: 13px; }
 }
@@ -359,10 +365,12 @@ a { color: inherit; }
 .gauge-tag i:nth-of-type(even) { background: var(--white); }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--turn)) translateY(0); } 70% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--turn)) translateY(-62px) scaleY(0.2); } }
 .gauge-mark { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; background: var(--ink); }
-.gauge-mark .icon { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--white); color: var(--red); }
-/* With the putter the mark is the hole. Its name slides along itself like the tag above, so it stays on the screen. */
-.gauge-mark.cup span { position: absolute; left: 50%; bottom: calc(100% + 1px); translate: var(--at) 0; display: flex; align-items: center; height: 26px; padding-right: 8px; border-radius: 7px; background: var(--white); font: 800 16px/1 var(--head); white-space: nowrap; }
-.gauge-mark.cup .icon { position: static; transform: none; background: none; }
+/* The mark is the hole. Its name slides along itself like the tag above, so it stays on the screen. */
+.gauge-mark span { position: absolute; left: 50%; bottom: calc(100% + 1px); translate: var(--at) 0; display: flex; align-items: center; height: 26px; padding-right: 8px; border-radius: 7px; background: var(--white); font: 800 16px/1 var(--head); white-space: nowrap; }
+.gauge-mark .icon { width: 26px; height: 26px; padding: 4px; color: var(--red); }
+/* The hole is farther than the club gets: only a name at the end of the bar, without a mark. */
+.gauge-mark.far { left: auto; right: 0; width: 0; margin: 0; }
+.gauge-mark.far span { left: auto; right: 0; translate: none; }
 
 .controls-row { display: flex; gap: 10px; margin-top: 10px; }
 .club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); }
