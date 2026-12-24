@@ -14,6 +14,8 @@ export const live = {
   fate: null as Fate | null,
   /** Time when the last swing began. */
   swungAt: 0,
+  /** Time when the golfer begins to take the cover off a club that was picked at the ball, null if there is nothing to take off. */
+  unveilAt: null as number | null,
   /** Direction the player aims to. It changes with every move of the finger, so nothing of it goes through React. */
   yaw: 0,
   /** Power that takes the ball to where the player aims, at most 1. */

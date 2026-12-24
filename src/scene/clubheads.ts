@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
 import { C } from "@/game/palette";
-import { blob, chunk, plate, tube, type Part } from "./shapes";
+import { chunk, plate, tube, type Part } from "./shapes";
 
 export const HEADS = ["driver", "wood", "iron", "wedge", "putter"] as const;
 export type Head = (typeof HEADS)[number];
@@ -95,13 +95,4 @@ export const headParts: Record<Head, () => Part[]> = {
 export const hoselParts = (): Part[] => [
   { geo: tube(0.0115, 0.0155, 0.09, 14), color: C.metal, at: [0, 0.04, 0] },
   { geo: tube(0.013, 0.0125, 0.022, 14), color: C.ink, at: [0, 0.094, 0] },
-];
-
-/** Knitted cover over a wood, with a bobble. Stands on the end of the shaft like the head it hides. */
-export const coverParts = (color: string, trim: string): Part[] => [
-  { geo: blob(3), color, finish: "knit", at: [0, 0.06, 0.02], scale: [0.07, 0.085, 0.08] },
-  { geo: tube(0.036, 0.03, 0.12, 14), color, finish: "knit", at: [0, -0.05, 0] },
-  { geo: tube(0.039, 0.037, 0.022, 14), color: trim, finish: "knit", at: [0, -0.03, 0] },
-  { geo: tube(0.034, 0.032, 0.018, 14), color: trim, finish: "knit", at: [0, -0.1, 0] },
-  { geo: blob(2), color: trim, finish: "knit", at: [0, 0.155, 0.02], scale: 0.032 },
 ];

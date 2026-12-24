@@ -1,8 +1,10 @@
 /** Makes everything that is the same on every hole. The worker does that first of all, while the course is still being loaded. */
-import type { Outfit } from "@/game/outfit";
+import { CAPPED, type Outfit } from "@/game/outfit";
 import type { OnStep } from "@/game/packing";
 import { TREE_SIZE, type LookName } from "@/game/woods";
+import { woodModels } from "./bag";
 import { cartModels } from "./cartmodel";
+import { coverModel, coverShade } from "./covermodels";
 import { skin } from "./golfball";
 import { dressed } from "./golfer/body";
 import { noises } from "./grain";
@@ -15,6 +17,9 @@ export function makeStock(outfit: Outfit, step: OnStep = () => {}): Stock {
   mapFromShelf("ball", skin);
   dressed(outfit);
   cartModels(outfit);
+  woodModels();
+  coverShade();
+  for (const club of CAPPED) for (const close of [true, false]) coverModel(outfit.covers[club], close);
   step(0.2);
   const looks = Object.keys(TREE_SIZE) as LookName[];
   looks.forEach((look, i) => {

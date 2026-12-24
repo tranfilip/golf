@@ -7,9 +7,11 @@ import { clamp, long } from "@/game/geom";
 import { live } from "@/game/live";
 import type { Outfit } from "@/game/outfit";
 import type { CartState } from "@/game/trip";
+import { STOWED } from "./bag";
 import { cartModels, HELM, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
 import { RIDE } from "./finish";
+import type { Hold } from "./Headcovers";
 import { brightMaterial, drawAlways } from "./shapes";
 import { pressAt, pressedShadow } from "./shadow";
 import { shared, sky } from "./skylight";
@@ -26,8 +28,9 @@ const TRACK = WHEELS[0][1] - WHEELS[1][1];
  * and dips a little when it starts and stops.
  * @param floor   height of whatever the wheels stand on
  * @param watched what the player has to see right now. A cart parked in front of it turns to glass.
+ * @param hold    tells the headcovers where the bag is
  */
-export function Cart({ state, floor, watched, outfit }: { state: CartState; floor(x: number, y: number): number; watched?(): { x: number; y: number } | null; outfit: Outfit }) {
+export function Cart({ state, floor, watched, outfit, hold }: { state: CartState; floor(x: number, y: number): number; watched?(): { x: number; y: number } | null; outfit: Outfit; hold?: Hold }) {
   const { bag, cart: paint } = outfit;
   const kit = useMemo(() => {
     const geos = cartModels({ bag, cart: paint });
@@ -166,6 +169,11 @@ export function Cart({ state, floor, watched, outfit }: { state: CartState; floo
     }
     kit.wheels.instanceMatrix.needsUpdate = true;
     pressAt(kit.shadow, c.x, c.y, floor);
+    if (hold) {
+      const bagged = (hold.bag ??= { body: kit.body, on: STOWED, seen: 1 });
+      bagged.body = kit.body;
+      bagged.seen = kit.seen;
+    }
   });
 
   return <primitive object={kit.root} />;

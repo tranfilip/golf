@@ -13,7 +13,7 @@ import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame, type Phase } from "@/gam
 import { LOCK_HOLD } from "@/game/strokeconfig";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
-import { playTrip, stance, type Shot, type Trip } from "@/game/trip";
+import { playTrip, stance, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
@@ -169,6 +169,13 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       golfer.t = Math.max(0, now - live.since);
       golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.aim) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
       golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * ballSize(ball.x, ball.y, ball.z) : 0;
+      // A club picked at the ball still has its headcover on.
+      const off = live.unveilAt === null ? Infinity : now - live.unveilAt;
+      golfer.capped = off < TOSSED;
+      if (off >= 0 && off < UNVEIL) {
+        golfer.act = "unveil";
+        golfer.t = off;
+      }
     } else if (act === "swing" || act === "flight" || (act === "pause" && golfer.act === "swing")) {
       const t = Math.max(0, now - live.swungAt);
       const hold = strikeDelay(golfer.club, golfer.back) + (isPutter(clubById(golfer.club)) ? 0.9 : 1.25);

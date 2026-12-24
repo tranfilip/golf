@@ -10,7 +10,7 @@ import { disc, slab, type Solid } from "./solids.ts";
 import { Surf } from "./surface.ts";
 import type { HoleWorld } from "./world.ts";
 
-export type Act = "idle" | "address" | "swing" | "watch" | "walk" | "climb" | "ride" | "stow" | "draw" | "cheer" | "sad" | "shrug" | "dance" | "triumph";
+export type Act = "idle" | "address" | "swing" | "watch" | "walk" | "climb" | "ride" | "stow" | "draw" | "unveil" | "cheer" | "sad" | "shrug" | "dance" | "triumph";
 /** 2 great, 1 good, 0 nothing special, −1 bad */
 export type Mood = 2 | 1 | 0 | -1;
 
@@ -35,6 +35,8 @@ export type GolferState = {
   tee?: number;
   /** False while the club is in the bag. */
   armed?: boolean;
+  /** The club has its headcover on, or it is just being taken off or put back. */
+  capped?: boolean;
 };
 export type CartState = {
   x: number;
@@ -78,8 +80,8 @@ export type Trip = { parts: Part[]; total: number; cart: boolean; end: { golfer:
 export const SEAT: Vec2 = [-0.3, 0.27];
 export const DOOR: Vec2 = [-0.22, 1.05];
 /** Behind the cart, one step from the clubs. The toes stay clear of the bumper. */
-const BAG: Vec2 = [-1.82, 0.42];
-const CLUBS: Vec2 = [-1.22, 0.2];
+export const BAG: Vec2 = [-1.82, 0.42];
+export const CLUBS: Vec2 = [-1.22, 0.2];
 /** Height of the floor for the feet. */
 export const FLOOR = 0.46;
 const TOP_SPEED = 10.5;
@@ -87,6 +89,12 @@ const TOP_SPEED = 10.5;
 const RAMP = 1.6;
 const DRAW = 1.05;
 const STOW = 0.85;
+/** The same for a club that has a headcover: that comes off and stays at the bag, and later goes back on. */
+export const DRAW_CAPPED = 1.95;
+export const STOW_CAPPED = 1.7;
+/** Seconds until a club is ready that was picked at the ball and still has its cover on, and until the cover is on its way to the bag. */
+export const UNVEIL = 0.95;
+export const TOSSED = 0.6;
 
 const turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 export const onCart = (c: { x: number; y: number; yaw: number }, p: Vec2): Vec2 => [placeX(c, p[0], p[1]), placeY(c, p[0], p[1])];
@@ -142,13 +150,14 @@ function cutTo(track: Track, length: number): Vec2[] {
 
 const spot: Vec2 = [0, 0];
 const step: Boarding = { f: 0, l: 0, face: 0, up: 0 };
-function act(g: GolferState, what: Act, t: number, speed: number, up: number, board: number, armed = g.armed): void {
+function act(g: GolferState, what: Act, t: number, speed: number, up: number, board: number, armed = g.armed, capped = false): void {
   g.act = what;
   g.t = t;
   g.speed = speed;
   g.up = up;
   g.board = board;
   g.armed = armed;
+  g.capped = capped;
 }
 
 function stroll(track: Track, startFace: number, endFace: number | null, armed: boolean, shot: Shot, cut: boolean): Part {
@@ -178,10 +187,16 @@ function stand(what: Act, dur: number, shot: Shot, change: Partial<GolferState>,
     act: what, dur, shot, cut,
     run(_, t, g) {
       Object.assign(g, change);
-      act(g, what, t, 0, 0, 0, change.armed);
+      act(g, what, t, 0, 0, 0, change.armed, change.capped);
     },
   };
 }
+
+/** At the bag, where he takes a club or puts it back. */
+const atClubs = (what: "draw" | "stow", place: Vec2, face: number, capped: boolean, club?: ClubId): Part => {
+  const dur = what === "draw" ? (capped ? DRAW_CAPPED : DRAW) : capped ? STOW_CAPPED : STOW;
+  return stand(what, dur, what === "draw" ? "arrive" : "golfer", { x: place[0], y: place[1], face, armed: true, capped, ...(club && { club }) });
+};
 
 /** Along a track with a soft start or a soft stop. */
 function drive(track: Track, a: number, b: number, from: "stop" | "roll", to: "stop" | "roll", startYaw: number, shot: Shot, cut = false): Part {
@@ -247,7 +262,11 @@ export type Plan = {
   yaw: number;
   club: ClubId;
   mood: Mood;
+  covered?: Covered;
 };
+/** Whether a club has a headcover. Without an answer none of them has. */
+export type Covered = (club: ClubId) => boolean;
+const bare: Covered = () => false;
 
 /** Where the cart is left for a ball. */
 export const parkFor = (world: HoleWorld, ball: Vec2, yaw: number, cart: Vec2): Vec2 => {
@@ -310,14 +329,14 @@ function driveIn(world: HoleWorld, from: Vec2, spot: Vec2): Track {
 const yawAtEnd = (t: Track, otherwise: number) => (t.length > 0.5 ? t.heading(t.length, 1.3) : otherwise);
 
 /** From the seat to the ball. */
-function getOut(world: HoleWorld, cart: CartState, ball: Vec2, yaw: number, club: ClubId): Part[] {
+function getOut(world: HoleWorld, cart: CartState, ball: Vec2, yaw: number, club: ClubId, covered: Covered): Part[] {
   const door = onCart(cart, DOOR);
   const { place: bag, look } = atBag(cart);
   const s = stance(ball, yaw, club);
   return [
     climb(cart, false, "arrive"),
     ...walk(world, cart, door, bag, cart.yaw - Math.PI / 2, look, false, "arrive"),
-    stand("draw", DRAW, "arrive", { x: bag[0], y: bag[1], face: look, club, armed: true }),
+    atClubs("draw", bag, look, covered(club), club),
     ...walk(world, cart, bag, [s.x, s.y], look, s.face, true, "ball"),
   ];
 }
@@ -326,7 +345,7 @@ function getOut(world: HoleWorld, cart: CartState, ball: Vec2, yaw: number, club
 export function planTrip(plan: Plan): Trip {
   // The parts keep looking at the cart as it stands now, while the one that was handed over drives on.
   const p = { ...plan, cart: { ...plan.cart } };
-  const { world, ball, yaw, club, mood } = p;
+  const { world, ball, yaw, club, mood, covered = bare } = p;
   const golfer = { ...p.golfer };
   const from: Vec2 = [golfer.x, golfer.y];
   const s = stance(ball, yaw, club);
@@ -347,7 +366,7 @@ export function planTrip(plan: Plan): Trip {
   const { place: bag, look } = atBag(p.cart);
   parts.push(
     ...walk(world, p.cart, from, bag, golfer.face, look, true, "golfer"),
-    stand("stow", STOW, "golfer", { x: bag[0], y: bag[1], face: look, armed: true }),
+    atClubs("stow", bag, look, covered(golfer.club)),
     ...walk(world, p.cart, bag, onCart(p.cart, DOOR), look, p.cart.yaw - Math.PI / 2, false, "golfer"),
     climb(p.cart, true, "cart"),
   );
@@ -360,12 +379,12 @@ export function planTrip(plan: Plan): Trip {
     parts.push(drive(on, Math.max(0, on.length - 34), on.length, "roll", "stop", yawAtEnd(on, yaw), "arrive", true));
   }
   const parked: CartState = { x: spot[0], y: spot[1], yaw: yawAtEnd(on, yaw), speed: 0, steer: 0, roll: on.length };
-  parts.push(...getOut(world, parked, ball, yaw, club));
+  parts.push(...getOut(world, parked, ball, yaw, club, covered));
   return finish(parts, golfer, p.cart, true);
 }
 
 /** Pulls in at the tee of a new hole. */
-export function planArrival(world: HoleWorld, origin: Vec2 | null, ball: Vec2, yaw: number, club: ClubId): Trip {
+export function planArrival(world: HoleWorld, origin: Vec2 | null, ball: Vec2, yaw: number, club: ClubId, covered: Covered = bare): Trip {
   const spot = world.parking.tee;
   const [x0, y0, x1, y1] = world.box;
   const from: Vec2 = origin
@@ -375,19 +394,19 @@ export function planArrival(world: HoleWorld, origin: Vec2 | null, ball: Vec2, y
   const run = Math.min(track.length, 38);
   const parked: CartState = { x: spot[0], y: spot[1], yaw: yawAtEnd(track, yaw), speed: 0, steer: 0, roll: track.length };
   const golfer: GolferState = { x: spot[0], y: spot[1], face: yaw, act: "ride", t: 0, club, speed: 0, mood: 0, back: 0 };
-  const parts = [drive(track, track.length - run, track.length, "roll", "stop", parked.yaw, "arrive", true), ...getOut(world, parked, ball, yaw, club)];
+  const parts = [drive(track, track.length - run, track.length, "roll", "stop", parked.yaw, "arrive", true), ...getOut(world, parked, ball, yaw, club, covered)];
   return finish(parts, golfer, parked, true);
 }
 
 /** Leaves the green towards the next tee. Ends while the cart is still rolling. */
-export function planDeparture(world: HoleWorld, golfer: GolferState, parked: CartState, next: Vec2): Trip {
+export function planDeparture(world: HoleWorld, golfer: GolferState, parked: CartState, next: Vec2, covered: Covered = bare): Trip {
   const cart = { ...parked };
   const from: Vec2 = [golfer.x, golfer.y];
   const { place: bag, look } = atBag(cart);
   const track = driveOff(world, cart, next);
   const parts = [
     ...walk(world, cart, from, bag, golfer.face, look, true, "golfer"),
-    stand("stow", STOW, "golfer", { x: bag[0], y: bag[1], face: look, armed: true }),
+    atClubs("stow", bag, look, covered(golfer.club)),
     ...walk(world, cart, bag, onCart(cart, DOOR), look, cart.yaw - Math.PI / 2, false, "golfer"),
     climb(cart, true, "cart"),
     drive(track, 0, Math.min(track.length, 30), "stop", "roll", cart.yaw, "cart"),

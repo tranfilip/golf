@@ -527,7 +527,7 @@ a { color: inherit; }
 .fitting-stage:focus-visible { outline-offset: -5px; border-radius: var(--r-panel); }
 .fitting-hint { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 40px; height: 36px; border-radius: 12px; background: var(--white); opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
 .fitting-hint.gone { opacity: 0; }
-.wardrobe-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; padding: 4px 20px 16px; }
+.wardrobe-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(9, 1fr); gap: 7px; padding: 4px 20px 16px; }
 .wardrobe-tabs .icon-btn { width: auto; background: var(--mist); }
 .wardrobe-tabs .icon-btn:is(:hover, [data-pressed]) { background: #dcebe0 !important; }
 .wardrobe-tabs .icon-btn[aria-selected="true"] { --edge: var(--yellow-edge); background: var(--yellow) !important; }
@@ -540,9 +540,17 @@ a { color: inherit; }
   --edge: color-mix(in srgb, var(--dye) 76%, var(--ink)); display: grid; place-items: center; min-height: 42px; background: var(--dye) !important;
   box-shadow: var(--ring), 0 calc(var(--h) + var(--up)) 0 var(--edge), inset 0 0 0 1.5px rgb(23 50 44 / 0.13);
 }
+.choice-row.dyes button.two { background: linear-gradient(135deg, var(--dye) 50%, var(--dye2) 50%) !important; }
 .choice-row.dyes button .icon { margin: 0; }
 .choice-row.dyes button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 3px; }
 .choice-row.dyes button:focus-visible { outline-width: 4px; }
+.covers .choice-row.things { grid-template-columns: repeat(4, 1fr); }
+/* A bare club takes the last two places, so that no gap is left. */
+.covers .choice-row.things button:last-child { grid-column: span 2; }
+.covers-end { display: flex; align-items: end; gap: 20px; }
+.covers-end .choice-row.dyes { grid-template-columns: repeat(2, 48px); }
+.covers-end > div { flex: 1; }
+.covers-end > div button { min-height: 42px; padding: 3px 8px; line-height: 1.15; }
 @media (orientation: portrait) {
   .split .sheet-body {
     grid-template: "aside" minmax(0, 1fr) "tabs" auto "panel" clamp(196px, 35dvh, 310px) "foot" auto / minmax(0, 1fr);
@@ -560,6 +568,14 @@ a { color: inherit; }
   .split .sheet-scroll, .sheet-foot { padding-left: 14px; padding-right: 14px; }
   .choice-row.things button { font-size: 15px; padding: 3px 4px; }
   .choice-row.dyes { gap: 8px; }
+  .covers .choice { margin-bottom: 11px; }
+  .covers .choice legend { margin-bottom: 5px; }
+  .covers .choice-row { gap: 7px; }
+  .covers .choice-row button { min-height: 40px; padding: 2px; font-size: 14px; }
+}
+/* The names of the clubs need no title where there is room for little else. */
+@media (max-width: 599px) and (orientation: portrait) {
+  .covers > .choice:first-child legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 }
 /* So little room that everything moves closer together, then nothing has to be scrolled. */
 @media (max-height: 540px), (orientation: portrait) and (max-height: 720px) {

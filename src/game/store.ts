@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
+import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
@@ -9,6 +10,7 @@ import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
 import { finishLoading, loaded, startLoading } from "./loading";
+import { isCapped } from "./outfit";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
 import { pinPower } from "./reach";
@@ -136,6 +138,10 @@ let request = 0;
 /** What the weather service has said about the open course. The last answer holds until there is a newer one. */
 let real: Weather | null = null;
 let clock: ReturnType<typeof setInterval> | undefined;
+/** Seconds the golfer looks at a newly picked club before he takes its cover off. Whoever leafs through the bag does not keep him busy. */
+const HESITATES = 0.16;
+/** Whether the player has given this club a headcover. */
+const covered = (club: ClubId) => isCapped(club) && useWardrobe.getState().outfit.covers[club].id !== "none";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The hole that is being played or prepared. */
@@ -254,9 +260,17 @@ export const useGame = create<Game>((set, get) => {
 
   const pose = (act: Act, mood: Mood = 0) => Object.assign(live.golfer, { act, mood, t: 0, back: 0, speed: 0, up: 0, board: 0, armed: true });
 
+  /** The golfer has a club at the ball that he has not taken out of the bag before everybody's eyes, so its cover still has to come off. */
+  const unveil = () => {
+    live.unveilAt = covered(get().club) && !useSettings.getState().skipMoves ? nowSeconds() + HESITATES : null;
+  };
+
   /** Golfer at the ball, ready to swing. Next to the hole the game goes on by itself. */
   const takeStance = () => {
     const { club, world, round } = get();
+    live.unveilAt = null;
+    // From a trip on foot he comes with the club of the last stroke.
+    if (get().phase === "travel" && live.golfer.club !== club) unveil();
     pose("address");
     Object.assign(live.golfer, { club, ...stance(ballPos(), live.yaw, club) });
     live.trip = null;
@@ -296,7 +310,7 @@ export const useGame = create<Game>((set, get) => {
       Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
       return takeStance();
     }
-    live.trip = planArrival(world, cameFrom(world), ballPos(), yaw, club);
+    live.trip = planArrival(world, cameFrom(world), ballPos(), yaw, club, covered);
     enter("intro");
     // The cart comes into view just as the camera reaches the tee.
     live.tripAt = live.since + INTRO_SECONDS - live.trip.parts[0].dur;
@@ -417,7 +431,10 @@ export const useGame = create<Game>((set, get) => {
 
     skip() {
       const { phase } = get();
-      if (canSkip(phase)) get().arrive();
+      if (!canSkip(phase)) return;
+      get().arrive();
+      // Who has skipped the way does not want to wait for this either.
+      live.unveilAt = null;
     },
 
     arrive() {
@@ -465,6 +482,7 @@ export const useGame = create<Game>((set, get) => {
       if (isPutter(clubById(club))) live.lift = 0;
       set({ club });
       refresh();
+      unveil();
     },
 
     startStroke() {
@@ -473,6 +491,7 @@ export const useGame = create<Game>((set, get) => {
       get().renew();
       live.rhythm = rhythmOf(club, lie, Math.random());
       live.strokeStart = nowSeconds();
+      live.unveilAt = null;
       set({ overview: false, sway: 0, mark: live.mark });
       enter("line");
     },
@@ -592,7 +611,7 @@ export const useGame = create<Game>((set, get) => {
       const mood = Math.max(near ? 0 : -1, reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null)) as Mood;
       if (round.ball) placeBall(round.ball);
       address();
-      live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw: live.yaw, club: get().club, mood });
+      live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw: live.yaw, club: get().club, mood, covered });
       enter("travel");
       live.tripAt = live.since;
       hurry();
@@ -606,7 +625,7 @@ export const useGame = create<Game>((set, get) => {
         return enter("done");
       }
       // Without a way to go everybody stays where he is until the curtain has closed.
-      live.trip = useSettings.getState().skipMoves ? null : planDeparture(world, live.golfer, live.cart, course.holes[round.scores.length].line[0]);
+      live.trip = useSettings.getState().skipMoves ? null : planDeparture(world, live.golfer, live.cart, course.holes[round.scores.length].line[0], covered);
       enter("leave");
       live.tripAt = live.since;
       hurry();

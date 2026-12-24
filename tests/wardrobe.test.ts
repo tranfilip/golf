@@ -122,6 +122,7 @@ describe("models of the golfer", () => {
     const first = dressed(CLASSIC);
     expect(dressed({ ...CLASSIC })).toBe(first);
     expect(dressed(wearing(CLASSIC, "bag", "bag", "teal"))).toBe(first);
+    expect(dressed({ ...CLASSIC, covers: { ...CLASSIC.covers, driver: { id: "owl", coat: "tawny" } } })).toBe(first);
     expect(dressed(wearing(CLASSIC, "top", "polo"))).not.toBe(first);
   });
   it("leave the shape of the cart alone", () => {
@@ -138,6 +139,7 @@ const ACTS: [Act, Partial<GolferState>, number][] = [
   ["idle", {}, 8], ["address", {}, 3], ["address", { back: 1 }, 1], ["swing", { back: 1 }, 1.4], ["watch", { back: 1 }, 2], ["walk", { speed: 1.5 }, 3], ["walk", { speed: 4 }, 6],
   ["cheer", { mood: 1 }, 2.4], ["cheer", { mood: 2 }, 2.4], ["dance", { mood: 2 }, 4], ["sad", { mood: -1 }, 2.4], ["shrug", { mood: 0 }, 2], ["draw", {}, 1.2], ["stow", {}, 1.2], ["ride", {}, 2],
   ["climb", { board: 0 }, 0.5], ["climb", { board: 0.5 }, 0.5], ["climb", { board: 1 }, 0.5], ["triumph", { mood: 2 }, 4],
+  ["draw", { capped: true }, 2], ["stow", { capped: true }, 1.7], ["unveil", { capped: true }, 1],
 ];
 describe.each(bodies)("movements of the %s", (body) => {
   const o: Outfit = wearing({ ...CLASSIC, body }, "bottom", body === "woman" ? "skirt" : "trousers");

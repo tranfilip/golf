@@ -13,7 +13,7 @@ import { shared } from "./skylight";
 /** Numbers under which the shader knows them. Nothing happens to `plain` things. */
 const KINDS = [
   "plain", "wood", "end", "painted", "bark", "birch", "leaf", "needle", "stone", "metal", "lacquer", "plastic", "rubber",
-  "cloth", "knit", "canvas", "terry", "leather", "padded", "hair", "plaster", "tiles", "glass",
+  "cloth", "knit", "canvas", "terry", "leather", "padded", "hair", "plaster", "tiles", "glass", "plush",
 ] as const;
 export type Finish = (typeof KINDS)[number];
 export const kindOf = Object.fromEntries(KINDS.map((k, i) => [k, i])) as Record<Finish, number>;
@@ -209,6 +209,12 @@ const PATTERNS: Partial<Record<Finish, string>> = {
     c += c * 0.32 * lines(t + 0.42, 0.09, d.x * 46.0);
     gloss = 0.1;
     keen = 10.0;`,
+  // Pile of a soft toy: short strokes in clumps, some of them lighter. The tips glow where it turns away from the eye.
+  plush: `
+    vec4 n = grained(p * vec2(2.9, 1.7), d * vec2(2.9, 1.7));
+    vec4 s = grained(p * vec2(1.1, 0.8) + 0.31, d * vec2(1.1, 0.8));
+    c *= 1.03 + n.a * 0.46 + n.g * 0.2 + s.r * 0.22;
+    velvet = 0.34;`,
   // Put on by hand: broad soft patches and a fine rough surface.
   plaster: `
     vec4 n = grained(p * 0.23, d * 0.23);
@@ -264,6 +270,11 @@ const SHEEN = /* glsl */ `
     #endif
   }`;
 
+/** Light that gets caught between the hairs of a soft toy, seen along its edges. */
+const VELVET = /* glsl */ `
+  float edge = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  outgoingLight *= 1.0 + velvet * edge * edge;`;
+
 /** How much each of them soaks up in the rain, the rest only gets shiny. */
 const DRY: ReadonlySet<Finish> = new Set(["metal", "lacquer", "plastic", "glass", "leather", "padded", "rubber"]);
 
@@ -294,6 +305,7 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
     .replace("#include <common>", `#include <common>
       ${s.fragmentShader.includes("uniform float uLamps") ? "" : "uniform float uLamps;"}
       ${KIT}
+      ${has("plush") ? "float velvet = 0.0;" : ""}
       ${leafy ? "varying vec3 vTop;" : ""}
       ${has("wood", "painted") ? GRAIN : ""}
       ${has("tiles") ? TILES : ""}
@@ -314,7 +326,7 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
         }
       }`,
     )
-    .replace("#include <opaque_fragment>", `${SHEEN}\n#include <opaque_fragment>`);
+    .replace("#include <opaque_fragment>", `${SHEEN}${has("plush") ? VELVET : ""}\n#include <opaque_fragment>`);
 }
 
 /** Finishes that go together on one material. */
@@ -322,4 +334,5 @@ export const YARD: readonly Finish[] = ["wood", "end", "painted", "stone", "meta
 export const HOUSE: readonly Finish[] = ["plaster", "tiles", "glass", "wood", "end", "painted", "stone", "metal", "plastic", "canvas", "leaf"];
 export const RIDE: readonly Finish[] = ["lacquer", "plastic", "leather", "padded", "rubber", "canvas", "cloth", "metal", "glass", "knit"];
 export const WEAR: readonly Finish[] = ["cloth", "knit", "leather", "hair", "metal", "lacquer", "plastic", "rubber"];
+export const SOFT: readonly Finish[] = ["plush", "knit", "lacquer", "metal", "plastic"];
 export const GROWN: readonly Finish[] = ["leaf", "needle", "bark", "birch"];
