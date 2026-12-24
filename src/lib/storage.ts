@@ -1,5 +1,6 @@
 /** Everything the game remembers lives in localStorage, there are no accounts. */
 import { DAYTIMES, type Daytime } from "@/game/daylight";
+import { mend, type Keys, type Outfit } from "@/game/outfit";
 import type { Round } from "@/game/rules";
 import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
 
@@ -9,6 +10,7 @@ const OLD_PREFIX = "odpal.";
 const KEY = {
   settings: "settings",
   best: "best",
+  outfit: "outfit",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -88,6 +90,9 @@ export function loadSettings(): Settings {
   };
 }
 export const saveSettings = (s: Settings) => write(KEY.settings, s);
+
+export const loadOutfit = (earned?: Keys): Outfit => mend(read(KEY.outfit), earned);
+export const saveOutfit = (o: Outfit) => write(KEY.outfit, o);
 
 export const loadBest = (): Record<string, Best> =>
   Object.fromEntries(Object.entries(read<Record<string, Best>>(KEY.best) ?? {}).filter(([, b]) => Number.isInteger(b?.strokes)));

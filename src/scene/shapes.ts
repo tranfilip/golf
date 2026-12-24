@@ -18,6 +18,8 @@ export type Part = {
   matrix?: THREE.Matrix4;
   /** Index of the bone that carries the part, for buildRig only. */
   bone?: number;
+  /** Several bones that share a corner, each with its weight. For cloth that hangs between them, it goes before `bone`. */
+  bones?: (at: XYZ) => [bone: number, weight: number][];
 };
 
 /** Marks a geometry whose normals are right already, all the others get theirs from `soften`. */
@@ -227,6 +229,31 @@ export function plate(outline: THREE.Shape, thick: number, round = 0.01, curve =
   return g.index ? g.toNonIndexed() : g;
 }
 
+/** Curved piece of cloth: `f` gives a place for `u` from left to right and `v` from bottom to top, both from 0 to 1, as seen from outside. */
+export function cloth(f: (u: number, v: number) => XYZ, across: number, up: number, inside = false): THREE.BufferGeometry {
+  const pos: number[] = [];
+  for (let i = 0; i < across; i++)
+    for (let k = 0; k < up; k++) {
+      const [a, b, c, d] = [f(i / across, k / up), f((i + 1) / across, k / up), f((i + 1) / across, (k + 1) / up), f(i / across, (k + 1) / up)];
+      for (const [p, q, r] of [[a, b, c], [a, c, d]]) {
+        // Where the cloth runs into a point one side of the square is missing.
+        if ([[p, q], [q, r], [r, p]].some(([s, t]) => Math.hypot(s[0] - t[0], s[1] - t[1], s[2] - t[2]) < 1e-6)) continue;
+        pos.push(...p, ...(inside ? r : q), ...(inside ? q : r));
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  return ready(soften(g, 1.3));
+}
+
+/** Moves every corner of a shape and smooths it again. */
+export function moulded(geo: THREE.BufferGeometry, f: (x: number, y: number, z: number) => XYZ): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const p = g.getAttribute("position");
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, ...f(p.getX(i), p.getY(i), p.getZ(i)));
+  return ready(soften(g, 1.3));
+}
+
 /** Bent pipe through the given places. */
 export const pipe = (points: readonly XYZ[], r: number, along = 12, around = 9, closed = false) =>
   ready(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, "catmullrom", 0.35), along, r, around, closed));
@@ -378,6 +405,57 @@ function join(pieces: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
+/** Puts finished geometries together, those parts first again that count in a shadow. Far quicker than building all of it anew. */
+export function gather(pieces: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(pieces[0].attributes)) {
+    const all = pieces.map((g) => g.getAttribute(name) as THREE.BufferAttribute);
+    const { itemSize, normalized, array } = all[0];
+    const joined = new (array.constructor as Float32ArrayConstructor)(all.reduce((s, a) => s + a.array.length, 0));
+    all.reduce((at, a) => (joined.set(a.array, at), at + a.array.length), 0);
+    out.setAttribute(name, new THREE.BufferAttribute(joined, itemSize, normalized));
+  }
+  const total = pieces.reduce((s, g) => s + g.index!.count, 0);
+  const index = out.getAttribute("position").count < 65536 ? new Uint16Array(total) : new Uint32Array(total);
+  let n = 0;
+  for (const small of [false, true]) {
+    let first = 0;
+    for (const g of pieces) {
+      const from = g.index!.array;
+      const large: number = g.userData.large;
+      for (let i = small ? large : 0; i < (small ? from.length : large); i++) index[n++] = from[i] + first;
+      first += g.getAttribute("position").count;
+    }
+    if (!small) out.userData.large = n;
+  }
+  out.setIndex(new THREE.BufferAttribute(index, 1));
+  return out;
+}
+
+/** Keeps the last geometry made under each name for as long as its `version` stays the same. */
+export function keeper(): (name: string, version: unknown, make: () => THREE.BufferGeometry) => THREE.BufferGeometry {
+  const kept = new Map<string, { version: string; g: THREE.BufferGeometry }>();
+  return (name, version, make) => {
+    const now = JSON.stringify(version);
+    const old = kept.get(name);
+    if (old?.version === now) return old.g;
+    const g = make();
+    kept.set(name, { version: now, g });
+    return g;
+  };
+}
+
+/** The same data in a geometry of its own. Two canvases must not share one: whoever threw it away would take it from the other as well. */
+export function ownCopy(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const own = (a: THREE.BufferAttribute) => new THREE.BufferAttribute(a.array, a.itemSize, a.normalized);
+  for (const [name, a] of Object.entries(g.attributes)) out.setAttribute(name, own(a as THREE.BufferAttribute));
+  if (g.index) out.setIndex(own(g.index));
+  out.boundingSphere = g.boundingSphere;
+  out.userData.large = g.userData.large;
+  return out;
+}
+
 /** The same geometry without its small parts, enough for a shadow. It shares all the data. */
 export function outlineOf(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const out = new THREE.BufferGeometry();
@@ -412,9 +490,13 @@ export function buildRig(parts: Part[]): THREE.BufferGeometry {
       const n = g.getAttribute("position").count;
       const index = new Uint8Array(n * 4);
       const weight = new Float32Array(n * 4);
+      const at = g.getAttribute("position");
       for (let i = 0; i < n; i++) {
-        index[i * 4] = p.bone ?? 0;
-        weight[i * 4] = 1;
+        const shares = p.bones?.([at.getX(i), at.getY(i), at.getZ(i)]) ?? [[p.bone ?? 0, 1]];
+        shares.forEach(([bone, share], k) => {
+          index[i * 4 + k] = bone;
+          weight[i * 4 + k] = share;
+        });
       }
       g.setAttribute("skinIndex", new THREE.BufferAttribute(index, 4));
       g.setAttribute("skinWeight", new THREE.BufferAttribute(weight, 4));

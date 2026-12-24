@@ -6,6 +6,7 @@ import { planDecor, type Decor } from "./decor.ts";
 import { atStart, type Stroke } from "./foresight.ts";
 import type { Answers } from "./memo.ts";
 import { groundShade } from "./occlusion.ts";
+import type { Outfit } from "./outfit.ts";
 import { planTerrain, terrainOf, type Terrain, type TerrainData } from "./terrain.ts";
 import { HoleWorld, type WorldData } from "./world.ts";
 
@@ -25,7 +26,7 @@ export type Packed = { world: WorldData; terrain: TerrainData; decor: Decor; ban
 /** What the worker can be asked for. */
 export type Job =
   /** Everything that is the same on every hole. */
-  | { job: "stock" }
+  | { job: "stock"; outfit: Outfit }
   | ({ url: string; n: number } & (
       | { job: "hole"; time: Daytime }
       | { job: "stroke"; stroke: Stroke }

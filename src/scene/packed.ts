@@ -29,16 +29,16 @@ export function modelOut({ data, index, ball, large }: Model): THREE.BufferGeome
 // ---- things that are the same on every hole -------------------------------------------------
 
 /** They take a while to make and stay for the whole visit. Whoever throws one away only frees its copy on the graphics chip. */
-const models = new Map<string, THREE.BufferGeometry>();
+const models = new Map<string, { g: THREE.BufferGeometry; version: string }>();
 const maps = new Map<string, Uint8Array<ArrayBuffer>>();
 /** What the worker sends over, see stock.ts. */
-export type Stock = { models: [string, Model][]; maps: [string, Uint8Array<ArrayBuffer>][] };
+export type Stock = { models: [name: string, model: Model, version: string][]; maps: [string, Uint8Array<ArrayBuffer>][] };
 
-/** Takes a model from the shelf, or makes it if it is not there yet. */
-export function fromShelf(name: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
-  let g = models.get(name);
-  if (!g) models.set(name, (g = make()));
-  return g;
+/** Takes a model from the shelf, or makes it if it is not there yet. Of things that come in several versions only the last one is kept. */
+export function fromShelf(name: string, make: () => THREE.BufferGeometry, version = ""): THREE.BufferGeometry {
+  let there = models.get(name);
+  if (there?.version !== version) models.set(name, (there = { g: make(), version }));
+  return there.g;
 }
 export function mapFromShelf(name: string, make: () => Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   let m = maps.get(name);
@@ -46,12 +46,12 @@ export function mapFromShelf(name: string, make: () => Uint8Array<ArrayBuffer>):
   return m;
 }
 export function emptyShelf(): Stock {
-  const all: Stock = { models: [...models].map(([name, g]) => [name, modelIn(g)]), maps: [...maps] };
+  const all: Stock = { models: [...models].map(([name, { g, version }]) => [name, modelIn(g), version]), maps: [...maps] };
   models.clear();
   maps.clear();
   return all;
 }
 export function fillShelf(stock: Stock): void {
-  for (const [name, m] of stock.models) if (!models.has(name)) models.set(name, modelOut(m));
+  for (const [name, m, version] of stock.models) if (!models.has(name)) models.set(name, { g: modelOut(m), version });
   for (const [name, m] of stock.maps) if (!maps.has(name)) maps.set(name, m);
 }

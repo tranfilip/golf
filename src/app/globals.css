@@ -114,7 +114,9 @@ a { color: inherit; }
 .home-head h1 { padding-right: 66px; }
 .home-head h1 svg { display: block; width: min(100%, 560px); height: auto; }
 .home-head p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
-.home-settings { position: absolute; top: calc(var(--top) + 4px); right: var(--right); }
+:is(.home-settings, .home-wardrobe) { position: absolute; top: calc(var(--top) + 4px); right: var(--right); }
+/* Next to the settings: below them at the top of the page, above them at its bottom. */
+.home-wardrobe { margin: 60px 0; }
 .home-credit { position: absolute; right: var(--right); bottom: 8px; padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
 
 .courses { position: relative; min-height: 100svh; background: var(--mist); border-radius: 22px 22px 0 0; overflow: clip; }
@@ -178,7 +180,7 @@ a { color: inherit; }
   .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 47%); }
   .home-front { position: sticky; top: 0; height: 100dvh; }
   .home-head h1 { padding-right: 0; }
-  .home-settings { top: auto; right: auto; left: var(--left); bottom: var(--bottom); }
+  :is(.home-settings, .home-wardrobe) { top: auto; right: auto; left: var(--left); bottom: var(--bottom); }
   .home-credit { right: auto; left: calc(var(--left) + 58px); bottom: var(--bottom); }
   .courses { min-height: 100dvh; border-radius: 0; }
   .search, .regions { padding-left: 14px; }
@@ -200,13 +202,13 @@ a { color: inherit; }
 }
 @media (orientation: portrait) and (min-width: 600px) {
   .home-front { padding-left: 24px; padding-right: 24px; }
-  .home-settings, .home-credit { right: 24px; }
+  .home-settings, .home-wardrobe, .home-credit { right: 24px; }
 }
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 560px) {
   .home { grid-template-columns: minmax(0, 1fr) clamp(560px, 52%, 860px); }
   .home-front { padding: 34px 32px 0 40px; }
   .home-head p { margin-top: 16px; font-size: 20px; }
-  .home-settings { left: 40px; bottom: 30px; }
+  :is(.home-settings, .home-wardrobe) { left: 40px; bottom: 30px; }
   .home-credit { left: 102px; bottom: 30px; font-size: 13px; }
 }
 /* On a low laptop two rows of cards still fit in. */
@@ -225,7 +227,7 @@ a { color: inherit; }
   .home-front { padding: 56px 48px 0 72px; }
   .home-head h1 svg { width: min(100%, 760px); }
   .home-head p { font-size: 24px; }
-  .home-settings { left: 72px; bottom: 48px; }
+  :is(.home-settings, .home-wardrobe) { left: 72px; bottom: 48px; }
   .home-credit { left: 134px; bottom: 48px; }
   .search { padding: 26px 36px 22px; }
   .regions { padding: 0 36px 44px; }
@@ -481,6 +483,68 @@ a { color: inherit; }
 .slider::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 30px; height: 25px; margin-top: -8px; border: 0; border-radius: 9px; background: var(--face); box-shadow: 0 3px 0 var(--edge); }
 .slider::-moz-range-thumb { width: 30px; height: 25px; border: 0; border-radius: 9px; background: var(--face); box-shadow: 0 3px 0 var(--edge); }
 .slider:focus-visible { outline-offset: 0; border-radius: 10px; }
+/* The wardrobe: the golfer at the side, or above on a phone held upright, and next to him everything to choose from. */
+.sheet.split { width: min(1060px, 100%); }
+.split .sheet-body {
+  display: grid; grid-template: "aside head" auto "aside tabs" auto "aside panel" minmax(0, 1fr) "aside foot" auto / 45fr 55fr;
+  height: min(660px, calc(100dvh - var(--top) - var(--bottom)));
+}
+.split .sheet-head { grid-area: head; }
+.split .sheet-scroll { grid-area: panel; padding-top: 4px; }
+.sheet-foot { grid-area: foot; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 20px 22px; }
+.fitting { position: relative; grid-area: aside; background: var(--sky); overflow: hidden; }
+.fitting > p { padding: 84px 20px 0; font-weight: 700; }
+.fitting-stage { position: absolute; inset: 0; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fitting-stage:active { cursor: grabbing; }
+.fitting-stage:focus-visible { outline-offset: -5px; border-radius: var(--r-panel); }
+.fitting-hint { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 40px; height: 36px; border-radius: 12px; background: var(--white); opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
+.fitting-hint.gone { opacity: 0; }
+.wardrobe-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; padding: 4px 20px 16px; }
+.wardrobe-tabs .icon-btn { width: auto; background: var(--mist); }
+.wardrobe-tabs .icon-btn:is(:hover, [data-pressed]) { background: #dcebe0 !important; }
+.wardrobe-tabs .icon-btn[aria-selected="true"] { --edge: var(--yellow-edge); background: var(--yellow) !important; }
+.choice-row.things { display: grid; grid-template-columns: repeat(3, 1fr); }
+.choice-row.things button { padding: 3px 8px; line-height: 1.15; }
+.choice-row button:disabled { color: #9db1a7; cursor: default; }
+.choice-row button .icon { display: inline-block; margin-left: 5px; vertical-align: -2px; }
+.choice-row.dyes { display: grid; grid-template-columns: repeat(8, minmax(0, 48px)); gap: 10px; padding: 5px; margin: -5px; }
+.choice-row.dyes button {
+  --edge: color-mix(in srgb, var(--dye) 76%, var(--ink)); display: grid; place-items: center; min-height: 42px; background: var(--dye) !important;
+  box-shadow: var(--ring), 0 calc(var(--h) + var(--up)) 0 var(--edge), inset 0 0 0 1.5px rgb(23 50 44 / 0.13);
+}
+.choice-row.dyes button .icon { margin: 0; }
+.choice-row.dyes button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 3px; }
+.choice-row.dyes button:focus-visible { outline-width: 4px; }
+@media (orientation: portrait) {
+  .split .sheet-body {
+    grid-template: "aside" minmax(0, 1fr) "tabs" auto "panel" clamp(196px, 35dvh, 310px) "foot" auto / minmax(0, 1fr);
+    height: min(900px, calc(100dvh - var(--top) - var(--bottom)));
+  }
+  .split .sheet-head { grid-area: aside; z-index: 1; align-self: start; pointer-events: none; }
+  .split .sheet-head .icon-btn { pointer-events: auto; }
+  .split .sheet-head .icon-btn:not(:hover, [data-pressed]) { background: var(--white); }
+  .wardrobe-tabs { padding-top: 14px; }
+}
+@media (max-width: 599px) {
+  .wardrobe-tabs { gap: 5px; padding-left: 14px; padding-right: 14px; }
+  .split .sheet-head { justify-content: end; }
+  .split .sheet-head h2 { display: none; }
+  .split .sheet-scroll, .sheet-foot { padding-left: 14px; padding-right: 14px; }
+  .choice-row.things button { font-size: 15px; padding: 3px 4px; }
+  .choice-row.dyes { gap: 8px; }
+}
+/* So little room that everything moves closer together, then nothing has to be scrolled. */
+@media (max-height: 540px), (orientation: portrait) and (max-height: 720px) {
+  .split .sheet-scroll { padding-bottom: 0; }
+  .split .choice { margin-bottom: 10px; }
+  .split .choice-row button { min-height: 40px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .split .sheet-head { display: none; }
+  .split .sheet-body { grid-template-columns: 38fr 62fr; }
+  .wardrobe-tabs { padding-top: 14px; padding-bottom: 12px; }
+  .sheet-foot { padding: 10px 20px 14px; }
+}
 .stack { display: grid; gap: 14px; margin: 24px 0 6px; }
 .stack.row { grid-template-columns: 1fr 1fr; }
 .note { font-size: 14px; color: var(--ink-soft); }
@@ -550,7 +614,7 @@ a { color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course { transition: none; }
+  .btn, .icon-btn, .club, .club-panel.cancel, .choice-row button, .course, .fitting-hint { transition: none; }
   .gauge-tag :is(span, i) { animation: none !important; }
   .feat b { animation: none; }
 }

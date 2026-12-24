@@ -11,6 +11,7 @@ import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
 import { courseUrl, prepare, stockUp, type Place } from "@/game/prepare";
 import { stance, type CartState, type GolferState } from "@/game/trip";
+import { useWardrobe } from "@/lib/wardrobe";
 import { Cart } from "./Cart";
 import { throwsTee } from "./divot";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
@@ -32,6 +33,7 @@ const POWER = 0.92;
 
 function Scene({ onReady, ...place }: Place & { onReady(): void }) {
   const { world, terrain } = place;
+  const outfit = useWardrobe((s) => s.outfit);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const room = useRef<Room | null>(null);
@@ -125,8 +127,8 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
   return (
     <>
       <Scenery {...place} />
-      <Golfer state={kit.golfer} cart={kit.cart} floor={terrain.floorAt} />
-      <Cart state={kit.cart} floor={terrain.floorAt} />
+      <Golfer state={kit.golfer} cart={kit.cart} floor={terrain.floorAt} outfit={outfit} />
+      <Cart state={kit.cart} floor={terrain.floorAt} outfit={outfit} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
       <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
       <WarmUp world={world} onShown={onReady} />

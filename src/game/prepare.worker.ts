@@ -34,7 +34,7 @@ function copied<T>(value: T): T {
 }
 
 async function work(order: Order, step: OnStep): Promise<unknown> {
-  if (order.job === "stock") return makeStock(step);
+  if (order.job === "stock") return makeStock(order.outfit, step);
   const { url, n } = order;
   const key = `${url} ${n}`;
   if (order.job === "hole") {
