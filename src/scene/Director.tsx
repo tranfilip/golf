@@ -420,7 +420,7 @@ function react(e: BallEvent, now: number): void {
       sound.splash();
       return burst("water", x, y, z, 14);
     case "pole":
-      sound.pole(e.speed);
+      sound.pole(e.speed, e.foot);
       return knock(clamp(e.speed / 5, 0.25, 1));
     case "lip":
       return sound.rim(e.speed);

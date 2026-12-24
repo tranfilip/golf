@@ -8,7 +8,7 @@ import { rng } from "./geom.ts";
 
 export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
-  | "rim" | "rattle" | "bottom" | "pole"
+  | "rim" | "rattle" | "bottom" | "pole" | "poleFoot" | "flap"
   | "turf" | "bunker" | "path" | "leaves" | "splash"
   | "step" | "relay" | "creak" | "tyreGrass" | "tyrePath"
   | "bird" | "wind" | "rain" | "tick" | "good" | "poor" | "triumph" | "applause";
@@ -209,13 +209,31 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0, 0.0005, 2.2, 1200, 6500, 0.55);
     return t.done(1.35);
   },
-  /** Hollow fibreglass pole. */
+  /** Thin fibreglass pole: a sharp high tink that is over at once. It is far too slender to boom. */
   pole(tape) {
-    const t = tape(0.6);
-    t.knock(0, 0.35, 1);
-    t.hiss(0, 0.0003, 1.6, 1500, 8000, 0.6);
-    t.ring([[412, 38, 0.42], [1130, 52, 0.62], [2210, 42, 0.56], [3650, 27, 0.42], [5480, 15, 0.24]], 0, 1, 0.006);
+    const t = tape(0.15);
+    t.knock(0, 0.12, 0.8);
+    t.hiss(0, 0.0001, 1.1, 3000, 14000, 0.8);
+    t.ring([[1480, 4, 0.22], [2730, 9, 0.5], [4190, 12, 0.72], [6050, 9, 0.5], [8420, 6, 0.3], [11300, 3.5, 0.16]], 0, 1, 0.005);
     return t.done(1.3);
+  },
+  /** The same pole at its foot, where the cup holds it tight: a dull klonk without the bright tones. */
+  poleFoot(tape) {
+    const t = tape(0.15);
+    t.knock(0, 0.4, 0.8);
+    t.hiss(0, 0.0003, 1.6, 700, 3600, 0.4);
+    t.ring([[590, 8, 0.4], [1020, 11, 0.7], [1710, 9, 0.5], [2640, 6, 0.24]], 0, 1, 0.006);
+    return t.done(1.2);
+  },
+  /** The cloth of the flag after a knock on its pole: a few soft flaps, each weaker than the one before. */
+  flap(tape, random) {
+    const t = tape(0.55);
+    for (let i = 0, at = 0.02; i < 6; i++, at += 0.066 + random() * 0.022) {
+      const loud = 0.62 ** i * (0.8 + random() * 0.4);
+      t.hiss(at, 0.014, 15, 260, 1500, 0.6 * loud);
+      t.hiss(at + 0.006, 0.008, 9, 1500, 4200, 0.16 * loud, 900);
+    }
+    return t.done();
   },
   turf(tape) {
     const t = tape(0.25);

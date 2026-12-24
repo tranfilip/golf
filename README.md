@@ -285,7 +285,7 @@ V prostředí nic nešumí pořád. Ptáci se ozývají jednotlivě, vítr jen v
 
 Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky znějí jinak na trávě a na cestě, při rozjezdu a zastavení cvakne relé (`src/game/cartsound.ts`). Skupiny a jejich hlasitost řídí `src/game/mixer.ts`.
 
-Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, déšť, vítr, listí, vozítko, signály i fanfára s potleskem po hole in one a eaglu.
+Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do tyče a zaplápolání praporku, dopady, šplouchnutí, déšť, vítr, listí, vozítko, signály i fanfára s potleskem po hole in one a eaglu.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 

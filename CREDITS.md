@@ -21,7 +21,7 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 
 The strokes, the cup and the birds come from the previews on Freesound, the licence was checked on the page of each recording. The swing and the steps were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The stroke from sand, the pole, the landings, the splash, the rain, the wind, the leaves, the tyres, the relay and the seat of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. The motor of the cart is made by `src/game/cartsound.ts` while it drives. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand, the pole and the cloth of its flag, the landings, the splash, the rain, the wind, the leaves, the tyres, the relay and the seat of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. The motor of the cart is made by `src/game/cartsound.ts` while it drives. `src/game/recordings.ts` explains how to replace them with files.
 
 ## Music
 
