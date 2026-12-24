@@ -12,17 +12,18 @@ import { CUP_DEPTH, CUP_RADIUS } from "@/game/physics";
 import { CUP_CORNERS, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { newShadows } from "@/game/prepare";
+import { HOUSE, YARD } from "./finish";
 import { at } from "./lamps";
 import { modelOut, type Model } from "./packed";
 import { shadowsOf, type SceneModels } from "./scenemodels";
 import { brightMaterial, build } from "./shapes";
 import { fadesWithSun, shadowMaterial, SUN } from "./shadow";
 import { signFace } from "./signface";
-import { shared, sky } from "./skylight";
+import { sky } from "./skylight";
 
-/** Rows of windows, drawn on walls by the shader. A wall knows its own length and height. */
+/** Rows of windows and a door, drawn on walls by the shader. A wall knows its own length and height, see furniture.ts. */
 function houseMaterial(): THREE.MeshLambertMaterial {
-  const mat = brightMaterial(0.12, true);
+  const mat = brightMaterial(0.12, true, ["plaster", "tiles"]);
   // Without a name of its own it would share the program of the plain material and lose its windows.
   mat.customProgramCacheKey = () => "house";
   const glow = mat.onBeforeCompile;
@@ -31,7 +32,6 @@ function houseMaterial(): THREE.MeshLambertMaterial {
     s.uniforms.uFoot = { value: new THREE.Color(C.stone[1]) };
     s.uniforms.uGlass = { value: new THREE.Color("#63b7c6") };
     s.uniforms.uFrame = { value: new THREE.Color(C.white) };
-    s.uniforms.uLamps = shared.uLamps;
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 wall;\nvarying vec4 vWall;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall = wall;");
@@ -42,7 +42,6 @@ function houseMaterial(): THREE.MeshLambertMaterial {
         uniform vec3 uGlass;
         uniform vec3 uFrame;
         uniform vec3 uFoot;
-        uniform float uLamps;
         varying vec4 vWall;
         float shining;
         // Inside of a rectangle whose corners are round by r.
@@ -52,25 +51,54 @@ function houseMaterial(): THREE.MeshLambertMaterial {
         }`,
       )
       .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>
+        "#include <alphamap_fragment>",
+        `#include <alphamap_fragment>
         shining = 0.0;
-        if (vWall.z > 0.0) diffuseColor.rgb = mix(uFoot, diffuseColor.rgb, smoothstep(-0.01, 0.01, vWall.y - 0.45));
+        // The wall with the door is marked by a height of a hundred metres more.
+        float high = mod(vWall.w, 100.0);
+        if (vWall.z > 0.0) {
+          // A plinth of stone in the shade of its own upper edge, and the shade of the eaves.
+          float foot = 1.0 - smoothstep(-0.01, 0.01, vWall.y - 0.45);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFoot * (0.86 + 0.3 * diffuseColor.g), foot);
+          diffuseColor.rgb *= 1.0 - 0.2 * smoothstep(0.7, 0.0, high - vWall.y) - 0.12 * smoothstep(0.5, 0.0, vWall.y) + 0.12 * foot * smoothstep(0.36, 0.42, vWall.y);
+        }
         if (vWall.z > 3.0) {
           float columns = max(1.0, floor((vWall.z - 0.8) / 3.1));
-          float rows = max(1.0, floor((vWall.w - 0.4) / 3.0));
-          vec2 pitch = vec2(vWall.z / columns, (vWall.w - 0.3) / rows);
+          float rows = max(1.0, floor((high - 0.4) / 3.0));
+          vec2 pitch = vec2(vWall.z / columns, (high - 0.3) / rows);
           vec2 q = vWall.xy / pitch;
           vec2 p = (fract(q) - vec2(0.5, 0.54)) * pitch;
           vec2 pixel = fwidth(vWall.xy);
           float soft = max(0.01, max(pixel.x, pixel.y) * 0.6);
           float inside = step(0.0, vWall.y) * step(q.y, rows);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uFrame, pane(p, vec2(0.74, 0.82), 0.26, soft) * inside);
-          float glass = pane(p, vec2(0.6, 0.68), 0.17, soft) * (1.0 - pane(p, vec2(0.04, 1.0), 0.0, soft));
-          diffuseColor.rgb = mix(diffuseColor.rgb, uGlass * (p.y > p.x * 0.7 ? 1.12 : 1.0), glass * inside);
+          float entry = step(100.0, vWall.w) * (1.0 - step(1.0, q.y)) * (1.0 - step(0.5, abs(floor(q.x) - floor(columns * 0.5))));
+          if (entry * step(0.0, vWall.y) > 0.0) {
+            vec2 e = vec2(p.x, vWall.y - 1.12);
+            float leaf = pane(e, vec2(0.54, 1.04), 0.06, soft);
+            float boards = 0.5 * lines(e.x * 4.6, 0.045, pixel.x * 4.6) + 0.35 * lines((e.y + 0.7) * 0.72, 0.02, pixel.y * 0.72);
+            vec3 wood = vec3(0.36, 0.15, 0.058) * (1.0 - boards) * (1.0 + grained(vWall.xy * vec2(0.5, 0.12), pixel * vec2(0.5, 0.12)).a * 0.6);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uFrame, pane(e, vec2(0.68, 1.18), 0.1, soft));
+            diffuseColor.rgb = mix(diffuseColor.rgb, wood, leaf);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.42, 0.05), pane(e - vec2(0.38, -0.08), vec2(0.045), 0.045, soft));
+            float light = pane(e - vec2(0.0, 0.55), vec2(0.26, 0.2), 0.05, soft);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uGlass, light);
+            shining = light * uLamps;
+            inside = 0.0;
+          }
+          // The wall lies in shade around the frame and below the sill.
+          diffuseColor.rgb *= 1.0 - 0.22 * inside * (pane(p + vec2(0.0, 0.09), vec2(0.86, 0.94), 0.26, 0.07 + soft));
+          float frame = pane(p, vec2(0.74, 0.82), 0.2, soft);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFrame, frame * inside);
+          diffuseColor.rgb *= 1.0 - 0.24 * inside * frame * pane(p, vec2(0.635, 0.715), 0.17, soft + 0.012);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFrame * (0.9 + 0.2 * step(-0.86, p.y)), pane(p + vec2(0.0, 0.88), vec2(0.88, 0.065), 0.03, soft) * inside);
+          float glass = pane(p, vec2(0.6, 0.68), 0.14, soft) * (1.0 - pane(p, vec2(0.035, 1.0), 0.0, soft)) * (1.0 - pane(p - vec2(0.0, 0.24), vec2(1.0, 0.03), 0.0, soft));
+          float gleam = p.x * 0.75 - p.y;
+          gleam = smoothstep(-soft, soft, gleam + 0.12) * (1.0 - smoothstep(-soft, soft, gleam - 0.16)) + 0.6 * smoothstep(-soft, soft, gleam - 0.24) * (1.0 - smoothstep(-soft, soft, gleam - 0.32));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uGlass * (0.82 + 0.3 * smoothstep(-0.7, 0.7, p.y) + gleam * 0.34), glass * inside);
+          gloss = max(gloss, 0.5 * glass * inside);
           // Somebody is at home behind every other window.
           float home = fract(sin(dot(floor(q) + floor(vWall.zw * 7.0), vec2(12.99, 78.23))) * 43758.55);
-          shining = glass * inside * step(0.45, home) * uLamps;
+          shining = max(shining, glass * inside * step(0.45, home) * uLamps);
         }`,
       )
       .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, vec3(1.0, 0.7, 0.32), shining);\n#include <opaque_fragment>");
@@ -84,7 +112,7 @@ const DEEP_REACH = 110;
 
 /** Everything that stands around the hole and does not move, merged into a few draw calls. The models come from furniture.ts. */
 export function Props({ world, terrain, decor, models }: { world: HoleWorld; terrain: Terrain; decor: Decor; models: SceneModels }) {
-  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true), bright: brightMaterial(0.2, true), brick: houseMaterial(), shadow: shadowMaterial() }), []);
+  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true, YARD), bright: brightMaterial(0.2, true, HOUSE), brick: houseMaterial(), shadow: shadowMaterial() }), []);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   const objects = useMemo(() => {
     const { mat, bright, brick, shadow } = mats;
@@ -170,6 +198,45 @@ const flatColor = (color: string, rest: THREE.MeshBasicMaterialParameters) => {
   m.userData.day = m.color.clone();
   return m;
 };
+/** Colour for every corner of a geometry, as a share of the colour of its material. */
+const shaded = <T extends THREE.BufferGeometry>(g: T, f: (x: number, y: number, z: number) => number): T => {
+  const p = g.getAttribute("position");
+  g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => new Array(3).fill(f(p.getX(i), p.getY(i), p.getZ(i)))).flat(), 3));
+  return g;
+};
+/** The cloth of the flag: a white band with stitches along the pole, a hem, a fine weave and a ball printed on it. */
+function flagMaterial(): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
+  mat.customProgramCacheKey = () => "flag";
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloth;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloth = position.xy;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloth;").replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      vec2 at = vCloth * vec2(1.45, 1.2);
+      vec2 fine = max(fwidth(at), 1e-4);
+      float px = max(fine.x, fine.y);
+      float tip = max(0.0, (vCloth.x - 0.88) / 0.12);
+      float rim = (0.52 * (1.0 - 0.86 * vCloth.x) * sqrt(max(0.0, 1.0 - tip * tip)) - abs(vCloth.y)) * 1.2;
+      float near = 1.0 - smoothstep(0.003, 0.009, px);
+      vec3 c = diffuseColor.rgb;
+      c *= 1.0 + 0.07 * near * (sin(at.x * 520.0) + sin(at.y * 520.0));
+      c *= 1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.004 + px, abs(rim - 0.034)));
+      c *= 1.0 + 0.1 * (1.0 - smoothstep(0.03, 0.03 + px, rim));
+      // The print: a golf ball with a few dimples.
+      vec2 ball = at - vec2(0.46, 0.0);
+      float r = length(ball);
+      vec2 dimple = fract(vec2(ball.x + 0.5 * mod(floor(ball.y / 0.052 + 0.5), 2.0) * 0.06, ball.y) / vec2(0.06, 0.052) + 0.5) - 0.5;
+      float white = 1.0 - smoothstep(0.15 - px, 0.15 + px, r);
+      vec3 print = vec3(max(c.r, 0.6) * 1.1) * (1.0 - 0.17 * near * (1.0 - smoothstep(0.2, 0.32, length(dimple))) * step(r, 0.125));
+      c = mix(c, print, white);
+      float band = 1.0 - smoothstep(0.062 - px, 0.062 + px, at.x);
+      float stitch = (1.0 - smoothstep(0.003, 0.003 + px, abs(at.x - 0.05))) * step(0.4, fract(at.y * 34.0)) * near;
+      diffuseColor.rgb = mix(c, vec3(max(c.r, 0.6) * 1.1) * (1.0 - 0.45 * stitch), band);`,
+    );
+  };
+  return mat;
+}
 
 /** Pin with a cloth that moves in the breeze and shivers when the ball drops, and a cup that is really hollow. */
 export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
@@ -197,23 +264,27 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     flag.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
     flag.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
     flag.setIndex(faces);
-    const wall = (top: number, deep: number) =>
-      new THREE.CylinderGeometry(CUP_RADIUS, CUP_RADIUS, deep, CUP_CORNERS, 1, true).translate(0, top - deep / 2, 0);
+    const wall = (top: number, deep: number, rings = 1) =>
+      new THREE.CylinderGeometry(CUP_RADIUS, CUP_RADIUS, deep, CUP_CORNERS, rings, true).translate(0, top - deep / 2, 0);
     return {
-      pole: build([...bands, knob]), flag, mat: Object.assign(brightMaterial(0), { fog: false }),
+      pole: build([...bands, knob]), flag, mat: Object.assign(brightMaterial(0, false, ["plastic"]), { fog: false }),
       // Fog may hide the green, but never the way to it.
-      clothMat: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }),
+      clothMat: flagMaterial(),
       shade: new THREE.PlaneGeometry(3.9, 0.06).rotateX(-Math.PI / 2).translate(2.2, 0, 0),
       shadeMat: fadesWithSun(new THREE.MeshBasicMaterial({
         color: C.ink, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
       })),
-      // Soil first, then the white liner, as on a real green.
-      soil: wall(0.01, 0.05),
-      liner: wall(-0.04, CUP_DEPTH - 0.04),
-      floor: new THREE.CircleGeometry(CUP_RADIUS, CUP_CORNERS).rotateX(-Math.PI / 2).translate(0, -CUP_DEPTH, 0),
-      soilMat: flatColor("#5d8a3a", { side: THREE.BackSide }),
-      linerMat: new THREE.MeshLambertMaterial({ color: "#e9efea", side: THREE.BackSide, emissive: "#8fa39b", emissiveIntensity: 0.35 }),
-      floorMat: flatColor("#5f7570", {}),
+      // Soil first, then the white liner with its grooves, as on a real green. The deeper, the darker.
+      soil: shaded(wall(0.01, 0.05, 4), (_, y) => (y > -0.005 ? 1.25 : y > -0.02 ? 0.92 : 0.7)),
+      liner: shaded(wall(-0.04, CUP_DEPTH - 0.04, 18), (_, y) => {
+        const deep = (-0.04 - y) / (CUP_DEPTH - 0.04);
+        const row = Math.round(deep * 18);
+        return (1.08 - 0.5 * deep) * (row === 1 || row === 5 || row === 9 ? 0.72 : 1);
+      }),
+      floor: shaded(new THREE.CircleGeometry(CUP_RADIUS, CUP_CORNERS).rotateX(-Math.PI / 2).translate(0, -CUP_DEPTH, 0), (x, _, z) => 1.12 - 0.5 * (Math.hypot(x, z) / CUP_RADIUS)),
+      soilMat: flatColor("#5d8a3a", { side: THREE.BackSide, vertexColors: true }),
+      linerMat: new THREE.MeshLambertMaterial({ color: "#e9efea", vertexColors: true, side: THREE.BackSide, emissive: "#8fa39b", emissiveIntensity: 0.35 }),
+      floorMat: flatColor("#5f7570", { vertexColors: true }),
       rim: new THREE.RingGeometry(CUP_RADIUS * 0.985, CUP_RADIUS * 1.1, CUP_CORNERS).rotateX(-Math.PI / 2),
       rimMat: flatColor(C.white, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
       // From far away the hole would be a single pixel, a dark disc helps to find it.

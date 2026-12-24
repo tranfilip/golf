@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { darker, DYES, SKINS, type Body, type Dye, type Outfit } from "@/game/outfit";
 import { C } from "@/game/palette";
-import { blob, capsule, chunk, cloth, pillow, pipe, tube, turned, type Part, type XYZ } from "../shapes";
+import type { Finish } from "../finish";
+import { blob, capsule, chunk, cloth, madeOf, pillow, pipe, tube, turned, type Part, type XYZ } from "../shapes";
 import { B, SIZES } from "./figure";
 
 const both = (f: (s: number) => Part[]): Part[] => [1, -1].flatMap(f);
@@ -89,16 +90,16 @@ function surface(body: Body, loose = false) {
 /** Ribbed hem that ends at the belt. */
 const hem = (color: string, body: Body): Part => {
   const [r, deep, top] = body === "man" ? [0.224, DEPTH, 0.068] : [0.209, 0.87, 0.078];
-  return { geo: turned([[r - 0.018, 0.005], [r, 0.015], [r, top - 0.008], [r - 0.013, top]], 28), color, scale: [1, 1, deep], bone: B.chest };
+  return { geo: turned([[r - 0.018, 0.005], [r, 0.015], [r, top - 0.008], [r - 0.013, top]], 28), color, finish: "knit", scale: [1, 1, deep], bone: B.chest };
 };
 
 /** Two leaves of a collar that lie on the shoulders. */
 const collar = (color: string, body: Body): Part[] => {
   const down = body === "man" ? 0 : -0.017;
-  return [
+  return madeOf("cloth", [
     { geo: tube(0.092, 0.118, 0.07, 20), color, at: [0, 0.45 + down, 0.004], bone: B.chest },
     ...both((s) => [{ geo: chunk(0.115, 0.034, 0.07, 0.012), color, at: [s * 0.06, 0.446 + down, 0.1], turn: [0.65, s * 0.35, -s * 0.5], bone: B.chest }]),
-  ];
+  ]);
 };
 
 function sweater(body: Body, { base, dark }: Dye): Part[] {
@@ -113,12 +114,12 @@ function sweater(body: Body, { base, dark }: Dye): Part[] {
     { geo: s.shell(from, to), color: C.shirt, bone: c },
     { geo: s.shell(to, 1), color: base, bone: c },
     hem(dark, body),
-    { geo: tube(0.092, 0.125, 0.08, 20), color: C.shirt, at: [0, 0.452 + down, 0.004], bone: c },
-    ...both((k) => [
+    { geo: tube(0.092, 0.125, 0.08, 20), color: C.shirt, finish: "cloth", at: [0, 0.452 + down, 0.004], bone: c },
+    ...both((k) => madeOf("cloth", [
       { geo: chunk(0.115, 0.034, 0.07, 0.012), color: C.white, at: [k * 0.06, 0.446 + down, 0.1], turn: [0.65, k * 0.35, -k * 0.5], bone: c },
       { geo: chunk(0.07, 0.062, 0.04, 0.014), color: scarf, at: [k * 0.04, 0.418 + down, 0.146], turn: [-0.3, k * 0.2, k * 0.14], bone: c },
-    ]),
-    { geo: blob(1), color: darker(scarf, 0.14), at: [0, 0.417 + down, 0.158], scale: [0.022, 0.024, 0.018], bone: c },
+    ])),
+    { geo: blob(1), color: darker(scarf, 0.14), at: [0, 0.417 + down, 0.158], scale: [0.022, 0.024, 0.018], finish: "cloth", bone: c },
   ];
 }
 
@@ -132,7 +133,7 @@ function polo(body: Body, { base, dark, trim }: Dye): Part[] {
     ...collar(trim, body),
     // Buttons on a strip, and a small badge.
     { geo: s.patch([-0.085, 0.085], [high - 0.13, high + 0.01], 0.007, 2, 6), color: dark, bone: c },
-    ...[0.045, 0.095].map((y): Part => ({ geo: blob(1), color: trim, at: s.on(0, high - y, 0.011), scale: [0.008, 0.008, 0.005], bone: c })),
+    ...[0.045, 0.095].map((y): Part => ({ geo: blob(1), color: trim, at: s.on(0, high - y, 0.011), scale: [0.008, 0.008, 0.005], finish: "plastic", bone: c })),
     { geo: s.lozenge(0.5, high - 0.1, 0.075, 0.02, 0.0065), color: trim, bone: c },
   ];
 }
@@ -149,9 +150,9 @@ function argyle(body: Body, { base, dark, trim }: Dye): Part[] {
     { geo: s.shell(0.02, 1), color: base, bone: c },
     hem(dark, body),
     // The shirt in the opening, framed by the ribs of the vest.
-    { geo: cloth((u, v) => s.on((u - 0.5) * 1.15 * v, neck - 0.125 + 0.125 * v, 0.0068), 8, 6), color: C.shirt, bone: c },
+    { geo: cloth((u, v) => s.on((u - 0.5) * 1.15 * v, neck - 0.125 + 0.125 * v, 0.0068), 8, 6), color: C.shirt, finish: "cloth", bone: c },
     ...both((k) => [{ geo: s.line([0, neck - 0.13], [k * 0.62, neck + 0.004], 0.017, 0.0095), color: dark, bone: c }]),
-    ...[0.03, 0.07].map((y): Part => ({ geo: blob(1), color: C.ink, at: s.on(0, neck - y, 0.0095), scale: [0.007, 0.007, 0.004], bone: c })),
+    ...[0.03, 0.07].map((y): Part => ({ geo: blob(1), color: C.ink, at: s.on(0, neck - y, 0.0095), scale: [0.007, 0.007, 0.004], finish: "plastic", bone: c })),
     ...collar(C.white, body),
   ];
   for (let i = 0; i < 8; i++) {
@@ -201,8 +202,8 @@ function jacket(body: Body, { base, dark, trim }: Dye): Part[] {
     { geo: cloth((u, v) => stand(u, v, 0.128), 22, 4), color: dark, at: [0, 0.425 + down, 0], bone: c },
     { geo: cloth((u, v) => stand(u, v, 0.116), 22, 4, true), color: light, at: [0, 0.425 + down, 0], bone: c },
     { geo: tube(0.09, 0.115, 0.05, 20), color: C.white, at: [0, 0.445 + down, 0], bone: c },
-    { geo: s.patch([-0.05, 0.05], [0.0, s.top - 0.02], 0.017, 2, 12), color: C.white, bone: c },
-    { geo: chunk(0.014, 0.034, 0.012, 0.005), color: C.ink, at: s.on(0, s.top - 0.075, 0.024), turn: [-0.35, 0, 0], bone: c },
+    { geo: s.patch([-0.05, 0.05], [0.0, s.top - 0.02], 0.017, 2, 12), color: C.white, finish: "metal", bone: c },
+    { geo: chunk(0.014, 0.034, 0.012, 0.005), color: C.ink, finish: "plastic", at: s.on(0, s.top - 0.075, 0.024), turn: [-0.35, 0, 0], bone: c },
     ...both((k) => [{ geo: s.line([k * 0.62, 0.07], [k * 0.86, 0.15], 0.011, 0.0165, 4), color: C.ink, bone: c }]),
     { geo: s.patch([0.4, 0.72], [split - 0.05, split - 0.035], 0.0155, 4, 1), color: light, bone: c },
   ];
@@ -217,10 +218,11 @@ const stand = (u: number, v: number, r: number): XYZ => {
   return [Math.sin(a) * (r - v * 0.012), v * 0.075 * low, Math.cos(a) * (r - v * 0.012) * 0.94];
 };
 
+const STUFF: Record<Outfit["top"]["id"], Finish> = { sweater: "knit", polo: "cloth", argyle: "knit", hoodie: "cloth", jacket: "cloth" };
 const TOPS = { sweater, polo, argyle, hoodie, jacket };
 
 export function topParts({ body, top }: Outfit): Part[] {
-  return TOPS[top.id](body, DYES[top.dye]);
+  return madeOf(STUFF[top.id], TOPS[top.id](body, DYES[top.dye]));
 }
 
 // ---- arms --------------------------------------------------------------------------
@@ -246,7 +248,7 @@ export function armParts({ body, skin, top, glove }: Outfit): Part[] {
   return [[B.armL, B.foreL, B.handL, 1], [B.armR, B.foreR, B.handR, -1]].flatMap(([arm, fore, hand, s]) => {
     const worn = s > 0 && glove.id === "glove" ? DYES[glove.dye] : null;
     const cuff = top.id === "jacket" ? C.ink : dark;
-    return [
+    return madeOf("cloth", [
       ...(long
         ? [
             { geo: turned([[0.066 * k, -upper * 1.02], [0.079 * k, -upper * 0.8], [0.086 * k, -upper * 0.3], [0.088 * k, -0.012], [0.077 * k, 0.036], [0.046 * k, 0.066], [0, 0.076]], 18), color: top.id === "jacket" ? dark : base, bone: arm },
@@ -258,12 +260,12 @@ export function armParts({ body, skin, top, glove }: Outfit): Part[] {
             // Wide sleeves, the forearms are bare.
             { geo: turned([[0.095 * k, -upper * 0.79], [0.094 * k, -upper * 0.6], [0.088 * k, -upper * 0.2], [0.086 * k, -0.012], [0.074 * k, 0.036], [0.044 * k, 0.066], [0, 0.075]], 18), color: sleeve, bone: arm },
             { geo: tube(0.098 * k, 0.099 * k, 0.036, 18), color: rim, at: [0, -upper * 0.77, 0], bone: arm },
-            { geo: capsule(0.054 * k, 0.053 * k, upper * 0.94, 14), color: tone.base, bone: arm },
+            { geo: capsule(0.054 * k, 0.053 * k, upper * 0.94, 14), color: tone.base, finish: "plain", bone: arm },
           ] as Part[]),
-      { geo: capsule(0.053 * k, 0.045 * k, lower * 0.95, 14), color: tone.base, bone: fore },
-      ...(worn && !long ? [{ geo: tube(0.054 * k, 0.051 * k, 0.05, 16), color: worn.base, at: [0, -lower * 0.86, 0], bone: fore } as Part] : []),
-      ...palm(worn?.base ?? tone.base, worn?.dark ?? tone.dark, s, hand, k === 1 ? 1 : 0.92),
-    ];
+      { geo: capsule(0.053 * k, 0.045 * k, lower * 0.95, 14), color: tone.base, finish: "plain", bone: fore },
+      ...(worn && !long ? [{ geo: tube(0.054 * k, 0.051 * k, 0.05, 16), color: worn.base, finish: "leather", at: [0, -lower * 0.86, 0], bone: fore } as Part] : []),
+      ...madeOf(worn ? "leather" : "plain", palm(worn?.base ?? tone.base, worn?.dark ?? tone.dark, s, hand, k === 1 ? 1 : 0.92)),
+    ]);
   });
 }
 
@@ -276,8 +278,8 @@ function seat(color: string, body: Body): Part {
 function belt(body: Body, color = "#7a4c2e"): Part[] {
   const k = body === "man" ? 1 : 0.915;
   return [
-    { geo: tube(0.217 * k, 0.215 * k, 0.042, 28), color, at: [0, 0.03, 0], scale: [1, 1, 0.8], bone: B.hips },
-    { geo: chunk(0.066, 0.056, 0.026, 0.01), color: C.yellow, at: [0, 0.03, 0.174 * k], bone: B.hips },
+    { geo: tube(0.217 * k, 0.215 * k, 0.042, 28), color, finish: "leather", at: [0, 0.03, 0], scale: [1, 1, 0.8], bone: B.hips },
+    { geo: chunk(0.066, 0.056, 0.026, 0.01), color: C.yellow, finish: "metal", at: [0, 0.03, 0.174 * k], bone: B.hips },
   ];
 }
 
@@ -319,10 +321,10 @@ export function legParts({ body, skin, bottom, top }: Outfit): Part[] {
   const socks = base === C.red ? C.teal : C.sock;
   for (const [leg, low] of [[B.thighL, B.shinL], [B.thighR, B.shinR]]) {
     const bare: Part[] = [
-      { geo: capsule(0.088 * k, 0.07 * k, thigh * 0.98, 16), color: tone.base, bone: leg },
-      { geo: turned([[0.045 * k, -shin * 0.95], [0.052 * k, -shin * 0.8], [0.066 * k, -shin * 0.42], [0.063 * k, -shin * 0.14], [0.066 * k, 0]], 16), color: tone.base, bone: low },
-      { geo: tube(0.0615 * k, 0.053 * k, shin * 0.26, 16), color: C.white, at: [0, -shin * 0.84, 0], bone: low },
-      { geo: tube(0.064 * k, 0.0635 * k, 0.018, 16), color: dye.base === C.white ? C.red : base, at: [0, -shin * 0.74, 0], bone: low },
+      { geo: capsule(0.088 * k, 0.07 * k, thigh * 0.98, 16), color: tone.base, finish: "plain", bone: leg },
+      { geo: turned([[0.045 * k, -shin * 0.95], [0.052 * k, -shin * 0.8], [0.066 * k, -shin * 0.42], [0.063 * k, -shin * 0.14], [0.066 * k, 0]], 16), color: tone.base, finish: "plain", bone: low },
+      { geo: tube(0.0615 * k, 0.053 * k, shin * 0.26, 16), color: C.white, finish: "knit", at: [0, -shin * 0.84, 0], bone: low },
+      { geo: tube(0.064 * k, 0.0635 * k, 0.018, 16), color: dye.base === C.white ? C.red : base, finish: "knit", at: [0, -shin * 0.74, 0], bone: low },
     ];
     if (bottom.id === "knickers")
       parts.push(
@@ -330,8 +332,8 @@ export function legParts({ body, skin, bottom, top }: Outfit): Part[] {
         // Baggy, gathered below the knee.
         { geo: blob(2), color: base, at: [0, -0.01, 0], scale: [0.121 * k, 0.105, 0.122 * k], bone: low },
         { geo: tube(0.078 * k, 0.076 * k, 0.036, 16), color: C.vest, at: [0, -0.092, 0], bone: low },
-        { geo: tube(0.07 * k, 0.052 * k, shin * 0.68, 16), color: socks, at: [0, -shin * 0.62, 0], bone: low },
-        { geo: tube(0.0705 * k, 0.0655 * k, 0.036, 16), color: C.white, at: [0, -shin * 0.6, 0], bone: low },
+        { geo: tube(0.07 * k, 0.052 * k, shin * 0.68, 16), color: socks, finish: "knit", at: [0, -shin * 0.62, 0], bone: low },
+        { geo: tube(0.0705 * k, 0.0655 * k, 0.036, 16), color: C.white, finish: "knit", at: [0, -shin * 0.6, 0], bone: low },
       );
     else if (bottom.id === "trousers")
       parts.push(
@@ -349,7 +351,7 @@ export function legParts({ body, skin, bottom, top }: Outfit): Part[] {
     else
       parts.push(...bare, { geo: turned([[0.075 * k, -thigh * 0.42], [0.094 * k, -thigh * 0.4], [0.1 * k, 0], [0.07 * k, 0.05], [0, 0.07]], 16), color: dark, bone: leg });
   }
-  return parts;
+  return madeOf("cloth", parts);
 }
 
 /** Heavy shoes with a light toe and a thick sole. */
@@ -357,10 +359,10 @@ export function shoeParts({ body, shoes }: Outfit): Part[] {
   const { base } = DYES[shoes.dye];
   const [toe, sole] = shoes.dye === "brown" ? [C.white, "#5a3520"] : shoes.dye === "white" ? [C.shirt, C.metalDark] : [C.white, darker(base, 0.45)];
   const k = body === "man" ? 1 : 0.9;
-  return [B.footL, B.footR].flatMap((bone): Part[] => [
+  return [B.footL, B.footR].flatMap((bone): Part[] => madeOf("leather", [
     { geo: block(0.145 * k, 0.135, 0.22 * k, 0.9, 0.84, 18, 10), color: base, at: [0, -0.01, 0.005], bone },
     { geo: block(0.155 * k, 0.105, 0.185 * k, 0.92, 0.84, 18, 10), color: toe, at: [0, -0.026, 0.108 * k], bone },
-    { geo: block(0.166 * k, 0.038, 0.305 * k, 0.88, 0.55, 22, 8), color: sole, at: [0, -0.059, 0.052 * k], bone },
-    ...[0.05, 0.08].map((z, i): Part => ({ geo: chunk(0.068 * k, 0.014, 0.014, 0.006), color: shoes.dye === "white" ? C.ink : C.white, at: [0, 0.042 - i * 0.014, z * k], turn: [0.35, 0, 0], bone })),
-  ]);
+    { geo: block(0.166 * k, 0.038, 0.305 * k, 0.88, 0.55, 22, 8), color: sole, finish: "rubber", at: [0, -0.059, 0.052 * k], bone },
+    ...[0.05, 0.08].map((z, i): Part => ({ geo: chunk(0.068 * k, 0.014, 0.014, 0.006), color: shoes.dye === "white" ? C.ink : C.white, finish: "cloth", at: [0, 0.042 - i * 0.014, z * k], turn: [0.35, 0, 0], bone })),
+  ]));
 }

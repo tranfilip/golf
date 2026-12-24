@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { darker, DYES, HAIR_DYES, SKINS, type Dye, type HairOf, type Outfit, type ThingId } from "@/game/outfit";
 import { C } from "@/game/palette";
-import { blob, chunk, lumpy, moulded, pillow, pipe, tube, turned, type Part, type XYZ } from "../shapes";
+import { blob, chunk, lumpy, madeOf, moulded, pillow, pipe, tube, turned, type Part, type XYZ } from "../shapes";
 import { block, smooth } from "./clothes";
 import { B } from "./figure";
 
@@ -104,6 +104,8 @@ const strand = (points: readonly XYZ[], r: number, end = 0.35): THREE.BufferGeom
     const m = middle[k];
     p.setXYZ(i, m.x + (p.getX(i) - m.x) * wide, m.y + (p.getY(i) - m.y) * wide, m.z + (p.getZ(i) - m.z) * wide);
   }
+  // The hair runs along it.
+  g.userData.form = { r, len: way.getLength() };
   return moulded(g, (x, y, z) => [x, y, z]);
 };
 /** Several strands. Whatever a band holds back stays above it. */
@@ -159,7 +161,7 @@ const MAN: Record<HairOf<"man">, Style> = {
   tail: (c, cover) => [
     ...(cover === "crown" ? [back(c, -0.03)] : [mass(c, cover, { low: 0.1, high: 0.575 }), ...brushed(c, cover)]), ...sideburns(c, 0.13),
     { geo: strand([[0, 0.24, -0.255], [0, 0.2, -0.34], [0.01, 0.09, -0.36], [0.02, 0.0, -0.33]], 0.068), color: c, bone: h },
-    { geo: tube(0.045, 0.045, 0.04, 14), color: C.ink, at: [0, 0.235, -0.285], turn: [1.1, 0, 0], bone: h },
+    { geo: tube(0.045, 0.045, 0.04, 14), color: C.ink, finish: "cloth", at: [0, 0.235, -0.285], turn: [1.1, 0, 0], bone: h },
   ],
   // Down to the collar, brushed back behind the ears.
   bob: (c, cover) => [
@@ -200,7 +202,7 @@ const WOMAN: Record<HairOf<"woman">, Style> = {
       ...(cover === "crown" ? [back(c, -0.04), lock(c, [0.16, 0.05, 0.06], [0.09, 0.385, 0.205], [0.2, 0.35, -0.22])] : [mass(c, cover, { low: 0.115, high: 0.58, rise: -0.1 }), ...swept(c, cover)]),
       ...temples(c, cover, 0.17),
       { geo: strand([[0, 0.33 - down, -0.25], [0, 0.37 - down, -0.36], [0.01, 0.27 - down, -0.44], [0.02, 0.1 - down, -0.44], [0.03, -0.05 - down * 0.5, -0.38]], 0.092, 0.3), color: c, bone: h },
-      { geo: tube(0.05, 0.05, 0.046, 16), color: C.red, at: [0, 0.342 - down, -0.285], turn: [1.45, 0, 0], bone: h },
+      { geo: tube(0.05, 0.05, 0.046, 16), color: C.red, finish: "cloth", at: [0, 0.342 - down, -0.285], turn: [1.45, 0, 0], bone: h },
     ];
   },
   bob: (c, cover) => [
@@ -231,14 +233,14 @@ const WOMAN: Record<HairOf<"woman">, Style> = {
     ...temples(c, cover),
     // Under a hat it is worn low.
     ...(cover === "crown"
-      ? [back(c, -0.06), lump(c, [0, 0.17, -0.3], [0.1, 0.095, 0.085], 5), { geo: tube(0.062, 0.062, 0.03, 16), color: C.teal, at: [0, 0.18, -0.255], turn: [HALF, 0, 0], bone: h } as Part, lock(c, [0.15, 0.05, 0.06], [-0.08, 0.385, 0.205], [0.2, -0.35, 0.2])]
-      : [mass(c, cover, { low: 0.13, high: 0.58, rise: -0.1 }), ...brushed(c, cover), lump(c, [0, 0.58, -0.225], [0.115, 0.105, 0.105], 5), { geo: tube(0.075, 0.085, 0.04, 18), color: C.teal, at: [0, 0.525, -0.19], turn: [-0.6, 0, 0], bone: h } as Part]),
+      ? [back(c, -0.06), lump(c, [0, 0.17, -0.3], [0.1, 0.095, 0.085], 5), { geo: tube(0.062, 0.062, 0.03, 16), color: C.teal, finish: "cloth", at: [0, 0.18, -0.255], turn: [HALF, 0, 0], bone: h } as Part, lock(c, [0.15, 0.05, 0.06], [-0.08, 0.385, 0.205], [0.2, -0.35, 0.2])]
+      : [mass(c, cover, { low: 0.13, high: 0.58, rise: -0.1 }), ...brushed(c, cover), lump(c, [0, 0.58, -0.225], [0.115, 0.105, 0.105], 5), { geo: tube(0.075, 0.085, 0.04, 18), color: C.teal, finish: "cloth", at: [0, 0.525, -0.19], turn: [-0.6, 0, 0], bone: h } as Part]),
   ],
 };
 
 export function hairParts({ body, hair, head }: Outfit): Part[] {
   const style: Style = body === "man" ? MAN[hair.man] : WOMAN[hair.woman];
-  return style(HAIR_DYES[hair.dye].base, COVER[head.id]);
+  return madeOf("hair", style(HAIR_DYES[hair.dye].base, COVER[head.id]));
 }
 
 // ---- hats --------------------------------------------------------------------------
@@ -279,6 +281,14 @@ const HATS: Record<ThingId<"head">, (dye: Dye) => Part[]> = {
     return [
     { geo: turned(BALL, 42), color: panel, at: [0, 0.385, -0.008], turn: TILT, bone: h },
     { geo: ring([[0.26, -0.04], [0.282, -0.03], [0.288, 0.004], [0.27, 0.012]]), color: dark, at: [0, 0.385, -0.006], turn: TILT, bone: h },
+    // Seams between the panels.
+    ...[0, 1, 2, 3, 4, 5].flatMap((i): Part[] => {
+      const a = (i / 6) * Math.PI * 2;
+      const on = ([r, y]: readonly [number, number], lift: number): XYZ => [Math.sin(a) * (r + lift), y + lift * 0.6, Math.cos(a) * (r + lift)];
+      return [
+        { geo: pipe([1, 4, 7, 10, 13, 15].map((k) => on(BALL[k], 0.0005)), 0.0042, 12, 5), color: darker(base, 0.2), at: [0, 0.385, -0.008], turn: TILT, bone: h },
+      ];
+    }),
     peak(plain ? [darker(trim, 0.35), darker(trim), trim] : [darker(dark, 0.2), dark, base], 0.4),
     { geo: blob(2), color: plain ? trim : dark, at: [0, 0.596, -0.03], scale: [0.026, 0.015, 0.026], bone: h },
     { geo: turned([[0.052, 0], [0.05, 0.008], [0, 0.012]], 20), color: plain ? trim : base === C.yellow ? C.red : base, at: [0, 0.452, 0.279], turn: [HALF, 0, 0], bone: h },
@@ -304,4 +314,4 @@ const HATS: Record<ThingId<"head">, (dye: Dye) => Part[]> = {
   none: () => [],
 };
 
-export const hatParts = ({ head }: Outfit): Part[] => HATS[head.id](DYES[head.dye]);
+export const hatParts = ({ head }: Outfit): Part[] => madeOf(head.id === "band" ? "knit" : "cloth", HATS[head.id](DYES[head.dye]));

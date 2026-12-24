@@ -29,7 +29,7 @@ function wood(s: number, crown: string, mark: string): Part[] {
   const h = s * 0.42;
   const z = s * 0.62;
   return [
-    { geo: bulb(true), color: crown, at: [-0.012, h, z], scale: [s, s * 0.56, s] },
+    { geo: bulb(true), color: crown, finish: "lacquer", at: [-0.012, h, z], scale: [s, s * 0.56, s] },
     { geo: bulb(false), color: C.ink, at: [-0.012, h, z], scale: [s * 1.004, h / 0.62, s * 1.004] },
     { geo: chunk(0.014, s * 0.74, s * 1.42, 0.014), color: C.metal, at: [-0.012 + s * 0.41, h * 1.06, z], turn: [0, 0, 0.17] },
     ...[-0.18, 0.06, 0.3].map((y): Part => ({ geo: chunk(0.004, 0.004, s * 0.8, 0.001), color: C.metalDark, at: [-0.003 + s * (0.415 - y * 0.18), h + y * s, z] })),
@@ -99,9 +99,9 @@ export const hoselParts = (): Part[] => [
 
 /** Knitted cover over a wood, with a bobble. Stands on the end of the shaft like the head it hides. */
 export const coverParts = (color: string, trim: string): Part[] => [
-  { geo: blob(3), color, at: [0, 0.06, 0.02], scale: [0.07, 0.085, 0.08] },
-  { geo: tube(0.036, 0.03, 0.12, 14), color, at: [0, -0.05, 0] },
-  { geo: tube(0.039, 0.037, 0.022, 14), color: trim, at: [0, -0.03, 0] },
-  { geo: tube(0.034, 0.032, 0.018, 14), color: trim, at: [0, -0.1, 0] },
-  { geo: blob(2), color: trim, at: [0, 0.155, 0.02], scale: 0.032 },
+  { geo: blob(3), color, finish: "knit", at: [0, 0.06, 0.02], scale: [0.07, 0.085, 0.08] },
+  { geo: tube(0.036, 0.03, 0.12, 14), color, finish: "knit", at: [0, -0.05, 0] },
+  { geo: tube(0.039, 0.037, 0.022, 14), color: trim, finish: "knit", at: [0, -0.03, 0] },
+  { geo: tube(0.034, 0.032, 0.018, 14), color: trim, finish: "knit", at: [0, -0.1, 0] },
+  { geo: blob(2), color: trim, finish: "knit", at: [0, 0.155, 0.02], scale: 0.032 },
 ];

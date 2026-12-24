@@ -3,9 +3,10 @@
  * clean colours, wood and stone in two or three tones. The shade near the ground is baked in.
  */
 import * as THREE from "three";
-import { C, mix, rgb } from "@/game/palette";
+import { C, mix, rgb, type RGB } from "@/game/palette";
 import { BRIDGE_RAMP } from "@/game/solids";
-import { blob, boulder, build, chunk, dice, leaf, lumpy, outline, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
+import type { Finish } from "./finish";
+import { blob, boulder, build, chunk, dice, leaf, lumpy, outline, pillow, pipe, plate, spun, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;
 const both = (f: (s: number) => Part[]): Part[] => [1, -1].flatMap(f);
@@ -20,16 +21,23 @@ const log = (r: number, h: number, top = 0.92) => turned([[r, 0], [r * top, h - 
 /** Ring around a trunk. */
 const band = (r: number, h: number, sides = 14) => turned([[r * 0.86, 0], [r, h * 0.22], [r, h * 0.78], [r * 0.86, h]], sides);
 
-/** Boards side by side along x, each a little different. `across` is how far they reach along z. */
+/** Head of a bolt or a nail, it looks along +y until it is turned. */
+const bolt = (at: XYZ, turn: XYZ = [0, 0, 0], r = 0.017): Part => ({ geo: spun([[r, -0.004], [r * 0.82, r * 0.4], [0, r * 0.5]], 7), color: C.metal, at, turn });
+
+/** Boards side by side along x, each a little different and nailed down at both ends. `across` is how far they reach along z. */
 function boards(count: number, from: number, to: number, across: number, y: number, thick: number, seed: number, wild = 1): Part[] {
   const step = (to - from) / count;
-  return Array.from({ length: count }, (_, i): Part => {
+  return Array.from({ length: count }, (_, i): Part[] => {
     const [a, b, c] = [dice(seed + i), dice(seed + i + 50), dice(seed + i + 90)];
-    return {
-      geo: chunk(step * (0.86 + 0.06 * a), thick, across + (a - 0.4) * 0.22 * wild, 0.026), color: plankOf(seed + i),
-      at: [from + (i + 0.5) * step, y + (b - 0.5) * 0.012, (c - 0.5) * 0.14 * wild], turn: [0, (b - 0.5) * 0.05 * wild, (c - 0.5) * 0.018],
-    };
-  });
+    const at: XYZ = [from + (i + 0.5) * step, y + (b - 0.5) * 0.012, (c - 0.5) * 0.14 * wild];
+    return [
+      {
+        geo: chunk(step * (0.86 + 0.06 * a), thick, across + (a - 0.4) * 0.22 * wild, 0.026), color: plankOf(seed + i),
+        at, turn: [0, (b - 0.5) * 0.05 * wild, (c - 0.5) * 0.018],
+      },
+      ...both((s) => [{ ...bolt([at[0] + (a - 0.5) * 0.06, at[1] + thick / 2, s * (across / 2 - 0.24)], [0, 0, 0], 0.014), color: C.metalDark }]),
+    ];
+  }).flat();
 }
 
 export const bench = () =>
@@ -42,16 +50,24 @@ export const bench = () =>
       { geo: chunk(0.12, 0.09, 0.62, 0.025), color: C.woodDark, at: [s * 0.74, 0.4, -0.06] },
       { geo: chunk(0.11, 0.075, 0.52, 0.025), color: C.woodMid, at: [s * 0.86, 0.72, -0.06] },
       { geo: chunk(0.09, 0.34, 0.09, 0.02), color: C.woodDark, at: [s * 0.86, 0.56, 0.16] },
+      // Bolts that hold the boards.
+      ...[0.21, 0.0, -0.21].map((z) => bolt([s * 0.74, 0.512, z])),
+      ...[[0.74, -0.33], [0.98, -0.385]].map(([y, z]) => bolt([s * 0.74, y + 0.008, z + 0.036], [HALF - 0.22, 0, 0])),
+      bolt([s * 0.86, 0.757, 0.12]),
     ]),
   ], FOOT);
 
-/** Staves in two tones, hoops around them. */
+/** Staves in two tones with a dark gap between them, hoops of iron around them. */
 function cask(r: number, h: number, at: XYZ, seed: number, lid = true): Part[] {
   const [staves, sides] = [11, 22];
-  const tone = (m: XYZ) => PLANKS[Math.floor(dice(Math.floor(((Math.atan2(m[0] - at[0], m[2] - at[2]) / 6.283 + 1) * staves) % staves) + seed) * 4)];
+  const gap = rgb(C.barkDark);
+  const tone = (m: XYZ): RGB => {
+    const i = Math.round((Math.atan2(m[0] - at[0], m[2] - at[2]) / 6.2832 + 1) * sides) % sides;
+    return i % 2 ? mix(rgb(PLANKS[Math.floor(dice((i - 1) / 2 + seed) * 4)]), [1, 1, 1], 0.05) : gap;
+  };
   return [
-    { geo: turned([[0, 0], [r * 0.82, 0], [r * 0.97, h * 0.3], [r, h * 0.5], [r * 0.97, h * 0.7], [r * 0.84, h], [r * 0.72, h], [r * 0.72, h - 0.07]], sides), color: tone, at },
-    ...(lid ? [{ geo: turned([[r * 0.73, h - 0.06], [0, h - 0.06]], sides), color: C.woodMid, at } as Part] : []),
+    { geo: turned([[0, 0], [r * 0.82, 0], [r * 0.97, h * 0.3], [r, h * 0.5], [r * 0.97, h * 0.7], [r * 0.84, h], [r * 0.72, h], [r * 0.72, h - 0.07]], sides), color: C.wood, shade: tone, at },
+    ...(lid ? [{ geo: turned([[r * 0.73, h - 0.06], [0, h - 0.06]], sides), color: C.woodMid, at, lay: ([x, , z]) => [x, z] } as Part] : []),
     ...[[0.1, 0.9], [0.72, 1.01]].map(([y, k]): Part => ({ geo: band(r * k * 1.06, h * 0.12, sides), color: C.metalDark, at: [at[0], at[1] + h * y, at[2]] })),
   ];
 }
@@ -81,6 +97,7 @@ export const crate = (kind: 0 | 1 | 2) =>
     FOOT,
   );
 
+const IRON = "#31464d";
 /** Post with an arm and a hanging lamp towards +x. */
 export const lantern = () =>
   build([
@@ -90,10 +107,15 @@ export const lantern = () =>
     { geo: band(0.13, 0.13), color: C.woodMid, at: [0, 1.86, 0] },
     { geo: chunk(0.86, 0.12, 0.12, 0.03), color: C.woodDark, at: [0.3, 2.56, 0] },
     { geo: chunk(0.09, 0.56, 0.09, 0.022), color: C.woodMid, at: [0.2, 2.34, 0], turn: [0, 0, -0.85] },
-    { geo: tube(0.014, 0.014, 0.18), color: C.ink, at: [0.62, 2.42, 0] },
-    { geo: turned([[0, 0.12], [0.05, 0.11], [0.17, 0.0], [0.17, -0.035], [0, -0.035]], 18), color: C.ink, at: [0.62, 2.24, 0] },
-    { geo: turned([[0, -0.3], [0.1, -0.3], [0.125, -0.24], [0.125, -0.03], [0, -0.03]], 18), color: C.lamp, at: [0.62, 2.24, 0] },
-    { geo: turned([[0, -0.36], [0.11, -0.36], [0.14, -0.33], [0.13, -0.29], [0, -0.29]], 18), color: C.ink, at: [0.62, 2.24, 0] },
+    { geo: tube(0.014, 0.014, 0.18), color: C.metalDark, at: [0.62, 2.42, 0] },
+    { geo: turned([[0, 0.12], [0.05, 0.11], [0.17, 0.0], [0.17, -0.035], [0, -0.035]], 18), color: IRON, finish: "metal", at: [0.62, 2.24, 0] },
+    { geo: turned([[0, -0.36], [0.11, -0.36], [0.14, -0.33], [0.13, -0.29], [0, -0.29]], 18), color: IRON, finish: "metal", at: [0.62, 2.24, 0] },
+    // Darker rings where the metal meets the glass, bars around it and a bulb inside. The glass itself comes from lamps.ts.
+    ...[-0.042, -0.284].map((y): Part => ({ geo: spun([[0.128, -0.008], [0.134, 0], [0.128, 0.008]], 16), color: C.ink, finish: "metal", at: [0.62, 2.24 + y, 0] })),
+    ...[0.785, 2.356, 3.927, 5.498].map((a): Part => ({ geo: spun([[0.0075, -0.125], [0.0075, 0.125]], 5), color: IRON, finish: "metal", at: [0.62 + Math.cos(a) * 0.129, 2.075, Math.sin(a) * 0.129] })),
+    { geo: turned([[0, 0], [0.036, 0], [0.03, 0.05], [0, 0.05]], 10), color: C.metal, at: [0.62, 1.95, 0] },
+    { geo: blob(2), color: C.lamp, finish: "plain", at: [0.62, 2.07, 0], scale: [0.058, 0.076, 0.058] },
+    bolt([0.2, 2.56, 0.061], [HALF, 0, 0]), bolt([0.2, 2.56, -0.061], [-HALF, 0, 0]),
   ], FOOT);
 
 export const bin = () =>
@@ -109,23 +131,29 @@ export const washer = () =>
   build([
     { geo: boulder(0.26, 0.1, 7, 2), color: S },
     { geo: log(0.075, 0.86), color: C.woodDark },
-    { geo: turned([[0, 0.78], [0.13, 0.78], [0.19, 0.86], [0.19, 1.14], [0.16, 1.17], [0, 1.17]], 18), color: C.red },
-    { geo: band(0.202, 0.07, 20), color: C.white, at: [0, 0.87, 0] },
-    { geo: turned([[0, 1.15], [0.21, 1.15], [0.215, 1.2], [0.15, 1.28], [0.07, 1.31], [0, 1.31]], 18), color: C.white },
+    { geo: turned([[0, 0.78], [0.13, 0.78], [0.19, 0.86], [0.19, 1.14], [0.16, 1.17], [0, 1.17]], 18), color: C.red, finish: "lacquer" },
+    { geo: band(0.202, 0.07, 20), color: C.white, finish: "lacquer", at: [0, 0.87, 0] },
+    { geo: turned([[0, 1.15], [0.21, 1.15], [0.215, 1.2], [0.15, 1.28], [0.07, 1.31], [0, 1.31]], 18), color: C.white, finish: "lacquer" },
+    ...[0.5, 2.6, 4.7].map((a) => bolt([Math.sin(a) * 0.178, 1.238, Math.cos(a) * 0.178], [Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85], 0.013)),
     { geo: blob(2), color: C.yellow, at: [0, 1.35, 0], scale: 0.06 },
     { geo: turned([[0.075, 0], [0.065, 0.02], [0, 0.022]], 18), color: C.yellow, at: [0, 1.04, 0.185], turn: [HALF, 0, 0] },
+    // A ball is painted on the front.
+    { geo: turned([[0.05, 0], [0.044, 0.012], [0, 0.014]], 14), color: C.white, at: [0, 1.04, 0.202], turn: [HALF, 0, 0] },
     { geo: tube(0.03, 0.03, 0.1), color: C.metalDark, at: [0.23, 1.04, 0], turn: [0, 0, HALF] },
     { geo: chunk(0.035, 0.2, 0.035, 0.01), color: C.metal, at: [0.275, 1.11, 0.03], turn: [0.35, 0, 0] },
     { geo: tube(0.032, 0.032, 0.11), color: C.yellow, at: [0.33, 1.2, 0.062], turn: [0, 0, HALF] },
     { geo: chunk(0.2, 0.045, 0.045, 0.012), color: C.woodDark, at: [-0.26, 1.06, 0] },
-    { geo: chunk(0.27, 0.4, 0.05, 0.018, 0.84), color: C.white, at: [-0.33, 0.86, 0.02], turn: [0, 0, 0.03] },
-    { geo: chunk(0.275, 0.07, 0.058, 0.014), color: C.teal, at: [-0.33, 0.73, 0.02], turn: [0, 0, 0.03] },
+    { geo: chunk(0.27, 0.4, 0.05, 0.018, 0.84), color: C.white, finish: "terry", at: [-0.33, 0.86, 0.02], turn: [0, 0, 0.03] },
+    { geo: chunk(0.275, 0.07, 0.058, 0.014), color: C.teal, finish: "terry", at: [-0.33, 0.73, 0.02], turn: [0, 0, 0.03] },
+    { geo: chunk(0.274, 0.014, 0.056, 0.006), color: C.teal, finish: "terry", at: [-0.332, 0.785, 0.02], turn: [0, 0, 0.03] },
   ], FOOT);
 
 export const teeMarker = () =>
   build([
-    { geo: blob(4), color: ["#e9a31a", C.yellow, "#ffd75a"], at: [0, 0.15, 0], scale: [0.16, 0.15, 0.16] },
-    { geo: band(0.163, 0.045, 28), color: C.white, at: [0, 0.128, 0] },
+    { geo: blob(4), color: ["#e9a31a", C.yellow, "#ffd75a"], finish: "lacquer", at: [0, 0.15, 0], scale: [0.16, 0.15, 0.16] },
+    { geo: band(0.163, 0.045, 28), color: C.white, finish: "lacquer", at: [0, 0.128, 0] },
+    // Thin lines along the white band.
+    ...[0.12, 0.174].map((y): Part => ({ geo: spun([[0.156, -0.004], [0.1625, 0], [0.156, 0.004]], 28), color: C.ink, at: [0, y, 0] })),
     { geo: turned([[0, 0], [0.09, 0], [0.07, 0.04], [0, 0.04]], 18), color: C.ink },
   ]);
 
@@ -134,11 +162,12 @@ export const rake = () =>
     { geo: tube(0.026, 0.026, 1.72), color: C.wood, at: [-0.02, 0.09, 0], turn: [0, 0, HALF + 0.03] },
     { geo: tube(0.034, 0.034, 0.22), color: C.ink, at: [-0.8, 0.067, 0], turn: [0, 0, HALF + 0.03] },
     { geo: chunk(0.08, 0.06, 0.66, 0.02), color: C.red, at: [0.86, 0.085, 0] },
+    { geo: tube(0.036, 0.036, 0.1), color: C.metal, at: [0.78, 0.115, 0], turn: [0, 0, HALF + 0.03] },
     ...Array.from({ length: 7 }, (_, i): Part => ({ geo: tube(0.015, 0.008, 0.08), color: C.red, at: [0.86, 0.035, (i - 3) * 0.092] })),
   ]);
 
 export const stake = (color: string) =>
-  build([{ geo: log(0.07, 0.92), color }, { geo: band(0.077, 0.1), color: color === C.white ? C.red : C.white, at: [0, 0.66, 0] }], FOOT);
+  build([{ geo: log(0.07, 0.92), color, finish: "painted" }, { geo: band(0.077, 0.1), color: color === C.white ? C.red : C.white, finish: "painted", at: [0, 0.66, 0] }], FOOT);
 
 /** Outline of a board with round corners, around the origin. */
 export function rounded(w: number, h: number, r: number): THREE.Shape {
@@ -171,19 +200,20 @@ export const holeSign = () =>
     // Roof of three boards on each side.
     ...both((s) =>
       [0, 1, 2].map((i): Part => ({
-        geo: chunk(2.12 - (i % 2) * 0.09, 0.055, 0.2, 0.02), color: i === 1 ? C.teal : C.tealDark,
+        geo: chunk(2.12 - (i % 2) * 0.09, 0.055, 0.2, 0.02), color: i === 1 ? C.teal : C.tealDark, finish: "painted",
         at: [(i - 1) * 0.02, 1.98 - i * 0.085, -0.02 + s * (0.08 + i * 0.155)], turn: [s * 0.5, 0, (i - 1) * 0.008],
       }))),
-    { geo: chunk(2.18, 0.08, 0.13, 0.026), color: C.white, at: [0, 2.03, -0.02] },
+    { geo: chunk(2.18, 0.08, 0.13, 0.026), color: C.white, finish: "painted", at: [0, 2.03, -0.02] },
+    ...both((s) => [0.78, 1.56].map((y) => bolt([s * 0.715, y, 0.076], [HALF, 0, 0]))),
   ], FOOT);
 
 const POST: Record<number, string> = { 50: C.yellow, 100: C.red, 150: C.white };
 export const distancePost = (metres: number) =>
   build([
     { geo: boulder(0.24, 0.13, 6, metres), color: S },
-    { geo: log(0.115, 1.05), color: C.white },
-    { geo: band(0.128, 0.26), color: POST[metres] === C.white ? C.ink : (POST[metres] ?? C.teal), at: [0, 0.62, 0] },
-    { geo: band(0.122, 0.05), color: C.ink, at: [0, 0.5, 0] },
+    { geo: log(0.115, 1.05), color: C.white, finish: "painted" },
+    { geo: band(0.128, 0.26), color: POST[metres] === C.white ? C.ink : (POST[metres] ?? C.teal), finish: "painted", at: [0, 0.62, 0] },
+    { geo: band(0.122, 0.05), color: C.ink, finish: "painted", at: [0, 0.5, 0] },
   ], FOOT);
 
 export const stone = (kind: 0 | 1) =>
@@ -247,7 +277,7 @@ export function foam(r: number, seed: number, long = 1): THREE.BufferGeometry {
   const pos = Array.from({ length: n }, (_, i) => [0, 0, 0, ...at(i + 1), ...at(i)]).flat();
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return build([{ geo: g, color: C.foam }]);
+  return build([{ geo: g, color: C.foam, finish: "plain" }]);
 }
 
 /** Deck along x with its top at y = 0.02. Wood for walkers and carts, stone for roads. */
@@ -294,7 +324,7 @@ export function bridge(len: number, width: number, road: boolean, flat: boolean)
       else
         for (const b of boards(4, -run / 2 - 0.03, run / 2 + 0.03, w - 0.1, 0.004, 0.11, seed + 40 + s, 0.4)) {
           const own = new THREE.Matrix4().makeTranslation(...b.at!);
-          parts.push({ geo: b.geo, color: b.color, matrix: tilt.clone().multiply(own) });
+          parts.push({ ...b, matrix: tilt.clone().multiply(own) });
         }
     }
   if (road && !flat) for (let x = -len / 2 + 3; x < len / 2; x += 6) parts.push({ geo: chunk(0.9, 3, w * 0.8, 0.1), color: S[0], at: [x, -1.6, 0] });
@@ -306,9 +336,17 @@ export function viaduct(len: number, w: number): THREE.BufferGeometry {
   const parts: Part[] = [{ geo: chunk(len, 0.3, w, 0.05), color: C.rail, at: [len / 2, -0.15, 0] }];
   for (const s of [1, -1]) {
     parts.push({ geo: chunk(len, 0.14, 0.16, 0.03), color: C.metalDark, at: [len / 2, 0.07, s * 0.72] });
-    parts.push({ geo: chunk(len, 0.22, 0.26, 0.05), color: C.teal, at: [len / 2, 1.5, s * (w / 2)] }, { geo: chunk(len, 0.4, 0.26, 0.05), color: C.teal, at: [len / 2, -0.1, s * (w / 2)] });
+    parts.push(
+      { geo: chunk(len, 0.22, 0.26, 0.05), color: C.teal, finish: "lacquer", at: [len / 2, 1.5, s * (w / 2)] },
+      { geo: chunk(len, 0.4, 0.26, 0.05), color: C.teal, finish: "lacquer", at: [len / 2, -0.1, s * (w / 2)] },
+    );
     const bays = Math.max(2, Math.round(len / 3));
-    for (let i = 0; i <= bays; i++) parts.push({ geo: chunk(0.2, 1.6, 0.2, 0.04), color: C.teal, at: [(i / bays) * len, 0.7, s * (w / 2)] });
+    for (let i = 0; i <= bays; i++) {
+      const x = (i / bays) * len;
+      parts.push({ geo: chunk(0.2, 1.6, 0.2, 0.04), color: C.teal, finish: "lacquer", at: [x, 0.7, s * (w / 2)] });
+      // Rivets where the bars meet the girder.
+      if (i && i < bays) for (const dx of [-0.2, 0.2]) for (const y of [-0.2, 0]) parts.push({ ...bolt([x + dx, y, s * (w / 2 + 0.128)], [s * HALF, 0, 0], 0.028), color: C.tealDark, finish: "lacquer" });
+    }
   }
   for (let x = 0.4; x < len; x += 0.9) parts.push({ geo: chunk(0.3, 0.1, 2.2, 0.012), color: C.woodDark, at: [x, 0.02, 0] });
   for (let x = 6; x < len - 3; x += 9) parts.push({ geo: chunk(1.4, 3.2, w * 0.9, 0.16, 0.86), color: S[1], at: [x, -1.8, 0] });
@@ -327,7 +365,7 @@ export function pier(len: number, w: number, drop: number): THREE.BufferGeometry
       const high = 0.34 + dice(seed + i * 5 + k) * 0.34;
       parts.push(
         { geo: log(0.15, high + drop + 2.4, 0.9), color: C.woodDark, at: [x, -drop - 2.4, z], turn: [0, dice(i + k) * 3, 0] },
-        { geo: band(0.158, 0.13), color: C.white, at: [x, high - 0.28, z] },
+        { geo: band(0.158, 0.13), color: C.white, finish: "painted", at: [x, high - 0.28, z] },
       );
     }
   // Steps down to the grass.
@@ -365,9 +403,10 @@ export function boat(): THREE.BufferGeometry {
   const rim: XYZ[] = [...edge.map(({ x, w, h }): XYZ => [x, h, w]), [rib(1).x, rib(1).h, 0], ...edge.reverse().map(({ x, w, h }): XYZ => [x, h, -w])];
   const [red, white] = [rgb(C.red), rgb(C.white)];
   return build([
-    { geo: skin(0, -0.3, true), color: C.red, shade: ([, y]) => mix(white, red, Math.max(0, Math.min(1, (y + 0.1) / 0.06))) },
+    { geo: skin(0, -0.3, true), color: C.red, finish: "painted", shade: ([, y]) => mix(white, red, Math.max(0, Math.min(1, (y + 0.1) / 0.06))) },
     { geo: skin(0.06, 0.08, false), color: C.wood },
-    { geo: pipe(rim, 0.05, 40, 8, true), color: C.white },
+    { geo: pipe(rim, 0.05, 40, 8, true), color: C.white, finish: "painted" },
+    ...both((s) => [{ geo: tube(0.022, 0.022, 0.12, 8), color: C.metal, at: [-0.1, rib(0.42).h + 0.04, s * rib(0.42).w] }]),
     ...[-0.62, 0.28].map((x, i): Part => ({ geo: chunk(0.27, 0.07, 1.08 - i * 0.02, 0.02), color: C.woodLight, at: [x, 0.2, 0] })),
     { geo: tube(0.028, 0.028, 1.9), color: C.woodLight, at: [-0.1, 0.3, 0.22], turn: [0.06, 0.12, HALF] },
     { geo: chunk(0.42, 0.03, 0.16, 0.012), color: C.woodLight, at: [0.98, 0.3, 0.1], turn: [0.06, 0.12, 0] },
@@ -390,34 +429,40 @@ export function clubhouse(): THREE.BufferGeometry {
   const wall = "#fff1d2";
   const trim = C.white;
   const roof = C.roofs[0];
+  /** Tiles on the slopes, painted boards at the ends. */
+  const shingled = (_: XYZ, [x, y]: XYZ): Finish => (Math.abs(x) > 0.7 ? "painted" : y > 0.1 ? "tiles" : "plain");
   const tile = "#f58f63";
   const parts: Part[] = [
     { geo: plate(rounded(22, 15, 1.6), 0.5, 0.09, 8, 2).rotateX(HALF), color: S[2], at: [0, 0.02, 1.8] },
-    { geo: chunk(18, 3.4, 8, 0.26), color: wall, at: [0, 1.9, -1] },
-    { geo: gable(19.6, 10, 3.2), color: roof, at: [0, 3.66, -1] },
+    { geo: chunk(18, 3.4, 8, 0.26), color: wall, finish: "plaster", at: [0, 1.9, -1] },
+    { geo: gable(19.6, 10, 3.2), color: roof, finish: shingled, at: [0, 3.66, -1] },
     // Front wing with its own gable.
-    { geo: chunk(6, 4.2, 3.2, 0.24), color: wall, at: [0, 2.3, 3.3] },
-    { geo: gable(4.6, 7.4, 2.6), color: roof, at: [0, 4.42, 3.2], turn: [0, HALF, 0] },
+    { geo: chunk(6, 4.2, 3.2, 0.24), color: wall, finish: "plaster", at: [0, 2.3, 3.3] },
+    { geo: gable(4.6, 7.4, 2.6), color: roof, finish: shingled, at: [0, 4.42, 3.2], turn: [0, HALF, 0] },
+    // Darker foot of all walls.
+    { geo: chunk(18.12, 0.66, 8.12, 0.05), color: S[0], at: [0, 0.3, -1] },
+    { geo: chunk(6.12, 0.66, 3.3, 0.05), color: S[0], at: [0, 0.3, 3.3] },
     { geo: tube(0.66, 0.66, 0.14, 28), color: trim, at: [0, 5.25, 5.4], turn: [HALF, 0, 0] },
     { geo: tube(0.52, 0.52, 0.18, 28), color: C.ink, at: [0, 5.25, 5.42], turn: [HALF, 0, 0] },
     { geo: chunk(0.08, 0.36, 0.05, 0.01), color: trim, at: [0, 5.4, 5.53] },
     { geo: chunk(0.28, 0.08, 0.05, 0.01), color: trim, at: [0.12, 5.25, 5.53] },
     { geo: chunk(2.0, 2.6, 0.16, 0.04), color: trim, at: [0, 1.55, 4.94] },
     ...both((s) => [
-      { geo: chunk(0.8, 2.24, 0.16, 0.04), color: C.teal, at: [s * 0.44, 1.42, 5.0] },
+      // Doors of three boards with a pane, a panel and a brass handle.
+      ...[-0.27, 0, 0.27].map((x, i): Part => ({ geo: chunk(0.262, 2.24, 0.16, 0.012), color: PLANKS[(i + (s > 0 ? 1 : 3)) % 4], at: [s * 0.44 + x, 1.42, 5.0] })),
+      { geo: chunk(0.6, 1.04, 0.1, 0.02), color: C.woodDark, at: [s * 0.44, 1.82, 5.045] },
       { geo: chunk(0.46, 0.9, 0.16, 0.03), color: C.glass, at: [s * 0.44, 1.82, 5.04] },
+      { geo: chunk(0.58, 0.62, 0.05, 0.016), color: C.woodDark, at: [s * 0.44, 0.82, 5.08] },
+      { geo: chunk(0.46, 0.5, 0.05, 0.016), color: C.woodMid, at: [s * 0.44, 0.82, 5.095] },
+      { geo: tube(0.022, 0.022, 0.26, 8), color: C.yellow, finish: "metal", at: [s * 0.11, 1.34, 5.12] },
     ]),
     { geo: chunk(1.2, 2.7, 1.2, 0.1), color: S[1], at: [5.6, 6, -2.4] },
     { geo: chunk(1.46, 0.34, 1.46, 0.1), color: S[2], at: [5.6, 7.35, -2.4] },
   ];
-  // Rows of tiles, lighter than the roof itself, and a ridge.
-  for (const s of [1, -1])
-    for (const [k, y] of [0.12, 0.42, 0.72].entries())
-      for (let i = 0; i < 9; i++) {
-        if (dice(i * 3 + k * 7 + s) < 0.45) continue;
-        parts.push({ geo: chunk(1.9, 0.09, 0.86, 0.04), color: i % 2 ? tile : "#e2683f", at: [(i - 4) * 2.1 + (k % 2) * 0.5, 3.72 + y * 3.2, -1 + s * (1 - y) * 5], turn: [s * 0.57, 0, 0] });
-      }
-  parts.push({ geo: chunk(19.9, 0.26, 0.46, 0.08), color: tile, at: [0, 6.86, -1] }, { geo: chunk(0.42, 0.24, 5, 0.08), color: tile, at: [0, 7.02, 3.2] });
+  // The ridge has tiles of its own, each a little over the next.
+  const ridge = (i: number) => (dice(i * 5.3) < 0.5 ? tile : "#ec7a4d");
+  for (let i = 0; i < 24; i++) parts.push({ geo: chunk(0.87, 0.26, 0.46, 0.05), color: ridge(i), finish: "plaster", at: [(i - 11.5) * 0.829, 6.86, -1], turn: [0, 0, 0.025] });
+  for (let i = 0; i < 6; i++) parts.push({ geo: chunk(0.42, 0.24, 0.87, 0.05), color: ridge(i + 40), finish: "plaster", at: [0, 7.02, 3.2 + (i - 2.5) * 0.829], turn: [0.02, 0, 0] });
   // Foot of the walls in field stones.
   for (let i = 0; i < 17; i++) if (Math.abs(i - 8) > 2) parts.push({ geo: chunk(1.02, 0.5 + dice(i) * 0.24, 0.3, 0.09), color: S[1 + (i % 2)], at: [(i - 8) * 1.06, 0.5, 3.05] });
   const pane = (x: number, y: number, z: number, w: number, h: number, turn: number) => {
@@ -427,6 +472,7 @@ export function clubhouse(): THREE.BufferGeometry {
       { geo: chunk(w + 0.3, h + 0.3, 0.14, 0.04), color: trim, at: out(0.02), turn: face },
       { geo: chunk(w, h, 0.12, 0.03), color: C.glass, at: out(0.07), turn: face },
       { geo: chunk(0.1, h, 0.12, 0.02), color: trim, at: out(0.1), turn: face },
+      { geo: chunk(w, 0.075, 0.12, 0.02), color: trim, at: [out(0.095)[0], y + h * 0.2, out(0.095)[2]], turn: face },
       { geo: chunk(w + 0.46, 0.17, 0.34, 0.05), color: C.wood, at: [out(0.14)[0], y - h / 2 - 0.12, out(0.14)[2]], turn: face },
     );
   };
@@ -435,8 +481,8 @@ export function clubhouse(): THREE.BufferGeometry {
   for (const side of [-1, 1]) {
     for (let i = 0; i < 8; i++)
       parts.push(
-        { geo: chunk(0.78, 0.09, 2.5, 0.02), color: i % 2 ? C.white : C.teal, at: [side * 6.1 + (i - 3.5) * 0.78, 3.2, 4.25], turn: [0.2, 0, 0] },
-        { geo: chunk(0.74, 0.34, 0.08, 0.03), color: i % 2 ? C.white : C.teal, at: [side * 6.1 + (i - 3.5) * 0.78, 2.78, 5.46] },
+        { geo: chunk(0.78, 0.09, 2.5, 0.02), color: i % 2 ? C.white : C.teal, finish: "canvas", at: [side * 6.1 + (i - 3.5) * 0.78, 3.2, 4.25], turn: [0.2, 0, 0] },
+        { geo: chunk(0.74, 0.34, 0.08, 0.03), color: i % 2 ? C.white : C.teal, finish: "canvas", at: [side * 6.1 + (i - 3.5) * 0.78, 2.78, 5.46] },
       );
     for (const x of [3.2, 6.1, 9.05]) parts.push({ geo: log(0.12, 2.75), color: C.woodDark, at: [side * x, 0.24, 5.3] });
     parts.push({ geo: chunk(5.7, 0.12, 0.12, 0.03), color: C.wood, at: [side * 6.1, 1.1, 5.3] });
@@ -447,26 +493,26 @@ export function clubhouse(): THREE.BufferGeometry {
     parts.push(
       { geo: turned([[0, 0.94], [0.62, 0.94], [0.68, 1.0], [0.62, 1.06], [0, 1.06]], 18), color: C.wood, at: [x, 0, z] },
       { geo: tube(0.06, 0.06, 2.4), color: C.white, at: [x, 1.4, z] },
-      { geo: turned([[1.5, 2.36], [1.56, 2.44], [0.86, 2.86], [0, 3.1]], 24), color: light, at: [x, 0, z] },
+      { geo: turned([[1.5, 2.36], [1.56, 2.44], [0.86, 2.86], [0, 3.1]], 24), color: light, finish: "canvas", at: [x, 0, z] },
       { geo: blob(2), color: color, at: [x, 3.14, z], scale: 0.12 },
     );
     for (const a of [0.6, 2.7, 4.8]) parts.push(...cask(0.25, 0.5, [x + Math.cos(a) * 1.1, 0.26, z + Math.sin(a) * 1.1], a * 10));
   }
   // Hedges and flower tubs close the picture.
-  for (const x of [-9.6, 9.6]) parts.push({ geo: chunk(1.1, 1.0, 5.4, 0.3), color: C.bush, at: [x, 0.72, 6.4] });
+  for (const x of [-9.6, 9.6]) parts.push({ geo: chunk(1.1, 1.0, 5.4, 0.3), color: C.bush, finish: "leaf", at: [x, 0.72, 6.4] });
   for (const x of [-1.8, 1.8])
     parts.push(
       ...cask(0.42, 0.56, [x, 0.26, 5.9], x + 30),
-      { geo: lumpy(blob(3), 0.07, 4), color: C.bush, at: [x, 1.08, 5.9], scale: 0.48 },
-      ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(1), color: i % 2 ? C.petals[2] : C.white, at: [x + Math.cos(i * 1.3) * 0.36, 1.34, 5.9 + Math.sin(i * 1.3) * 0.36], scale: 0.11 })),
+      { geo: lumpy(blob(3), 0.07, 4), color: C.bush, finish: "leaf", at: [x, 1.08, 5.9], scale: 0.48 },
+      ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(1), color: i % 2 ? C.petals[2] : C.white, finish: "plain", at: [x + Math.cos(i * 1.3) * 0.36, 1.34, 5.9 + Math.sin(i * 1.3) * 0.36], scale: 0.11 })),
     );
   parts.push(...cask(0.4, 0.95, [-9.7, 0.26, 2.4], 41), ...cask(0.4, 0.95, [-10.4, 0.26, 3.1], 44), ...box(0.8, [9.9, 0.26, 2.6], 0.3, 47));
   // Flags of the club.
   for (const [x, color] of [[-10.2, C.red], [-11.2, C.teal]] as const)
     parts.push(
-      { geo: log(0.09, 7.1), color: C.white, at: [x, 0, 8.6] },
-      { geo: chunk(1.5, 0.9, 0.06, 0.02), color, at: [x + 0.82, 6.4, 8.6] },
-      { geo: chunk(1.5, 0.22, 0.08, 0.02), color: C.white, at: [x + 0.82, 6.4, 8.6] },
+      { geo: log(0.09, 7.1), color: C.white, finish: "painted", at: [x, 0, 8.6] },
+      { geo: chunk(1.5, 0.9, 0.06, 0.02), color, finish: "canvas", at: [x + 0.82, 6.4, 8.6] },
+      { geo: chunk(1.5, 0.22, 0.08, 0.02), color: C.white, finish: "canvas", at: [x + 0.82, 6.4, 8.6] },
     );
   return build(parts, 1.4);
 }

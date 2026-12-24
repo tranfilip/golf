@@ -132,6 +132,20 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 | Bunkr | zrnitý písek s vlnkami, u kraje tmavší |
 | Cesty | drobné zrno a mírně nerovné okraje |
 
+Věci kolem hřiště mají stejně tak každá svůj povrch. Kreslí ho shader v `src/scene/finish.ts` ze stejné mapy šumu, další obrázky hra nestahuje:
+
+| Z čeho | Kde | Jak vypadá |
+| --- | --- | --- |
+| Kůra | kmeny stromů | svislé pruhy, tmavé rýhy a světlejší hrany, bříza má krátké tmavé čárky |
+| Listí a jehličí | koruny, keře, živé ploty | trsy v různých odstínech, nahoře světlejší, dole a mezi trsy tmavší, žádné dva stromy nejsou úplně stejné |
+| Dřevo | lavičky, mostky, mola, sudy, bedny, cedule, dveře | léta a suky, na koncích letokruhy, ohmatané hrany, tmavší mezery mezi prkny |
+| Kámen a omítka | balvany, patky, zdi | skvrny a praskliny, měkká nerovnost, dole tmavší sokl |
+| Tašky | střechy | řady, které se překrývají |
+| Kov, lak, plast, sklo | lampy, autíčko, myčka míčků, okna | odlesk nebe a slunce, každý jinak silný |
+| Guma, plachta, kůže, látka, úplet, vlasy | autíčko, bag, oblečení | drážky, vazba, prošívání, očka, prameny |
+
+Druh povrchu a místo na něm si nese každý vrchol modelu (`src/scene/surface.ts`). Z čeho díl je, se většinou pozná podle barvy z palety, jinak to má u sebe napsané v poli `finish`. Vzory jsou v metrech, takže mají všude stejné měřítko, a z dálky přejdou do klidného tónu, aby neblikaly. Materiály jsou sdílené a modely sloučené, takže hra kreslí jen o jedno volání víc než bez nich, kvůli průhledným sklům luceren. Květiny, tráva a stín mezi koulemi listí mají barvy přímo ve vrcholech.
+
 V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělají se v nich kroužky od kapek. O déšť, sníh a kaluže se stará `src/scene/skylight.ts`. Trsy jsou instancované a kreslí se jen ty poblíž kamery.
 
 ## Co vyletí při odpalu

@@ -65,6 +65,8 @@ await each(SHOTS, async (s) => {
   }, [s.course, s.hole]);
   await page.goto(`${base}/hra/${s.course}`);
   await page.waitForFunction(() => window.golfingers && window.golfingers.game.getState().phase !== "loading", null, { timeout: 60_000 });
+  // The data is there before the picture is, until then the page shows how far it got.
+  await page.waitForSelector(".loading", { state: "detached", timeout: 60_000 });
   await page.addStyleTag({ content: ".hud, .labels { display: none !important }" });
   const { at, yaw, pitch, dist } = s.at ? s : await lookAtGreen(s);
   await page.evaluate((still) => (window.golfingers.live.still = still), {

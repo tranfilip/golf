@@ -2,7 +2,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mix, rgb, type RGB } from "@/game/palette";
+import { finished, stuffOf, type Finish } from "./finish";
 import { litByLamps, snowedIn } from "./skylight";
+import { surfaceOf, type FinishOf, type Form, type LayOf } from "./surface";
 
 export type XYZ = [number, number, number];
 export type Part = {
@@ -16,17 +18,26 @@ export type Part = {
   scale?: XYZ | number;
   /** Whole place, turn and size at once, instead of the three above. */
   matrix?: THREE.Matrix4;
+  /** What it is made of, for each face if it is a function. Without it the colour tells: wood looks like wood, see finish.ts. */
+  finish?: FinishOf;
+  /** Own place on the surface for every corner, see surface.ts. */
+  lay?: LayOf;
   /** Index of the bone that carries the part, for buildRig only. */
   bone?: number;
   /** Several bones that share a corner, each with its weight. For cloth that hangs between them, it goes before `bone`. */
   bones?: (at: XYZ) => [bone: number, weight: number][];
 };
 
-/** Marks a geometry whose normals are right already, all the others get theirs from `soften`. */
-function ready<T extends THREE.BufferGeometry>(g: T): T {
+/** Says what all those parts are made of that do not know it themselves. */
+export const madeOf = (finish: Finish, parts: Part[]): Part[] => parts.map((p) => ({ finish, ...p }));
+
+/** Marks a geometry whose normals are right already, all the others get theirs from `soften`. `form` tells how its surface runs. */
+function ready<T extends THREE.BufferGeometry>(g: T, form: Form = "box"): T {
   g.userData.ready = true;
+  g.userData.form = form;
   return g;
 }
+const formOf = (g: THREE.BufferGeometry): Form => g.userData.form ?? "box";
 
 /** Same numbers for the same seed, between 0 and 1. */
 export const dice = (n: number) => {
@@ -38,7 +49,7 @@ export function blob(detail = 2): THREE.BufferGeometry {
   const g = new THREE.IcosahedronGeometry(1, detail);
   // Polyhedra come with flat faces, on a ball the position is the normal.
   g.setAttribute("normal", g.getAttribute("position").clone());
-  return ready(g);
+  return ready(g, "round");
 }
 
 /**
@@ -107,7 +118,7 @@ export function chunk(x: number, y: number, z: number, round = 0.03, taper = 1):
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  return ready(g);
+  return ready(g, "chunk");
 }
 
 /** Block of stone the water and the weather have worn round, with a few bulges and a top that leans a little. It stands at y = 0. */
@@ -136,7 +147,7 @@ export function boulder(r: number, h: number, bulges: number, seed: number): THR
   for (let i = 0; i < sides; i++) pos.push(0, h * 1.02, 0, ...top[(i + 1) % sides], ...top[i]);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return ready(soften(g, 3));
+  return ready(soften(g, 3), "round");
 }
 
 /** Something between a ball and a box: heads, cushions, roofs, bags. The smaller the exponents, the squarer. */
@@ -151,7 +162,7 @@ export function pillow(x: number, y: number, z: number, side = 0.5, top = 0.6, a
     p.setXYZ(i, (r > 1e-6 ? bend(a / r, side) * ring : 0) * (x / 2), bend(b, top) * (y / 2), (r > 1e-6 ? bend(c / r, side) * ring : 0) * (z / 2));
   }
   g.deleteAttribute("uv");
-  return ready(soften(g.toNonIndexed(), 1.3));
+  return ready(soften(g.toNonIndexed(), 1.3), "round");
 }
 
 type Point = readonly [number, number];
@@ -175,16 +186,16 @@ function bendCorners(points: readonly Point[]): Point[] {
 
 /** Turned on a lathe from points given as radius and height. They go up the outside, a dome ends in its middle. Corners come out round. */
 export const turned = (points: readonly Point[], sides = 16) =>
-  ready(new THREE.LatheGeometry(bendCorners(points).map(([r, y]) => new THREE.Vector2(r, y)), sides));
+  ready(new THREE.LatheGeometry(bendCorners(points).map(([r, y]) => new THREE.Vector2(r, y)), sides), "round");
 
 /** The same without the bends, for things far away. */
-export const spun = (points: readonly Point[], sides: number) => ready(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides));
+export const spun = (points: readonly Point[], sides: number) => ready(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides), "round");
 
 /** Round stick around the origin with soft ends. */
 export function tube(top: number, bottom: number, h: number, sides = 10): THREE.BufferGeometry {
   const [a, b] = [Math.min(top * 0.4, h * 0.2), Math.min(bottom * 0.4, h * 0.2)];
   return ready(new THREE.LatheGeometry(
-    [[0, -h / 2], [bottom - b, -h / 2], [bottom, -h / 2 + b], [top, h / 2 - a], [top - a, h / 2], [0, h / 2]].map(([r, y]) => new THREE.Vector2(r, y)), sides));
+    [[0, -h / 2], [bottom - b, -h / 2], [bottom, -h / 2 + b], [top, h / 2 - a], [top - a, h / 2], [0, h / 2]].map(([r, y]) => new THREE.Vector2(r, y)), sides), "round");
 }
 
 /** Part of an arm or a leg: from the origin down along −y, with a half ball at both ends. */
@@ -194,13 +205,13 @@ export function capsule(top: number, bottom: number, len: number, sides = 16): T
       const a = ((from + i) / 3) * (Math.PI / 2);
       return new THREE.Vector2(Math.max(0, Math.cos(a) * r), y + Math.sin(a) * r);
     });
-  return ready(new THREE.LatheGeometry([...round(bottom, -len, -3), ...round(top, 0, 0)], sides));
+  return ready(new THREE.LatheGeometry([...round(bottom, -len, -3), ...round(top, 0, 0)], sides), "round");
 }
 
 /** Leaf of a water plant: flat, pointed, thick in the middle. It stands at y = 0. */
 export function leaf(w: number, h: number, thick: number): THREE.BufferGeometry {
   const g = new THREE.LatheGeometry([[0.55, 0], [1, 0.4], [0.72, 0.78], [0, 1]].map(([r, y]) => new THREE.Vector2(r, y * h)), 6);
-  return ready(g.applyMatrix4(new THREE.Matrix4().makeScale(w / 2, 1, thick / 2)));
+  return ready(g.applyMatrix4(new THREE.Matrix4().makeScale(w / 2, 1, thick / 2)), "round");
 }
 
 /** Closed outline through the given corners, each of them cut round by up to `r`. */
@@ -243,7 +254,7 @@ export function cloth(f: (u: number, v: number) => XYZ, across: number, up: numb
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return ready(soften(g, 1.3));
+  return ready(soften(g, 1.3), "round");
 }
 
 /** Moves every corner of a shape and smooths it again. */
@@ -251,12 +262,14 @@ export function moulded(geo: THREE.BufferGeometry, f: (x: number, y: number, z: 
   const g = geo.index ? geo.toNonIndexed() : geo;
   const p = g.getAttribute("position");
   for (let i = 0; i < p.count; i++) p.setXYZ(i, ...f(p.getX(i), p.getY(i), p.getZ(i)));
-  return ready(soften(g, 1.3));
+  return ready(soften(g, 1.3), formOf(geo));
 }
 
 /** Bent pipe through the given places. */
-export const pipe = (points: readonly XYZ[], r: number, along = 12, around = 9, closed = false) =>
-  ready(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, "catmullrom", 0.35), along, r, around, closed));
+export const pipe = (points: readonly XYZ[], r: number, along = 12, around = 9, closed = false) => {
+  const line = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)), closed, "catmullrom", 0.35);
+  return ready(new THREE.TubeGeometry(line, along, r, around, closed), { r, len: line.getLength() });
+};
 
 /**
  * Gives a loose set of triangles normals that run smoothly over every edge less sharp than `crease`, in radians.
@@ -317,11 +330,19 @@ export function soften(g: THREE.BufferGeometry, crease = 0.85): THREE.BufferGeom
 export const blend = ([low, mid, top]: readonly RGB[], lit: number): RGB =>
   lit < 0.1 ? mix(low, mid, Math.max(0, Math.min(1, (lit + 0.6) / 0.7))) : mix(mid, top, Math.min(1, (lit - 0.1) / 0.7));
 
-function shape({ geo, color, shade, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, matrix }: Part): THREE.BufferGeometry {
+/** @param guess  whether the colour tells what a part is made of */
+function shape({ geo, color, shade, at = [0, 0, 0], turn = [0, 0, 0], scale = 1, matrix, finish, lay }: Part, guess: boolean): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
   const s = typeof scale === "number" ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale);
   const m = matrix ?? new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), s);
+  const e = m.elements;
+  const size = matrix ? new THREE.Vector3().setFromMatrixScale(m) : s;
+  const form = formOf(geo);
+  const uv = typeof form === "object" ? g.getAttribute("uv").array : undefined;
+  const surface = surfaceOf(g, form, size, finish ?? (guess ? stuffOf(color) : "plain"), lay, e[12] * 3.1 + e[13] * 7.7 + e[14] * 5.3 + e[0], uv);
   for (const name of Object.keys(g.attributes)) if (name !== "position" && !(geo.userData.ready && name === "normal")) g.deleteAttribute(name);
+  g.setAttribute("lay", new THREE.BufferAttribute(surface.lay, 3));
+  g.setAttribute("worn", new THREE.BufferAttribute(surface.worn, 1));
   g.applyMatrix4(m);
   // Mirrored parts would show their inside.
   if (m.determinant() < 0) flip(g);
@@ -340,19 +361,23 @@ function shape({ geo, color, shade, at = [0, 0, 0], turn = [0, 0, 0], scale = 1,
     }
   } else {
     const tones: RGB[] = typeof color === "string" ? [rgb(color)] : color.map(rgb);
-    for (let i = 0; i < n.count; i++) out.set(tones.length === 1 ? tones[0] : blend(tones, n.getY(i)), i * 3);
+    if (tones.length === 1) for (let i = 0; i < out.length; i++) out[i] = tones[0][i % 3];
+    else for (let i = 0; i < n.count; i++) out.set(blend(tones, n.getY(i)), i * 3);
   }
+  const worn = g.getAttribute("worn").array;
+  for (let i = 0; i < worn.length; i++) if (worn[i] !== 1) for (let k = 0; k < 3; k++) out[i * 3 + k] *= worn[i];
+  g.deleteAttribute("worn");
   g.setAttribute("color", new THREE.BufferAttribute(out, 3));
   return g;
 }
 
 function flip(g: THREE.BufferGeometry): void {
-  for (const a of Object.values(g.attributes))
-    for (let i = 0; i < a.count; i += 3) {
-      const [x, y, z] = [a.getX(i), a.getY(i), a.getZ(i)];
-      a.setXYZ(i, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2));
-      a.setXYZ(i + 2, x, y, z);
-    }
+  for (const { array, itemSize, count } of Object.values(g.attributes) as THREE.BufferAttribute[])
+    for (let i = 0; i < count; i += 3)
+      for (let k = 0; k < itemSize; k++) {
+        const [a, b] = [i * itemSize + k, (i + 2) * itemSize + k];
+        [array[a], array[b]] = [array[b], array[a]];
+      }
 }
 
 /** Lets triangles share the corners that look the same, which leaves the graphics chip a third of the work. */
@@ -480,13 +505,13 @@ function occlude(g: THREE.BufferGeometry, reach: number): THREE.BufferGeometry {
 }
 
 /** Merges the parts into one geometry with vertex colours. `reach` turns on the shade of the ground, see `occlude`. */
-export const build = (parts: Part[], reach = 0): THREE.BufferGeometry => join(parts.map((p) => (reach > 0 ? occlude(shape(p), reach) : shape(p))));
+export const build = (parts: Part[], reach = 0): THREE.BufferGeometry => join(parts.map((p) => (reach > 0 ? occlude(shape(p, true), reach) : shape(p, true))));
 
-/** Same, with every part tied to one bone. */
-export function buildRig(parts: Part[]): THREE.BufferGeometry {
+/** Same, with every part tied to one bone. Clothes come in all colours, so a part has to say what it is made of unless it may be guessed. */
+export function buildRig(parts: Part[], guess = false): THREE.BufferGeometry {
   return join(
     parts.map((p) => {
-      const g = shape(p);
+      const g = shape(p, guess);
       const n = g.getAttribute("position").count;
       const index = new Uint8Array(n * 4);
       const weight = new Float32Array(n * 4);
@@ -514,7 +539,7 @@ export function lumpy(geo: THREE.BufferGeometry, amount: number, seed: number): 
     const f = 1 + amount * (Math.sin(x * 3.6 + a) * Math.cos(z * 3.1 + b) + 0.6 * Math.sin(y * 4.2 + c + x * 1.7));
     p.setXYZ(i, x * f, y * f, z * f);
   }
-  return ready(soften(geo.index ? geo.toNonIndexed() : geo, 3));
+  return ready(soften(geo.index ? geo.toNonIndexed() : geo, 3), "round");
 }
 
 const flatMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -522,18 +547,21 @@ const flatMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true })
 /**
  * Flat colour that keeps a little light of its own, so that shaded sides stay cheerful. At night the lamps shine on it.
  * @param snow  whether snow stays lying on it, as on anything that nobody moves
+ * @param finishes  what the things are made of that wear it, see finish.ts
  */
-export function brightMaterial(own = 0.2, snow = false): THREE.MeshLambertMaterial {
+export function brightMaterial(own = 0.2, snow = false, finishes: readonly Finish[] = []): THREE.MeshLambertMaterial {
   const mat = flatMaterial();
   mat.onBeforeCompile = (shader) => {
     litByLamps(shader);
+    // A number of its own, so that materials with more and with less of it get along with one program.
+    shader.uniforms.uShare = { value: own };
     if (snow) snowedIn(shader, "smoothstep(0.55, 0.9, objectNormal.y) * 0.85");
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <emissivemap_fragment>",
-      `totalEmissiveRadiance += vColor.rgb * (uOwn * ${own.toFixed(2)} + vLamp);`,
-    );
+    finished(shader, finishes);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uShare;")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * (uOwn * uShare + vLamp);");
   };
-  mat.customProgramCacheKey = () => `bright${own}${snow}`;
+  mat.customProgramCacheKey = () => `bright${snow}${finishes}`;
   return mat;
 }
 
