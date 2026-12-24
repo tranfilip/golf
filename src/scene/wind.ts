@@ -1,5 +1,6 @@
 /** One clock and one breeze for everything that moves by itself: leaves, grass, water and wings. */
 import * as THREE from "three";
+import { finished, GROWN } from "./finish";
 import { litByLamps, snowedIn } from "./skylight";
 
 export const breeze = { value: 0 };
@@ -38,8 +39,9 @@ export function treeMaterial(glass = false): THREE.MeshLambertMaterial {
     // The higher a branch, the less of the light of a lamp gets there.
     litByLamps(s, "(1.0 / (1.0 + 0.05 * transformed.y * transformed.y))");
     snowedIn(s, "smoothstep(0.12, 0.7, objectNormal.y) * 0.92");
+    finished(s, GROWN);
     // A little light of their own keeps the shaded side of a crown fresh.
-    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * (uOwn * 0.1 + vLamp);");
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * (uOwn * 0.1 + vLamp);");
     if (!glass) return;
     s.vertexShader = s.vertexShader.replace("#include <common>", "attribute float seen;\nvarying float vSeen;\n#include <common>").replace("#include <begin_vertex>", "vSeen = seen;\n#include <begin_vertex>");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "varying float vSeen;\n#include <common>").replace("#include <opaque_fragment>", "diffuseColor.a = vSeen;\n#include <opaque_fragment>");

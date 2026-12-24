@@ -81,9 +81,11 @@ class Woods {
     const throwing = new Int32Array(NAMES.length);
     trees.forEach((tree, i) => {
       const h = hash2(Math.round(tree.x * 3), Math.round(tree.y * 3));
-      const v = 0.9 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.2;
+      const v = 0.88 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.22;
+      // Some are a little more yellow, others a little more blue.
+      const warm = hash2(Math.round(tree.x), Math.round(tree.y), 7) - 0.5;
       this.place.set([tree.x, terrain.heightAt(tree.x, tree.y) - 0.05, -tree.y], i * 3);
-      this.tint.set([v * (0.95 + h * 0.12), v, v * (0.93 + h * 0.1)], i * 3);
+      this.tint.set([v * (0.99 + warm * 0.14), v, v * (0.98 - warm * 0.22)], i * 3);
       this.turn.set([Math.cos(h * 6.28) * tree.s, Math.sin(h * 6.28) * tree.s], i * 2);
       this.size[i] = tree.s;
       this.kind[i] = NAMES.indexOf(tree.look);

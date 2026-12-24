@@ -9,6 +9,7 @@ import type { Outfit } from "@/game/outfit";
 import type { CartState } from "@/game/trip";
 import { cartModels, HELM, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
+import { RIDE } from "./finish";
 import { brightMaterial, drawAlways } from "./shapes";
 import { pressAt, pressedShadow } from "./shadow";
 import { shared, sky } from "./skylight";
@@ -30,8 +31,9 @@ export function Cart({ state, floor, watched, outfit }: { state: CartState; floo
   const { bag, cart: paint } = outfit;
   const kit = useMemo(() => {
     const geos = cartModels({ bag, cart: paint });
-    const material = brightMaterial(0.12);
+    const material = brightMaterial(0.12, false, RIDE);
     const glassMaterial = new THREE.MeshBasicMaterial({ color: C.glass, transparent: true, opacity: PANE, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
+    gleaming(glassMaterial);
     const shadow = pressedShadow();
     const root = new THREE.Group();
     const body = new THREE.Group();
@@ -47,7 +49,7 @@ export function Cart({ state, floor, watched, outfit }: { state: CartState; floo
     const lights = new THREE.Mesh(geos.lights, lightMaterial);
     body.add(shell, helm, glass, lights);
     // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
-    const wheelMaterial = brightMaterial(0.12);
+    const wheelMaterial = brightMaterial(0.12, false, RIDE);
     const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
     drawAlways(wheels);
     const wheel = new THREE.Object3D();
@@ -57,9 +59,9 @@ export function Cart({ state, floor, watched, outfit }: { state: CartState; floo
     flat.renderOrder = 2;
     root.add(body, wheels, flat);
     // The same once more for a cart that is in the way: first only its depth, then its colour, so that one sees through all of it at once.
-    const deep = Object.assign(brightMaterial(0.12), { transparent: true, colorWrite: false });
-    const clear = Object.assign(brightMaterial(0.12), { transparent: true });
-    const [deepWheels, clearWheels] = [Object.assign(brightMaterial(0.12), { transparent: true, colorWrite: false }), Object.assign(brightMaterial(0.12), { transparent: true })];
+    const deep = Object.assign(brightMaterial(0.12, false, RIDE), { transparent: true, colorWrite: false });
+    const clear = Object.assign(brightMaterial(0.12, false, RIDE), { transparent: true });
+    const [deepWheels, clearWheels] = [Object.assign(brightMaterial(0.12, false, RIDE), { transparent: true, colorWrite: false }), Object.assign(brightMaterial(0.12, false, RIDE), { transparent: true })];
     const ghosts = [shell, helm, wheels].flatMap((part) =>
       [part === wheels ? deepWheels : deep, part === wheels ? clearWheels : clear].map((mat, i) => {
         let ghost: THREE.Mesh = new THREE.Mesh(part.geometry, mat);
@@ -167,6 +169,24 @@ export function Cart({ state, floor, watched, outfit }: { state: CartState; floo
   });
 
   return <primitive object={kit.root} />;
+}
+
+/** Two slanting gleams on the windscreen and a darker rim where it sits in its frame. */
+function gleaming(mat: THREE.MeshBasicMaterial): void {
+  mat.defines = { USE_UV: "" };
+  mat.customProgramCacheKey = () => "windscreen";
+  mat.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      float t = vUv.x * 0.7 - vUv.y;
+      float px = fwidth(t);
+      float gleam = smoothstep(-px, px, t + 0.2) * (1.0 - smoothstep(-px, px, t + 0.02)) + 0.6 * smoothstep(-px, px, t - 0.05) * (1.0 - smoothstep(-px, px, t - 0.1));
+      vec2 e = min(vUv, 1.0 - vUv);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0) * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), gleam * 0.8);
+      diffuseColor.a *= 1.0 + gleam * 0.7 + 0.8 * (1.0 - smoothstep(0.0, 0.035, min(e.x, e.y)));`,
+    );
+  };
 }
 
 /** A layer that no camera looks at. */

@@ -80,7 +80,7 @@ export class Bed {
 
   blade(angle: number, lean: number, h: number, w: number, foot: RGB, tip: RGB, r = 0.04): void {
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    this.tri([c * r - s * w, 0, s * r + c * w], [c * r + s * w, 0, s * r - c * w], [c * (r + lean), h, s * (r + lean)], foot, foot, tip);
+    this.tri([c * r - s * w, 0, s * r + c * w], [c * r + s * w, 0, s * r - c * w], [c * (r + lean), h, s * (r + lean)], shade(foot, 0.76), shade(foot, 0.76), tip);
   }
 
   /** Hands over what has been collected and starts again. */
@@ -114,21 +114,24 @@ export function grow(bed: Bed, p: Plant): void {
       for (let k = 0; k < 3; k++) {
         const [ox, oz] = [Math.cos(k * 2.1 + p.turn) * 0.24 * (k ? 1 : 0.2), Math.sin(k * 2.1 + p.turn) * 0.24 * (k ? 1 : 0.2)];
         const h = 0.26 + ((k * 7 + p.tone) % 3) * 0.06;
-        bed.tri([ox - 0.015, 0, oz], [ox + 0.015, 0, oz], [ox, h, oz], STEM);
-        // Five separate petals around a round middle.
+        // The stem comes out of the shade of the grass.
+        bed.tri([ox - 0.015, 0, oz], [ox + 0.015, 0, oz], [ox, h, oz], shade(STEM, 0.55), shade(STEM, 0.55), mix(STEM, TIP, 0.45));
+        // Five separate petals around a round middle, deep in colour at the heart and light at the tips.
         const r = 0.118;
-        const dark = shade(petal, 0.86);
+        const dark = mix(shade(petal, 0.66), HEAD, 0.1);
+        const tip = mix(petal, WHITE, 0.07);
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * 6.283 + k;
           const on = (turn: number, far: number, up: number) => [ox + Math.cos(a + turn) * r * far, h + up, oz + Math.sin(a + turn) * r * far];
           const heart = on(0, 0.12, 0.008);
           const rim = [on(0.52, 0.66, 0.034), on(0.3, 0.97, 0.036), on(-0.3, 0.97, 0.036), on(-0.52, 0.66, 0.034)];
-          for (let n = 0; n < 3; n++) bed.tri(heart, rim[n], rim[n + 1], dark, petal, petal);
+          for (let n = 0; n < 3; n++) bed.tri(heart, rim[n], rim[n + 1], dark, n ? tip : petal, n < 2 ? tip : petal);
         }
-        const q = 0.036;
-        for (let i = 0; i < 6; i++) {
-          const on = (n: number) => [ox + Math.cos(n * 0.785) * q, h + 0.034, oz + Math.sin(n * 0.785) * q];
-          bed.tri(on(0), on(i + 2), on(i + 1), p.tone === 1 ? HEAD : SUN);
+        const q = 0.038;
+        const [pollen, rim] = p.tone === 1 ? [mix(HEAD, SUN, 0.15), mix(HEAD, SUN, 0.6)] : [mix(SUN, WHITE, 0.3), mix(SUN, HEAD, 0.55)];
+        for (let i = 0; i < 8; i++) {
+          const on = (n: number) => [ox + Math.cos(n * 0.785) * q, h + 0.03, oz + Math.sin(n * 0.785) * q];
+          bed.tri([ox, h + 0.044, oz], on(i + 1), on(i), pollen, rim, rim);
         }
       }
       bed.blade(p.turn, 0.12, 0.17, 0.04, STEM, TIP);
@@ -139,7 +142,7 @@ export function grow(bed: Bed, p: Plant): void {
       for (let i = 0; i < 6; i++) bed.blade(i * 1.1 + p.turn, 0.12 + (i % 3) * 0.1, 1 + (i % 3) * 0.28, 0.035, shade(REED, 0.8), REED, 0.09);
       for (const [a, h] of [[0.6, 1.25], [3.4, 1.05]] as const) {
         const [x, z] = [Math.cos(a) * 0.1, Math.sin(a) * 0.1];
-        bed.tri([x - 0.012, 0, z], [x + 0.012, 0, z], [x, h + 0.26, z], REED);
+        bed.tri([x - 0.012, 0, z], [x + 0.012, 0, z], [x, h + 0.26, z], shade(REED, 0.6), shade(REED, 0.6), REED);
         for (const [ux, uz] of [[1, 0], [0, 1]]) {
           // A round cob, seen from the side.
           const rim = Array.from({ length: 10 }, (_, i) => {
@@ -147,7 +150,7 @@ export function grow(bed: Bed, p: Plant): void {
             const w = Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.6 * 0.042;
             return [x + ux * w, h - 0.02 + Math.sin(t) * 0.15, z + uz * w];
           });
-          for (let i = 1; i < 9; i++) bed.tri(rim[0], rim[i], rim[i + 1], HEAD);
+          for (let i = 1; i < 9; i++) bed.tri(rim[0], rim[i], rim[i + 1], mix(HEAD, SUN, 0.12), shade(HEAD, i < 5 ? 1.08 : 0.8), shade(HEAD, i < 4 ? 1.08 : 0.8));
         }
       }
       break;
@@ -155,14 +158,16 @@ export function grow(bed: Bed, p: Plant): void {
       const r = 0.42;
       for (let i = 0; i < 16; i++) {
         const [a, b] = [(i / 18) * 6.283, ((i + 1) / 18) * 6.283];
-        bed.tri([0, 0.05, 0], [Math.cos(b) * r, 0.05, Math.sin(b) * r], [Math.cos(a) * r, 0.05, Math.sin(a) * r], mix(PAD[0], PAD[1], 0.5 + 0.5 * Math.cos(i * 0.8)));
+        const pad = mix(PAD[0], PAD[1], 0.5 + 0.5 * Math.cos(i * 0.8));
+        // Veins run from the middle to the rim.
+        bed.tri([0, 0.05, 0], [Math.cos(b) * r, 0.05, Math.sin(b) * r], [Math.cos(a) * r, 0.05, Math.sin(a) * r], mix(pad, TIP, 0.5), shade(pad, i % 2 ? 0.8 : 1.04), shade(pad, i % 2 ? 1.04 : 0.8));
       }
       if (p.tone === 1)
         for (let i = 0; i < 6; i++) {
           const a = i * 1.047;
           const on = (turn: number, far: number, up: number) => [Math.cos(a + turn) * far, up, Math.sin(a + turn) * far];
           const rim = [on(-0.5, 0.13, 0.13), on(-0.22, 0.2, 0.21), on(0.22, 0.2, 0.21), on(0.5, 0.13, 0.13)];
-          for (let k = 0; k < 3; k++) bed.tri(on(0, 0.03, 0.06), rim[k], rim[k + 1], i % 2 ? WHITE : PETALS[2]);
+          for (let k = 0; k < 3; k++) bed.tri(on(0, 0.03, 0.06), rim[k], rim[k + 1], SUN, i % 2 ? WHITE : PETALS[2], i % 2 ? WHITE : mix(PETALS[2], WHITE, 0.4));
         }
       break;
     }
@@ -173,7 +178,7 @@ export function grow(bed: Bed, p: Plant): void {
       for (const [x, z, k] of [[0, 0, 1], [0.16, 0.1, 0.65]] as const) {
         for (const [ux, uz] of [[1, 0], [0, 1]]) {
           const w = 0.035 * k;
-          bed.tri([x - ux * w, 0, z - uz * w], [x + ux * w, 0, z + uz * w], [x, 0.24 * k, z], WHITE);
+          bed.tri([x - ux * w, 0, z - uz * w], [x + ux * w, 0, z + uz * w], [x, 0.24 * k, z], shade(WHITE, 0.7), shade(WHITE, 0.7), WHITE);
         }
         // A round cap, brighter at the top.
         const lit = mix(CAP, SUN, 0.25);

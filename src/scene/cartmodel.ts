@@ -1,10 +1,10 @@
 /** The golf cart: rounded body with wheel arches, seats, helm, roof on posts and a bag full of clubs. Front towards +x. */
 import * as THREE from "three";
 import { CLASSIC, DYES, type Dye, type Outfit } from "@/game/outfit";
-import { C } from "@/game/palette";
+import { C, mix, rgb } from "@/game/palette";
 import { coverParts, headParts, hoselParts, type Head } from "./clubheads";
 import { fromShelf } from "./packed";
-import { blob, build, chunk, gather, keeper, outlineOf, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
+import { blob, build, chunk, gather, keeper, madeOf, outlineOf, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;
 /** Outer radius of a tyre and the places of the wheels: forwards, to the right. */
@@ -17,6 +17,8 @@ const ARCH = 0.35;
 const BAG_AT = [-1.24, 0.2] as const;
 const SEAT = "#dd8d4a";
 const SEAT_DARK = "#b96c36";
+/** Outline of a cushion of the bench, seen from above. */
+const SEAM = [[0.263, 0], [0.255, 0.2], [0.2, 0.254], [0, 0.259], [-0.2, 0.254], [-0.255, 0.2], [-0.263, 0], [-0.255, -0.2], [-0.2, -0.254], [0, -0.259], [0.2, -0.254], [0.255, -0.2]] as const;
 
 /** Opening for a wheel, drawn from the front edge over the top to the back. */
 const arch = (s: THREE.Shape, x: number, floor: number) => {
@@ -61,21 +63,32 @@ function tail(): THREE.Shape {
 /** Bag with pockets and straps, bottom at the origin, a little inclined towards the cart. */
 function bagParts({ base, dark }: Dye): Part[] {
   const light = base === C.white ? C.teal : C.white;
-  return [
+  return madeOf("cloth", [
     { geo: turned([[0, 0], [0.135, 0], [0.15, 0.03], [0.15, 0.1], [0.142, 0.14], [0.148, 0.5], [0.158, 0.86]], 20), color: base },
-    { geo: turned([[0.15, 0], [0.158, 0.02], [0.158, 0.09], [0.15, 0.11]], 20), color: C.ink },
-    { geo: turned([[0.156, 0.8], [0.172, 0.82], [0.174, 0.89], [0.16, 0.905], [0.142, 0.9], [0.14, 0.86], [0, 0.86]], 20), color: light },
+    { geo: turned([[0.15, 0], [0.158, 0.02], [0.158, 0.09], [0.15, 0.11]], 20), color: C.ink, finish: "rubber" },
+    { geo: turned([[0.156, 0.8], [0.172, 0.82], [0.174, 0.89], [0.16, 0.905], [0.142, 0.9], [0.14, 0.86], [0, 0.86]], 20), color: light, finish: "leather" },
     // Dividers of the collar.
     { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, 0.03] },
     { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, -0.055] },
     // Pockets with zips.
     { geo: pillow(0.13, 0.34, 0.22, 0.58, 0.59, 16, 8), color: base, at: [-0.155, 0.3, 0] },
-    { geo: pipe([[-0.217, 0.38, -0.085], [-0.222, 0.4, 0], [-0.217, 0.38, 0.085]], 0.006, 8, 9), color: light },
+    { geo: pipe([[-0.217, 0.38, -0.085], [-0.222, 0.4, 0], [-0.217, 0.38, 0.085]], 0.006, 8, 9), color: C.metal, finish: "metal" },
+    { geo: chunk(0.008, 0.034, 0.014, 0.004), color: C.metalDark, finish: "metal", at: [-0.226, 0.372, 0.074] },
     { geo: pillow(0.09, 0.2, 0.18, 0.58, 0.59, 16, 8), color: dark, at: [-0.155, 0.6, 0] },
+    { geo: pipe([[-0.198, 0.645, -0.064], [-0.202, 0.652, 0], [-0.198, 0.645, 0.064]], 0.005, 6, 7), color: C.metal, finish: "metal" },
+    { geo: chunk(0.007, 0.03, 0.012, 0.003), color: C.metalDark, finish: "metal", at: [-0.205, 0.634, -0.054] },
     { geo: pillow(0.2, 0.36, 0.09, 0.58, 0.59, 16, 8), color: dark, at: [-0.02, 0.4, -0.15] },
+    { geo: pipe([[-0.09, 0.49, -0.191], [-0.02, 0.5, -0.196], [0.05, 0.49, -0.191]], 0.005, 6, 7), color: C.metal, finish: "metal" },
+    // Printed on the large pocket: a ball in a ring.
+    { geo: turned([[0.046, 0], [0.044, 0.004], [0, 0.005]], 20), color: light, finish: "plastic", at: [-0.2175, 0.27, 0], turn: [0, 0, HALF] },
+    { geo: turned([[0.032, 0], [0.03, 0.004], [0, 0.005]], 18), color: base === C.red ? C.yellow : C.red, finish: "plastic", at: [-0.2205, 0.27, 0], turn: [0, 0, HALF] },
+    { geo: turned([[0.015, 0], [0.013, 0.004], [0, 0.005]], 12), color: C.white, finish: "plastic", at: [-0.2235, 0.27, 0], turn: [0, 0, HALF] },
+    // Straps around the body with a buckle.
+    { geo: turned([[0.1465, 0.68], [0.1585, 0.684], [0.1595, 0.706], [0.15, 0.71]], 20), color: C.ink },
+    { geo: chunk(0.012, 0.034, 0.04, 0.005), color: C.metal, finish: "metal", at: [0.09, 0.695, 0.132], turn: [0, -0.6, 0] },
     { geo: pipe([[0.0, 0.78, 0.165], [-0.02, 0.62, 0.235], [-0.02, 0.4, 0.235], [0.0, 0.26, 0.15]], 0.014, 14, 9), color: C.ink },
     { geo: turned([[0.1505, 0.47], [0.156, 0.475], [0.156, 0.5], [0.151, 0.505]], 20), color: base === C.yellow ? C.red : C.yellow },
-  ];
+  ]);
 }
 
 /** The clubs in it. */
@@ -112,20 +125,30 @@ function paintedParts({ base }: Dye): Part[] {
   const both = (f: (s: number) => Part[]) => [1, -1].flatMap(f);
   // The white cart has a yellow roof and teal stripes. All others are of one colour with white on it.
   const [roof, stripe] = base === C.white ? [C.yellow, C.teal] : [base, C.white];
-  return [
+  const groove = mix(rgb(base), rgb(C.ink), 0.72);
+  /** Dark gap between two panels. */
+  const gap = (points: XYZ[], r = 0.0045): Part => ({ geo: pipe(points, r, points.length > 2 ? 14 : 2, 5), color: C.ink, finish: "plain", shade: () => groove });
+  return madeOf("lacquer", [
     { geo: plate(cowl(), 1.18, 0.1, 10, 4), color: base },
     { geo: plate(tail(), 1.18, 0.075, 10, 4), color: base },
     // Roof with a raised middle and a gutter around it.
-    { geo: pillow(2.06, 0.17, 1.36, 0.32, 0.78, 28, 12), color: roof, at: [-0.16, 2.17, 0] },
-    { geo: pillow(1.72, 0.13, 1.02, 0.32, 0.78, 28, 12), color: C.white, at: [-0.16, 2.215, 0] },
+    { geo: pillow(2.06, 0.17, 1.36, 0.32, 0.78, 28, 12), color: roof, finish: "canvas", at: [-0.16, 2.17, 0] },
+    { geo: pillow(1.72, 0.13, 1.02, 0.32, 0.78, 28, 12), color: C.white, finish: "canvas", at: [-0.16, 2.215, 0] },
+    // Lid of the bonnet.
+    ...both((s) => [gap([[0.5, 0.957, s * 0.33], [0.62, 0.96, s * 0.33], [0.82, 0.9, s * 0.33], [1.01, 0.851, s * 0.33], [1.1675, 0.785, s * 0.3], [1.287, 0.701, s * 0.26]])]),
+    gap([[0.5, 0.957, -0.33], [0.5, 0.957, 0.33]]), gap([[1.287, 0.701, -0.26], [1.287, 0.701, 0.26]]),
     ...both((s) => [
       { geo: chunk(0.5, 0.1, 0.1, 0.03), color: base, at: [0.19, 0.39, s * 0.52] },
       { geo: chunk(0.66, 0.05, 0.02, 0.01), color: stripe, at: [-0.5, 0.665, s * 0.571], turn: [0, 0, 0.012] },
       { geo: chunk(0.4, 0.05, 0.02, 0.01), color: stripe, at: [0.62, 0.74, s * 0.571], turn: [0, 0, -0.1] },
+      // Gaps between the panels at the sides and a flap for the charger.
+      gap([[0.84, 0.64, s * 0.59], [0.84, 0.78, s * 0.59]]), gap([[1.17, 0.46, s * 0.59], [1.25, 0.46, s * 0.59]]),
+      gap([[-0.25, 0.44, s * 0.59], [-0.25, 0.585, s * 0.59], [-0.1, 0.585, s * 0.59], [-0.1, 0.44, s * 0.59], [-0.25, 0.44, s * 0.59]]),
+      { geo: chunk(0.03, 0.012, 0.01, 0.003), color: C.metal, finish: "metal", at: [-0.125, 0.51, s * 0.592] },
     ]),
     // Badge on the bonnet.
     { geo: turned([[0.066, -0.02], [0.062, 0.006], [0, 0.012]], 20), color: base === C.red ? C.yellow : C.red, at: [1.12, 0.838, 0], turn: [0, 0, -0.42] },
-  ];
+  ]);
 }
 
 /** Everything else except the wheels and the helm. */
@@ -136,8 +159,8 @@ function frameParts(): Part[] {
     { geo: chunk(2.62, 0.2, 0.66, 0.04), color: C.ink, at: [-0.05, 0.34, 0] },
     { geo: chunk(0.7, 0.36, 0.62, 0.05), color: C.ink, at: [0.84, 0.48, 0] },
     { geo: chunk(0.7, 0.36, 0.62, 0.05), color: C.ink, at: [-0.78, 0.46, 0] },
-    { geo: chunk(0.62, 0.08, 1.04, 0.02), color: "#2b4a43", at: [0.18, 0.42, 0] },
-    ...[-0.02, 0.08, 0.18, 0.28].map((x): Part => ({ geo: chunk(0.03, 0.016, 0.9, 0.006), color: C.ink, at: [x, 0.463, 0] })),
+    { geo: chunk(0.62, 0.08, 1.04, 0.02), color: "#2b4a43", finish: "rubber", at: [0.18, 0.42, 0] },
+    ...[-0.02, 0.08, 0.18, 0.28].map((x): Part => ({ geo: chunk(0.03, 0.016, 0.9, 0.006), color: C.ink, finish: "rubber", at: [x, 0.463, 0] })),
     // Dashboard with shelves and a column for the helm.
     { geo: pillow(0.2, 0.17, 1.02, 0.36, 0.59, 28, 12), color: C.ink, at: [0.42, 0.9, 0] },
     { geo: chunk(0.05, 0.1, 0.3, 0.02), color: "#2b4a43", at: [0.325, 0.89, 0.24] },
@@ -145,14 +168,16 @@ function frameParts(): Part[] {
     { geo: chunk(0.05, 0.03, 0.1, 0.012), color: C.metal, at: [0.23, 0.468, -0.2], turn: [0, 0, 0.45] },
     { geo: chunk(0.05, 0.03, 0.07, 0.012), color: C.metalDark, at: [0.23, 0.468, -0.36], turn: [0, 0, 0.45] },
     // Bumpers.
-    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, at: [1.36, 0.4, 0] },
-    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, at: [-1.46, 0.41, 0] },
+    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, finish: "rubber", at: [1.36, 0.4, 0] },
+    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, finish: "rubber", at: [-1.46, 0.41, 0] },
     { geo: chunk(0.02, 0.09, 0.26, 0.01), color: C.yellow, at: [-1.525, 0.42, 0.3] },
     // Bench: two cushions, two backs and a rail behind them.
     ...both((s) => [
-      { geo: pillow(0.54, 0.17, 0.53, 0.43, 0.72, 28, 12), color: SEAT, at: [-0.33, 0.745, s * 0.268], turn: [0, 0, 0.05] },
-      { geo: pillow(0.15, 0.42, 0.53, 0.46, 0.65, 28, 12), color: SEAT, at: [-0.635, 1.06, s * 0.268], turn: [0, 0, 0.17] },
-      { geo: chunk(0.012, 0.05, 0.3, 0.005), color: SEAT_DARK, at: [-0.555, 1.13, s * 0.268], turn: [0, 0, 0.17] },
+      { geo: pillow(0.54, 0.17, 0.53, 0.43, 0.72, 28, 12), color: SEAT, finish: "padded", lay: ([x, , z]) => [z, x], at: [-0.33, 0.745, s * 0.268], turn: [0, 0, 0.05] },
+      // Welt around the cushion.
+      { geo: pipe(SEAM.map(([x, z]): XYZ => [x, 0, z]), 0.008, 32, 6, true), color: SEAT_DARK, finish: "leather", at: [-0.33, 0.752, s * 0.268], turn: [0, 0, 0.05] },
+      { geo: pillow(0.15, 0.42, 0.53, 0.46, 0.65, 28, 12), color: SEAT, finish: "padded", lay: ([, y, z]) => [z, y], at: [-0.635, 1.06, s * 0.268], turn: [0, 0, 0.17] },
+      { geo: chunk(0.012, 0.05, 0.3, 0.005), color: SEAT_DARK, finish: "leather", at: [-0.555, 1.13, s * 0.268], turn: [0, 0, 0.17] },
       // Arm rest.
       { geo: pipe([[-0.6, 0.76, s * 0.56], [-0.6, 0.98, s * 0.575], [-0.5, 1.02, s * 0.575], [-0.24, 1.0, s * 0.575], [-0.17, 0.9, s * 0.57], [-0.19, 0.7, s * 0.56]], 0.017, 22, 9), color: C.ink },
     ]),
@@ -215,17 +240,19 @@ function cartGlass(): THREE.BufferGeometry {
 /** Tyre with a tread, a rim with six holes, bolts and a cap. Turns around z. */
 function cartWheel(): THREE.BufferGeometry {
   const parts: Part[] = [
-    { geo: turned([[0.165, -0.085], [0.2, -0.098], [0.25, -0.092], [0.273, -0.07], [WHEEL, -0.045], [WHEEL, 0.045], [0.273, 0.07], [0.25, 0.092], [0.2, 0.098], [0.165, 0.085]], 36), color: C.ink, turn: [HALF, 0, 0] },
+    { geo: turned([[0.165, -0.085], [0.2, -0.098], [0.25, -0.092], [0.273, -0.07], [WHEEL, -0.045], [WHEEL, 0.045], [0.273, 0.07], [0.25, 0.092], [0.2, 0.098], [0.165, 0.085]], 36), color: C.ink, finish: "rubber", turn: [HALF, 0, 0],
+      // Rings on the walls, grooves around the tread.
+      lay: ([x, y, z]) => [Math.abs(Math.atan2(x, z)) * WHEEL, Math.hypot(x, z) + Math.abs(y)] },
   ];
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2;
-    parts.push({ geo: chunk(0.012, 0.022, 0.12, 0.004), color: "#2b4a43", at: [Math.cos(a) * WHEEL * 0.985, Math.sin(a) * WHEEL * 0.985, 0], turn: [0, 0, a] });
+    parts.push({ geo: chunk(0.012, 0.022, 0.12, 0.004), color: "#2b4a43", finish: "rubber", at: [Math.cos(a) * WHEEL * 0.985, Math.sin(a) * WHEEL * 0.985, 0], turn: [0, 0, a] });
   }
   for (const s of [1, -1]) {
     const face: XYZ = [s * HALF, 0, 0];
     parts.push(
-      { geo: turned([[0.172, 0.09], [0.166, 0.1], [0.155, 0.09], [0.146, 0.07], [0.06, 0.082], [0, 0.082]], 26), color: C.white, turn: face },
-      { geo: turned([[0.05, 0.08], [0.046, 0.104], [0.03, 0.112], [0, 0.114]], 16), color: C.yellow, turn: face },
+      { geo: turned([[0.172, 0.09], [0.166, 0.1], [0.155, 0.09], [0.146, 0.07], [0.06, 0.082], [0, 0.082]], 26), color: C.white, finish: "lacquer", turn: face },
+      { geo: turned([[0.05, 0.08], [0.046, 0.104], [0.03, 0.112], [0, 0.114]], 16), color: C.yellow, finish: "lacquer", turn: face },
     );
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -242,7 +269,7 @@ function cartWheel(): THREE.BufferGeometry {
 function steeringWheel(): THREE.BufferGeometry {
   const { r } = HELM;
   return build([
-    { geo: new THREE.TorusGeometry(r, 0.018, 10, 36), color: C.ink },
+    { geo: new THREE.TorusGeometry(r, 0.018, 10, 36), color: C.ink, finish: "leather" },
     ...[HALF, HALF + 2.2, HALF - 2.2].map((a): Part => ({ geo: chunk(r, 0.026, 0.014, 0.006), color: C.metalDark, at: [(Math.cos(a) * r) / 2, (Math.sin(a) * r) / 2, 0], turn: [0, 0, a] })),
     { geo: turned([[0.042, 0], [0.032, 0.02], [0, 0.024]], 14), color: C.red, turn: [HALF, 0, 0] },
   ]);

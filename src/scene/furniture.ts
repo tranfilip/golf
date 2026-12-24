@@ -7,26 +7,31 @@ import { hash2, lerp, ringCentroid } from "@/game/geom";
 import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { kindOf } from "./finish";
 import { at, houseAt } from "./lamps";
 import * as M from "./models";
 
 /** Place on the outline of a house with the way it looks, and how far around the house the colour of the wall has changed. */
 type Rim = { x: number; y: number; nx: number; ny: number; tone: number };
 
-/** Houses around the course: footprints from the map, simple walls and roofs, all corners and edges round. */
+/** Houses around the course: footprints from the map, simple walls and tiled roofs, all corners and edges round. */
 export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
   const walls: number[] = [];
-  type Corner = { p: readonly number[]; n: readonly number[]; c: RGB; w?: readonly number[] };
+  const lay: number[] = [];
+  /** `w` is the place on a wall with its length and height, `s` the one on its surface, see finish.ts. */
+  type Corner = { p: readonly number[]; n: readonly number[]; c: RGB; w?: readonly number[]; s?: readonly number[] };
   const none = [0, 0, 0, 0];
+  const bare = [0, 0, 0];
   const tri = (...corners: [Corner, Corner, Corner]) => {
-    for (const { p, n, c, w } of corners) {
+    for (const { p, n, c, w, s } of corners) {
       pos.push(...p);
       nor.push(...n);
       col.push(...c);
       walls.push(...(w ?? none));
+      lay.push(...(s ?? (w ? [w[0], w[1], kindOf.plaster] : bare)));
     }
   };
   const quad = (a: Corner, b: Corner, c: Corner, d: Corner) => {
@@ -65,6 +70,8 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
       const len = Math.max(1e-6, p.distanceTo(q));
       return { len, nx: (q.y - p.y) / len, ny: (p.x - q.x) / len, tone: 0.94 + (i % 2) * 0.08 };
     });
+    // One wall has a door, the longest of them.
+    const front = edges.reduce((best, e, i) => (e.len > edges[best].len ? i : best), 0);
     const cuts = edges.map((e) => Math.min(0.85, e.len * 0.32));
     const rims = contour.map((p, i): Rim[] => {
       const [before, after] = [edges[(i + n - 1) % n], edges[i]];
@@ -85,11 +92,12 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
     /** Corner `out` metres in front of the wall at a height, looking `up` and `level` out. */
     const at = (q: Rim, out: number, y: number, level: number, up: number, color: RGB, w?: number[]): Corner =>
       ({ p: [q.x + q.nx * out, y, -(q.y + q.ny * out)], n: [q.nx * level, up, -q.ny * level], c: color, w });
-    const strip = (p: Rim, q: Rim, wp: [number, number], wq: [number, number]) => {
+    const strip = (p: Rim, q: Rim, wp: [number, number], wq: [number, number], straight = false, door = false) => {
+      const tall = h + (door ? 100 : 0);
       const [a, b] = [shade(wall, p.tone), shade(wall, q.tone)];
       quad(
-        at(p, 0, base, 1, 0, a, [wp[0], -0.3, wp[1], h]), at(q, 0, base, 1, 0, b, [wq[0], -0.3, wq[1], h]),
-        at(q, 0, top, 1, 0, b, [wq[0], h, wq[1], h]), at(p, 0, top, 1, 0, a, [wp[0], h, wp[1], h]),
+        at(p, 0, base, 1, 0, a, [wp[0], -0.3, wp[1], tall]), at(q, 0, base, 1, 0, b, [wq[0], -0.3, wq[1], tall]),
+        at(q, 0, top, 1, 0, b, [wq[0], h, wq[1], tall]), at(p, 0, top, 1, 0, a, [wp[0], h, wp[1], tall]),
       );
       // Underside, front and round upper edge of the roof.
       const under = shade(trim, 0.7);
@@ -105,26 +113,33 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
         return [rise / l, run / l] as const;
       };
       const [sp, sq] = [slope(p), slope(q)];
-      const [cp, cq] = [shade(roof, p.tone), shade(roof, q.tone)];
+      // Tiles on the slopes, smooth ridges between them.
+      const [cp, cq] = [shade(roof, p.tone * (straight ? 1 : 1.1)), shade(roof, q.tone * (straight ? 1 : 1.1))];
+      const tiled = (o: Corner): Corner => {
+        if (!straight) return o;
+        const [x, y, z] = [o.p[0] - c[0], o.p[1] - lip, -o.p[2] - c[1]];
+        const out = (p.x - c[0]) * p.nx + (p.y - c[1]) * p.ny + over - 0.16 - (x * p.nx + z * p.ny);
+        return { ...o, s: [(z * p.nx - x * p.ny) * 0.78, Math.hypot(out, y) * 0.78, kindOf.tiles] };
+      };
       // The tip of the roof is a small dome.
       const near = (g: Rim, s: readonly [number, number], color: RGB): Corner => {
         const o = at(g, over - 0.16, lip, s[0], s[1], color);
         return { ...o, p: [lerp(peak[0], o.p[0], 0.08), lerp(peak[1], lip, 0.12), lerp(peak[2], o.p[2], 0.08)] };
       };
       const [np, nq] = [near(p, sp, cp), near(q, sq, cq)];
-      quad(at(p, over - 0.16, lip, ...sp, cp), at(q, over - 0.16, lip, ...sq, cq), nq, np);
+      quad(tiled(at(p, over - 0.16, lip, ...sp, cp)), tiled(at(q, over - 0.16, lip, ...sq, cq)), tiled(nq), tiled(np));
       tri(np, nq, { p: [peak[0], lerp(peak[1], lip, 0.07), peak[2]], n: [0, 1, 0], c: mix(cp, cq, 0.5) });
     };
     rims.forEach((rim, i) => {
       for (let k = 0; k < bends; k++) strip(rim[k], rim[k + 1], [0, 1], [1, 1]);
       const [from, to, { len }] = [rim[bends], rims[(i + 1) % n][0], edges[i]];
       const [s, e] = [Math.min(cuts[(i + n - 1) % n], cuts[i]), Math.min(cuts[i], cuts[(i + 1) % n])];
-      strip(from, to, [s, len], [len - e, len]);
+      strip(from, to, [s, len], [len - e, len], true, i === front && len > 3);
     });
     if (!pointed) {
       const lid = rims.flat().map((q) => new THREE.Vector2(q.x + q.nx * (over - 0.16), q.y + q.ny * (over - 0.16)));
       for (const face of THREE.ShapeUtils.triangulateShape(lid, [])) {
-        const [u, v, w] = face.map((q): Corner => ({ p: [lid[q].x, top + thick, -lid[q].y], n: [0, 1, 0], c: roof }));
+        const [u, v, w] = face.map((q): Corner => ({ p: [lid[q].x, top + thick, -lid[q].y], n: [0, 1, 0], c: roof, s: [lid[q].x, lid[q].y, kindOf.plaster] }));
         if ((v.p[0] - u.p[0]) * (w.p[2] - u.p[2]) - (v.p[2] - u.p[2]) * (w.p[0] - u.p[0]) < 0) tri(u, v, w);
         else tri(u, w, v);
       }
@@ -136,6 +151,7 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   g.setAttribute("wall", new THREE.Float32BufferAttribute(walls, 4));
+  g.setAttribute("lay", new THREE.Float32BufferAttribute(lay, 3));
   return g;
 }
 

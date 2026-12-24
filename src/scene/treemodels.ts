@@ -1,10 +1,11 @@
 /** Models of all trees and bushes, in several levels of detail. How much room each of them takes is written down in game/woods.ts. */
 import * as THREE from "three";
 import { hash2 } from "@/game/geom";
-import { C, mix, rgb } from "@/game/palette";
+import { C, mix, rgb, type RGB } from "@/game/palette";
 import type { LookName } from "@/game/woods";
+import type { Finish } from "./finish";
 import { fromShelf } from "./packed";
-import { blob, build, lumpy, spun, turned, type Part, type XYZ } from "./shapes";
+import { blob, build, dice, lumpy, spun, turned, type Part, type XYZ } from "./shapes";
 
 export type Level = 0 | 1 | 2 | 3;
 export const LEVELS = [0, 1, 2, 3] as const;
@@ -14,40 +15,60 @@ const ease = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
+/**
+ * From afar the patterns of finish.ts cannot be seen any more. Models for the distance do without them, which also saves
+ * corners, and take over their mean tone, so that nobody sees a tree change.
+ */
+const FAR: Partial<Record<Finish, RGB>> = { leaf: [0.98, 1.02, 0.89], needle: [0.97, 0.98, 0.93], bark: [0.9, 0.89, 0.89], birch: [0.96, 0.95, 0.92] };
+const grown = (d: Level, finish: Finish): { finish: Finish; tone: RGB } => (d < 2 ? { finish, tone: [1, 1, 1] } : { finish: "plain", tone: FAR[finish]! });
+const times = (a: RGB, b: RGB): RGB => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
 /** One storey of a conifer: a skirt with a thick round rim, lighter along the edge where the light catches it. */
 const tier = (r: number, h: number, y: number, tones: Tones, turn: number) => (d: Level): Part => {
-  const [low, mid, top] = tones.map(rgb);
+  const { finish, tone } = grown(d, "needle");
+  const [low, mid, top] = tones.map((c) => times(rgb(c), tone));
   return {
     geo: d === 0
       ? turned([[0, h * 0.2], [r * 0.8, 0], [r, h * 0.06], [r * 0.9, h * 0.2], [r * 0.42, h * 0.62], [r * 0.1, h * 0.96], [0, h]], 18)
       : d === 1
         ? spun([[0, h * 0.2], [r * 0.84, 0], [r, h * 0.07], [r * 0.9, h * 0.2], [r * 0.4, h * 0.62], [0, h]], 11)
         : spun([[0, h * 0.15], [r * 0.95, 0.04 * h], [r * 0.45, h * 0.58], [0, h]], d === 2 ? 8 : 6),
-    color: tones[1],
+    color: tones[1], finish,
     shade: ([, py], [, ny]) => mix(mix(top, mid, ease(y + h * 0.1, y + h * 0.36, py)), low, ease(-0.02, 0.5, -ny)),
     at: [0, y, 0], turn: [(turn % 0.9) * 0.05, turn, (0.4 - (turn % 0.7)) * 0.07],
   };
 };
-/** Round crown with a flat underside, dark below and light on top. */
-const crown = (r: number, at: XYZ, tones: Tones, seed: number, tall = 1) => (d: Level): Part => {
+/** One ball of leaves. The others of its tree take light away where they touch it. */
+type Ball = { r: number; tall: number; at: XYZ };
+const shadeOf = (others: readonly Ball[], [x, y, z]: XYZ): number =>
+  others.reduce((left, { r, tall, at }) => {
+    const gap = (Math.hypot((x - at[0]) / r, (y - at[1]) / (r * tall), (z - at[2]) / r) - 1) * r;
+    // Whatever lies below the middle of the other one gets the most of it.
+    return left * (1 - (y < at[1] ? 0.4 : 0.24) * (1 - ease(0, 0.55, gap)));
+  }, 1);
+/** Round crown with a flat underside, dark below and light on top. No two balls of a tree have quite the same green. */
+const crown = (r: number, at: XYZ, tones: Tones, seed: number, tall = 1): Piece => Object.assign((d: Level, others: readonly Ball[] = []): Part => {
   const geo = blob(d === 0 ? (r > 1.2 ? 3 : 2) : d === 3 ? 0 : 1);
   const p = geo.getAttribute("position");
   for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.45) p.setY(i, -0.45 + (p.getY(i) + 0.45) * 0.35);
-  const [low, mid, top] = tones.map(rgb);
+  const [warm, light] = [dice(seed * 7.1) - 0.5, 0.95 + 0.1 * dice(seed * 3.3)];
+  const { finish, tone } = grown(d, "leaf");
+  const [low, mid, top] = tones.map((c) => times(rgb(c), tone)).map((c, i): RGB => [c[0] * light * (1 + warm * 0.16), c[1] * light, c[2] * light * (1 - warm * 0.2)].map((v) => v * (i ? 1 : 0.92)) as RGB);
   return {
-    geo: lumpy(geo, 0.07, seed), color: tones[1], at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
-    shade: ([, y], [, ny]) => {
-      const lit = ((y - at[1]) / (r * tall)) * 0.55 + ny * 0.6;
-      return lit > 0.1 ? mix(mid, top, ease(0.14, 0.72, lit)) : mix(low, mid, ease(-0.5, 0.05, lit));
+    geo: lumpy(geo, 0.07, seed), color: tones[1], finish, at, scale: [r, r * tall, r], turn: [0, seed * 1.7, 0],
+    shade: (p, [, ny]) => {
+      const lit = ((p[1] - at[1]) / (r * tall)) * 0.55 + ny * 0.6;
+      const f = shadeOf(others, p);
+      return (lit > 0.1 ? mix(mid, top, ease(0.14, 0.72, lit)) : mix(low, mid, ease(-0.5, 0.05, lit))).map((v) => v * f) as RGB;
     },
   };
-};
+}, { ball: { r, tall, at } });
 /** Trunk that gets wider at the root. It has to reach well into the crown, whose underside is flat. */
 const trunk = (r: number, h: number, color: string, at: XYZ = [0, 0, 0], turn: XYZ = [0, 0, 0]) => (d: Level): Part => {
+  const { finish, tone } = grown(d, color === C.birchBark ? "birch" : "bark");
   const points = turn[2] || turn[0] ? ([[r, 0], [r * 0.68, h]] as const) : ([[r * 1.6, 0], [r * 1.12, 0.42], [r * 0.9, h * 0.5], [r * 0.72, h]] as const);
   return {
     geo: (d === 0 ? turned(points, 14) : spun(d > 1 ? [points[0], points[points.length - 1]] : points, d === 1 ? 8 : 5)).translate(0, -h / 2, 0),
-    color, at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
+    color, finish, shade: d < 2 ? undefined : () => times(rgb(color), tone), at: [at[0], at[1] + h / 2 - 0.3, at[2]], turn,
   };
 };
 const dots = (n: number, r: number, y: number, tall: number, size: number, colors: readonly string[], d: Level): Part[] =>
@@ -56,12 +77,12 @@ const dots = (n: number, r: number, y: number, tall: number, size: number, color
     const v = 0.15 + 0.75 * hash2(i, 5, 3);
     const flat = Math.sqrt(1 - v * v);
     return {
-      geo: blob(d === 0 ? 1 : 0), scale: size, color: colors[i % colors.length],
+      geo: blob(d === 0 ? 1 : 0), scale: size, color: colors[i % colors.length], finish: "plain",
       at: [Math.cos(a) * r * flat, y + r * tall * v, Math.sin(a) * r * flat] as XYZ,
     };
   });
 
-type Piece = (d: Level) => Part;
+type Piece = ((d: Level, others?: readonly Ball[]) => Part) & { ball?: Ball };
 /** `near` is the whole tree, `far` the few pieces that make up its shape from a distance. */
 type Look = { near: Piece[]; far: Piece[]; dots?: (d: Level) => Part[] };
 const S = C.spruce;
@@ -130,7 +151,7 @@ const LOOKS: Record<LookName, Look> = {
     near: [
       trunk(0.2, 5, C.birchBark),
       ...[1.0, 1.75, 2.35, 3.1].map((y, i): Piece => (d) => ({
-        geo: new THREE.CylinderGeometry(0.184 - i * 0.008, 0.192 - i * 0.008, 0.13 + (i % 2) * 0.08, d ? 8 : 14, 1, true), color: C.ink, at: [0, y, 0],
+        geo: new THREE.CylinderGeometry(0.184 - i * 0.008, 0.192 - i * 0.008, 0.13 + (i % 2) * 0.08, d ? 8 : 14, 1, true), color: C.ink, finish: "plain", at: [0, y, 0],
       })),
       crown(1.5, [0, 5.4, 0], C.birch, 4, 1.3), crown(1.1, [0.55, 7.1, 0.2], C.birch, 5, 1.25), crown(0.9, [-0.6, 6.4, -0.3], C.birch, 6, 1.2),
     ],
@@ -151,5 +172,7 @@ const LOOKS: Record<LookName, Look> = {
 export const modelOf = (name: LookName, level: Level): THREE.BufferGeometry =>
   fromShelf(`${name}${level}`, () => {
     const look = LOOKS[name];
-    return build([...(level < 2 ? look.near : look.far).map((piece) => piece(level)), ...(level < 2 ? (look.dots?.(level) ?? []) : [])]);
+    const pieces = level < 2 ? look.near : look.far;
+    const balls = pieces.flatMap((p) => p.ball ?? []);
+    return build([...pieces.map((p) => p(level, balls.filter((b) => b !== p.ball))), ...(level < 2 ? (look.dots?.(level) ?? []) : [])]);
   });

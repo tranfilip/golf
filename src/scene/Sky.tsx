@@ -13,7 +13,7 @@ import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
-import { bulbs, CART_LAMPS, halos, haloSpots, lightMap } from "./lamps";
+import { bulbs, CART_LAMPS, halos, haloSpots, lanternGlass, lightMap } from "./lamps";
 import { blob, build } from "./shapes";
 import { SUN } from "./shadow";
 import { advance, moonAt, plenty, shared, SHOWER, sightOf, sky } from "./skylight";
@@ -323,7 +323,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     const spots = haloSpots(decor, terrain);
     const geo = bulbs(world, terrain, decor);
     const mat = new THREE.MeshBasicMaterial({ color: "#ffcf73", transparent: true });
-    return { spots, halos: halos(spots), mat, bulbs: geo && new THREE.Mesh(geo, mat), map: null as THREE.DataTexture | null };
+    return { spots, halos: halos(spots), mat, bulbs: geo && new THREE.Mesh(geo, mat), glass: lanternGlass(decor, terrain), map: null as THREE.DataTexture | null };
   }, [world, terrain, decor]);
   useEffect(
     () => () => {
@@ -331,6 +331,8 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       night.halos.material.dispose();
       night.bulbs?.geometry.dispose();
       night.mat.dispose();
+      night.glass?.geometry.dispose();
+      night.glass?.material.dispose();
       night.map?.dispose();
       if (shared.uGlow.value === night.map) shared.uGlow.value = null;
       night.map = null;
@@ -488,6 +490,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       <primitive object={kit.rings} />
       <primitive object={night.halos} />
       {night.bulbs && <primitive object={night.bulbs} />}
+      {night.glass && <primitive object={night.glass} />}
     </>
   );
 }

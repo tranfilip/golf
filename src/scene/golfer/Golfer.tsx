@@ -8,6 +8,7 @@ import { nowSeconds } from "@/game/live";
 import type { Outfit } from "@/game/outfit";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
+import { WEAR } from "../finish";
 import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { dressed } from "./body";
@@ -29,7 +30,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props)
   const { body } = outfit;
   const rig = useMemo(() => {
     const geometry = ownCopy(dressed(outfit));
-    const material = brightMaterial(0.12);
+    const material = brightMaterial(0.12, false, WEAR);
     const shadow = pressedShadow();
     const root = new THREE.Group();
     const bones = BONES.map(() => new THREE.Bone());

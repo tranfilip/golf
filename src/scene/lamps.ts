@@ -1,6 +1,7 @@
 /**
  * Everything that is lit at night. None of it is a light for the graphics chip: the ground gets a map of where the light
- * falls, bulbs and windows are bright meshes and every bulb has a soft halo. All together three draw calls.
+ * falls, bulbs and windows are bright meshes and every bulb has a soft halo. All together three draw calls, and one more
+ * for the glass of the lanterns, which can be seen through by day.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -8,7 +9,7 @@ import type { Decor } from "@/game/decor";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { CLUBHOUSE_PANES } from "./models";
-import { chunk, turned } from "./shapes";
+import { brightMaterial, build, chunk, turned } from "./shapes";
 import { shared, sky } from "./skylight";
 
 /** Turns a model around and puts it on its place on the course. */
@@ -85,6 +86,20 @@ export function bulbs(world: HoleWorld, terrain: Terrain, decor: Decor): THREE.B
         pieces.push(half.applyMatrix4(house));
       }
   return pieces.length ? mergeGeometries(pieces) : null;
+}
+
+/** The glass of all lanterns in one piece. */
+export function lanternGlass(decor: Decor, terrain: Terrain): THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> | null {
+  const places = lanternsOf(decor, terrain);
+  if (!places.length) return null;
+  const pane = build([{
+    geo: turned([[0.1, -0.29], [0.125, -0.24], [0.125, -0.035]], 18), color: "#fff0c0", finish: "glass", at: [0.62, 2.24, 0],
+    lay: ([x, y, z]) => [Math.abs(Math.atan2(x, z)) * 0.42, y * 3 + 0.45],
+  }]);
+  const mesh = new THREE.Mesh(mergeGeometries(places.map((m) => pane.clone().applyMatrix4(m)))!, Object.assign(brightMaterial(0.3, false, ["glass"]), { transparent: true, opacity: 0.42, depthWrite: false }));
+  mesh.renderOrder = 3;
+  mesh.matrixAutoUpdate = false;
+  return mesh;
 }
 
 /** Places of the halos: x, height, −y and size of each. The last two belong to the cart, it moves them itself. */
