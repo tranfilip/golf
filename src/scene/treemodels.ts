@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { hash2 } from "@/game/geom";
 import { C, mix, rgb } from "@/game/palette";
 import type { LookName } from "@/game/woods";
+import { fromShelf } from "./packed";
 import { blob, build, lumpy, spun, turned, type Part, type XYZ } from "./shapes";
 
 export type Level = 0 | 1 | 2 | 3;
@@ -146,16 +147,9 @@ const LOOKS: Record<LookName, Look> = {
   },
 };
 
-/** Models are the same for every hole and take a while to build, so they stay. Their copies on the graphics chip do not, see `Trees`. */
-const models = new Map<string, THREE.BufferGeometry>();
-export function modelOf(name: LookName, level: Level): THREE.BufferGeometry {
-  const key = `${name}${level}`;
-  let geo = models.get(key);
-  if (!geo) {
+/** Their copies on the graphics chip do not stay from hole to hole, see `Trees`. */
+export const modelOf = (name: LookName, level: Level): THREE.BufferGeometry =>
+  fromShelf(`${name}${level}`, () => {
     const look = LOOKS[name];
-    geo = build([...(level < 2 ? look.near : look.far).map((piece) => piece(level)), ...(level < 2 ? (look.dots?.(level) ?? []) : [])]);
-    models.set(key, geo);
-  }
-  return geo;
-}
-
+    return build([...(level < 2 ? look.near : look.far).map((piece) => piece(level)), ...(level < 2 ? (look.dots?.(level) ?? []) : [])]);
+  });

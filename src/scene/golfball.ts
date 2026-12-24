@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { smoothstep } from "@/game/geom";
 import { C } from "@/game/palette";
+import { mapFromShelf } from "./packed";
 
 const W = 512;
 const H = 256;
@@ -23,9 +24,10 @@ function centres(): THREE.Vector3[] {
   return [...seen.values()];
 }
 
-function paint(): { normal: THREE.DataTexture; color: THREE.DataTexture } {
-  const normal = new Uint8Array(W * H * 4);
-  const color = new Uint8Array(W * H * 4);
+/** Both maps one after the other: first the normals, then the colours. */
+export function skin(): Uint8Array<ArrayBuffer> {
+  const both = new Uint8Array(W * H * 8);
+  const [normal, color] = [both.subarray(0, W * H * 4), both.subarray(W * H * 4)];
   const dimples = centres();
   const [ink, red] = [C.ink, C.red].map((c) => new THREE.Color(c).convertLinearToSRGB().toArray().map((v) => v * 255));
   const dir = new THREE.Vector3();
@@ -42,19 +44,24 @@ function paint(): { normal: THREE.DataTexture; color: THREE.DataTexture } {
         if (d > best) [best, near] = [d, c];
       }
       const off = Math.acos(Math.min(1, best)) / DIMPLE;
-      // Inside a hollow the surface leans towards its middle.
-      const lean = off < 1 ? DEPTH * off * smoothstep((1 - off) / 0.12) : 0;
-      away.copy(dir).addScaledVector(near, -best).normalize();
-      const n = dir.clone().addScaledVector(away, -lean).normalize();
-      normal.set([n.x, n.y, n.z].map((v) => Math.round((v * 0.5 + 0.5) * 255)), i);
-      normal[i + 3] = 255;
-
       const line = Math.abs(dir.y) < 0.05 && dir.x > 0.35;
       const dot = Math.acos(Math.min(1, -dir.x)) < 0.2;
       const tone = off < 1 ? 232 : 255;
-      color.set(line ? ink : dot ? red : [tone, tone, tone], i);
-      color[i + 3] = 255;
+      // Inside a hollow the surface leans towards its middle.
+      const lean = off < 1 ? DEPTH * off * smoothstep((1 - off) / 0.12) : 0;
+      away.copy(dir).addScaledVector(near, -best).normalize();
+      const { x, y, z } = dir.addScaledVector(away, -lean).normalize();
+      normal[i] = Math.round((x * 0.5 + 0.5) * 255);
+      normal[i + 1] = Math.round((y * 0.5 + 0.5) * 255);
+      normal[i + 2] = Math.round((z * 0.5 + 0.5) * 255);
+      for (let k = 0; k < 3; k++) color[i + k] = line ? ink[k] : dot ? red[k] : tone;
+      normal[i + 3] = color[i + 3] = 255;
     }
+  return both;
+}
+
+function textures(): { normal: THREE.DataTexture; color: THREE.DataTexture } {
+  const both = mapFromShelf("ball", skin);
   const texture = (data: Uint8Array<ArrayBuffer>) => {
     const t = new THREE.DataTexture(data, W, H, THREE.RGBAFormat);
     t.wrapS = THREE.RepeatWrapping;
@@ -65,16 +72,16 @@ function paint(): { normal: THREE.DataTexture; color: THREE.DataTexture } {
     t.needsUpdate = true;
     return t;
   };
-  const maps = { normal: texture(normal), color: texture(color) };
+  const maps = { normal: texture(both.subarray(0, W * H * 4)), color: texture(both.subarray(W * H * 4)) };
   maps.color.colorSpace = THREE.SRGBColorSpace;
   return maps;
 }
 
-let maps: ReturnType<typeof paint> | null = null;
+let maps: ReturnType<typeof textures> | null = null;
 
 /** Shape and material of a ball with a radius of 1. The textures are shared and stay for the whole visit. */
 export function golfBall(): { geometry: THREE.BufferGeometry; material: THREE.MeshPhongMaterial } {
-  maps ??= paint();
+  maps ??= textures();
   return {
     geometry: new THREE.SphereGeometry(1, 40, 28),
     material: new THREE.MeshPhongMaterial({

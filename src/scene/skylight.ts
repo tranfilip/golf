@@ -62,6 +62,8 @@ export const sky = {
   shade: 1,
   /** The time of the day whose shadows lie on the ground. */
   facing: "day" as Daytime,
+  /** False while the sun is on its way to another place. */
+  still: true,
   /** Goes up whenever the sun has moved and the shadows have to be drawn again. */
   drawn: 0,
   strength: LOOKS.day.strength, soft: LOOKS.day.soft, haze: 0,
@@ -344,7 +346,8 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
     if (SUN.distanceToSquared(AIM) < 4e-4) SUN.copy(AIM);
   }
   if (at) fade = 1;
-  if (SUN.equals(AIM) && (at || sky.facing !== time)) {
+  sky.still = SUN.equals(AIM);
+  if (sky.still && (at || sky.facing !== time)) {
     sky.facing = time;
     sky.drawn++;
   }

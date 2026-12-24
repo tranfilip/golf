@@ -7,6 +7,7 @@ import { clamp, long, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
+import { fromShelf } from "../packed";
 import { brightMaterial, outlineOf } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { BONES, golferGeometry } from "./body";
@@ -19,7 +20,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** The golfer. Reads his state every frame and glides from pose to pose. */
 export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartState; floor(x: number, y: number): number }) {
   const rig = useMemo(() => {
-    const geometry = golferGeometry();
+    const geometry = fromShelf("golfer", golferGeometry);
     const material = brightMaterial(0.12);
     const shadow = pressedShadow();
     const root = new THREE.Group();

@@ -19,6 +19,9 @@ export type Solid = {
   to: number;
 };
 
+/** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
+export const BRIDGE_RAMP = 1.7;
+
 export const disc = (x: number, y: number, r: number, to: number, from = 0): Solid => ({ x, y, reach: r, core: [x, y], r, from, to });
 
 /**
@@ -51,7 +54,7 @@ export function gapTo(s: Solid, x: number, y: number): number {
 }
 
 /** Closest distance between a straight line and a point. */
-function lineToPoint(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
+export function lineToPoint(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
   const [dx, dy] = [bx - ax, by - ay];
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;

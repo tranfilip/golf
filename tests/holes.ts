@@ -41,7 +41,8 @@ export function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: 
   const sandy = [start, final].some((p) => world.distanceTo("bunker", ...p) < 0.5);
   const last = { g: [golfer.x, golfer.y] as Vec2, c: [cart.x, cart.y] as Vec2, part: 0 };
   for (let t = 0.05; t <= trip.total + 0.05; t += 0.05) {
-    const { part, index } = playTrip(trip, Math.min(t, trip.total), golfer, cart);
+    const index = playTrip(trip, Math.min(t, trip.total), golfer, cart);
+    const part = trip.parts[index];
     const g: Vec2 = [golfer.x, golfer.y];
     const c: Vec2 = [cart.x, cart.y];
     if (index === last.part || !part.cut) {

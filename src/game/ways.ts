@@ -7,13 +7,10 @@
 import { pierSolid } from "./footprints.ts";
 import { dist, distToSegment, lerp, long, type Vec2 } from "./geom.ts";
 import { snap } from "./route.ts";
-import { gapTo, gapToLine, type Solid } from "./solids.ts";
+import { BRIDGE_RAMP, gapTo, gapToLine, type Solid } from "./solids.ts";
 import { Surf } from "./surface.ts";
 import type { Bridge, HoleWorld } from "./world.ts";
-import { BRIDGE_RAMP } from "./world.ts";
 
-/** Half length and half width of the cart. */
-export const HULL: Vec2 = [1.56, 0.76];
 /** Middle of the cart to everything solid: then it may even turn on the spot. */
 const CART_ROOM = 1.76;
 /** Middle of the cart to water, sand, greens and tees, so that no wheel gets there. */
@@ -346,6 +343,10 @@ export class Ways {
 
   /** Closest place of a region to any other place, at least `apart` metres away from `off`. */
   nearest(region: number, p: Vec2, off?: Vec2, apart = 0): Vec2 | null {
+    return this.world.memo.ask(`near ${region} ${p} ${off} ${apart}`, () => this.findNearest(region, p, off, apart));
+  }
+
+  private findNearest(region: number, p: Vec2, off: Vec2 | undefined, apart: number): Vec2 | null {
     let found = -1;
     let d = Infinity;
     for (let k = 0; k < this.w * this.h; k++) {
@@ -373,6 +374,10 @@ export class Ways {
 
   /** Way for the cart, along paths where that is not a long detour. Null when nothing leads there. */
   drive(from: Vec2, to: Vec2): Vec2[] | null {
+    return this.world.memo.ask(`drive ${from} ${to}`, () => this.findDrive(from, to));
+  }
+
+  private findDrive(from: Vec2, to: Vec2): Vec2[] | null {
     const { w, h, net } = this;
     if (this.clear(from, to) && dist(from, to) < 6) return [from, to];
     const n = w * h;
@@ -451,6 +456,10 @@ export class Ways {
    * @param others things that are not part of the hole: the cart and the flag
    */
   walk(from: Vec2, to: Vec2, others: readonly Solid[] = []): Vec2[][] {
+    return this.world.memo.ask(`walk ${from} ${to} ${others.map((s) => s.core)}`, () => this.findWalk(from, to, others));
+  }
+
+  private findWalk(from: Vec2, to: Vec2, others: readonly Solid[]): Vec2[][] {
     const { world } = this;
     // Whoever already stands closer to something than usual may stay as close as that.
     const near = new Map<Solid, number>();

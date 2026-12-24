@@ -12,7 +12,8 @@ import { bridgeSolid, buildingSolid, furniture, houseSolid, railings, thingAt, v
 import { jetties, type Pier } from "./jetty.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
-import { gapBetween, slab, Solids, type Solid } from "./solids.ts";
+import { Memo } from "./memo.ts";
+import { BRIDGE_RAMP, gapBetween, slab, Solids, type Solid } from "./solids.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { CALM, type Grounds, type Wind } from "./weather.ts";
 import { Ways, type WaysData } from "./ways.ts";
@@ -34,8 +35,6 @@ export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number; look: LookName };
 /** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
 export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
-/** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
-export const BRIDGE_RAMP = 1.7;
 /** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only. */
 type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean };
 /** Part of a shape next to a tile. No edges means that the whole tile lies inside. */
@@ -96,6 +95,8 @@ export class HoleWorld {
   private readonly walls = new Solids();
   /** Everything low enough to run into. Grows when the furniture comes, see `furnish`. */
   readonly solids = new Solids();
+  /** All of it but the trees: what the camera must not go through. */
+  readonly things: Solid[] = [];
   /** Set by the round that is being played. */
   wind: Wind = CALM;
   /** What the ball meets on the ground, wet grass is slower. */
@@ -110,6 +111,8 @@ export class HoleWorld {
   private readonly treeGrid = new Map<number, Tree[]>();
   private readonly decks: Deck[] = [];
   private net: Ways | null = null;
+  /** Ways and places that have been looked for on this hole, some of them by a worker. */
+  readonly memo = new Memo();
 
   readonly course: CourseData;
   readonly hole: HoleData;
@@ -185,7 +188,8 @@ export class HoleWorld {
       const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
       this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true });
     }
-    this.solids.add(...this.walls.all, ...this.bridges.flatMap(railings));
+    this.things.push(...this.walls.all, ...this.bridges.flatMap(railings));
+    this.solids.add(...this.things);
     for (const t of [...this.trees, ...this.far]) if (this.inside(t.x, t.y)) this.solids.add(...treeSolids(t.look, t.x, t.y, t.s).filter((s) => s.from < HEADROOM));
   }
 
@@ -195,8 +199,9 @@ export class HoleWorld {
    */
   furnish(decor: Decor | null, ready?: WaysData): this {
     if (decor) {
-      for (const { kind, at } of furniture(decor)) this.solids.add(thingAt(kind, at));
-      this.solids.add(...decor.viaducts.map(viaductSolid));
+      const more = [...furniture(decor).map(({ kind, at }) => thingAt(kind, at)), ...decor.viaducts.map(viaductSolid)];
+      this.solids.add(...more);
+      this.things.push(...more);
     }
     const net = (this.net = new Ways(this, ready));
     if (ready) return this;
@@ -347,6 +352,10 @@ export class HoleWorld {
    * @param from where the cart is now. It can only be left where it can get to from there.
    */
   parkNear(p: Vec2, yaw: number, from?: Vec2): Vec2 {
+    return this.net ? this.memo.ask(`park ${p} ${yaw} ${from}`, () => this.findParking(p, yaw, from)) : this.findParking(p, yaw, from);
+  }
+
+  private findParking(p: Vec2, yaw: number, from?: Vec2): Vec2 {
     const region = from && this.net ? this.net.regionOf(from) : 0;
     let best: Vec2 | null = null;
     let price = Infinity;
@@ -653,6 +662,10 @@ export class HoleWorld {
    * then it is put down on the nearest place with the same kind of ground, never closer to the hole.
    */
   relief(ball: Vec2): Vec2 {
+    return this.memo.ask(`relief ${ball}`, () => this.findRelief(ball));
+  }
+
+  private findRelief(ball: Vec2): Vec2 {
     if (this.playable(...ball)) return ball;
     const { pin } = this.hole;
     const kind = this.surfaceAt(...ball);

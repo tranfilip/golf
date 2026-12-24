@@ -10,6 +10,7 @@
  */
 import * as THREE from "three";
 import { clamp, hash2, smoothstep } from "@/game/geom";
+import { mapFromShelf } from "./packed";
 
 const N = 256;
 
@@ -85,10 +86,8 @@ function level(from: Float32Array, to: Uint8Array, slot: number): void {
   for (let i = 0; i < from.length; i++) to[i * 4 + slot] = Math.round(255 * clamp(0.5 + ((from[i] - mean) / spread) * 0.2, 0, 1));
 }
 
-let made: THREE.DataTexture | null = null;
-/** The one map that all materials share. It is never thrown away, the next hole needs it again. */
-export function grain(): THREE.DataTexture {
-  if (made) return made;
+/** Works out the four kinds of noise, which takes a tenth of a second. */
+export function noises(): Uint8Array<ArrayBuffer> {
   const [soft, clump, fine, blade] = [0, 1, 2, 3].map(() => new Float32Array(N * N));
   for (const [cells, strength] of [[4, 1], [8, 0.55], [16, 0.32], [32, 0.18]]) clouds(soft, cells, strength, 200 + cells);
   clumps(clump, 26, 211);
@@ -96,7 +95,14 @@ export function grain(): THREE.DataTexture {
   strokes(blade, 5200, 213);
   const data = new Uint8Array(N * N * 4);
   [soft, clump, fine, blade].forEach((from, slot) => level(from, data, slot));
-  made = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  return data;
+}
+
+let made: THREE.DataTexture | null = null;
+/** The one map that all materials share. It is never thrown away, the next hole needs it again. */
+export function grain(): THREE.DataTexture {
+  if (made) return made;
+  made = new THREE.DataTexture(mapFromShelf("noises", noises), N, N, THREE.RGBAFormat);
   made.wrapS = made.wrapT = THREE.RepeatWrapping;
   made.magFilter = THREE.LinearFilter;
   made.minFilter = THREE.LinearMipmapNearestFilter;

@@ -9,11 +9,11 @@ import { live, nowSeconds } from "@/game/live";
 import { BALL_RADIUS } from "@/game/physics";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
-import { courseUrl, prepare, type Place } from "@/game/prepare";
+import { courseUrl, prepare, stockUp, type Place } from "@/game/prepare";
 import { stance, type CartState, type GolferState } from "@/game/trip";
 import { Cart } from "./Cart";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
-import { Scenery, Stage } from "./GameCanvas";
+import { Scenery, Stage, WarmUp } from "./GameCanvas";
 import { golfBall } from "./golfball";
 import { flyTee, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
@@ -118,7 +118,7 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
     slide(camera, size, room.current.x, room.current.y);
     live.camera = { x: cx, y: cy, z: cz };
     live.focus = { x, y, z };
-    if (++frames.current === 3) onReady();
+    frames.current++;
   }, -1);
 
   return (
@@ -128,6 +128,7 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
       <Cart state={kit.cart} floor={terrain.floorAt} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
       <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
+      <WarmUp world={world} onShown={onReady} />
     </>
   );
 }
@@ -138,12 +139,13 @@ export function Backdrop({ paused, onReady }: { paused: boolean; onReady(): void
   useEffect(() => {
     let gone = false;
     void (async () => {
+      void stockUp();
       const res = await fetch(courseUrl(PLACE.course));
       if (!res.ok) return;
       const course = (await res.json()) as CourseData;
       if (gone) return;
       const made = await prepare(course, PLACE.hole - 1);
-      if (!gone) setPlace(made);
+      if (!gone) setPlace(made());
     })().catch(() => {});
     return () => void (gone = true);
   }, []);

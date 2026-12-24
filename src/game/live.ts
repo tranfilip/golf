@@ -1,5 +1,5 @@
 /** Values that change every frame. They stay out of React state on purpose. */
-import type { BallSim, Fate, Launch } from "./physics";
+import type { BallSim, Fate, Launch, Preview } from "./physics";
 import type { Vec2 } from "./geom";
 import { powerAt, swayAt, type Rhythm } from "./stroke";
 import type { CartState, GolferState, Trip } from "./trip";
@@ -14,6 +14,13 @@ export const live = {
   fate: null as Fate | null,
   /** Time when the last swing began. */
   swungAt: 0,
+  /** Direction the player aims to. It changes with every move of the finger, so nothing of it goes through React. */
+  yaw: 0,
+  /** Way of the ball for the current club and direction, and whether they have changed since it was worked out. */
+  guide: null as Preview | null,
+  stale: false,
+  /** Time when the player began to turn this shot, null before that. */
+  turnedAt: null as number | null,
   /** Direction of the last shot, the camera follows it. */
   heading: 0,
   /** Moment when the line begins to swing, later the moment when the gauge begins to fill. May lie in the future. */
@@ -29,7 +36,7 @@ export const live = {
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   landing: null as Vec2 | null,
-  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null },
+  labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null, /** Writes how far the ball flies. */ carry: null as (() => void) | null },
   golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 } as GolferState,
   cart: { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 } as CartState,
   trip: null as Trip | null,
@@ -63,8 +70,12 @@ export function nowSeconds(): number {
   return (latest = t < latest - 1 ? t : Math.max(latest, t));
 }
 
-/** Stops the clock and lets it go on from the same moment. */
-export function holdClock(on: boolean): void {
+const holders = new Set<string>();
+/** Stops the clock and lets it go on from the same moment. It stands still for as long as anybody holds it. */
+export function holdClock(hold: boolean, who: "pause" | "hole" = "pause"): void {
+  if (hold) holders.add(who);
+  else holders.delete(who);
+  const on = holders.size > 0;
   if (on === (held !== null)) return;
   if (on) return void (held = nowSeconds());
   lost = pictureTime() - held!;

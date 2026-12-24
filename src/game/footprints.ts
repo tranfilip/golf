@@ -2,8 +2,8 @@
 import type { Decor, Plant, Spot } from "./decor.ts";
 import type { House } from "./clubhouse.ts";
 import type { Pier } from "./jetty.ts";
-import { block, disc, slab, type Solid } from "./solids.ts";
-import { BRIDGE_RAMP, type Bridge } from "./world.ts";
+import { block, BRIDGE_RAMP, disc, slab, type Solid } from "./solids.ts";
+import type { Bridge } from "./world.ts";
 
 /** A round thing of size 1: radius and height. `deep` is how far it reaches down into the water. */
 type Round = { r: number; to: number; deep?: number };

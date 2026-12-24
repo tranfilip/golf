@@ -1,0 +1,57 @@
+/** Models as plain arrays, so that they can be built in a worker and sent over. */
+import * as THREE from "three";
+
+type Numbers = Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array;
+export type Model = { data: { name: string; array: Numbers; size: number; normalized: boolean }[]; index: Uint16Array | Uint32Array | null; ball: [number, number, number, number]; large?: number };
+
+export function modelIn(g: THREE.BufferGeometry): Model {
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const { center, radius } = g.boundingSphere!;
+  const corners = g.getAttribute("position").count;
+  const index = g.index?.array;
+  return {
+    data: Object.entries(g.attributes).map(([name, a]) => ({ name, array: a.array as Numbers, size: a.itemSize, normalized: a.normalized })),
+    index: !index ? null : corners < 65536 ? Uint16Array.from(index) : Uint32Array.from(index),
+    ball: [center.x, center.y, center.z, radius],
+    large: g.userData.large,
+  };
+}
+
+export function modelOut({ data, index, ball, large }: Model): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  for (const { name, array, size, normalized } of data) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
+  if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]), ball[3]);
+  if (large !== undefined) g.userData.large = large;
+  return g;
+}
+
+// ---- things that are the same on every hole -------------------------------------------------
+
+/** They take a while to make and stay for the whole visit. Whoever throws one away only frees its copy on the graphics chip. */
+const models = new Map<string, THREE.BufferGeometry>();
+const maps = new Map<string, Uint8Array<ArrayBuffer>>();
+/** What the worker sends over, see stock.ts. */
+export type Stock = { models: [string, Model][]; maps: [string, Uint8Array<ArrayBuffer>][] };
+
+/** Takes a model from the shelf, or makes it if it is not there yet. */
+export function fromShelf(name: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = models.get(name);
+  if (!g) models.set(name, (g = make()));
+  return g;
+}
+export function mapFromShelf(name: string, make: () => Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  let m = maps.get(name);
+  if (!m) maps.set(name, (m = make()));
+  return m;
+}
+export function emptyShelf(): Stock {
+  const all: Stock = { models: [...models].map(([name, g]) => [name, modelIn(g)]), maps: [...maps] };
+  models.clear();
+  maps.clear();
+  return all;
+}
+export function fillShelf(stock: Stock): void {
+  for (const [name, m] of stock.models) if (!models.has(name)) models.set(name, modelOut(m));
+  for (const [name, m] of stock.maps) if (!maps.has(name)) maps.set(name, m);
+}

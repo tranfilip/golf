@@ -60,10 +60,13 @@ const GRIPS: Record<ClubKind, Grip> = { wood: "driver", iron: "iron", wedge: "we
 export const gripOf = (id: ClubId): Grip => GRIPS[clubById(id).kind];
 
 /** Right-handed player: stands to the left of the line and looks across it. */
-export function stance(ball: Vec2, yaw: number, club: ClubId): { x: number; y: number; face: number } {
+export function stance<T extends { x: number; y: number; face: number }>(ball: Vec2, yaw: number, club: ClubId, out: T = { x: 0, y: 0, face: 0 } as T): T {
   const { far, ahead } = STANCE[gripOf(club)];
   const face = yaw - Math.PI / 2;
-  return { x: ball[0] - Math.cos(face) * far - Math.cos(yaw) * ahead, y: ball[1] - Math.sin(face) * far - Math.sin(yaw) * ahead, face };
+  out.x = ball[0] - Math.cos(face) * far - Math.cos(yaw) * ahead;
+  out.y = ball[1] - Math.sin(face) * far - Math.sin(yaw) * ahead;
+  out.face = face;
+  return out;
 }
 
 /** Which way the camera looks during a part of the trip. */
@@ -86,21 +89,23 @@ const DRAW = 1.05;
 const STOW = 0.85;
 
 const turn = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-export function onCart(c: { x: number; y: number; yaw: number }, p: Vec2): Vec2 {
-  return [c.x + Math.cos(c.yaw) * p[0] - Math.sin(c.yaw) * p[1], c.y + Math.sin(c.yaw) * p[0] + Math.cos(c.yaw) * p[1]];
-}
+export const onCart = (c: { x: number; y: number; yaw: number }, p: Vec2): Vec2 => [placeX(c, p[0], p[1]), placeY(c, p[0], p[1])];
+const placeX = (c: { x: number; yaw: number }, f: number, l: number) => c.x + Math.cos(c.yaw) * f - Math.sin(c.yaw) * l;
+const placeY = (c: { y: number; yaw: number }, f: number, l: number) => c.y + Math.sin(c.yaw) * f + Math.cos(c.yaw) * l;
 
 /**
  * Way from the ground next to the cart to the seat. One foot goes up, the body follows and turns, then he sits down.
  * Place in the frame of the cart, turn of the feet against the cart and height of the feet for `q` from 0 to 1.
  */
-export function boarding(q: number): { f: number; l: number; face: number; up: number } {
+export function boarding(q: number, out: Boarding = { f: 0, l: 0, face: 0, up: 0 }): Boarding {
   const e = smoothstep((q - 0.14) / 0.62);
-  return {
-    f: lerp(DOOR[0], SEAT[0], e), l: lerp(DOOR[1], SEAT[1], e),
-    face: (-Math.PI / 2) * (1 - smoothstep((q - 0.34) / 0.5)), up: FLOOR * smoothstep((q - 0.26) / 0.3),
-  };
+  out.f = lerp(DOOR[0], SEAT[0], e);
+  out.l = lerp(DOOR[1], SEAT[1], e);
+  out.face = (-Math.PI / 2) * (1 - smoothstep((q - 0.34) / 0.5));
+  out.up = FLOOR * smoothstep((q - 0.26) / 0.3);
+  return out;
 }
+export type Boarding = { f: number; l: number; face: number; up: number };
 
 /** Where to stand at the bag and which way to look there. */
 function atBag(c: CartState): { place: Vec2; look: number } {
@@ -135,6 +140,17 @@ function cutTo(track: Track, length: number): Vec2[] {
   return out;
 }
 
+const spot: Vec2 = [0, 0];
+const step: Boarding = { f: 0, l: 0, face: 0, up: 0 };
+function act(g: GolferState, what: Act, t: number, speed: number, up: number, board: number, armed = g.armed): void {
+  g.act = what;
+  g.t = t;
+  g.speed = speed;
+  g.up = up;
+  g.board = board;
+  g.armed = armed;
+}
+
 function stroll(track: Track, startFace: number, endFace: number | null, armed: boolean, shot: Shot, cut: boolean): Part {
   const pace = 2.2 + Math.min(3.2, track.length * 0.14);
   const dur = Math.max(0.35, track.length / pace);
@@ -145,21 +161,24 @@ function stroll(track: Track, startFace: number, endFace: number | null, armed: 
       // Constant pace with a short run-in and run-out.
       const s = (k < ease ? (k * k) / (2 * ease) : k > 1 - ease ? 1 - ease - ((1 - k) * (1 - k)) / (2 * ease) + 0 : k - ease / 2) / (1 - ease);
       const m = clamp(s, 0, 1) * track.length;
-      [g.x, g.y] = track.at(m);
+      track.at(m, spot);
+      g.x = spot[0];
+      g.y = spot[1];
       const way = track.length > 0.05 ? track.heading(m) : startFace;
       const left = track.length - m;
       g.face = turn(startFace, way, smoothstep(t / 0.28));
       if (endFace !== null) g.face = turn(g.face, endFace, smoothstep(1 - left / Math.min(1.1, track.length * 0.6 + 0.01)));
-      Object.assign(g, { act: "walk", t: m, speed: pace, armed, up: 0, board: 0 });
+      act(g, "walk", m, pace, 0, 0, armed);
     },
   };
 }
 
-function stand(act: Act, dur: number, shot: Shot, change: Partial<GolferState>, cut = false): Part {
+function stand(what: Act, dur: number, shot: Shot, change: Partial<GolferState>, cut = false): Part {
   return {
-    act, dur, shot, cut,
+    act: what, dur, shot, cut,
     run(_, t, g) {
-      Object.assign(g, { speed: 0, up: 0, board: 0 }, change, { act, t });
+      Object.assign(g, change);
+      act(g, what, t, 0, 0, 0, change.armed);
     },
   };
 }
@@ -172,34 +191,33 @@ function drive(track: Track, a: number, b: number, from: "stop" | "roll", to: "s
   const cruise = Math.max(0, len / top - ramps / 2);
   const dur = cruise + ramps;
   const v = cruise > 0 ? top : len / Math.max(0.01, ramps / 2);
-  const place = (t: number): [number, number] => {
-    let s = 0;
-    let rest = t;
-    if (from === "stop") {
-      const q = Math.min(rest, RAMP);
-      s += (v * q * q) / (2 * RAMP);
-      rest -= q;
-      if (rest <= 0) return [s, (v * q) / RAMP];
-    }
-    const c = Math.min(rest, cruise);
-    s += v * c;
-    rest -= c;
-    if (rest <= 0 || to === "roll") return [s, v];
-    return [s + v * rest - (v * rest * rest) / (2 * RAMP), Math.max(0, v * (1 - rest / RAMP))];
+  const slow = from === "stop" ? RAMP : 0;
+  /** Metres after `t` seconds. */
+  const way = (t: number): number => {
+    const q = Math.min(t, slow);
+    const c = Math.min(t - q, cruise);
+    const e = to === "roll" ? 0 : Math.max(0, t - q - c);
+    return (v * q * q) / (2 * RAMP) + v * c + v * e - (v * e * e) / (2 * RAMP);
   };
+  const speedAt = (t: number): number => (t < slow ? (v * t) / RAMP : t <= slow + cruise || to === "roll" ? v : Math.max(0, v * (1 - (t - slow - cruise) / RAMP)));
   return {
     act: "drive", dur, shot, cut,
     run(_, t, g, c) {
-      const [s, speed] = place(Math.min(t, dur));
-      const at = a + Math.min(len, s);
-      [c.x, c.y] = track.at(at);
-      const way = track.heading(at, 1.3);
-      c.yaw = turn(startYaw, way, from === "stop" ? smoothstep(at / 3.2) : 1);
-      c.steer = Math.atan2(Math.sin(track.heading(at + 2, 1.3) - way), Math.cos(track.heading(at + 2, 1.3) - way));
-      c.speed = speed;
+      const now = Math.min(t, dur);
+      const at = a + Math.min(len, way(now));
+      track.at(at, spot);
+      c.x = spot[0];
+      c.y = spot[1];
+      const ahead = track.heading(at, 1.3);
+      const bend = track.heading(at + 2, 1.3) - ahead;
+      c.yaw = turn(startYaw, ahead, from === "stop" ? smoothstep(at / 3.2) : 1);
+      c.steer = Math.atan2(Math.sin(bend), Math.cos(bend));
+      c.speed = speedAt(now);
       c.roll = at;
-      [g.x, g.y] = onCart(c, SEAT);
-      Object.assign(g, { face: c.yaw, act: "ride", t, speed, up: FLOOR, board: 1, armed: false });
+      g.x = placeX(c, SEAT[0], SEAT[1]);
+      g.y = placeY(c, SEAT[0], SEAT[1]);
+      g.face = c.yaw;
+      act(g, "ride", t, c.speed, FLOOR, 1, false);
     },
   };
 }
@@ -209,10 +227,13 @@ function climb(cart: CartState, into: boolean, shot: Shot): Part {
     act: "climb", dur: into ? 1.05 : 0.95, shot,
     run(k, t, g, c) {
       const q = into ? k : 1 - k;
-      const { f, l, face, up } = boarding(q);
-      [g.x, g.y] = onCart(cart, [f, l]);
-      Object.assign(c, cart, { speed: 0 });
-      Object.assign(g, { face: cart.yaw + face, act: "climb", t, speed: 0, armed: false, up, board: q });
+      const { f, l, face, up } = boarding(q, step);
+      g.x = placeX(cart, f, l);
+      g.y = placeY(cart, f, l);
+      g.face = cart.yaw + face;
+      Object.assign(c, cart);
+      c.speed = 0;
+      act(g, "climb", t, 0, up, q, false);
     },
   };
 }
@@ -235,6 +256,14 @@ export const parkFor = (world: HoleWorld, ball: Vec2, yaw: number, cart: Vec2): 
   const byGreen = dist(ball, world.hole.pin) < (k === Surf.Green || k === Surf.Fringe ? 60 : 24);
   return byGreen && dist(ball, world.parking.green) > 4.5 ? world.parking.green : world.parkNear(ball, yaw, cart);
 };
+
+/** Where the golfer celebrates. After a chip from far away that still happens at the flag. */
+export function atFlag(world: HoleWorld, g: { x: number; y: number }, heading: number): { x: number; y: number } {
+  const [px, py] = world.hole.pin;
+  if (dist([g.x, g.y], [px, py]) <= 5) return { x: g.x, y: g.y };
+  const a = heading + Math.PI - 0.5;
+  return { x: px + Math.cos(a) * 2.6, y: py + Math.sin(a) * 2.6 };
+}
 
 function finish(parts: Part[], golfer: GolferState, cart: CartState, usesCart: boolean): Trip {
   const end = { golfer: { ...golfer }, cart: { ...cart } };
@@ -366,8 +395,8 @@ export function planDeparture(world: HoleWorld, golfer: GolferState, parked: Car
   return finish(parts, golfer, cart, true);
 }
 
-/** Writes the state at time t into the golfer and the cart and returns the running part. */
-export function playTrip(trip: Trip, t: number, g: GolferState, c: CartState): { part: Part; index: number } {
+/** Writes the state at time t into the golfer and the cart and returns which part is running. */
+export function playTrip(trip: Trip, t: number, g: GolferState, c: CartState): number {
   let rest = t;
   let index = 0;
   while (index < trip.parts.length - 1 && rest >= trip.parts[index].dur) rest -= trip.parts[index++].dur;
@@ -375,7 +404,7 @@ export function playTrip(trip: Trip, t: number, g: GolferState, c: CartState): {
   rest = clamp(rest, 0, part.dur);
   part.run(part.dur > 0 ? rest / part.dur : 1, rest, g, c);
   if (part.act !== "drive") c.speed = 0;
-  return { part, index };
+  return index;
 }
 
 export function endTrip(trip: Trip, g: GolferState, c: CartState): void {

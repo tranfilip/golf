@@ -40,7 +40,8 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const lengths = useRef<number[]>([]);
 
   useFrame(({ clock }) => {
-    const { phase, guide: still, overview, look } = useGame.getState();
+    const { phase, overview, look } = useGame.getState();
+    const still = live.guide;
     const show = isAiming(phase) && !!still && !live.still;
     const guide = show && phase === "line" ? look(swayNow()) : still;
     if (guide && phase === "line" && live.landing) live.landing = guide.land;

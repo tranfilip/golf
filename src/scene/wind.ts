@@ -14,9 +14,13 @@ const SWAY = /* glsl */ `
     ) * gust;
   }`;
 
-/** Instanced crowns bend more the higher they are, trunks hardly move. */
-export function treeMaterial(): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+/**
+ * Instanced crowns bend more the higher they are, trunks hardly move.
+ * @param glass  for trees one can see through, `seen` tells how much is left of each
+ */
+export function treeMaterial(glass = false): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: glass });
+  mat.customProgramCacheKey = () => (glass ? "glass tree" : "tree");
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = breeze;
     s.vertexShader = s.vertexShader
@@ -36,6 +40,9 @@ export function treeMaterial(): THREE.MeshLambertMaterial {
     snowedIn(s, "smoothstep(0.12, 0.7, objectNormal.y) * 0.92");
     // A little light of their own keeps the shaded side of a crown fresh.
     s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * (uOwn * 0.1 + vLamp);");
+    if (!glass) return;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "attribute float seen;\nvarying float vSeen;\n#include <common>").replace("#include <begin_vertex>", "vSeen = seen;\n#include <begin_vertex>");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "varying float vSeen;\n#include <common>").replace("#include <opaque_fragment>", "diffuseColor.a = vSeen;\n#include <opaque_fragment>");
   };
   return mat;
 }

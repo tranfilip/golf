@@ -2,8 +2,14 @@
  * Getting a hole ready takes the better part of a second, on a phone several. That happens in a worker,
  * so the picture never stands still meanwhile. Where no worker can run, the hole is made on the spot.
  */
+import type { Model, Stock } from "@/scene/packed";
+import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
-import { pack, unpack, type Order, type Packed, type Place, type Reply } from "./packing.ts";
+import type { Daytime } from "./daylight.ts";
+import type { Stroke } from "./foresight.ts";
+import type { Answers } from "./memo.ts";
+import { pack, unpack, type Job, type Order, type Packed, type Place, type Reply } from "./packing.ts";
+import type { HoleWorld } from "./world.ts";
 
 export type { Place };
 
@@ -13,46 +19,74 @@ const PATIENCE = 20_000;
 let worker: Worker | null = null;
 let broken = false;
 let last = 0;
-const waiting = new Map<number, (packed: Packed | null) => void>();
+const waiting = new Map<number, (done: unknown) => void>();
 
 function giveUp(): void {
   broken = true;
   worker?.terminate();
   worker = null;
-  for (const done of waiting.values()) done(null);
+  for (const done of waiting.values()) done(undefined);
   waiting.clear();
 }
 
-function ask(url: string, n: number): Promise<Packed | null> {
-  if (broken || typeof Worker === "undefined") return Promise.resolve(null);
+/** Undefined when the worker could not do it. */
+function ask<T>(job: Job): Promise<T | undefined> {
+  if (broken || typeof Worker === "undefined") return Promise.resolve(undefined);
   try {
     if (!worker) {
       worker = new Worker(new URL("./prepare.worker.ts", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-        waiting.get(data.id)?.(data.packed ?? null);
+        waiting.get(data.id)?.(data.done);
         waiting.delete(data.id);
       };
       worker.onerror = giveUp;
     }
     const id = ++last;
-    worker.postMessage({ id, url, n } satisfies Order);
+    worker.postMessage({ id, ...job } satisfies Order);
     return new Promise((done) => {
       const late = setTimeout(giveUp, PATIENCE);
-      waiting.set(id, (packed) => {
+      waiting.set(id, (answer) => {
         clearTimeout(late);
-        done(packed);
+        done(answer as T | undefined);
       });
     });
   } catch {
     giveUp();
-    return Promise.resolve(null);
+    return Promise.resolve(undefined);
   }
 }
 
 export const courseUrl = (id: string) => `/courses/${id}.json`;
+/** Which hole a question is about. The worker loads the course itself. */
+const hole = (course: CourseData, n: number) => ({ url: new URL(courseUrl(course.id), location.href).href, n });
+const holeOf = ({ course, hole: own }: HoleWorld) => hole(course, course.holes.indexOf(own));
 
-/** Hole `n` of a course, counted from 0. */
-export async function prepare(course: CourseData, n: number): Promise<Place> {
-  const packed = await ask(new URL(courseUrl(course.id), location.href).href, n);
-  return unpack(course, n, packed ?? pack(course, n));
+let stock: Promise<void> | null = null;
+/** Golfer, cart, trees, ball and noise. Better asked for before the course is there, the worker has nothing else to do yet. */
+export function stockUp(): Promise<void> {
+  return (stock ??= ask<Stock>({ job: "stock" }).then(async (made) => {
+    if (made) (await import("@/scene/packed")).fillShelf(made);
+  }));
 }
+
+/**
+ * Hole `n` of a course, counted from 0. The shadows are made for the given time of the day.
+ * Putting it together takes a moment too, so that is left to whoever knows when nobody is looking.
+ */
+export async function prepare(course: CourseData, n: number, time: Daytime = "day"): Promise<() => Place> {
+  await stockUp();
+  const made = await ask<{ packed: Packed; models: SceneModels }>({ job: "hole", time, ...hole(course, n) });
+  const packed = made?.packed ?? pack(course, n);
+  const models = made?.models ?? (await import("@/scene/scenemodels")).modelsOf(unpack(course, n, packed), time);
+  let place: Place | null = null;
+  return () => (place ??= { ...unpack(course, n, packed), models });
+}
+
+/** Lets the worker find the ways that will be needed after a stroke. */
+export async function lookAhead(world: HoleWorld, stroke: Stroke): Promise<void> {
+  const answers = await ask<Answers>({ job: "stroke", stroke, ...holeOf(world) });
+  if (answers) world.memo.learn(answers);
+}
+
+/** Shadows of the small things on a hole for another place of the sun. */
+export const newShadows = (world: HoleWorld, sun: number[]) => ask<Model[]>({ job: "shadows", sun, ...holeOf(world) });

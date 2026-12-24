@@ -3,20 +3,20 @@ import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
 import { clubById, clubChoice, isPutter, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
-import { DAYLIGHT, DAYTIMES, lightAt, lightOf, type Light } from "./daylight";
+import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
 import { knownWeather, weatherAt } from "./forecast";
+import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
-import { live, nowSeconds } from "./live";
-import type { Decor } from "./decor";
+import { holdClock, live, nowSeconds } from "./live";
 import { BallSim, foresee, preview, type Preview } from "./physics";
-import { courseUrl, prepare, type Place } from "./prepare";
+import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
 import { advise, isFeat, isGimme, newRound, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
-import { endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
+import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
 import { CALM, greenDrag, groundIn, PRESETS, type Weather, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
@@ -45,18 +45,21 @@ export const TAP_SECONDS = 0.7;
 export const canSkip = (p: Phase) => p === "intro" || p === "travel" || p === "leave";
 /** Length of the fly-over in seconds. */
 export const INTRO_SECONDS = 4;
-/** The screen is covered for this long while one hole is swapped for the next, in milliseconds. */
+/** The screen is covered for at least this long while one hole is swapped for the next, in milliseconds. */
 export const CURTAIN = 260;
+/** Longest wait for the first picture of a hole, for example in a tab that nobody looks at. */
+const DRAWN_BY = 6000;
+/** Milliseconds after the golfer has reached the first ball of a hole until the next hole is made. */
+const AHEAD_AFTER = 900;
 
 type Game = {
   phase: Phase;
   error: boolean;
   course: CourseData | null;
+  /** The hole with everything that can be seen of it. `world` and `terrain` are parts of it. */
+  place: Place | null;
   world: HoleWorld | null;
   terrain: Terrain | null;
-  /** Things on the hole and the shade they throw on the ground, for the eye only. */
-  decor: Decor | null;
-  banks: Uint8Array | null;
   round: Round | null;
   /** Light and weather over the course. The scene runs softly from one to the next. */
   light: Light;
@@ -67,14 +70,12 @@ type Game = {
   club: ClubId;
   /** Club that fits the distance. */
   tip: ClubId;
-  yaw: number;
   /** Where the aiming line was stopped: 0 in the middle, 1 far left, −1 far right. */
   sway: number;
   /** Where the shot is meant to end up; moves with the aim. */
   range: number;
   /** Meter reading that reaches the target. */
   mark: number;
-  guide: Preview | null;
   /** Length of the last shot and what is left to the pin, in metres. */
   shot: { length: number; left: number } | null;
   outcome: Outcome | null;
@@ -84,14 +85,21 @@ type Game = {
   auto: boolean;
   /** Covers the scene while the next hole is put in place. */
   curtain: boolean;
+  /** Whether there has been a picture of this hole yet. Until then the clock stands still. */
+  drawn: boolean;
 
   open(courseId: string): Promise<void>;
   close(): void;
+  /** Called when the hole has been drawn: from now on everything runs smoothly. */
+  show(): void;
   /** Ends the fly-over or a ride at once. */
   skip(): void;
   /** Called when the golfer has reached the ball, or when he has left the hole. */
   arrive(): void;
+  /** Turns the shot. Cheap enough for every move of a finger, the way of the ball follows with the next picture. */
   turn(delta: number): void;
+  /** Works out the way of the ball for the direction the player has turned to. */
+  renew(): void;
   changeClub(step: number): void;
   pickClub(club: ClubId): void;
   /** Sets the aiming line swinging. */
@@ -122,10 +130,10 @@ let clock: ReturnType<typeof setInterval> | undefined;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The hole that is being played or prepared. */
-let ahead: { courseId: string; n: number; place: Promise<Place> } | null = null;
-function ready(course: CourseData, n: number): Promise<Place> {
+let ahead: { courseId: string; n: number; place: Promise<() => Place> } | null = null;
+function ready(course: CourseData, n: number): Promise<() => Place> {
   if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
-  const mine = { courseId: course.id, n, place: prepare(course, n) };
+  const mine = { courseId: course.id, n, place: prepare(course, n, timeOf(useGame.getState().light)) };
   // Whoever tries again after a failure must not get the same failure.
   mine.place.catch(() => ahead === mine && (ahead = null));
   ahead = mine;
@@ -150,21 +158,24 @@ export const useGame = create<Game>((set, get) => {
 
   /** Way of the ball with the aiming line stopped at `sway`, without wind and luck. */
   const plan = (power: number, sway: number): Preview | null => {
-    const { world, club, yaw, lie } = get();
-    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, yaw, power, sway));
+    const { world, club, lie } = get();
+    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway));
   };
 
   /** Recomputes the drawn path for the current club and direction. */
   const refresh = () => {
-    const { world, club, yaw, lie, range } = get();
+    const { world, club, lie, range, mark: old } = get();
     if (!world) return;
+    const { yaw } = live;
     const from = ballPos();
     const c = clubById(club);
     const goal: Vec2 = [from[0] + Math.cos(yaw) * range, from[1] + Math.sin(yaw) * range];
     const mark = targetPower(from, lie, c, goal, world.hole.pin, greenDrag(world.ground));
-    const guide = plan(mark, 0)!;
-    live.landing = isPutter(c) ? null : guide.land;
-    set({ mark, guide });
+    live.guide = plan(mark, 0)!;
+    live.landing = isPutter(c) ? null : live.guide.land;
+    live.stale = false;
+    live.labels.carry?.();
+    if (mark !== old) set({ mark });
   };
 
   /** Lets the weather act on the hole. Never while a stroke is on its way, the ball must meet what the player has seen. */
@@ -215,9 +226,10 @@ export const useGame = create<Game>((set, get) => {
     const from = ballPos();
     const lie = world.surfaceAt(from[0], from[1]);
     const a = advise(world, from, lie);
-    live.heading = a.yaw;
+    live.yaw = live.heading = a.yaw;
     live.lift = 0;
-    set({ lie, club: a.club, tip: a.club, yaw: a.yaw, sway: 0, range: dist(from, a.target), outcome: null, overview: false });
+    live.turnedAt = null;
+    set({ lie, club: a.club, tip: a.club, sway: 0, range: dist(from, a.target), outcome: null, overview: false });
     refresh();
   };
 
@@ -225,50 +237,62 @@ export const useGame = create<Game>((set, get) => {
 
   /** Golfer at the ball, ready to swing. Next to the hole the game goes on by itself. */
   const takeStance = () => {
-    const { yaw, club, world, round } = get();
+    const { club, world, round } = get();
     pose("address");
-    Object.assign(live.golfer, { club, ...stance(ballPos(), yaw, club) });
+    Object.assign(live.golfer, { club, ...stance(ballPos(), live.yaw, club) });
     live.trip = null;
     const auto = !!world && !!round?.ball && useSettings.getState().gimme && isGimme(world, round.ball);
     set({ shot: null, auto });
     enter(auto ? "tap" : "aim");
+    prepareNext();
   };
 
-  /** `origin` is the place the cart comes from, null when the round begins. */
-  const loadHole = ({ world, terrain, decor, banks }: Place, round: Round, origin: Vec2 | null) => {
+  /** Has the next hole made in the background, long before it is needed. */
+  const prepareNext = () => {
+    const { course, world } = get();
+    if (!course || !world) return;
+    const next = course.holes.indexOf(world.hole) + 1;
+    const ticket = request;
+    if (next < course.holes.length) setTimeout(() => ticket === request && get().world === world && void ready(course, next), AHEAD_AFTER);
+  };
+
+  const loadHole = (place: Place, round: Round) => {
+    const { world, terrain } = place;
     const { hole } = world;
     // Course data may have been regenerated since the round was saved.
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
     else if (b) round = { ...round, ball: world.relief(b) };
-    set({ world, terrain, decor, banks, round, outcome: null, shot: null, auto: false });
+    // Nothing moves before it can be seen.
+    holdClock(true, "hole");
+    const ticket = request;
+    setTimeout(() => ticket === request && get().place === place && get().show(), DRAWN_BY);
+    set({ place, world, terrain, drawn: false, round, outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
-    const { yaw, club } = get();
+    const { club } = get();
+    const { yaw } = live;
     if (round.ball) {
       const spot = parkFor(world, round.ball, yaw, world.parking.tee);
       Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
       return takeStance();
     }
-    const from = origin ?? (world.house ? ([world.house.x, world.house.y] as Vec2) : null);
-    live.trip = planArrival(world, from, ballPos(), yaw, club);
+    live.trip = planArrival(world, cameFrom(world), ballPos(), yaw, club);
     enter("intro");
     // The cart comes into view just as the camera reaches the tee.
     live.tripAt = live.since + INTRO_SECONDS - live.trip.parts[0].dur;
   };
 
   /** Swaps the holes behind a closed curtain. */
-  const change = (round: Round, origin: Vec2 | null) => {
+  const change = (round: Round) => {
     const { course } = get();
     if (!course) return;
     const ticket = request;
     set({ curtain: true });
     void Promise.all([ready(course, round.scores.length), wait(CURTAIN)]).then(([place]) => {
       if (ticket !== request) return;
-      loadHole(place, round, origin);
+      loadHole(place(), round);
       void askSky(course);
-      // Two frames later the new hole has been drawn at least once.
-      requestAnimationFrame(() => requestAnimationFrame(() => set({ curtain: false })));
     }).catch(() => ticket === request && set({ curtain: false, error: true }));
   };
 
@@ -283,10 +307,9 @@ export const useGame = create<Game>((set, get) => {
     phase: "loading",
     error: false,
     course: null,
+    place: null,
     world: null,
     terrain: null,
-    decor: null,
-    banks: null,
     round: null,
     light: DAYLIGHT,
     weather: PRESETS.clear,
@@ -294,21 +317,21 @@ export const useGame = create<Game>((set, get) => {
     lie: Surf.Tee,
     club: "driver",
     tip: "driver",
-    yaw: 0,
     sway: 0,
     range: 100,
     mark: 1,
-    guide: null,
     shot: null,
     outcome: null,
     newBest: false,
     overview: false,
     auto: false,
     curtain: false,
+    drawn: false,
 
     async open(courseId) {
       const ticket = ++request;
-      set({ phase: "loading", error: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, newBest: false, curtain: false });
+      void stockUp();
+      set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, newBest: false, curtain: false, drawn: false });
       try {
         const res = await fetch(courseUrl(courseId));
         if (!res.ok) throw new Error(String(res.status));
@@ -326,7 +349,7 @@ export const useGame = create<Game>((set, get) => {
         if (ticket !== request) return;
         const [place] = await Promise.all([ready(course, round.scores.length), Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)])]);
         if (ticket !== request) return;
-        loadHole(place, round, round.scores.length ? course.holes[round.scores.length - 1].pin : null);
+        loadHole(place(), round);
       } catch {
         if (ticket === request) set({ error: true });
       }
@@ -335,10 +358,17 @@ export const useGame = create<Game>((set, get) => {
     close() {
       request++;
       ahead = null;
+      holdClock(false, "hole");
       real = null;
       clearInterval(clock);
-      live.sim = live.trip = live.pending = live.fate = null;
-      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, guide: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
+      live.sim = live.trip = live.pending = live.fate = live.guide = null;
+      set({ phase: "loading", curtain: false, drawn: false, course: null, place: null, world: null, terrain: null, round: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
+    },
+
+    show() {
+      if (get().drawn) return;
+      holdClock(false, "hole");
+      set({ drawn: true, curtain: false });
     },
 
     skip() {
@@ -349,7 +379,7 @@ export const useGame = create<Game>((set, get) => {
     arrive() {
       const { phase, round, world, curtain } = get();
       if (phase === "leave") {
-        if (round && world && !curtain) change(round, world.hole.pin);
+        if (round && world && !curtain) change(round);
         return;
       }
       if (phase !== "intro" && phase !== "travel") return;
@@ -359,10 +389,13 @@ export const useGame = create<Game>((set, get) => {
 
     turn(delta) {
       if (get().phase !== "aim") return;
-      const yaw = get().yaw + delta;
-      live.heading = yaw;
-      set({ yaw });
-      refresh();
+      live.heading = live.yaw += delta;
+      live.turnedAt ??= nowSeconds();
+      live.stale = true;
+    },
+
+    renew() {
+      if (live.stale) refresh();
     },
 
     changeClub(step) {
@@ -383,6 +416,7 @@ export const useGame = create<Game>((set, get) => {
     startStroke() {
       const { phase, club, lie } = get();
       if (phase !== "aim") return;
+      get().renew();
       live.rhythm = rhythmOf(club, lie, Math.random());
       live.strokeStart = nowSeconds();
       set({ overview: false, sway: 0 });
@@ -398,9 +432,9 @@ export const useGame = create<Game>((set, get) => {
     lockDirection(sway) {
       if (get().phase !== "line") return;
       sound.tick();
-      const guide = plan(get().mark, sway);
-      if (live.landing && guide) live.landing = guide.land;
-      set({ sway, guide });
+      live.guide = plan(get().mark, sway);
+      if (live.landing && live.guide) live.landing = live.guide.land;
+      set({ sway });
       enter("locked");
     },
 
@@ -413,7 +447,8 @@ export const useGame = create<Game>((set, get) => {
     look: (sway) => plan(get().mark, sway),
 
     hit(power) {
-      const { phase, world, club, yaw, lie, sway, round } = get();
+      const { phase, world, club, lie, sway, round } = get();
+      const { yaw } = live;
       if (phase !== "power" || !world || !round) return;
       const from = ballPos();
       live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck());
@@ -443,9 +478,13 @@ export const useGame = create<Game>((set, get) => {
     },
 
     impact() {
-      const { phase, world, club, lie } = get();
-      if (phase !== "swing" || !world || !live.pending) return;
+      const { phase, world, club, lie, round, course } = get();
+      if (phase !== "swing" || !world || !live.pending || !round || !course) return;
       live.sim = new BallSim(world, ballPos(), live.pending);
+      void lookAhead(world, {
+        ground: world.ground, wind: world.wind, ball: ballPos(), launch: live.pending, from: round.ball ?? world.hole.line[0], heading: live.heading,
+        golfer: { ...live.golfer }, cart: { ...live.cart }, next: course.holes[round.scores.length + 1]?.line[0] ?? null,
+      });
       live.pending = null;
       sound.hit(club, live.golfer.back, lie);
       enter("flight");
@@ -486,31 +525,20 @@ export const useGame = create<Game>((set, get) => {
         const n = round.scores.length - 1;
         const over = round.scores[n] - course.holes[n].par;
         const [px, py] = world.hole.pin;
-        // After a chip from far away the celebration still happens at the flag.
-        if (Math.hypot(golfer.x - px, golfer.y - py) > 5) {
-          const a = live.heading + Math.PI - 0.5;
-          Object.assign(golfer, { x: px + Math.cos(a) * 2.6, y: py + Math.sin(a) * 2.6 });
-        }
+        Object.assign(golfer, atFlag(world, golfer, live.heading));
         // Beside the flag, not behind it.
         golfer.face = Math.atan2(py - golfer.y, px - golfer.x) + 1.2;
         const feat = isFeat(scoreKey(round.scores[n], course.holes[n].par));
         pose(feat ? "triumph" : "dance", over < 0 ? 2 : over === 0 ? 1 : -1);
         enter("holed");
-        const next = round.scores.length;
-        // The next hole is prepared while the player reads the result.
-        if (next < course.holes.length) {
-          const ticket = request;
-          setTimeout(() => ticket === request && void ready(course, next), 700);
-        }
-        return;
+        return prepareNext();
       }
       const near = !!round.ball && useSettings.getState().gimme && isGimme(world, round.ball);
       // Nobody sulks over a ball that is as good as in.
       const mood = Math.max(near ? 0 : -1, reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null)) as Mood;
       if (round.ball) placeBall(round.ball);
       address();
-      const { yaw, club } = get();
-      live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw, club, mood });
+      live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw: live.yaw, club: get().club, mood });
       enter("travel");
       live.tripAt = live.since;
     },
@@ -535,7 +563,7 @@ export const useGame = create<Game>((set, get) => {
       // Nothing of the old round may still finish and be saved behind the curtain.
       live.sim = live.pending = live.fate = live.trip = null;
       set({ newBest: false, phase: "leave" });
-      change(newRound(course.id), null);
+      change(newRound(course.id));
     },
 
     toggleOverview(on) {

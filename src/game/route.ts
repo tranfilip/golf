@@ -169,16 +169,18 @@ export class Track {
     this.length = lineLength(this.line);
   }
 
-  at(s: number): Vec2 {
-    return pointOnLine(this.line, Math.max(0, s));
+  at(s: number, out?: Vec2): Vec2 {
+    return pointOnLine(this.line, Math.max(0, s), out);
   }
 
   heading(s: number, reach = 0.8): number {
-    const a = this.at(Math.max(0, s - reach));
-    const b = this.at(Math.min(this.length, s + reach));
+    const a = this.at(Math.max(0, s - reach), A);
+    const b = this.at(Math.min(this.length, s + reach), B);
     return Math.atan2(b[1] - a[1], b[0] - a[0]);
   }
 }
+const A: Vec2 = [0, 0];
+const B: Vec2 = [0, 0];
 
 /** Closest place on a set of flat lines, null when none is within reach. */
 export function snap(p: Vec2, lines: readonly { p: ArrayLike<number> }[], reach: number): Vec2 | null {
