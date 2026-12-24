@@ -1,20 +1,44 @@
 import { describe, expect, it } from "vitest";
 import index from "../src/game/course/index.json" with { type: "json" };
-import { planDecor } from "../src/game/decor.ts";
+import { planDecor, type Decor } from "../src/game/decor.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
+import { gapTo } from "../src/game/solids.ts";
 import { Surf } from "../src/game/surface.ts";
-import { endTrip, planArrival, planDeparture, planTrip, playTrip, stance, type CartState, type GolferState, type Trip } from "../src/game/trip.ts";
+import { cartSolid, endTrip, onCart, planArrival, planDeparture, planTrip, playTrip, stance, type CartState, type GolferState, type Trip } from "../src/game/trip.ts";
 import { CALM } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { loadCourse, playHole } from "./helpers.ts";
+import { collisions, everything, trespassers } from "./overlap.ts";
 
 const WET = new Set<number>([Surf.Water]);
 const golferAt = (): GolferState => ({ x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 });
 const cartAt = (): CartState => ({ x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 });
 
-/** Plays a trip in small steps and checks that nobody jumps, swims or drives over a green. */
-function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: CartState): void {
+/** Radius of somebody on foot, without the swing of the arms. */
+const BODY = 0.32;
+/** How deep somebody stands in the nearest thing, not above zero when there is none. */
+const inside = (world: HoleWorld, [x, y]: Vec2, top: number) => {
+  let deep = 0;
+  let what = "";
+  for (const s of world.solids.around(x, y, BODY)) {
+    const d = BODY - gapTo(s, x, y);
+    if (s.from < top && d > deep) [deep, what] = [d, `something ${s.to.toFixed(1)} m high at ${s.x.toFixed(1)}, ${s.y.toFixed(1)}`];
+  }
+  return { deep, what };
+};
+
+/** Plays a trip in small steps and checks that nobody jumps, swims, drives over a green or through anything that stands there. */
+export function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: CartState): void {
   playTrip(trip, 0, golfer, cart);
+  // A ball may lie right next to a trunk, there the player has to lean on it.
+  const ends = [inside(world, [golfer.x, golfer.y], 1.8).deep];
+  const start: Vec2 = [golfer.x, golfer.y];
+  const there = golferAt();
+  endTrip(trip, there, cartAt());
+  const final: Vec2 = [there.x, there.y];
+  ends.push(inside(world, final, 1.8).deep);
+  const close = Math.max(...ends);
+  const sandy = [start, final].some((p) => world.distanceTo("bunker", ...p) < 0.5);
   const last = { g: [golfer.x, golfer.y] as Vec2, c: [cart.x, cart.y] as Vec2, part: 0 };
   for (let t = 0.05; t <= trip.total + 0.05; t += 0.05) {
     const { part, index } = playTrip(trip, Math.min(t, trip.total), golfer, cart);
@@ -25,6 +49,19 @@ function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: CartSta
       expect(dist(c, last.c), `cart at ${t.toFixed(2)} s`).toBeLessThan(1.3);
     }
     if (golfer.act === "walk" && world.inside(...g)) expect(WET.has(world.surfaceAt(...g)) && world.deckAt(...g) === null && world.waterDistance(...g) < -0.2, `golfer in the water at ${g}`).toBe(false);
+    if (golfer.act === "walk") {
+      const { deep, what } = inside(world, g, 1.8);
+      expect(deep, `golfer at ${g} in ${what}`).toBeLessThan(0.02 + (dist(g, start) < 1 || dist(g, final) < 1 ? close : 0));
+      expect(!sandy && world.distanceTo("bunker", ...g) < 0, `golfer in the sand at ${g}`).toBe(false);
+      // Around the cart, not through it.
+      expect(gapTo(cartSolid(cart), ...g), `golfer in the cart at ${g}`).toBeGreaterThan(0.2);
+    }
+    if (cart.speed > 0.01) {
+      const hit = world.solids.clash(cartSolid(cart));
+      expect(hit && `${hit.to.toFixed(1)} m high at ${hit.x.toFixed(1)}, ${hit.y.toFixed(1)}`, `cart at ${c} hits something`).toBeUndefined();
+      const wheels = [[0.84, 0.6], [0.84, -0.6], [-0.78, 0.6], [-0.78, -0.6]].map(([f, l]) => onCart(cart, [f, l]));
+      for (const p of wheels) if (world.inside(...p) && !world.onDeck(...p)) for (const k of ["bunker", "water", "green", "tee"] as const) expect(world.distanceTo(k, ...p) < 0, `wheel in a ${k} at ${p}`).toBe(false);
+    }
     if (cart.speed > 0.5 && world.inside(...c)) {
       const k = world.surfaceAt(...c);
       expect(WET.has(k) && world.deckAt(...c) === null, `cart in the water at ${c}`).toBe(false);
@@ -47,12 +84,13 @@ function play(world: HoleWorld): void {
   const runs = rounds(0, 12);
   // One round lost in a forest spoils a small sample, so a high average is checked on a larger one.
   if (mean() >= hole.par + 2) runs.push(...rounds(12, 72));
+  if (mean() >= hole.par + 2.1) runs.push(...rounds(72, 300));
   const avg = mean();
   if (process.env.VERBOSE) console.log(`${course.id} ${hole.n} par ${hole.par}: ${avg.toFixed(1)}  ${runs[0].log.join(" | ")}`);
   expect(avg, runs[0].log.join("\n")).toBeLessThan(hole.par + 2.2);
 }
 
-/** Golfer, cart and the things that stand around. */
+/** Golfer and cart on all their trips. */
 function walkAround(world: HoleWorld): void {
   const { course, hole } = world;
   const [tee, next] = [hole.line[0], hole.line[1]];
@@ -64,7 +102,7 @@ function walkAround(world: HoleWorld): void {
   follow(world, planArrival(world, null, tee, yaw, "driver"), golfer, cart);
   expect(dist([golfer.x, golfer.y], [stance(tee, yaw, "driver").x, stance(tee, yaw, "driver").y])).toBeLessThan(0.05);
   const reach = Math.min(150, dist(tee, next) * 0.8);
-  const ball: Vec2 = [tee[0] + Math.cos(yaw) * reach, tee[1] + Math.sin(yaw) * reach];
+  const ball = world.relief([tee[0] + Math.cos(yaw) * reach, tee[1] + Math.sin(yaw) * reach]);
   if (world.surfaceAt(...ball) !== Surf.Water) {
     const trip = planTrip({ world, golfer, cart, ball, yaw, club: "iron7", mood: 1 });
     follow(world, trip, golfer, cart);
@@ -74,7 +112,7 @@ function walkAround(world: HoleWorld): void {
     expect([g.x, g.y, c.x, c.y].map((v) => v.toFixed(2))).toEqual([golfer.x, golfer.y, cart.x, cart.y].map((v) => v.toFixed(2)));
     expect(trip.total).toBeLessThan(40);
   }
-  // A ball may come to rest on a bridge or a jetty, and is played from there.
+  // A ball may come to rest on a bridge or a jetty. It is played from the bank, nobody swings a club between railings.
   const decks: Vec2[] = [
     ...world.bridges.filter((b) => !b.flat && !b.road).map((b): Vec2 => [b.x, b.y]),
     ...world.piers.map((p): Vec2 => [p.x + Math.cos(p.yaw) * p.len * 0.6, p.y + Math.sin(p.yaw) * p.len * 0.6]),
@@ -82,28 +120,51 @@ function walkAround(world: HoleWorld): void {
   for (const p of decks.filter((q) => world.inside(...q) && !world.isOut(...q)).slice(0, 2)) {
     expect(world.surfaceAt(...p), `deck at ${p}`).toBe(Surf.Path);
     expect(world.topAt(...p)).toBeGreaterThan(world.height(...p));
-    follow(world, planTrip({ world, golfer, cart, ball: p, yaw, club: "iron7", mood: 0 }), golfer, cart);
+    const dry = world.relief(p);
+    expect(dist(dry, p)).toBeGreaterThan(1);
+    expect(world.waterDistance(...dry)).toBeGreaterThan(1.3);
+    expect(world.relief(dry)).toEqual(dry);
+    follow(world, planTrip({ world, golfer, cart, ball: dry, yaw, club: "iron7", mood: 0 }), golfer, cart);
   }
   const putt: Vec2 = [hole.pin[0] - 2, hole.pin[1]];
   follow(world, planTrip({ world, golfer, cart, ball: putt, yaw: 0, club: "putter", mood: 0 }), golfer, cart);
   follow(world, planDeparture(world, golfer, cart, course.holes[hole.n % course.holes.length].line[0]), golfer, cart);
+}
 
-  const decor = planDecor(world);
+/** The things that stand around. */
+function lookAround(world: HoleWorld, decor: Decor, again: Decor): void {
   expect(decor.plants.length).toBeGreaterThan(1500);
   for (const s of [decor.sign, decor.washer, ...decor.benches, ...decor.bins, ...decor.rakes])
     if (s) expect([Surf.Green, Surf.Water, Surf.Tee, Surf.Bunker] as number[]).not.toContain(world.surfaceAt(s.x, s.y));
-  expect(planDecor(world).plants).toEqual(decor.plants);
+  expect(again.plants).toEqual(decor.plants);
 }
 
 /** Every hole of every course. The files holes-1 to holes-4 take a quarter each and run side by side. */
 export function testHoles(part: number, parts = 4): void {
   describe.each(index.filter((_, i) => i % parts === part - 1))("$name", ({ id }) => {
     const course = loadCourse(id);
-    it.each(course.holes.map((h) => [h.n, h] as const))("hole %i can be played and walked", (_, hole) => {
-      const world = new HoleWorld(course, hole);
-      play(world);
-      world.wind = CALM;
-      walkAround(world);
+    describe.each(course.holes.map((h) => [h.n, h] as const))("hole %i", (_, hole) => {
+      let ready: { world: HoleWorld; decor: Decor; again: Decor } | null = null;
+      const place = () => {
+        if (ready) return ready;
+        const world = new HoleWorld(course, hole);
+        const [decor, again] = [planDecor(world), planDecor(world)];
+        world.furnish(decor);
+        return (ready = { world, decor, again });
+      };
+      it("has nothing standing in anything else, nor on ground that is played or driven on", () => {
+        const { world, decor, again } = place();
+        const items = everything(world, decor);
+        expect(collisions(items)).toEqual([]);
+        expect(trespassers(world, items)).toEqual([]);
+        lookAround(world, decor, again);
+      }, 30_000);
+      it("can be played", () => play(place().world), 30_000);
+      it("can be walked and driven around without touching anything", () => {
+        const { world } = place();
+        world.wind = CALM;
+        walkAround(world);
+      }, 30_000);
     });
   });
 }

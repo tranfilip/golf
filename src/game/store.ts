@@ -16,7 +16,7 @@ import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
-import { endTrip, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
+import { endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
 import { CALM, greenDrag, groundIn, PRESETS, type Weather, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
@@ -240,13 +240,13 @@ export const useGame = create<Game>((set, get) => {
     // Course data may have been regenerated since the round was saved.
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
+    else if (b) round = { ...round, ball: world.relief(b) };
     set({ world, terrain, decor, banks, round, outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
     const { yaw, club } = get();
     if (round.ball) {
-      const lie = world.surfaceAt(round.ball[0], round.ball[1]);
-      const spot = lie === Surf.Green || lie === Surf.Fringe ? world.parking.green : world.parkNear(round.ball, yaw, world.parking.tee);
+      const spot = parkFor(world, round.ball, yaw, world.parking.tee);
       Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
       return takeStance();
     }

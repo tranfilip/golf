@@ -22,6 +22,7 @@ export function pack(course: CourseData, n: number): Packed {
   const world = new HoleWorld(course, course.holes[n]);
   const terrain = planTerrain(world);
   const decor = planDecor(world);
+  world.furnish(decor);
   const { data } = terrain.shore;
   const shade = groundShade(world, decor, terrain.shore);
   const banks = new Uint8Array(data.length * 2);
@@ -33,6 +34,6 @@ export function pack(course: CourseData, n: number): Packed {
 }
 
 export function unpack(course: CourseData, n: number, packed: Packed): Place {
-  const world = new HoleWorld(course, course.holes[n], packed.world);
+  const world = new HoleWorld(course, course.holes[n], packed.world).furnish(packed.decor, packed.world.ways);
   return { world, terrain: terrainOf(world, packed.terrain), decor: packed.decor, banks: packed.banks };
 }

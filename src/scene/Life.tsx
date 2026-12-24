@@ -150,7 +150,7 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     [kit],
   );
   /** The three flower beds next to the camera, looked up now and then. */
-  const near = useRef<{ at: number; beds: (readonly [number, number])[] }>({ at: -1, beds: [] });
+  const near = useRef<{ at: number; beds: Decor["beds"] }>({ at: -1, beds: [] });
   useEffect(() => void (near.current.at = -1), [decor]);
 
   useFrame(({ clock }) => {
@@ -203,19 +203,21 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     if (kit.flies.visible) {
       // Only the beds near the camera are worth visiting.
       if (near.current.at < 0 || t - near.current.at > 1) {
-        const far = (b: readonly [number, number]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
+        const far = (b: readonly number[]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
         near.current = { at: t, beds: [...beds].sort((a, b) => far(a) - far(b)).slice(0, 3) };
       }
       const visited = near.current.beds;
       for (let i = 0; i < BUTTERFLIES; i++) {
         const b = visited[i % visited.length];
         const q = t * (0.5 + hash2(i, 1, 6) * 0.35) + i * 11;
-        const x = b[0] + Math.sin(q * 1.3) * 3.2 + Math.sin(q * 3.1 + i) * 0.7;
-        const y = b[1] + Math.cos(q * 0.9 + i) * 3.2 + Math.cos(q * 2.7) * 0.7;
+        // Round and round inside the bed, further out there may be a bush.
+        const [wide, small] = [b[2] * 0.58, b[2] * 0.12];
+        const x = b[0] + Math.sin(q * 1.3) * wide + Math.sin(q * 3.1 + i) * small;
+        const y = b[1] + Math.cos(q * 0.9 + i) * wide + Math.cos(q * 2.7) * small;
         const next = q + 0.05;
         const yaw = Math.atan2(
-          Math.cos(next * 0.9 + i) * 3.2 + Math.cos(next * 2.7) * 0.7 - (Math.cos(q * 0.9 + i) * 3.2 + Math.cos(q * 2.7) * 0.7),
-          Math.sin(next * 1.3) * 3.2 + Math.sin(next * 3.1 + i) * 0.7 - (Math.sin(q * 1.3) * 3.2 + Math.sin(q * 3.1 + i) * 0.7),
+          (Math.cos(next * 0.9 + i) - Math.cos(q * 0.9 + i)) * wide + (Math.cos(next * 2.7) - Math.cos(q * 2.7)) * small,
+          (Math.sin(next * 1.3) - Math.sin(q * 1.3)) * wide + (Math.sin(next * 3.1 + i) - Math.sin(q * 3.1 + i)) * small,
         );
         place(kit.flies, i, x, y, terrain.heightAt(x, y) + 0.75 + Math.sin(q * 4.3) * 0.28 + Math.sin(q * 1.1) * 0.25, yaw, 0, 1);
       }

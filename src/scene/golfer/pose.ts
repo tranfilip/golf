@@ -308,12 +308,12 @@ function bagPose(k: number, len: number, t: number): Pose {
   const over = smoothstep((k - 0.52) / 0.42);
   const lean = reach * (1 - over);
   p.hips = [0, 0.612 - lean * 0.012, lean * 0.03];
-  p.chest = [0.03 + lean * 0.16, lean * 0.22, 0];
-  p.head = [lerp(0, -0.12, lean) + Math.sin(t * 2) * 0.02, -lean * 0.12, 0];
-  p.handL = mixed(p.handL, [0.17, 1.12, 0.4], lean);
+  p.chest = [0.03 + lean * 0.22, lean * 0.22, 0];
+  p.head = [lerp(0, -0.16, lean) + Math.sin(t * 2) * 0.02, -lean * 0.12, 0];
+  p.handL = mixed(p.handL, [0.17, 1.12, 0.5], lean);
   const up = carry(upright(len));
   // Clubs stand in the bag upside down. The hand takes one below its head, pulls and lets the shaft slide through.
-  const hold = mixed([-0.12, 1.2, 0.4], [-0.16, 1.47, 0.36], pull);
+  const hold = mixed([-0.12, 1.2, 0.53], [-0.16, 1.45, 0.47], pull);
   p.handR = mixed(mixed(p.handR, hold, reach), up.handR, over);
   const slide = lerp(0.86, 0, smoothstep((k - 0.4) / 0.45)) * len;
   const dir = new THREE.Vector3(0, 1, 0.12).normalize().lerp(vec(up.dir).normalize(), over).normalize();

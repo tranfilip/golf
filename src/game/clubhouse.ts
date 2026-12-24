@@ -1,6 +1,8 @@
 /** A clubhouse of our own. The map has only bare footprints, so it goes to the nearest free meadow by the first tee. */
 import type { CourseData } from "./course/types.ts";
+import { houseSolid } from "./footprints.ts";
 import { distToLine, distToPath, inRing, ringBox, type Vec2 } from "./geom.ts";
+import { gapTo, gapToLine } from "./solids.ts";
 
 export type House = { x: number; y: number; yaw: number };
 
@@ -36,9 +38,16 @@ function search(course: CourseData): House | null {
         near(s.b, p[0], p[1], d) && (inRing(p[0], p[1], s.r) || distToPath(p[0], p[1], s.r, true) < d);
       if (areas.some((s) => clash(s, 13)) || walls.some((s) => clash(s, 14))) continue;
       if (lines.some(({ l, b }) => near(b, p[0], p[1], 14) && distToPath(p[0], p[1], l.p, false) < 11 + l.w / 2)) continue;
-      price = cost;
       // The terrace looks at the first tee.
-      best = { x: p[0], y: p[1], yaw: a + Math.PI };
+      const house: House = { x: p[0], y: p[1], yaw: a + Math.PI };
+      const solid = houseSolid(house);
+      const reaches = (q: number[], room: number, closed: boolean) => {
+        for (let i = closed ? 0 : 2, j = closed ? q.length - 2 : 0; i < q.length; j = i, i += 2) if (gapToLine(solid, q[j], q[j + 1], q[i], q[i + 1]) < room) return true;
+        return q.length === 2 && gapTo(solid, q[0], q[1]) < room;
+      };
+      if ([...areas, ...walls].some((s) => near(s.b, p[0], p[1], 18) && reaches(s.r, 2, true)) || lines.some(({ l, b }) => near(b, p[0], p[1], 20) && reaches(l.p, l.w / 2 + 1.2, false))) continue;
+      price = cost;
+      best = house;
     }
   return best;
 }

@@ -6,6 +6,7 @@
 import { clubById, type ClubId, type ClubKind } from "./clubs.ts";
 import { clamp, dist, lerp, smoothstep, type Vec2 } from "./geom.ts";
 import { Track } from "./route.ts";
+import { disc, slab, type Solid } from "./solids.ts";
 import { Surf } from "./surface.ts";
 import type { HoleWorld } from "./world.ts";
 
@@ -73,8 +74,8 @@ export type Trip = { parts: Part[]; total: number; cart: boolean; end: { golfer:
 /** Seat and boarding places in the frame of the cart: forwards, to the left. */
 export const SEAT: Vec2 = [-0.3, 0.27];
 export const DOOR: Vec2 = [-0.22, 1.05];
-/** Behind the cart, one step from the clubs. */
-const BAG: Vec2 = [-1.68, 0.42];
+/** Behind the cart, one step from the clubs. The toes stay clear of the bumper. */
+const BAG: Vec2 = [-1.82, 0.42];
 const CLUBS: Vec2 = [-1.22, 0.2];
 /** Height of the floor for the feet. */
 export const FLOOR = 0.46;
@@ -108,44 +109,38 @@ function atBag(c: CartState): { place: Vec2; look: number } {
   return { place, look: Math.atan2(y - place[1], x - place[0]) };
 }
 
-/** Room the parked cart takes: half of its length and width with a little space for the elbows. */
-const HULL: Vec2 = [1.6, 0.78];
-const inHull = ([f, l]: Vec2) => Math.abs(f) < HULL[0] && Math.abs(l) < HULL[1];
-/** Corners to pass on the way from `a` to `b`, so that nobody walks through the cart. */
-function around(cart: CartState, a: Vec2, b: Vec2): Vec2[] {
-  const local = ([x, y]: Vec2): Vec2 => {
-    const [dx, dy] = [x - cart.x, y - cart.y];
-    return [dx * Math.cos(cart.yaw) + dy * Math.sin(cart.yaw), -dx * Math.sin(cart.yaw) + dy * Math.cos(cart.yaw)];
-  };
-  const [from, to] = [local(a), local(b)];
-  const free = (p: Vec2, q: Vec2) => {
-    for (let k = 1; k < 24; k++) if (inHull([lerp(p[0], q[0], k / 24), lerp(p[1], q[1], k / 24)])) return false;
-    return true;
-  };
-  const [f, l] = [HULL[0] + 0.25, HULL[1] + 0.35];
-  const ways: Vec2[][] = [[], ...[1, -1].flatMap((s): Vec2[][] => [[[f, s * l]], [[-f, s * l]], [[f, s * l], [-f, s * l]], [[-f, s * l], [f, s * l]]])];
-  let best: Vec2[] = [];
-  let least = Infinity;
-  for (const way of ways) {
-    const all = [from, ...way, to];
-    if (!all.every((p, i) => !i || free(all[i - 1], p))) continue;
-    const len = all.reduce((s, p, i) => (i ? s + dist(all[i - 1], p) : 0), 0);
-    if (len < least) [best, least] = [way, len];
-  }
-  return best.map((p) => onCart(cart, p));
-}
+/** The parked cart from bumper to bumper. */
+export const cartSolid = (c: Pick<CartState, "x" | "y" | "yaw">): Solid => slab(c.x, c.y, c.yaw, [-1.54, 1.43], [-0.74, 0.74], 0.12, 2.3);
 
 /** On foot: starts and stops softly, looks where it goes and at the end where it should. */
-function walk(world: HoleWorld, cart: CartState, from: Vec2, to: Vec2, startFace: number, endFace: number | null, armed: boolean, shot: Shot): Part {
-  const d = dist(from, to);
-  const dry = d < 7 && [0.2, 0.4, 0.6, 0.8].every((k) => world.surfaceAt(from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k) !== Surf.Water);
-  const way = dry ? [from, to] : world.walkingWay(from, to).filter((p, i, l) => i === 0 || i === l.length - 1 || dist(p, [cart.x, cart.y]) > 2 || world.waterDistance(p[0], p[1]) < 3.4);
-  const track = new Track(way.flatMap((p, i) => (i ? [...around(cart, way[i - 1], p), p] : [p])));
+function walk(world: HoleWorld, cart: CartState, from: Vec2, to: Vec2, startFace: number, endFace: number | null, armed: boolean, shot: Shot): Part[] {
+  const [px, py] = world.hole.pin;
+  const ways = world.ways.walk(from, to, [cartSolid(cart), disc(px, py, 0.05, 4)]).map((w) => new Track(w));
+  // Where no way leads to the ball the film is cut, he is seen again on the other side.
+  return ways.map((track, i) => {
+    const last = i === ways.length - 1;
+    const tail = i ? new Track(cutTo(track, 9)) : track;
+    return stroll(tail, i ? tail.heading(0) : startFace, last ? endFace : null, armed, shot, i > 0);
+  });
+}
+/** The last metres of a way. */
+function cutTo(track: Track, length: number): Vec2[] {
+  if (track.length <= length) return track.line;
+  const from = track.length - length;
+  const out: Vec2[] = [track.at(from)];
+  for (let i = 1, s = 0; i < track.line.length; i++) {
+    s += dist(track.line[i - 1], track.line[i]);
+    if (s > from) out.push(track.line[i]);
+  }
+  return out;
+}
+
+function stroll(track: Track, startFace: number, endFace: number | null, armed: boolean, shot: Shot, cut: boolean): Part {
   const pace = 2.2 + Math.min(3.2, track.length * 0.14);
   const dur = Math.max(0.35, track.length / pace);
   const ease = Math.min(0.3, 0.35 / dur);
   return {
-    act: "walk", dur, shot,
+    act: "walk", dur, shot, cut,
     run(k, t, g) {
       // Constant pace with a short run-in and run-out.
       const s = (k < ease ? (k * k) / (2 * ease) : k > 1 - ease ? 1 - ease - ((1 - k) * (1 - k)) / (2 * ease) + 0 : k - ease / 2) / (1 - ease);
@@ -233,11 +228,12 @@ export type Plan = {
   mood: Mood;
 };
 
-const PARK = (world: HoleWorld, ball: Vec2, yaw: number, cart: Vec2): Vec2 => {
+/** Where the cart is left for a ball. */
+export const parkFor = (world: HoleWorld, ball: Vec2, yaw: number, cart: Vec2): Vec2 => {
   const k = world.surfaceAt(ball[0], ball[1]);
   // Greens of other holes may lie on the way, only the one with our pin counts.
   const byGreen = dist(ball, world.hole.pin) < (k === Surf.Green || k === Surf.Fringe ? 60 : 24);
-  return byGreen ? world.parking.green : world.parkNear(ball, yaw, cart);
+  return byGreen && dist(ball, world.parking.green) > 4.5 ? world.parking.green : world.parkNear(ball, yaw, cart);
 };
 
 function finish(parts: Part[], golfer: GolferState, cart: CartState, usesCart: boolean): Trip {
@@ -247,14 +243,42 @@ function finish(parts: Part[], golfer: GolferState, cart: CartState, usesCart: b
   return { parts, total: parts.reduce((s, p) => s + p.dur, 0), cart: usesCart, end };
 }
 
-/** Carts pull out forwards, unless there is water or a green right in front of them. */
-function nose(world: HoleWorld, c: CartState): Vec2 {
-  for (const d of [3.5, 2, 0.8]) {
-    const p: Vec2 = [c.x + Math.cos(c.yaw) * d, c.y + Math.sin(c.yaw) * d];
-    if (world.waterDistance(p[0], p[1]) > 1.2 && world.distanceTo("green", p[0], p[1]) > 1.5) return p;
+/** Carts pull out forwards if there is room for it. */
+function driveFrom(world: HoleWorld, c: CartState, to: Vec2): Track | null {
+  const { ways } = world;
+  const start: Vec2 = [c.x, c.y];
+  for (const d of [3.5, 2]) {
+    const nose: Vec2 = [c.x + Math.cos(c.yaw) * d, c.y + Math.sin(c.yaw) * d];
+    const way = ways.free(start, nose) && ways.drive(nose, to);
+    if (way) return new Track([start, ...way]);
   }
-  return [c.x, c.y];
+  const way = ways.drive(start, to);
+  return way && new Track(way);
 }
+
+/** Way away from a place, as far as it goes in that direction. */
+function driveOff(world: HoleWorld, c: CartState, goal: Vec2): Track {
+  const start: Vec2 = [c.x, c.y];
+  const { ways } = world;
+  for (const apart of [32, 18, 9, 4]) {
+    const end = ways.nearest(ways.regionOf(start), goal, start, apart);
+    const track = end && driveFrom(world, c, end);
+    if (track) return track;
+  }
+  return new Track([start, start]);
+}
+
+/** Way to a parking place, coming from about there. */
+function driveIn(world: HoleWorld, from: Vec2, spot: Vec2): Track {
+  const { ways } = world;
+  for (const apart of [38, 26, 16, 9, 4]) {
+    const start = ways.nearest(ways.regionOf(spot), from, spot, apart);
+    const way = start && ways.drive(start, spot);
+    if (way) return new Track(way);
+  }
+  return new Track([spot, spot]);
+}
+const yawAtEnd = (t: Track, otherwise: number) => (t.length > 0.5 ? t.heading(t.length, 1.3) : otherwise);
 
 /** From the seat to the ball. */
 function getOut(world: HoleWorld, cart: CartState, ball: Vec2, yaw: number, club: ClubId): Part[] {
@@ -263,14 +287,16 @@ function getOut(world: HoleWorld, cart: CartState, ball: Vec2, yaw: number, club
   const s = stance(ball, yaw, club);
   return [
     climb(cart, false, "arrive"),
-    walk(world, cart, door, bag, cart.yaw - Math.PI / 2, look, false, "arrive"),
+    ...walk(world, cart, door, bag, cart.yaw - Math.PI / 2, look, false, "arrive"),
     stand("draw", DRAW, "arrive", { x: bag[0], y: bag[1], face: look, club, armed: true }),
-    walk(world, cart, bag, [s.x, s.y], look, s.face, true, "ball"),
+    ...walk(world, cart, bag, [s.x, s.y], look, s.face, true, "ball"),
   ];
 }
 
 /** Between two strokes. Short ways are walked, the cart follows only when it would otherwise be left behind. */
-export function planTrip(p: Plan): Trip {
+export function planTrip(plan: Plan): Trip {
+  // The parts keep looking at the cart as it stands now, while the one that was handed over drives on.
+  const p = { ...plan, cart: { ...plan.cart } };
   const { world, ball, yaw, club, mood } = p;
   const golfer = { ...p.golfer };
   const from: Vec2 = [golfer.x, golfer.y];
@@ -281,28 +307,30 @@ export function planTrip(p: Plan): Trip {
   if (mood !== 0) parts.push(stand(mood > 0 ? "cheer" : "sad", mood === 2 ? 1.5 : 1.15, "golfer", { x: from[0], y: from[1], mood }, far > 14));
   else if (far > 30) parts.push(stand("watch", 0.4, "golfer", { x: from[0], y: from[1], mood }, true));
 
-  const spot = PARK(world, ball, yaw, [p.cart.x, p.cart.y]);
+  const spot = parkFor(world, ball, yaw, [p.cart.x, p.cart.y]);
   const left = dist([p.cart.x, p.cart.y], spot);
-  if (far < 34 || left < 14) {
-    parts.push(walk(world, p.cart, from, to, golfer.face, s.face, true, "ball"));
+  // A cart that stands on top of the ball has to go in any case.
+  if ((far < 34 || left < 14) && dist([p.cart.x, p.cart.y], ball) > 3.4) {
+    parts.push(...walk(world, p.cart, from, to, golfer.face, s.face, true, "ball"));
     return finish(parts, golfer, p.cart, false);
   }
 
   const { place: bag, look } = atBag(p.cart);
   parts.push(
-    walk(world, p.cart, from, bag, golfer.face, look, true, "golfer"),
+    ...walk(world, p.cart, from, bag, golfer.face, look, true, "golfer"),
     stand("stow", STOW, "golfer", { x: bag[0], y: bag[1], face: look, armed: true }),
-    walk(world, p.cart, bag, onCart(p.cart, DOOR), look, p.cart.yaw - Math.PI / 2, false, "golfer"),
+    ...walk(world, p.cart, bag, onCart(p.cart, DOOR), look, p.cart.yaw - Math.PI / 2, false, "golfer"),
     climb(p.cart, true, "cart"),
   );
-  const track = new Track([[p.cart.x, p.cart.y], ...world.drivingWay(nose(world, p.cart), spot)]);
-  if (track.length < 78) parts.push(drive(track, 0, track.length, "stop", "stop", p.cart.yaw, "cart"));
+  const track = driveFrom(world, p.cart, spot);
+  // A long way is cut like in a film: driving off, then pulling in. The same where there is no way at all, for example to an island.
+  const [off, on] = track ? [track, track] : [driveOff(world, p.cart, spot), driveIn(world, [p.cart.x, p.cart.y], spot)];
+  if (track && track.length < 78) parts.push(drive(track, 0, track.length, "stop", "stop", p.cart.yaw, "cart"));
   else {
-    // A long way is cut like in a film: driving off, then pulling in.
-    parts.push(drive(track, 0, 27, "stop", "roll", p.cart.yaw, "cart"));
-    parts.push(drive(track, track.length - 34, track.length, "roll", "stop", p.cart.yaw, "arrive", true));
+    parts.push(drive(off, 0, Math.min(off.length, 27), "stop", "roll", p.cart.yaw, "cart"));
+    parts.push(drive(on, Math.max(0, on.length - 34), on.length, "roll", "stop", yawAtEnd(on, yaw), "arrive", true));
   }
-  const parked: CartState = { x: spot[0], y: spot[1], yaw: track.heading(track.length, 1.3), speed: 0, steer: 0, roll: track.length };
+  const parked: CartState = { x: spot[0], y: spot[1], yaw: yawAtEnd(on, yaw), speed: 0, steer: 0, roll: on.length };
   parts.push(...getOut(world, parked, ball, yaw, club));
   return finish(parts, golfer, p.cart, true);
 }
@@ -314,45 +342,24 @@ export function planArrival(world: HoleWorld, origin: Vec2 | null, ball: Vec2, y
   const from: Vec2 = origin
     ? [clamp(origin[0], x0 + 4, x1 - 4), clamp(origin[1], y0 + 4, y1 - 4)]
     : [spot[0] - Math.cos(yaw) * 40, spot[1] - Math.sin(yaw) * 40];
-  // Right behind the tee there may be a pond or the last green, then the cart comes from the side.
-  const ways = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6].map((a) => () => {
-    const [dx, dy] = [from[0] - spot[0], from[1] - spot[1]];
-    const start: Vec2 = [spot[0] + dx * Math.cos(a) - dy * Math.sin(a), spot[1] + dx * Math.sin(a) + dy * Math.cos(a)];
-    return new Track(world.drivingWay(start, spot));
-  });
-  const clear = (t: Track) => {
-    for (let s = Math.max(0, t.length - 38); s < t.length; s += 1.5) {
-      const [x, y] = t.at(s);
-      const k = world.surfaceAt(x, y);
-      if (k === Surf.Green || (k === Surf.Water && world.deckAt(x, y) === null)) return false;
-    }
-    return true;
-  };
-  let track = ways[0]();
-  for (let i = 1; i < ways.length && !clear(track); i++) {
-    const other = ways[i]();
-    if (clear(other)) track = other;
-  }
-  if (track.length < 9) track = new Track([[spot[0] - Math.cos(yaw) * 14, spot[1] - Math.sin(yaw) * 14], spot]);
+  const track = driveIn(world, from, spot);
   const run = Math.min(track.length, 38);
-  const parked: CartState = { x: spot[0], y: spot[1], yaw: track.heading(track.length, 1.3), speed: 0, steer: 0, roll: track.length };
+  const parked: CartState = { x: spot[0], y: spot[1], yaw: yawAtEnd(track, yaw), speed: 0, steer: 0, roll: track.length };
   const golfer: GolferState = { x: spot[0], y: spot[1], face: yaw, act: "ride", t: 0, club, speed: 0, mood: 0, back: 0 };
   const parts = [drive(track, track.length - run, track.length, "roll", "stop", parked.yaw, "arrive", true), ...getOut(world, parked, ball, yaw, club)];
   return finish(parts, golfer, parked, true);
 }
 
 /** Leaves the green towards the next tee. Ends while the cart is still rolling. */
-export function planDeparture(world: HoleWorld, golfer: GolferState, cart: CartState, next: Vec2): Trip {
+export function planDeparture(world: HoleWorld, golfer: GolferState, parked: CartState, next: Vec2): Trip {
+  const cart = { ...parked };
   const from: Vec2 = [golfer.x, golfer.y];
   const { place: bag, look } = atBag(cart);
-  const [x0, y0, x1, y1] = world.box;
-  const goal: Vec2 = [clamp(next[0], x0 + 4, x1 - 4), clamp(next[1], y0 + 4, y1 - 4)];
-  let track = new Track([[cart.x, cart.y], ...world.drivingWay(nose(world, cart), goal)]);
-  if (track.length < 10) track = new Track([[cart.x, cart.y], [cart.x + Math.cos(cart.yaw) * 24, cart.y + Math.sin(cart.yaw) * 24]]);
+  const track = driveOff(world, cart, next);
   const parts = [
-    walk(world, cart, from, bag, golfer.face, look, true, "golfer"),
+    ...walk(world, cart, from, bag, golfer.face, look, true, "golfer"),
     stand("stow", STOW, "golfer", { x: bag[0], y: bag[1], face: look, armed: true }),
-    walk(world, cart, bag, onCart(cart, DOOR), look, cart.yaw - Math.PI / 2, false, "golfer"),
+    ...walk(world, cart, bag, onCart(cart, DOOR), look, cart.yaw - Math.PI / 2, false, "golfer"),
     climb(cart, true, "cart"),
     drive(track, 0, Math.min(track.length, 30), "stop", "roll", cart.yaw, "cart"),
   ];
