@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Decor } from "@/game/decor";
-import { clamp, hash2, smoothstep } from "@/game/geom";
+import { clamp, hash2, long, smoothstep } from "@/game/geom";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { sound } from "@/game/sound";
@@ -388,8 +388,9 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
 
     // --- fog --------------------------------------------------------------------
     const { focus, ball } = live;
-    const [px, py] = world.hole.pin;
-    const away = (x: number, y: number, z: number) => Math.hypot(camera.position.x - x, camera.position.y - z, camera.position.z + y);
+    const px = world.hole.pin[0];
+    const py = world.hole.pin[1];
+    const away = (x: number, y: number, z: number) => long(long(camera.position.x - x, camera.position.y - z), camera.position.z + y);
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.copy(sky.horizon);
@@ -439,8 +440,10 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       for (let i = 0; i < count; i++) {
         const age = SHOWER.value - spots.getW(i);
         if (age >= 0 && age < RING_LIFE * (1 + 0.6 * hash2(i, 5)) && spots.getW(i)) continue;
-        const [a, r] = [yaw + (Math.random() - 0.5) * 1.5, 3.5 + 15 * Math.random() ** 1.4];
-        const [x, y] = [camera.position.x + Math.cos(a) * r, -camera.position.z + Math.sin(a) * r];
+        const a = yaw + (Math.random() - 0.5) * 1.5;
+        const r = 3.5 + 15 * Math.random() ** 1.4;
+        const x = camera.position.x + Math.cos(a) * r;
+        const y = -camera.position.z + Math.sin(a) * r;
         spots.setXYZW(i, x, terrain.floorAt(x, y) + 0.03, -y, SHOWER.value - (spots.getW(i) ? 0 : Math.random() * RING_LIFE) || 1e-3);
       }
       spots.needsUpdate = true;
@@ -465,7 +468,8 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     const height = terrain.floorAt(beam.x, beam.y) + 0.7;
     for (let k = 0; k < CART_LAMPS; k++) {
       const side = (k - 0.5) * 0.72;
-      const [c, s] = [Math.cos(beam.z), Math.sin(beam.z)];
+      const c = Math.cos(beam.z);
+      const s = Math.sin(beam.z);
       spots.setXYZW(spots.count - CART_LAMPS + k, beam.x + c * 1.42 - s * side, height, -(beam.y + s * 1.42 + c * side), 1.1 * beam.w);
     }
     spots.needsUpdate = true;

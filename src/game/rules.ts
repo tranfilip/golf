@@ -30,13 +30,16 @@ export const roundWind = (r: Round): Wind => windFor(r.seed ?? stringSeed(r.cour
 
 export type Outcome = "holed" | "rest" | "water" | "out";
 
-/** Applies a finished shot. Water costs a stroke and a drop at the bank, out of bounds a stroke and a replay. */
+/**
+ * Applies a finished shot. Water costs a stroke and a drop at the bank, out of bounds a stroke and a replay.
+ * A ball that nobody could stand next to is moved a few steps for free, see `HoleWorld.relief`.
+ */
 export function settle(world: HoleWorld, sim: BallSim, from: Vec2): { outcome: Outcome; strokes: number; ball: Vec2 } {
   const last = sim.events[sim.events.length - 1];
   if (last?.type === "holed") return { outcome: "holed", strokes: 1, ball: world.hole.pin };
-  if (last?.type === "splash") return { outcome: "water", strokes: 2, ball: world.dropPoint(last.entry, from) };
+  if (last?.type === "splash") return { outcome: "water", strokes: 2, ball: world.relief(world.dropPoint(last.entry, from)) };
   if (last?.type === "rest" && last.out) return { outcome: "out", strokes: 2, ball: from };
-  return { outcome: "rest", strokes: 1, ball: [sim.x, sim.y] };
+  return { outcome: "rest", strokes: 1, ball: world.relief([sim.x, sim.y]) };
 }
 
 /** A ball that stops this close to the hole, in metres, is tapped in without asking. It costs the one stroke it would take. */

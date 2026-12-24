@@ -62,6 +62,8 @@ export const sky = {
   shade: 1,
   /** The time of the day whose shadows lie on the ground. */
   facing: "day" as Daytime,
+  /** False while the sun is on its way to another place. */
+  still: true,
   /** Goes up whenever the sun has moved and the shadows have to be drawn again. */
   drawn: 0,
   strength: LOOKS.day.strength, soft: LOOKS.day.soft, haze: 0,
@@ -279,23 +281,29 @@ const near = (now: number, goal: number, step: number) => now + clamp(goal - now
 /** Thickness of the clouds that changes the light. In a mostly blue sky nothing happens at all. */
 const thick = (cover: number) => smoothstep((cover - 0.2) / 0.75);
 
+const FALLS = ["rain", "snow", "fog"] as const;
+const COLORS = ["sun", "above", "below", "glow", "cloud", "top", "middle", "horizon"] as const;
+const SHINES = ["sun", "above", "below"] as const;
+
 /** @param at  true puts everything in place at once, for a scene that has not been seen yet */
 export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, at: boolean): void {
   const step = at ? 1 : Math.min(dt, 0.1) / TURN;
   for (const t of DAYTIMES) sky.light[t] = near(sky.light[t], goal[t], step);
   sky.cover = near(sky.cover, w.cover, step);
-  for (const k of ["rain", "snow", "fog"] as const) sky[k] = near(sky[k], w[k], step);
+  for (const k of FALLS) sky[k] = near(sky[k], w[k], step);
   sky.lamps = smoothstep((sky.light.night - 0.25) / 0.6);
 
   const cloudy = thick(sky.cover);
   const { light } = sky;
-  for (const key of ["sun", "above", "below", "glow", "cloud", "top", "middle", "horizon"] as const) {
+  for (const key of COLORS) {
     const c = sky[key].setRGB(0, 0, 0);
     for (const t of DAYTIMES) if (light[t]) c.add(mixed.copy(LOOKS[t][key]).multiplyScalar(light[t]));
   }
   const own = shared.uOwn.value.setRGB(0, 0, 0);
   const grey = GREY.setRGB(0, 0, 0);
-  let [strength, soft, haze] = [0, 0, 0];
+  let strength = 0;
+  let soft = 0;
+  let haze = 0;
   for (const t of DAYTIMES) {
     const l = LOOKS[t];
     own.add(mixed.copy(l.own).multiplyScalar(light[t]));
@@ -316,7 +324,7 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   // What the sun loses comes back from everywhere, only a little less of it.
   sky.sun.lerp(mixed.setRGB(1, 1, 1).multiplyScalar(sky.sun.r * 0.4 + sky.sun.g * 0.4 + sky.sun.b * 0.2), closed * 0.55);
   // Snow under a warm light would look like sand.
-  for (const c of [sky.sun, sky.above, sky.below]) c.lerp(mixed.setRGB(0.96, 0.98, 1.04).multiplyScalar(c.r * 0.3 + c.g * 0.5 + c.b * 0.2), 0.8 * smoothstep(sky.snow * 1.6) * (1 - light.night));
+  for (const key of SHINES) sky[key].lerp(mixed.setRGB(0.96, 0.98, 1.04).multiplyScalar(sky[key].r * 0.3 + sky[key].g * 0.5 + sky[key].b * 0.2), 0.8 * smoothstep(sky.snow * 1.6) * (1 - light.night));
   sky.strength = strength * (1 - 0.74 * closed);
   sky.soft = soft * (1 + (0.2 + 0.08 * light.day + 0.1 * sky.snow) * closed) * (1 - 0.14 * sky.rain * (1 - light.night));
   sky.haze = haze;
@@ -344,7 +352,8 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
     if (SUN.distanceToSquared(AIM) < 4e-4) SUN.copy(AIM);
   }
   if (at) fade = 1;
-  if (SUN.equals(AIM) && (at || sky.facing !== time)) {
+  sky.still = SUN.equals(AIM);
+  if (sky.still && (at || sky.facing !== time)) {
     sky.facing = time;
     sky.drawn++;
   }

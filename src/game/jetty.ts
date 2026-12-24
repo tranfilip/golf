@@ -25,6 +25,8 @@ export function jetties(world: HoleWorld): Pier[] {
       if (out < 6 || world.waterAreaDistance(...at(out + 3)) > -3) return;
       const ground = world.surfaceAt(...at(-2));
       if (ground !== Surf.Rough && ground !== Surf.Semi && ground !== Surf.Wetland) return;
+      // Neither its planks nor whoever comes to them stand on a fairway or on a path.
+      for (let d = -2; d < out; d += 1.5) if (world.playDistance(...at(d), 2.6) < 2.6) return;
       if (world.treesNear(p[0], p[1]).some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 4)) return;
       if ([0, 3, 6, 9].some((d) => world.deckAt(...at(d)) !== null || world.bridges.some((q) => Math.hypot(q.x - at(d)[0], q.y - at(d)[1]) < q.len / 2 + 6))) return;
       const foot = at(-1.3);

@@ -42,6 +42,7 @@ export function Play({ courseId }: { courseId: string }) {
   const round = useGame((s) => s.round);
   const restart = useGame((s) => s.restart);
   const curtain = useGame((s) => s.curtain);
+  const drawn = useGame((s) => s.drawn);
   const [panel, setPanel] = useState<Panel>(null);
   const [webgl, setWebgl] = useState(true);
 
@@ -67,7 +68,7 @@ export function Play({ courseId }: { courseId: string }) {
       <div className={curtain ? "curtain closed" : "curtain"} />
       <Touch />
       <Labels />
-      {phase === "loading" ? <Loading /> : <Hud onPanel={setPanel} />}
+      {phase === "loading" || (!drawn && !curtain) ? <Loading /> : <Hud onPanel={setPanel} />}
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
       {panel === "card" && course && round && (
@@ -108,32 +109,47 @@ function Loading() {
   );
 }
 
-/** Whole screen is the controller: drag to aim, tap to lock the direction and the power or to skip the fly-over. */
+const NOBODY = -1;
+
+/**
+ * Whole screen is the controller: drag to aim, tap to lock the direction and the power or to skip the fly-over.
+ * Whatever a press does first, it can go on as a drag, so the shot turns with the very first move of the finger.
+ */
 function Touch() {
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  /** The finger that holds the shot and where it was last. */
+  const held = useRef({ id: NOBODY, x: 0, y: 0 });
+  const grab = (e: PointerEvent<HTMLDivElement>) => {
+    Object.assign(held.current, { id: e.pointerId, x: e.clientX, y: e.clientY });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // The finger is gone already. Its last move has still been seen.
+    }
+  };
   const down = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button > 0) return;
+    // The newest finger takes over. One whose end has got lost must not keep the shot for itself.
+    grab(e);
     const { phase, skip } = useGame.getState();
-    if (phase === "line" || phase === "power") return strokeTap();
-    if (canSkip(phase)) return skip();
-    if (phase !== "aim" || drag.current) return;
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (phase === "line" || phase === "power") strokeTap();
+    else if (canSkip(phase)) skip();
   };
   const move = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const { club, turn, overview, toggleOverview } = useGame.getState();
+    const h = held.current;
+    if (h.id === NOBODY && e.buttons & 1) grab(e);
+    if (h.id !== e.pointerId) return;
+    const [dx, dy] = [e.clientX - h.x, e.clientY - h.y];
+    h.x = e.clientX;
+    h.y = e.clientY;
+    const { phase, club, turn, overview, toggleOverview } = useGame.getState();
+    if (phase !== "aim" || !(dx || dy)) return;
     if (overview) toggleOverview(false);
-    const dx = e.clientX - d.x;
-    const dy = e.clientY - d.y;
     const per = (club === "putter" ? 0.55 : 0.8) / Math.min(700, Math.max(320, window.innerWidth));
     if (dx) turn(-dx * per);
     live.lift = Math.min(1, Math.max(0, live.lift + dy / 260));
-    d.x = e.clientX;
-    d.y = e.clientY;
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.id === e.pointerId) drag.current = null;
+    if (held.current.id === e.pointerId) held.current.id = NOBODY;
   };
 
   useEffect(() => {
@@ -163,14 +179,23 @@ function Touch() {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  return <div className="touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />;
+  return <div className="touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()} />;
 }
 
 /** Distances pinned to points in the 3D world, moved by the camera loop. */
 function Labels() {
   const { distance } = useText();
   const world = useGame((s) => s.world);
-  const guide = useGame((s) => s.guide);
+  const carry = useRef<HTMLSpanElement>(null);
+  // Changes while the shot is being turned, so it is written straight into the page.
+  useEffect(() => {
+    live.labels.carry = () => {
+      const now = distance(live.guide?.carry ?? 0);
+      if (carry.current && carry.current.textContent !== now) carry.current.textContent = now;
+    };
+    live.labels.carry();
+    return () => void (live.labels.carry = null);
+  }, [distance]);
   const phase = useGame((s) => s.phase);
   const pin = world?.hole.pin;
   const toPin = pin && isAiming(phase) ? dist([live.ball.x, live.ball.y], pin) : 0;
@@ -180,7 +205,7 @@ function Labels() {
         <span>{distance(toPin)}</span>
       </div>
       <div className="label landing" ref={(el) => void (live.labels.landing = el)}>
-        <span>{distance(guide?.carry ?? 0)}</span>
+        <span ref={carry} />
       </div>
     </div>
   );

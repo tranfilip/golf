@@ -1,0 +1,240 @@
+/** Everything that stands around a hole and does not move, merged into a few models. */
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Decor, Spot } from "@/game/decor";
+import { signTurn } from "@/game/footprints";
+import { hash2, lerp, ringCentroid } from "@/game/geom";
+import { C, mix, rgb, shade, type RGB } from "@/game/palette";
+import type { Terrain } from "@/game/terrain";
+import type { HoleWorld } from "@/game/world";
+import { at, houseAt } from "./lamps";
+import * as M from "./models";
+
+/** Place on the outline of a house with the way it looks, and how far around the house the colour of the wall has changed. */
+type Rim = { x: number; y: number; nx: number; ny: number; tone: number };
+
+/** Houses around the course: footprints from the map, simple walls and roofs, all corners and edges round. */
+export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const walls: number[] = [];
+  type Corner = { p: readonly number[]; n: readonly number[]; c: RGB; w?: readonly number[] };
+  const none = [0, 0, 0, 0];
+  const tri = (...corners: [Corner, Corner, Corner]) => {
+    for (const { p, n, c, w } of corners) {
+      pos.push(...p);
+      nor.push(...n);
+      col.push(...c);
+      walls.push(...(w ?? none));
+    }
+  };
+  const quad = (a: Corner, b: Corner, c: Corner, d: Corner) => {
+    tri(a, b, c);
+    tri(a, c, d);
+  };
+  const list = world.course.buildings
+    .map((b) => ({ ...b, c: ringCentroid(b.r) }))
+    .map((b) => ({ ...b, d: world.lineDistance(b.c[0], b.c[1]) }))
+    .filter((b) => b.d < 210)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 70);
+  for (const [rank, { r, h, c, d }] of list.entries()) {
+    const n = r.length / 2;
+    let base = Infinity;
+    for (let i = 0; i < n; i++) base = Math.min(base, terrain.heightAt(r[2 * i], r[2 * i + 1]));
+    base -= 0.3;
+    const top = base + h + 0.3;
+    const pick = hash2(Math.round(c[0]), Math.round(c[1]), 11);
+    const wall = rgb(C.walls[Math.floor(pick * C.walls.length)]);
+    const roof = rgb(C.roofs[Math.floor(((pick * 7) % 1) * C.roofs.length)]);
+    let area = 0;
+    for (let i = 0, j = n - 1; i < n; j = i++) area += r[2 * j] * r[2 * i + 1] - r[2 * i] * r[2 * j + 1];
+    const contour = Array.from({ length: n }, (_, i) => new THREE.Vector2(r[2 * i], r[2 * i + 1]));
+    if (area < 0) contour.reverse();
+    // Neighbours often share a wall. Each is a little slimmer than the last, so that the two do not flicker through each other.
+    const middle = new THREE.Vector2(c[0], c[1]);
+    for (const p of contour) p.add(middle.clone().sub(p).normalize().multiplyScalar((rank % 6) * 0.035));
+    const pointed = n <= 6 && Math.abs(area) < 900;
+    const trim = rgb(pointed ? C.white : C.walls[0]);
+
+    // Every corner is a small bend. `rim[i]` runs around corner `i`, the wall after it goes on straight to the next one.
+    const bends = d < 110 ? 3 : 2;
+    const edges = contour.map((p, i) => {
+      const q = contour[(i + 1) % n];
+      const len = Math.max(1e-6, p.distanceTo(q));
+      return { len, nx: (q.y - p.y) / len, ny: (p.x - q.x) / len, tone: 0.94 + (i % 2) * 0.08 };
+    });
+    const cuts = edges.map((e) => Math.min(0.85, e.len * 0.32));
+    const rims = contour.map((p, i): Rim[] => {
+      const [before, after] = [edges[(i + n - 1) % n], edges[i]];
+      const cut = Math.min(cuts[(i + n - 1) % n], cuts[i]);
+      // Along a wall runs its normal turned by a quarter.
+      const [ax, ay, bx, by] = [p.x + before.ny * cut, p.y - before.nx * cut, p.x - after.ny * cut, p.y + after.nx * cut];
+      return Array.from({ length: bends + 1 }, (_, k): Rim => {
+        const t = k / bends;
+        const [u, v, w] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+        const [nx, ny] = [lerp(before.nx, after.nx, t), lerp(before.ny, after.ny, t)];
+        const l = Math.hypot(nx, ny) || 1;
+        return { x: ax * u + p.x * v + bx * w, y: ay * u + p.y * v + by * w, nx: nx / l, ny: ny / l, tone: lerp(before.tone, after.tone, t) };
+      });
+    });
+    const thick = pointed ? 0.3 : 0.5;
+    const over = pointed ? 0.55 : 0.28;
+    const peak = [c[0], top + thick + Math.min(3.8, Math.sqrt(Math.abs(area)) * 0.16), -c[1]];
+    /** Corner `out` metres in front of the wall at a height, looking `up` and `level` out. */
+    const at = (q: Rim, out: number, y: number, level: number, up: number, color: RGB, w?: number[]): Corner =>
+      ({ p: [q.x + q.nx * out, y, -(q.y + q.ny * out)], n: [q.nx * level, up, -q.ny * level], c: color, w });
+    const strip = (p: Rim, q: Rim, wp: [number, number], wq: [number, number]) => {
+      const [a, b] = [shade(wall, p.tone), shade(wall, q.tone)];
+      quad(
+        at(p, 0, base, 1, 0, a, [wp[0], -0.3, wp[1], h]), at(q, 0, base, 1, 0, b, [wq[0], -0.3, wq[1], h]),
+        at(q, 0, top, 1, 0, b, [wq[0], h, wq[1], h]), at(p, 0, top, 1, 0, a, [wp[0], h, wp[1], h]),
+      );
+      // Underside, front and round upper edge of the roof.
+      const under = shade(trim, 0.7);
+      quad(at(p, 0, top, 0, -1, under), at(q, 0, top, 0, -1, under), at(q, over, top, 0, -1, under), at(p, over, top, 0, -1, under));
+      const [high, lip] = [top + thick - 0.16, top + thick];
+      quad(at(p, over, top, 1, 0, trim), at(q, over, top, 1, 0, trim), at(q, over, high, 1, 0, trim), at(p, over, high, 1, 0, trim));
+      quad(at(p, over, high, 1, 0, trim), at(q, over, high, 1, 0, trim), at(q, over - 0.16, lip, 0.5, 0.87, trim), at(p, over - 0.16, lip, 0.5, 0.87, trim));
+      if (!pointed) return;
+      const slope = (g: Rim) => {
+        const rise = peak[1] - lip;
+        const run = Math.max(1, (g.x - c[0]) * g.nx + (g.y - c[1]) * g.ny);
+        const l = Math.hypot(rise, run);
+        return [rise / l, run / l] as const;
+      };
+      const [sp, sq] = [slope(p), slope(q)];
+      const [cp, cq] = [shade(roof, p.tone), shade(roof, q.tone)];
+      // The tip of the roof is a small dome.
+      const near = (g: Rim, s: readonly [number, number], color: RGB): Corner => {
+        const o = at(g, over - 0.16, lip, s[0], s[1], color);
+        return { ...o, p: [lerp(peak[0], o.p[0], 0.08), lerp(peak[1], lip, 0.12), lerp(peak[2], o.p[2], 0.08)] };
+      };
+      const [np, nq] = [near(p, sp, cp), near(q, sq, cq)];
+      quad(at(p, over - 0.16, lip, ...sp, cp), at(q, over - 0.16, lip, ...sq, cq), nq, np);
+      tri(np, nq, { p: [peak[0], lerp(peak[1], lip, 0.07), peak[2]], n: [0, 1, 0], c: mix(cp, cq, 0.5) });
+    };
+    rims.forEach((rim, i) => {
+      for (let k = 0; k < bends; k++) strip(rim[k], rim[k + 1], [0, 1], [1, 1]);
+      const [from, to, { len }] = [rim[bends], rims[(i + 1) % n][0], edges[i]];
+      const [s, e] = [Math.min(cuts[(i + n - 1) % n], cuts[i]), Math.min(cuts[i], cuts[(i + 1) % n])];
+      strip(from, to, [s, len], [len - e, len]);
+    });
+    if (!pointed) {
+      const lid = rims.flat().map((q) => new THREE.Vector2(q.x + q.nx * (over - 0.16), q.y + q.ny * (over - 0.16)));
+      for (const face of THREE.ShapeUtils.triangulateShape(lid, [])) {
+        const [u, v, w] = face.map((q): Corner => ({ p: [lid[q].x, top + thick, -lid[q].y], n: [0, 1, 0], c: roof }));
+        if ((v.p[0] - u.p[0]) * (w.p[2] - u.p[2]) - (v.p[2] - u.p[2]) * (w.p[0] - u.p[0]) < 0) tri(u, v, w);
+        else tri(u, w, v);
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("wall", new THREE.Float32BufferAttribute(walls, 4));
+  return g;
+}
+
+/** Merges things by place, in squares of 150 metres, so that whatever is out of the picture is not drawn. */
+const SQUARE = 150;
+function byPlace(pieces: readonly THREE.BufferGeometry[]): THREE.BufferGeometry[] {
+  const squares = new Map<string, THREE.BufferGeometry[]>();
+  for (const g of pieces) {
+    g.computeBoundingSphere();
+    const { x, z } = g.boundingSphere!.center;
+    const key = `${Math.floor(x / SQUARE)}:${Math.floor(z / SQUARE)}`;
+    const list = squares.get(key);
+    if (list) list.push(g);
+    else squares.set(key, [g]);
+  }
+  return [...squares.values()].map((list) => mergeGeometries(list)!);
+}
+
+/** Models that look the same on every hole are built only once. They are never drawn themselves, only copies of them. */
+const shelf = new Map<string, THREE.BufferGeometry>();
+function model(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let geo = shelf.get(key);
+  if (!geo) shelf.set(key, (geo = make()));
+  return geo;
+}
+
+/** `small` things get a shadow of their own, `deep` ones lie under water, `foam` surrounds whatever stands in it. */
+export type Furniture = Record<"large" | "small" | "deep" | "bright" | "houses", THREE.BufferGeometry[]>;
+
+export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): Furniture {
+  const pieces: THREE.BufferGeometry[] = [];
+  /** Puts copies of one model on its places. */
+  const put = (key: string, make: () => THREE.BufferGeometry, spots: readonly Spot[], sink = 0) => {
+    for (const p of spots) pieces.push(model(key, make).clone().applyMatrix4(at(p.x, p.y, terrain.heightAt(p.x, p.y) - sink, p.turn, p.s)));
+  };
+  put("marker", M.teeMarker, decor.teeMarkers);
+  put("bench", M.bench, decor.benches);
+  put("bin", M.bin, decor.bins);
+  if (decor.washer) put("washer", M.washer, [decor.washer]);
+  if (decor.sign) put("sign", M.holeSign, [signTurn(decor.sign)]);
+  for (const p of decor.posts) put(`post${p.metres}`, () => M.distancePost(p.metres), [p]);
+  put("rake", M.rake, decor.rakes);
+  put("out", () => M.stake(C.white), decor.stakes.out);
+  put("wet", () => M.stake(C.red), decor.stakes.wet);
+  const small = pieces.splice(0);
+  for (const kind of [0, 1] as const) put(`stone${kind}`, () => M.stone(kind), decor.rocks.filter((r) => r.kind === kind), 0.06);
+  for (const kind of [0, 1, 2] as const) put(`crate${kind}`, () => M.crate(kind), decor.crates.filter((c) => c.kind === kind), 0.03);
+  put("lantern", M.lantern, decor.lanterns, 0.03);
+  const foam: THREE.BufferGeometry[] = [];
+  const level = (x: number, y: number) => terrain.heightAt(x, y);
+  const slab = model("slab", M.bankSlab);
+  for (const p of decor.slabs) {
+    const z = level(p.x, p.y);
+    pieces.push(slab.clone().applyMatrix4(at(p.x, p.y, z, p.turn, p.s)));
+    foam.push(M.foam(1.5, p.turn, 1.2).applyMatrix4(at(p.x, p.y, z + 0.075, p.turn, p.s)));
+  }
+  for (const p of decor.piers) {
+    const water = level(p.x + Math.cos(p.yaw) * (p.len - 1), p.y + Math.sin(p.yaw) * (p.len - 1));
+    pieces.push(M.pier(p.len, p.w, p.z - water).applyMatrix4(at(p.x, p.y, p.z, p.yaw)));
+    const posts = Math.max(2, Math.round(p.len / 2.7) + 1);
+    for (const side of [-1, 1])
+      for (let i = 1; i < posts; i++) {
+        const [f, w] = [0.3 + (i / (posts - 1)) * (p.len - 0.5), side * (p.w / 2 + 0.04)];
+        foam.push(M.foam(0.32, i + side).applyMatrix4(at(p.x + Math.cos(p.yaw) * f - Math.sin(p.yaw) * w, p.y + Math.sin(p.yaw) * f + Math.cos(p.yaw) * w, water + 0.08, i)));
+      }
+  }
+  for (const v of decor.viaducts) pieces.push(M.viaduct(v.len, v.w).applyMatrix4(at(v.x, v.y, v.z, v.yaw)));
+  for (const b of decor.boats) {
+    const z = level(b.x, b.y);
+    pieces.push(model("boat", M.boat).clone().applyMatrix4(at(b.x, b.y, z + 0.05, b.turn)));
+    foam.push(M.foam(0.72, b.x, 2.15).applyMatrix4(at(b.x, b.y, z + 0.075, b.turn)));
+  }
+  for (const b of world.bridges) {
+    if (b.flat || b.road) continue;
+    const posts = Math.max(2, Math.round(b.len / 2.2) + 1);
+    for (const side of [-1, 1])
+      for (let i = 1; i < posts - 1; i++) {
+        const [f, w] = [(i / (posts - 1) - 0.5) * (b.len - 0.24), side * ((b.w + 1.1) / 2 - 0.06)];
+        const [x, y] = [b.x + Math.cos(b.yaw) * f - Math.sin(b.yaw) * w, b.y + Math.sin(b.yaw) * f + Math.cos(b.yaw) * w];
+        if (world.waterAreaDistance(x, y) < -0.4) foam.push(M.foam(0.3, i + side).applyMatrix4(at(x, y, level(x, y) + 0.08, i)));
+      }
+  }
+  for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
+  const deep: THREE.BufferGeometry[] = [];
+  for (const kind of [0, 1, 2, 3] as const) {
+    const geo = model(`sunken${kind}`, () => M.sunken(kind));
+    for (const p of decor.sunken) {
+      if (p.kind !== kind) continue;
+      // Nothing may stick out of the water.
+      const floor = terrain.bedAt(p.x, p.y);
+      const s = Math.min(p.s, (level(p.x, p.y) - floor - 0.12) / M.SUNKEN_HEIGHT[kind]);
+      if (s > 0.2) deep.push(geo.clone().applyMatrix4(at(p.x, p.y, floor - 0.03, p.turn, s)));
+    }
+  }
+  const town = houses(world, terrain);
+  const house = houseAt(world, terrain);
+  return {
+    large: byPlace(pieces), small: byPlace(small), deep: byPlace(deep),
+    bright: [...(foam.length ? [mergeGeometries(foam)!] : []), ...(house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [])],
+    houses: town ? [town] : [],
+  };
+}

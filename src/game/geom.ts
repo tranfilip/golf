@@ -83,17 +83,22 @@ export function projectOnLine(p: Vec2, line: readonly Vec2[]): number {
   return at;
 }
 
-export function pointOnLine(line: readonly Vec2[], s: number): Vec2 {
+/** Place `s` metres along the line, written into `out`. */
+export function pointOnLine(line: readonly Vec2[], s: number, out: Vec2 = [0, 0]): Vec2 {
   let rest = s;
   for (let i = 1; i < line.length; i++) {
     const len = dist(line[i - 1], line[i]);
     if (rest <= len || i === line.length - 1) {
       const t = len > 0 ? clamp(rest / len, 0, 1) : 0;
-      return [lerp(line[i - 1][0], line[i][0], t), lerp(line[i - 1][1], line[i][1], t)];
+      out[0] = lerp(line[i - 1][0], line[i][0], t);
+      out[1] = lerp(line[i - 1][1], line[i][1], t);
+      return out;
     }
     rest -= len;
   }
-  return line[0];
+  out[0] = line[0][0];
+  out[1] = line[0][1];
+  return out;
 }
 
 export function ringArea(r: FlatRing): number {

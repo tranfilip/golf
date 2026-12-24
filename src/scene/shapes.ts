@@ -454,3 +454,12 @@ export function brightMaterial(own = 0.2, snow = false): THREE.MeshLambertMateri
   mat.customProgramCacheKey = () => `bright${own}${snow}`;
   return mat;
 }
+
+/**
+ * For meshes that are never left out of the picture. Without a sphere of their own three.js would measure every single
+ * copy of the model when it draws them for the first time.
+ */
+export function drawAlways(mesh: THREE.InstancedMesh | THREE.SkinnedMesh): void {
+  mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere();
+}

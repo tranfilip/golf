@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { sky } from "./skylight";
+import { drawAlways } from "./shapes";
 
 type Kind = "grass" | "sand" | "water" | "splash" | "leaf" | "party";
 type Bit = { light: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number; color: string };
@@ -28,7 +29,7 @@ export const burst = (kind: Kind, x: number, y: number, z: number, n: number) =>
 export function Effects() {
   const { mesh, bits } = useMemo(() => {
     const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
-    mesh.frustumCulled = false;
+    drawAlways(mesh);
     const bits: Bit[] = Array.from({ length: POOL }, () => ({ light: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, full: 1, size: 0, spin: 0, color: "" }));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3).setUsage(THREE.DynamicDrawUsage);

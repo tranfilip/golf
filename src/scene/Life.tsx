@@ -10,7 +10,7 @@ import { rgb, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { duck } from "./models";
-import { brightMaterial } from "./shapes";
+import { brightMaterial, drawAlways } from "./shapes";
 import { sky } from "./skylight";
 import { breeze } from "./wind";
 
@@ -120,52 +120,66 @@ function place(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: nu
 
 /** Birds in loose flocks, ducks on the ponds and butterflies over the flower beds. */
 export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
-  const kit = useMemo(() => {
+  // Wings are the same everywhere, only the ponds belong to a hole.
+  const wings = useMemo(() => {
     const birds = new THREE.InstancedMesh(birdGeometry(), wingMaterial(7.5, 0.55, true), FLOCKS * PER_FLOCK);
     const flies = new THREE.InstancedMesh(butterflyGeometry(), wingMaterial(17, 0.2, false), BUTTERFLIES);
     const paint = new THREE.Color();
     const looks = ["#ffd23e", "#ffffff", "#ff8a5c", "#8fc7ff", "#ffb3c8"];
     for (let i = 0; i < BUTTERFLIES; i++) flies.setColorAt(i, paint.set(looks[i % looks.length]));
+    drawAlways(birds);
+    drawAlways(flies);
+    return { birds, flies, material: brightMaterial(0.15) };
+  }, []);
+  const ducks = useMemo(() => {
     const swimmers = decor.ponds.flatMap((p) => Array.from({ length: p.count }, (_, i) => ({ p, i, level: terrain.heightAt(p.x, p.y) })));
-    const material = brightMaterial(0.15);
-    const ducks = [true, false].map((drake) => {
+    return [true, false].map((drake) => {
       const list = swimmers.filter((s) => (s.i % 2 === 0) === drake);
-      const mesh = new THREE.InstancedMesh((ducklings[drake ? 1 : 0] ??= duck(drake)), material, Math.max(1, list.length));
+      const mesh = new THREE.InstancedMesh((ducklings[drake ? 1 : 0] ??= duck(drake)), wings.material, Math.max(1, list.length));
       mesh.count = list.length;
+      drawAlways(mesh);
       return { mesh, list };
     });
-    for (const m of [birds, flies, ...ducks.map((d) => d.mesh)]) m.frustumCulled = false;
-    return { birds, flies, ducks, material };
-  }, [decor, terrain]);
+  }, [decor, terrain, wings]);
   useEffect(
     () => () => {
-      for (const m of [kit.birds, kit.flies, ...kit.ducks.map((d) => d.mesh)]) {
+      for (const { mesh } of ducks) {
+        mesh.geometry.dispose();
+        mesh.dispose();
+      }
+    },
+    [ducks],
+  );
+  useEffect(
+    () => () => {
+      for (const m of [wings.birds, wings.flies]) {
         m.geometry.dispose();
         m.dispose();
+        (m.material as THREE.Material).dispose();
       }
-      (kit.birds.material as THREE.Material).dispose();
-      (kit.flies.material as THREE.Material).dispose();
-      kit.material.dispose();
+      wings.material.dispose();
     },
-    [kit],
+    [wings],
   );
   /** The three flower beds next to the camera, looked up now and then. */
-  const near = useRef<{ at: number; beds: (readonly [number, number])[] }>({ at: -1, beds: [] });
+  const near = useRef<{ at: number; beds: Decor["beds"] }>({ at: -1, beds: [] });
   useEffect(() => void (near.current.at = -1), [decor]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     const line = world.hole.line;
-    for (const m of [kit.birds, kit.flies]) (m.material as THREE.MeshBasicMaterial).color.copy(sky.flat);
+    (wings.birds.material as THREE.MeshBasicMaterial).color.copy(sky.flat);
+    (wings.flies.material as THREE.MeshBasicMaterial).color.copy(sky.flat);
     // At night and in bad weather they stay at home.
     const out = sky.light.night < 0.5 && Math.max(sky.rain, sky.snow, sky.fog) < 0.25;
-    kit.birds.visible = out;
+    wings.birds.visible = out;
     const mid = line[Math.floor(line.length / 2)];
 
     // Each flock follows its own wide loop around the hole.
     for (let f = 0; f < FLOCKS; f++) {
       const c = f === 0 ? line[0] : f === 1 ? mid : world.hole.pin;
-      const [rx, ry] = [62 + f * 24, 48 + f * 17];
+      const rx = 62 + f * 24;
+      const ry = 48 + f * 17;
       const way = f % 2 ? -1 : 1;
       const a = way * t * (0.1 - f * 0.018) + f * 2.3;
       const vx = -Math.sin(a) * rx * way;
@@ -177,21 +191,22 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
         const s = (i % 2 ? 1 : -1) * row * 2.1 + Math.sin(t * 0.9 + i * 1.7) * 0.5;
         const back = -row * 1.9 + Math.sin(t * 0.7 + i * 2.1) * 0.6;
         place(
-          kit.birds, f * PER_FLOCK + i,
+          wings.birds, f * PER_FLOCK + i,
           c[0] + Math.cos(a) * rx + Math.cos(yaw) * back - Math.sin(yaw) * s,
           c[1] + Math.sin(a) * ry + Math.sin(yaw) * back + Math.cos(yaw) * s,
           height + Math.sin(t * 1.1 + i * 1.3) * 0.5, yaw, -way * 0.24, 1 + hash2(i, f, 5) * 0.25,
         );
       }
     }
-    kit.birds.instanceMatrix.needsUpdate = true;
+    wings.birds.instanceMatrix.needsUpdate = true;
 
-    for (const { mesh, list } of kit.ducks) {
+    for (const { mesh, list } of ducks) {
       list.forEach(({ p, i, level }, k) => {
         // A family in a row: everybody swims the same slow loop a little later.
         const a = t * (0.9 / Math.max(3, p.r)) + p.seed - i * (1.05 / Math.max(2.4, p.r));
         const r = p.r * (0.78 + 0.18 * Math.sin(a * 3 + p.seed));
-        const [x, y] = [p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * 0.86];
+        const x = p.x + Math.cos(a) * r;
+        const y = p.y + Math.sin(a) * r * 0.86;
         const yaw = Math.atan2(Math.cos(a) * 0.86, -Math.sin(a));
         place(mesh, k, x, y, level + 0.02 + Math.sin(t * 2.1 + i * 2) * 0.035, yaw, Math.sin(t * 1.7 + i) * 0.05, i > 1 ? 0.72 : 1.05);
       });
@@ -199,35 +214,38 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     }
 
     const beds = decor.beds;
-    kit.flies.visible = beds.length > 0 && out;
-    if (kit.flies.visible) {
+    wings.flies.visible = beds.length > 0 && out;
+    if (wings.flies.visible) {
       // Only the beds near the camera are worth visiting.
       if (near.current.at < 0 || t - near.current.at > 1) {
-        const far = (b: readonly [number, number]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
+        const far = (b: readonly number[]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
         near.current = { at: t, beds: [...beds].sort((a, b) => far(a) - far(b)).slice(0, 3) };
       }
       const visited = near.current.beds;
       for (let i = 0; i < BUTTERFLIES; i++) {
         const b = visited[i % visited.length];
         const q = t * (0.5 + hash2(i, 1, 6) * 0.35) + i * 11;
-        const x = b[0] + Math.sin(q * 1.3) * 3.2 + Math.sin(q * 3.1 + i) * 0.7;
-        const y = b[1] + Math.cos(q * 0.9 + i) * 3.2 + Math.cos(q * 2.7) * 0.7;
+        // Round and round inside the bed, further out there may be a bush.
+        const wide = b[2] * 0.58;
+        const small = b[2] * 0.12;
+        const x = b[0] + Math.sin(q * 1.3) * wide + Math.sin(q * 3.1 + i) * small;
+        const y = b[1] + Math.cos(q * 0.9 + i) * wide + Math.cos(q * 2.7) * small;
         const next = q + 0.05;
         const yaw = Math.atan2(
-          Math.cos(next * 0.9 + i) * 3.2 + Math.cos(next * 2.7) * 0.7 - (Math.cos(q * 0.9 + i) * 3.2 + Math.cos(q * 2.7) * 0.7),
-          Math.sin(next * 1.3) * 3.2 + Math.sin(next * 3.1 + i) * 0.7 - (Math.sin(q * 1.3) * 3.2 + Math.sin(q * 3.1 + i) * 0.7),
+          (Math.cos(next * 0.9 + i) - Math.cos(q * 0.9 + i)) * wide + (Math.cos(next * 2.7) - Math.cos(q * 2.7)) * small,
+          (Math.sin(next * 1.3) - Math.sin(q * 1.3)) * wide + (Math.sin(next * 3.1 + i) - Math.sin(q * 3.1 + i)) * small,
         );
-        place(kit.flies, i, x, y, terrain.heightAt(x, y) + 0.75 + Math.sin(q * 4.3) * 0.28 + Math.sin(q * 1.1) * 0.25, yaw, 0, 1);
+        place(wings.flies, i, x, y, terrain.heightAt(x, y) + 0.75 + Math.sin(q * 4.3) * 0.28 + Math.sin(q * 1.1) * 0.25, yaw, 0, 1);
       }
-      kit.flies.instanceMatrix.needsUpdate = true;
+      wings.flies.instanceMatrix.needsUpdate = true;
     }
   });
 
   return (
     <group>
-      <primitive object={kit.birds} />
-      <primitive object={kit.flies} />
-      {kit.ducks.map((d) => (
+      <primitive object={wings.birds} />
+      <primitive object={wings.flies} />
+      {ducks.map((d) => (
         <primitive key={d.mesh.uuid} object={d.mesh} />
       ))}
     </group>

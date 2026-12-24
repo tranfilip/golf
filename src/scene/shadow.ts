@@ -33,20 +33,22 @@ export const shadowMaterial = () =>
  * without it, the shadow map of a whole hole is too coarse for them.
  * @param ground where the shadow comes to lie: `heightAt` is quick and good enough to find the place, `floorAt` knows
  *               paths and decks as well
+ * @param sun    direction towards the light
  */
-export function laidShadow(objects: THREE.BufferGeometry, ground: Pick<Terrain, "heightAt" | "floorAt">, material: THREE.Material): THREE.Mesh {
+export function laidShadow(objects: THREE.BufferGeometry, ground: Pick<Terrain, "heightAt" | "floorAt">, sun: readonly number[]): THREE.BufferGeometry {
   const from = objects.getAttribute("position");
   const flat = new Float32Array(from.count * 3);
+  const [sx, sy, sz] = sun;
   for (let i = 0; i < from.count; i++) {
     let x = from.getX(i);
     let y = from.getY(i);
     let z = from.getZ(i);
     // Along the ray of the sun until it meets the ground.
     for (let k = 0; k < 3; k++) {
-      const over = (y - ground.heightAt(x, -z)) / SUN.y;
-      x -= SUN.x * over;
-      y -= SUN.y * over;
-      z -= SUN.z * over;
+      const over = (y - ground.heightAt(x, -z)) / sy;
+      x -= sx * over;
+      y -= sy * over;
+      z -= sz * over;
     }
     flat[i * 3] = x;
     flat[i * 3 + 1] = ground.floorAt(x, -z) + 0.03;
@@ -63,10 +65,7 @@ export function laidShadow(objects: THREE.BufferGeometry, ground: Pick<Terrain, 
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(flat, 3));
   g.setIndex(index);
-  const mesh = new THREE.Mesh(g, material);
-  mesh.renderOrder = 2;
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return g;
 }
 
 export type Pressed = { material: THREE.MeshBasicMaterial; place(y: number, nx: number, nz: number): void };

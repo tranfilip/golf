@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { holdClock, live } from "@/game/live";
 import { C } from "@/game/palette";
@@ -62,27 +62,87 @@ function Pacer({ onChange }: { onChange(sharpness: number): void }) {
   return null;
 }
 
-/** Gets all shaders ready while the curtain is still closed, also those of things that show up later. */
-function WarmUp({ world }: { world: HoleWorld }) {
+const pause = () => new Promise<void>((done) => setTimeout(done));
+
+/** Programs that stay when the materials of a hole are gone. The next hole needs the very same ones. */
+const kept = new WeakSet<object>();
+
+/** Has all shaders made and all textures sent, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
+async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }, gone: () => boolean): Promise<void> {
+  const known = new Set<string>();
+  const first: THREE.Object3D[] = [];
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((o) => {
+    const { material, instanceColor } = o as THREE.InstancedMesh;
+    if (!material) return;
+    const kind = `${(material as THREE.Material).uuid} ${o.type} ${o instanceof THREE.InstancedMesh} ${!!instanceColor} ${o.receiveShadow}`;
+    if (!known.has(kind)) first.push(o);
+    for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
+    known.add(kind);
+  });
+  let since = performance.now();
+  const breathe = async () => {
+    if (performance.now() - since < 8) return;
+    await pause();
+    since = performance.now();
+  };
+  for (const o of first) {
+    if (gone()) return;
+    gl.compile(o, camera, scene);
+    await breathe();
+  }
+  for (const texture of textures) {
+    if (gone()) return;
+    gl.initTexture(texture);
+    await breathe();
+  }
+  const programs = () => (gl.info.programs ?? []) as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[];
+  while (!gone() && !programs().every((p) => p.isReady())) await pause();
+  // Asking for the inputs of a shader waits until it is linked. Better now than in the middle of a stroke.
+  for (const program of programs()) {
+    if (gone()) return;
+    program.getUniforms();
+    // One more user than there is: the shaders of a hole outlive its materials, the next hole needs the very same ones.
+    if (!kept.has(program)) program.usedTimes++;
+    kept.add(program);
+    await breathe();
+  }
+}
+
+const Warm = createContext<() => void>(() => {});
+/** Pictures of a hole after which it counts as drawn: the first one sends everything to the graphics chip. */
+const PICTURES = 2;
+
+/** Gets a hole ready to be looked at: first the shaders, then two pictures, and only then it is shown. */
+export function WarmUp({ world, onShown }: { world: HoleWorld; onShown(): void }) {
   const get = useThree((s) => s.get);
+  const warm = useContext(Warm);
+  const left = useRef(Infinity);
   useEffect(() => {
-    const { gl, scene, camera } = get();
-    gl.compile(scene, camera);
-    // Asking for the inputs of a shader waits until it is linked. Better now than in the middle of a stroke.
-    for (const program of gl.info.programs ?? []) (program as unknown as { getUniforms(): unknown }).getUniforms();
-  }, [get, world]);
+    let gone = false;
+    left.current = Infinity;
+    void compile(get(), () => gone).finally(() => {
+      if (gone) return;
+      left.current = PICTURES;
+      warm();
+    });
+    return () => void (gone = true);
+  }, [get, world, warm]);
+  useFrame(() => {
+    if (left.current-- === 0) onShown();
+  });
   return null;
 }
 
 /** Everything that belongs to one hole, shared by the game and the home page. */
-export function Scenery({ world, terrain, decor, banks }: Place) {
+export function Scenery({ world, terrain, decor, banks, models }: Place) {
   return (
     <>
       <Sky world={world} terrain={terrain} decor={decor} />
       <Ground world={world} terrain={terrain} banks={banks} />
       <Trees world={world} terrain={terrain} />
-      <Flora terrain={terrain} plants={decor.plants} tufts={decor.tufts} />
-      <Props world={world} terrain={terrain} decor={decor} />
+      <Flora plants={models.plants} tufts={models.tufts} />
+      <Props world={world} terrain={terrain} decor={decor} models={models} />
       <Flag world={world} terrain={terrain} />
       <Life world={world} terrain={terrain} decor={decor} />
     </>
@@ -113,23 +173,28 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
     };
   }, [paused]);
   const [sharp, setSharp] = useState(sharpness);
+  /** Nothing is drawn before all shaders are there, the first picture would have to wait for each of them. */
+  const [warm, setWarm] = useState(false);
+  const warmed = useCallback(() => setWarm(true), []);
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
       dpr={[1, sharp]}
-      frameloop={paused ? "never" : "always"}
+      frameloop={paused || !warm ? "never" : "always"}
       gl={{ antialias: true, powerPreference: "high-performance", stencil: true }}
       camera={{ near: 0.4, far: 3200, fov: 50 }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.NoToneMapping;
+        // Looking for mistakes in a shader means waiting for it.
+        gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
         scene.background = new THREE.Color(C.sky);
         // There from the start, or every material would have to be compiled again when the fog comes.
         scene.fog = new THREE.Fog(C.sky, 1, 1e7);
       }}
     >
-      {children}
+      <Warm value={warmed}>{children}</Warm>
       <Pacer onChange={setSharp} />
-      <Repaint paused={paused} />
+      <Repaint paused={paused && warm} />
     </Canvas>
   );
 }
@@ -141,25 +206,25 @@ const watched = () => {
 };
 
 export function GameCanvas({ paused }: { paused: boolean }) {
-  const world = useGame((s) => s.world);
-  const terrain = useGame((s) => s.terrain);
-  const decor = useGame((s) => s.decor);
-  const banks = useGame((s) => s.banks);
+  const place = useGame((s) => s.place);
+  return <Stage paused={paused}>{place && <Hole {...place} />}</Stage>;
+}
+
+const shown = () => useGame.getState().show();
+
+function Hole(place: Place) {
+  const { world, terrain } = place;
   return (
-    <Stage paused={paused}>
-      {world && terrain && decor && banks && (
-        <>
-          <Scenery world={world} terrain={terrain} decor={decor} banks={banks} />
-          <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} />
-          <Cart state={live.cart} floor={terrain.floorAt} watched={watched} />
-          <Guide terrain={terrain} />
-          <Slopes world={world} terrain={terrain} />
-          <Ball world={world} />
-          <Effects />
-          <Director world={world} terrain={terrain} />
-          <WarmUp world={world} />
-        </>
-      )}
-    </Stage>
+    <>
+      <Scenery {...place} />
+      <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} />
+      <Cart state={live.cart} floor={terrain.floorAt} watched={watched} />
+      <Guide terrain={terrain} />
+      <Slopes world={world} terrain={terrain} />
+      <Ball world={world} />
+      <Effects />
+      <Director world={world} terrain={terrain} />
+      <WarmUp world={world} onShown={shown} />
+    </>
   );
 }

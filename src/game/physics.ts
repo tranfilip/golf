@@ -1,6 +1,6 @@
 /** Ball flight, bounce and roll. Deterministic: randomness is added to the launch only. */
 import { CLUBS, isPutter, type Club } from "./clubs.ts";
-import { clamp, hash2, type Vec2 } from "./geom.ts";
+import { clamp, hash2, long, type Vec2 } from "./geom.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { CALM, windShare, windVector, type Grounds } from "./weather.ts";
 import type { HoleWorld, Tree } from "./world.ts";
@@ -59,7 +59,7 @@ function flatCarry(speed: number, loft: number): number {
   let x = 0;
   let z = 0;
   do {
-    const k = DRAG * Math.hypot(vx, vz);
+    const k = DRAG * long(vx, vz);
     vx -= vx * k * STEP;
     vz -= (G + vz * k) * STEP;
     x += vx * STEP;
@@ -79,6 +79,13 @@ function solveSpeed(c: Club, carry = c.carry): number {
   return (lo + hi) / 2;
 }
 
+/** The last answer. A player who turns a shot asks for the same one in every picture. */
+const asked = { club: null as Club | null, reach: 0, speed: 0 };
+function speedFor(club: Club, reach: number): number {
+  if (asked.club !== club || asked.reach !== reach) Object.assign(asked, { club, reach, speed: solveSpeed(club, Math.max(1, club.carry * reach)) });
+  return asked.speed;
+}
+
 /**
  * @param yaw    direction in radians, 0 is east, counter-clockwise
  * @param reach  share of the club's full distance (power × lie), or metres for the putter
@@ -89,7 +96,7 @@ export function launch(club: Club, yaw: number, reach: number, curve = 0): Launc
     const v = Math.sqrt(2 * SURFACES[Surf.Green].roll * Math.max(0.02, reach));
     return { vx: Math.cos(yaw) * v, vy: Math.sin(yaw) * v, vz: 0, spin: 0, curve: 0, rolling: true };
   }
-  const v = reach === 1 ? fullSpeed.get(club.id)! : solveSpeed(club, Math.max(1, club.carry * reach));
+  const v = reach === 1 ? fullSpeed.get(club.id)! : speedFor(club, reach);
   const a = (club.loft * Math.PI) / 180;
   return {
     vx: Math.cos(yaw) * Math.cos(a) * v,
@@ -133,7 +140,7 @@ export class BallSim {
   private readonly ground: Grounds;
   private bounces = 0;
   private slow = 0;
-  private dry: Vec2;
+  private readonly dry: Vec2;
   private hit = new Set<Tree>();
   /** Seconds since the ball fell in. */
   private inCup = 0;
@@ -163,7 +170,7 @@ export class BallSim {
   }
 
   get speed(): number {
-    return Math.hypot(this.vx, this.vy, this.vz);
+    return long(long(this.vx, this.vy), this.vz);
   }
 
   step(): void {
@@ -183,13 +190,15 @@ export class BallSim {
     const pz = this.z;
     if (this.curve) {
       const turn = this.curve * STEP;
-      [this.vx, this.vy] = [this.vx - this.vy * turn, this.vy + this.vx * turn];
+      const { vx } = this;
+      this.vx -= this.vy * turn;
+      this.vy += vx * turn;
     }
     // The air holds the ball back and takes it along where it moves itself.
     const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) : 0;
     const ax = this.vx - this.wind[0] * share;
     const ay = this.vy - this.wind[1] * share;
-    const k = DRAG * Math.hypot(ax, ay, this.vz);
+    const k = DRAG * long(long(ax, ay), this.vz);
     this.vx -= ax * k * STEP;
     this.vy -= ay * k * STEP;
     this.vz -= (G + this.vz * k) * STEP;
@@ -200,7 +209,10 @@ export class BallSim {
     if (this.obstacles) this.collide(px, py, pz);
     const ground = w.topAt(this.x, this.y);
     const surface = w.surfaceAt(this.x, this.y);
-    if (surface !== Surf.Water) this.dry = [this.x, this.y];
+    if (surface !== Surf.Water) {
+      this.dry[0] = this.x;
+      this.dry[1] = this.y;
+    }
     if (this.z > ground) return;
 
     this.landed ??= [this.x, this.y];
@@ -211,8 +223,10 @@ export class BallSim {
 
     // Bounce off the slope: split the speed into a part along the ground and one away from it.
     const [sx, sy] = w.topSlope(this.x, this.y);
-    const n = 1 / Math.hypot(sx, sy, 1);
-    const [nx, ny, nz] = [-sx * n, -sy * n, n];
+    const n = 1 / long(long(sx, sy), 1);
+    const nx = -sx * n;
+    const ny = -sy * n;
+    const nz = n;
     const into = this.vx * nx + this.vy * ny + this.vz * nz;
     const p = this.ground[surface];
     this.events.push({ type: "bounce", surface, speed: -into });
@@ -226,7 +240,8 @@ export class BallSim {
       // Gravel and roots throw the ball anywhere. The place decides, so the same shot always ends the same way.
       const at = [Math.round(this.x * 40), Math.round(this.y * 40)] as const;
       const a = (hash2(at[0], at[1], 71) - 0.5) * 1.5;
-      const [vx, vy] = [this.vx, this.vy];
+      const vx = this.vx;
+      const vy = this.vy;
       this.vx = vx * Math.cos(a) - vy * Math.sin(a);
       this.vy = vx * Math.sin(a) + vy * Math.cos(a);
       this.vz *= 0.7 + 0.9 * hash2(at[0], at[1], 72);
@@ -239,7 +254,7 @@ export class BallSim {
   /** Backspin: the ball grabs soft grass and is pulled back, a wedge on a green can even roll towards the player. */
   private bite(surface: SurfId): void {
     const grab = surface === Surf.Green || surface === Surf.Fringe ? 1 : surface === Surf.Fairway || surface === Surf.Tee ? 0.45 : 0;
-    const v = Math.hypot(this.vx, this.vy);
+    const v = long(this.vx, this.vy);
     if (!grab || v < 1e-3 || this.bounces > 2) return;
     const pull = (Math.max(0, this.spin - 0.5) * 4.6 * grab) / (1 + this.bounces);
     const keep = Math.max(v - pull, -1.3) / v;
@@ -256,7 +271,7 @@ export class BallSim {
     const t = before / (before + ground - this.z || 1);
     const x = px + (this.x - px) * t;
     const y = py + (this.y - py) * t;
-    if (Math.hypot(x - hx, y - hy) >= CUP_RADIUS) return false;
+    if (long(x - hx, y - hy) >= CUP_RADIUS) return false;
     [this.x, this.y] = [x, y];
     this.z = w.height(x, y);
     this.rolling = true;
@@ -267,14 +282,15 @@ export class BallSim {
     const w = this.world;
     const surface = w.surfaceAt(this.x, this.y);
     if (surface === Surf.Water) return this.splash();
-    this.dry = [this.x, this.y];
+    this.dry[0] = this.x;
+    this.dry[1] = this.y;
     const [sx, sy] = w.topSlope(this.x, this.y);
-    const v = Math.hypot(this.vx, this.vy);
+    const v = long(this.vx, this.vy);
     const p = this.ground[surface];
     // 5/7 is the share of gravity that speeds up a rolling ball.
     const ax = (-G * sx * 5) / 7;
     const ay = (-G * sy * 5) / 7;
-    const pull = Math.hypot(ax, ay);
+    const pull = long(ax, ay);
     const brake = Math.min(p.roll * STEP, v);
     if (v > 0) {
       this.vx -= (this.vx / v) * brake;
@@ -291,7 +307,8 @@ export class BallSim {
     const ground = w.topAt(this.x, this.y);
     if (ground - this.z > LEDGE) {
       // The side of a deck is as good as a wall.
-      [this.x, this.y] = [px, py];
+      this.x = px;
+      this.y = py;
       this.vx *= -0.3;
       this.vy *= -0.3;
       return;
@@ -314,14 +331,14 @@ export class BallSim {
     }
     this.vz = 0;
     if (!w.inside(this.x, this.y)) return this.rest();
-    this.slow = Math.hypot(this.vx, this.vy) < 0.06 && pull <= p.roll ? this.slow + 1 : 0;
+    this.slow = long(this.vx, this.vy) < 0.06 && pull <= p.roll ? this.slow + 1 : 0;
     if (this.slow > 4) this.rest();
   }
 
   private nearCup(): boolean {
     const [hx, hy] = this.world.hole.pin;
-    const reach = CUP_RADIUS + BALL_RADIUS + Math.hypot(this.vx, this.vy) * STEP;
-    return Math.abs(this.x - hx) < reach && Math.abs(this.y - hy) < reach && Math.hypot(this.x - hx, this.y - hy) < reach;
+    const reach = CUP_RADIUS + BALL_RADIUS + long(this.vx, this.vy) * STEP;
+    return Math.abs(this.x - hx) < reach && Math.abs(this.y - hy) < reach && long(this.x - hx, this.y - hy) < reach;
   }
 
   /**
@@ -342,15 +359,15 @@ export class BallSim {
     let c = this.z - w.height(this.x, this.y) + BALL_RADIUS;
 
     for (let i = 0; i < CUP_PARTS; i++) {
-      const v = Math.hypot(this.vx, this.vy);
+      const v = long(this.vx, this.vy);
       this.vz -= G * dt;
-      let d = Math.hypot(x, y);
+      let d = long(x, y);
       if (d >= CUP_RADIUS && c <= BALL_RADIUS + 1e-4) {
         // Still on the green.
         const brake = v > 0 ? Math.min(roll * dt, v) / v : 0;
         this.vx -= this.vx * brake;
         this.vy -= this.vy * brake;
-        if (v > 0.05 || Math.hypot(ax, ay) > roll) {
+        if (v > 0.05 || long(ax, ay) > roll) {
           this.vx += ax * dt;
           this.vy += ay * dt;
         }
@@ -358,7 +375,7 @@ export class BallSim {
       x += this.vx * dt;
       y += this.vy * dt;
       c += this.vz * dt;
-      d = Math.hypot(x, y);
+      d = long(x, y);
       // Outward direction; a ball exactly in the middle is pushed back where it came from.
       const [ux, uy] = d > 1e-6 ? [x / d, y / d] : [-this.vx / (v || 1), -this.vy / (v || 1)];
 
@@ -378,7 +395,7 @@ export class BallSim {
 
       if (c > 0) {
         // Resting on the rim: the edge pushes the ball up and towards the middle.
-        const gap = Math.hypot(CUP_RADIUS - d, c);
+        const gap = long(CUP_RADIUS - d, c);
         if (gap < BALL_RADIUS && gap > 0) {
           const nr = (d - CUP_RADIUS) / gap;
           const nz = c / gap;
@@ -435,7 +452,8 @@ export class BallSim {
 
     this.x = hx + x;
     this.y = hy + y;
-    this.dry = [this.x, this.y];
+    this.dry[0] = this.x;
+    this.dry[1] = this.y;
     const ground = w.height(this.x, this.y);
     this.z = ground + c - BALL_RADIUS;
     if (this.captured) {
@@ -447,13 +465,13 @@ export class BallSim {
       }
       return;
     }
-    const over = Math.hypot(x, y) < CUP_RADIUS;
+    const over = long(x, y) < CUP_RADIUS;
     if (!over && (c > BALL_RADIUS + 0.02 || this.vz > 0.5)) {
       this.rolling = false;
       this.bounces = Math.max(this.bounces, 1);
       return;
     }
-    this.slow = !over && Math.hypot(this.vx, this.vy) < 0.06 && Math.hypot(ax, ay) <= roll ? this.slow + 1 : 0;
+    this.slow = !over && long(this.vx, this.vy) < 0.06 && long(ax, ay) <= roll ? this.slow + 1 : 0;
     if (this.slow > 4) this.rest();
   }
 
@@ -469,9 +487,9 @@ export class BallSim {
    * softly that it drops into the hole, a fast one well away from it.
    */
   private pole(x: number, y: number): Vec2 {
-    const d = Math.hypot(x, y);
+    const d = long(x, y);
     if (d >= POLE_REACH) return [x, y];
-    const v = Math.hypot(this.vx, this.vy) || 1;
+    const v = long(this.vx, this.vy) || 1;
     const [ux, uy] = d > 1e-6 ? [x / d, y / d] : [-this.vx / v, -this.vy / v];
     const into = -(this.vx * ux + this.vy * uy);
     if (into > 0) {
@@ -488,8 +506,10 @@ export class BallSim {
     const [hx, hy] = this.world.hole.pin;
     if (Math.abs(this.x - hx) < 1.5 && Math.abs(this.y - hy) < 1.5) {
       // One step is longer than the pole is thick, so the whole way of the step counts.
-      const [fx, fy] = [px - hx, py - hy];
-      const [dx, dy] = [this.x - px, this.y - py];
+      const fx = px - hx;
+      const fy = py - hy;
+      const dx = this.x - px;
+      const dy = this.y - py;
       const a = dx * dx + dy * dy;
       const b = fx * dx + fy * dy;
       const c = fx * fx + fy * fy - POLE_REACH * POLE_REACH;
@@ -517,14 +537,14 @@ export class BallSim {
       if (this.hit.has(t)) continue;
       const c = CROWN[t.kind];
       const h = this.z - t.z;
-      const d = Math.hypot(this.x - t.x, this.y - t.y);
+      const d = long(this.x - t.x, this.y - t.y);
       const inCrown = h > c.low * t.s && h < c.high * t.s && d < c.r * t.s * (t.kind === 0 ? 1.15 - h / (c.high * t.s) : 1);
       const inTrunk = t.kind !== 3 && h < c.low * t.s + 0.1 && d < 0.32 * t.s;
       if (!inCrown && !inTrunk) continue;
       this.hit.add(t);
       // Leaves swallow most of the speed and push the ball away from the trunk.
       const away = Math.atan2(this.y - t.y, this.x - t.x);
-      const v = Math.hypot(this.vx, this.vy) * (inTrunk ? 0.35 : 0.22);
+      const v = long(this.vx, this.vy) * (inTrunk ? 0.35 : 0.22);
       const keep = inTrunk ? 0 : 0.18;
       this.vx = this.vx * keep + Math.cos(away) * v * 0.7;
       this.vy = this.vy * keep + Math.sin(away) * v * 0.7;
@@ -535,7 +555,7 @@ export class BallSim {
   }
 
   private splash(): void {
-    this.events.push({ type: "splash", entry: this.dry });
+    this.events.push({ type: "splash", entry: [this.dry[0], this.dry[1]] });
     this.done = true;
   }
 
@@ -548,19 +568,32 @@ export class BallSim {
 
 export type Preview = { path: [number, number, number][]; land: Vec2; end: Vec2; carry: number };
 
-/** Path of a shot as planned: without trees, wind and luck. Putts are followed to the end. */
-export function preview(world: HoleWorld, from: Vec2, l: Launch): Preview {
+/** Path of a shot as planned: without trees, wind and luck. Putts are followed to the end. `out` is an older answer that may be written over. */
+export function preview(world: HoleWorld, from: Vec2, l: Launch, out: Preview = { path: [], land: [0, 0], end: [0, 0], carry: 0 }): Preview {
   const sim = new BallSim(world, from, l, { obstacles: false, wind: CALM });
-  const path: Preview["path"] = [[sim.x, sim.y, sim.z]];
+  const { path, land, end } = out;
+  let n = 0;
+  const mark = () => {
+    const p = (path[n++] ??= [0, 0, 0]);
+    p[0] = sim.x;
+    p[1] = sim.y;
+    p[2] = sim.z;
+  };
+  mark();
   const every = l.rolling ? 6 : 5;
   for (let i = 1; !sim.done && i < 3000; i++) {
     sim.step();
     if ((sim.landed && !l.rolling) || sim.captured) break;
-    if (i % every === 0) path.push([sim.x, sim.y, sim.z]);
+    if (i % every === 0) mark();
   }
-  path.push([sim.x, sim.y, sim.z]);
-  const land = sim.landed ?? [sim.x, sim.y];
-  return { path, land, end: sim.captured ? world.hole.pin : [sim.x, sim.y], carry: Math.hypot(land[0] - from[0], land[1] - from[1]) };
+  mark();
+  path.length = n;
+  land[0] = sim.landed?.[0] ?? sim.x;
+  land[1] = sim.landed?.[1] ?? sim.y;
+  end[0] = sim.captured ? world.hole.pin[0] : sim.x;
+  end[1] = sim.captured ? world.hole.pin[1] : sim.y;
+  out.carry = long(land[0] - from[0], land[1] - from[1]);
+  return out;
 }
 
 /** What is going to happen to a shot, known the moment it is struck. The camera and the golfer use it. */
@@ -580,9 +613,9 @@ export function foresee(world: HoleWorld, from: Vec2, l: Launch): Fate {
   let cupSpeed = 0;
   while (!sim.done) {
     sim.step();
-    if (cupAt === null && Math.abs(sim.x - hx) < 0.34 && Math.hypot(sim.x - hx, sim.y - hy) < 0.34 && sim.z - world.height(sim.x, sim.y) < 0.3) {
+    if (cupAt === null && Math.abs(sim.x - hx) < 0.34 && long(sim.x - hx, sim.y - hy) < 0.34 && sim.z - world.height(sim.x, sim.y) < 0.3) {
       cupAt = sim.time;
-      cupSpeed = Math.hypot(sim.vx, sim.vy);
+      cupSpeed = long(sim.vx, sim.vy);
     }
   }
   return { holed: sim.captured, cupAt, cupSpeed, end: sim.time };

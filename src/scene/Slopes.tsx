@@ -9,7 +9,7 @@ import { isAiming, useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
-import { outline } from "./shapes";
+import { drawAlways, outline } from "./shapes";
 import { sky } from "./skylight";
 
 const MARKS = 200;
@@ -27,7 +27,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const geo = new THREE.ShapeGeometry(outline([[0.62, 0], [-0.42, 0.44], [-0.16, 0], [-0.42, -0.44]], 0.17), 5).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: MARK, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const m = new THREE.InstancedMesh(geo, mat, MARKS);
-    m.frustumCulled = false;
+    drawAlways(m);
     m.visible = false;
     return m;
   }, []);
@@ -39,7 +39,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     },
     [mesh],
   );
-  const marks = useRef<{ key: string; list: Mark[] }>({ key: "", list: [] });
+  const marks = useRef<{ world: HoleWorld | null; x: number; y: number; list: Mark[] }>({ world: null, x: 0, y: 0, list: [] });
   const o = useMemo(() => new THREE.Object3D(), []);
 
   useFrame(({ clock }) => {
@@ -49,11 +49,17 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     // Darker than a sunny green, brighter than one at night or under snow clouds.
     mesh.material.color.copy(MARK).lerp(NIGHT_MARK, sky.lamps);
     const { x, y } = live.ball;
-    const key = `${world.hole.n} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    if (marks.current.key !== key) marks.current = { key, list: lay(world, terrain, x, y) };
-    const { list } = marks.current;
+    const seen = marks.current;
+    if (seen.world !== world || Math.abs(seen.x - x) + Math.abs(seen.y - y) > 0.01) {
+      seen.list = lay(world, terrain, x, y);
+      seen.world = world;
+      seen.x = x;
+      seen.y = y;
+    }
+    const { list } = seen;
     mesh.count = list.length;
-    list.forEach((m, i) => {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i];
       const k = (clock.elapsedTime * (0.25 + m.steep * 9) + m.at) % 1;
       const s = (k - 0.5) * 0.5;
       o.position.set(m.x + Math.cos(m.yaw) * s, m.z, -m.y - Math.sin(m.yaw) * s);
@@ -61,7 +67,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       o.scale.setScalar(clamp(m.steep * 6.5, 0.05, 0.36) * Math.min(1, 4 * k, 4 * (1 - k)));
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
-    });
+    }
     mesh.instanceMatrix.needsUpdate = true;
   });
   return <primitive object={mesh} />;

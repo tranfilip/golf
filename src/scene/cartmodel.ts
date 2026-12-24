@@ -2,7 +2,8 @@
 import * as THREE from "three";
 import { C } from "@/game/palette";
 import { coverParts, headParts, hoselParts, type Head } from "./clubheads";
-import { blob, build, chunk, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
+import { fromShelf } from "./packed";
+import { blob, build, chunk, outlineOf, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;
 /** Outer radius of a tyre and the places of the wheels: forwards, to the right. */
@@ -100,7 +101,7 @@ export function bagParts(): Part[] {
 }
 
 /** Everything except the wheels and the helm. */
-export function cartBody(): THREE.BufferGeometry {
+function cartBody(): THREE.BufferGeometry {
   const both = (f: (s: number) => Part[]) => [1, -1].flatMap(f);
   const parts: Part[] = [
     // Frame between the wheels and the floor for the feet.
@@ -175,13 +176,13 @@ export function cartBody(): THREE.BufferGeometry {
 }
 
 /** Glass of the windscreen, drawn on its own because it is see-through. */
-export function cartGlass(): THREE.BufferGeometry {
+function cartGlass(): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(1.06, 0.92, 1, 1);
   return g.rotateY(HALF).rotateZ(0.23).translate(0.405, 1.42, 0);
 }
 
 /** Tyre with a tread, a rim with six holes, bolts and a cap. Turns around z. */
-export function cartWheel(): THREE.BufferGeometry {
+function cartWheel(): THREE.BufferGeometry {
   const parts: Part[] = [
     { geo: turned([[0.165, -0.085], [0.2, -0.098], [0.25, -0.092], [0.273, -0.07], [WHEEL, -0.045], [WHEEL, 0.045], [0.273, 0.07], [0.25, 0.092], [0.2, 0.098], [0.165, 0.085]], 36), color: C.ink, turn: [HALF, 0, 0] },
   ];
@@ -207,7 +208,7 @@ export function cartWheel(): THREE.BufferGeometry {
 }
 
 /** Lies in the plane of x and y, the driver looks at it from +z. */
-export function steeringWheel(): THREE.BufferGeometry {
+function steeringWheel(): THREE.BufferGeometry {
   const { r } = HELM;
   return build([
     { geo: new THREE.TorusGeometry(r, 0.018, 10, 36), color: C.ink },
@@ -217,8 +218,33 @@ export function steeringWheel(): THREE.BufferGeometry {
 }
 
 /** Lamps in front and behind when they are on, a little larger than the glass they cover. */
-export const cartLights = (): THREE.BufferGeometry =>
+const cartLights = (): THREE.BufferGeometry =>
   build([1, -1].flatMap((s): Part[] => [
     { geo: turned([[0.074, 0.004], [0.054, 0.028], [0, 0.036]], 16), color: "#fff0c0", at: [1.357, 0.665, s * 0.36], turn: [0, 0, -HALF + 0.36] },
     { geo: chunk(0.024, 0.096, 0.056, 0.01), color: "#ff4a30", at: [-1.453, 0.475, s * 0.46] },
   ]));
+
+/** Places of all corners of the large parts of the body and of four discs. */
+function shadowOutline(body: THREE.BufferGeometry): THREE.BufferGeometry {
+  const large = outlineOf(body);
+  const count = Math.min(large.drawRange.count, large.index?.count ?? large.getAttribute("position").count);
+  const from = large.getAttribute("position");
+  const places: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const k = large.index ? large.index.getX(i) : i;
+    places.push(from.getX(k), from.getY(k), from.getZ(k));
+  }
+  for (const [x, z] of WHEELS) places.push(...new THREE.CylinderGeometry(WHEEL, WHEEL, 0.18, 28).rotateX(Math.PI / 2).translate(x, WHEEL, z).toNonIndexed().getAttribute("position").array);
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(places, 3));
+  return out;
+}
+
+/** All models the cart is made of. */
+export function cartModels() {
+  const body = fromShelf("cart", cartBody);
+  return {
+    body, shade: fromShelf("cart shade", () => shadowOutline(body)), wheel: fromShelf("cart wheel", cartWheel),
+    helm: fromShelf("cart helm", steeringWheel), glass: fromShelf("cart glass", cartGlass), lights: fromShelf("cart lights", cartLights),
+  };
+}

@@ -4,7 +4,7 @@
  */
 import * as THREE from "three";
 import { clamp, lerp, smoothstep } from "@/game/geom";
-import { boarding, DOOR, FLOOR, gripOf, SEAT, STANCE, type GolferState, type Grip } from "@/game/trip";
+import { boarding, DOOR, FLOOR, gripOf, SEAT, STANCE, type Boarding, type GolferState, type Grip } from "@/game/trip";
 import { HELM } from "../cartmodel";
 import { HEADS, type Head } from "../clubheads";
 import { B, BONES, SIZE } from "./body";
@@ -38,15 +38,50 @@ export type Pose = {
 };
 const KEYS = ["hips", "hipYaw", "chest", "head", "handL", "handR", "footL", "footR", "grip", "dir", "square", "len", "lie", "brow", "mouth", "eyes", "rest"] as const;
 
-export const copy = (p: Pose): Pose => structuredClone(p);
-/** Runs `f` over all numbers of three poses of the same shape and writes the result into the first one. */
-export function combine(out: Pose, a: Pose, b: Pose, f: (x: number, y: number) => number): Pose {
+export const newPose = (): Pose => ({
+  hips: [0, 0, 0], hipYaw: [0], chest: [0, 0, 0], head: [0, 0, 0], handL: [0, 0, 0], handR: [0, 0, 0], footL: [0, 0, 0, 0, 0], footR: [0, 0, 0, 0, 0],
+  grip: [0, 0, 0], dir: [0, 0, 0], square: [0, 0, 0], len: [0], lie: [0], brow: [0, 0], mouth: [0, 0, 0], eyes: [0], rest: [0],
+});
+/** Writes a · `k` + b · `m` into the first pose, number by number. */
+export function mix(out: Pose, a: Pose, k: number, b: Pose, m: number): Pose {
   for (const key of KEYS) {
-    const [o, p, q] = [out[key] as number[], a[key] as number[], b[key] as number[]];
-    for (let i = 0; i < o.length; i++) o[i] = f(p[i], q[i]);
+    const o = out[key] as number[];
+    const p = a[key] as number[];
+    const q = b[key] as number[];
+    for (let i = 0; i < o.length; i++) o[i] = p[i] * k + q[i] * m;
   }
   return out;
 }
+
+/** Things that are only needed for a moment. They are handed out one after the other, and all over again for the next picture. */
+function pool<T>(make: () => T): { (): T; again(): void } {
+  const all: T[] = [];
+  let n = 0;
+  const next = () => {
+    if (n === all.length) all.push(make());
+    return all[n++];
+  };
+  return Object.assign(next, { again: () => void (n = 0) });
+}
+const vector = pool(() => new THREE.Vector3());
+const quaternion = pool(() => new THREE.Quaternion());
+const pose = pool(newPose);
+const v3 = (x: number, y: number, z: number) => vector().set(x, y, z);
+const like = (v: THREE.Vector3) => vector().copy(v);
+const about = (axis: THREE.Vector3, angle: number) => quaternion().setFromAxisAngle(axis, angle);
+
+/** Writes numbers into a part of a pose. */
+function set(out: number[], a: number, b = 0, c = 0, d = 0, e = 0): void {
+  out[0] = a;
+  if (out.length > 1) out[1] = b;
+  if (out.length > 2) out[2] = c;
+  if (out.length > 3) {
+    out[3] = d;
+    out[4] = e;
+  }
+}
+const put = (out: V, v: THREE.Vector3): void => set(out, v.x, v.y, v.z);
+const same = (out: V, v: V): void => set(out, v[0], v[1], v[2]);
 
 export const A = SIZE.ankle;
 /** Time from the top of the backswing to the ball, for a full swing. */
@@ -68,17 +103,20 @@ const SPOT: Record<Grip, [number, number]> = { driver: [0.034, 0.063], iron: [0.
 /** Clubs are a little larger than life, otherwise nobody would tell them apart from ten metres. */
 const HEAD_SCALE = 1.22;
 
-const vec = (v: V) => new THREE.Vector3(...v);
-const arr = (v: THREE.Vector3): V => [v.x, v.y, v.z];
+const vec = (v: V) => v3(v[0], v[1], v[2]);
 const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
+const Z = new THREE.Vector3(0, 0, 1);
 
 /** Middle of the shoulders for the given hips and spine. */
-const shoulders = (hips: V, pitch: number) => new THREE.Vector3(hips[0], hips[1] + 0.03 + Math.cos(pitch) * SIZE.chest, hips[2] + Math.sin(pitch) * SIZE.chest);
+const shoulders = (x: number, y: number, z: number, pitch: number) => v3(x, y + 0.03 + Math.cos(pitch) * SIZE.chest, z + Math.sin(pitch) * SIZE.chest);
+
+const bent = new THREE.Euler();
 
 /** Turns a direction towards the target by an angle, inside the plane it shares with the target line. */
 function sweep(dir: THREE.Vector3, angle: number): THREE.Vector3 {
-  const side = X.clone().addScaledVector(dir, -X.dot(dir)).normalize();
-  return dir.clone().multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
+  const side = like(X).addScaledVector(dir, -X.dot(dir)).normalize();
+  return like(dir).multiplyScalar(Math.cos(angle)).addScaledVector(side, Math.sin(angle));
 }
 
 /**
@@ -92,33 +130,43 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
   const full = putt ? 0 : clamp(Math.abs(arm) / 1.8, 0, 1);
   const back = arm < 0 ? full : 0;
   const lean = lerp(s.lean, putt ? s.lean : 0.08, smoothstep(out * 1.1));
-  const hips: V = [lerp(-0.03 * back, 0.1, putt ? 0 : smoothstep(out)), lerp(0.585, 0.605, smoothstep(out)), lerp(-0.13, -0.02, putt ? 0 : smoothstep(out))];
-  const centre = shoulders(hips, lean);
-  const still = shoulders([0, 0.585, -0.13], s.lean);
-  const hands = vec(s.hands).add(new THREE.Vector3(ahead * 0.6, rise * 0.55, 0));
-  const ball = new THREE.Vector3(ahead - 0.06 - SPOT[kind][0], 0.012 + rise, far - SPOT[kind][1]);
+  const p = pose();
+  set(p.hips, lerp(-0.03 * back, 0.1, putt ? 0 : smoothstep(out)), lerp(0.585, 0.605, smoothstep(out)), lerp(-0.13, -0.02, putt ? 0 : smoothstep(out)));
+  const centre = shoulders(p.hips[0], p.hips[1], p.hips[2], lean);
+  const still = shoulders(0, 0.585, -0.13, s.lean);
+  const hands = v3(s.hands[0] + ahead * 0.6, s.hands[1] + rise * 0.55, s.hands[2]);
+  const ball = v3(ahead - 0.06 - SPOT[kind][0], 0.012 + rise, far - SPOT[kind][1]);
   const len = ball.distanceTo(hands);
   const reach = hands.distanceTo(still);
-  const armDir = sweep(hands.clone().sub(still).normalize(), arm);
-  const clubDir = sweep(ball.clone().sub(hands).normalize(), club);
-  const grip = centre.clone().addScaledVector(armDir, reach * (1 - 0.08 * full));
+  const armDir = sweep(like(hands).sub(still).normalize(), arm);
+  const clubDir = sweep(like(ball).sub(hands).normalize(), club);
+  const grip = like(centre).addScaledVector(armDir, reach * (1 - 0.08 * full));
   // The left arm stays straight and decides how far the hands get.
   const twist = putt ? arm * 0.25 : arm * (arm < 0 ? 0.62 : 0.58);
-  const left = new THREE.Vector3(SIZE.shoulder, 0, 0).applyEuler(new THREE.Euler(lean, twist, 0, "XYZ")).add(centre);
+  const left = v3(SIZE.shoulder, 0, 0).applyEuler(bent.set(lean, twist, 0, "XYZ")).add(centre);
   const span = left.distanceTo(grip);
   if (span > 0.525) grip.lerp(left, 1 - 0.525 / span);
-  const square = clubDir.clone().cross(sweep(ball.clone().sub(hands).normalize(), club + Math.PI / 2)).cross(clubDir).normalize();
+  const square = like(clubDir).cross(sweep(like(ball).sub(hands).normalize(), club + Math.PI / 2)).cross(clubDir).normalize();
   const o = putt ? 0 : smoothstep(out * 1.15);
   const w = s.wide;
-  return {
-    hips, hipYaw: [putt ? 0 : arm * (arm < 0 ? 0.26 : 0.6)],
-    chest: [lean, twist, 0],
-    head: [lerp(0.62, -0.06, smoothstep((out - 0.25) / 0.6) * (putt ? 0.55 : 1)), smoothstep((out - 0.25) / 0.6) * 1.2, 0],
-    handL: arr(grip.clone().addScaledVector(clubDir, -0.035)), handR: arr(grip.clone().addScaledVector(clubDir, 0.055)),
-    footL: [w, A, 0, 0.3 + 0.35 * o, 0], footR: [-w + 0.05 * o, A + 0.085 * o, 0.02 * o, -0.12 + 1.15 * o, 0.95 * o],
-    grip: arr(grip), dir: arr(clubDir), square: arr(square), len: [len], lie: [Math.atan2(ball.z - hands.z, hands.y)],
-    brow: [0, out > 0 ? 0.1 : -0.18], mouth: [out > 0.2 ? 0.6 : 0.75, 0, 0], eyes: [1], rest: [0],
-  };
+  const turned = smoothstep((out - 0.25) / 0.6);
+  set(p.hipYaw, putt ? 0 : arm * (arm < 0 ? 0.26 : 0.6));
+  set(p.chest, lean, twist, 0);
+  set(p.head, lerp(0.62, -0.06, turned * (putt ? 0.55 : 1)), turned * 1.2, 0);
+  put(p.handL, like(grip).addScaledVector(clubDir, -0.035));
+  put(p.handR, like(grip).addScaledVector(clubDir, 0.055));
+  set(p.footL, w, A, 0, 0.3 + 0.35 * o, 0);
+  set(p.footR, -w + 0.05 * o, A + 0.085 * o, 0.02 * o, -0.12 + 1.15 * o, 0.95 * o);
+  put(p.grip, grip);
+  put(p.dir, clubDir);
+  put(p.square, square);
+  set(p.len, len);
+  set(p.lie, Math.atan2(ball.z - hands.z, hands.y));
+  set(p.brow, 0, out > 0 ? 0.1 : -0.18);
+  set(p.mouth, out > 0.2 ? 0.6 : 0.75, 0, 0);
+  set(p.eyes, 1);
+  set(p.rest, 0);
+  return p;
 }
 
 function swingAt(kind: Grip, power: number, t: number, rise: number): Pose {
@@ -142,103 +190,116 @@ const topOf = (kind: Grip, back: number) => (kind === "putter" ? 0.15 + 0.85 * b
 
 /** Upright, arms relaxed. Everything that is not a stroke starts here. */
 function upright(len = 0.8): Pose {
-  return {
-    hips: [0, 0.615, 0], hipYaw: [0], chest: [0.03, 0, 0], head: [0, 0, 0],
-    handL: [0.29, 0.55, 0.07], handR: [-0.3, 0.62, 0.14],
-    footL: [0.12, A, 0, 0.25, 0], footR: [-0.12, A, 0, -0.25, 0],
-    grip: [-0.3, 0.62, 0.14], dir: [0, -1, 0], square: [1, 0, 0], len: [len], lie: [0.4],
-    brow: [0.2, 0.1], mouth: [1, 0, 0], eyes: [1], rest: [0],
-  };
+  const p = pose();
+  set(p.hips, 0, 0.615, 0);
+  set(p.hipYaw, 0);
+  set(p.chest, 0.03, 0, 0);
+  set(p.head, 0, 0, 0);
+  set(p.handL, 0.29, 0.55, 0.07);
+  set(p.handR, -0.3, 0.62, 0.14);
+  set(p.footL, 0.12, A, 0, 0.25, 0);
+  set(p.footR, -0.12, A, 0, -0.25, 0);
+  set(p.grip, -0.3, 0.62, 0.14);
+  set(p.dir, 0, -1, 0);
+  set(p.square, 1, 0, 0);
+  set(p.len, len);
+  set(p.lie, 0.4);
+  set(p.brow, 0.2, 0.1);
+  set(p.mouth, 1, 0, 0);
+  set(p.eyes, 1);
+  set(p.rest, 0);
+  return p;
 }
 
 /** Rests the club on the ground next to the shoe. */
-function cane(p: Pose, hand: V, lean: V = [-0.5, 0, 0.86]): Pose {
-  p.handR = [...hand];
-  p.grip = [...hand];
-  const h = Math.min(p.len[0] * 0.995, hand[1]);
+function cane(p: Pose, x: number, y: number, z: number): Pose {
+  set(p.handR, x, y, z);
+  set(p.grip, x, y, z);
+  const h = Math.min(p.len[0] * 0.995, y);
   const out = Math.sqrt(Math.max(0, p.len[0] ** 2 - h * h));
-  p.dir = arr(new THREE.Vector3(lean[0] * out, -h, lean[2] * out).normalize());
-  p.square = [1, 0, 0.3];
-  p.rest = [1];
+  put(p.dir, v3(-0.5 * out, -h, 0.86 * out).normalize());
+  set(p.square, 1, 0, 0.3);
+  set(p.rest, 1);
   return p;
 }
 
 /** Club over the right shoulder. */
 function carry(p: Pose): Pose {
-  p.handR = [-0.23, 0.86, 0.2];
-  p.grip = [-0.23, 0.86, 0.2];
-  p.dir = [-0.06, 0.6, -0.8];
-  p.square = [0, 0.8, 0.6];
+  set(p.handR, -0.23, 0.86, 0.2);
+  set(p.grip, -0.23, 0.86, 0.2);
+  set(p.dir, -0.06, 0.6, -0.8);
+  set(p.square, 0, 0.8, 0.6);
   return p;
 }
 
 /** Metres of one double step and the part of it that each foot spends on the ground. Long ways are run. */
-export function gait(speed: number): { run: number; stride: number; half: number; duty: number } {
-  const run = smoothstep((speed - 2.3) / 1.3);
-  const stride = lerp(1.02, 1.72, run) + Math.max(0, speed - 3.6) * 0.32;
-  const half = lerp(0.27, 0.3, run);
-  return { run, stride, half, duty: (2 * half) / stride };
+export function gait(speed: number, out = { run: 0, stride: 0, half: 0, duty: 0 }): { run: number; stride: number; half: number; duty: number } {
+  out.run = smoothstep((speed - 2.3) / 1.3);
+  out.stride = lerp(1.02, 1.72, out.run) + Math.max(0, speed - 3.6) * 0.32;
+  out.half = lerp(0.27, 0.3, out.run);
+  out.duty = (2 * out.half) / out.stride;
+  return out;
 }
 
+const GAIT = { run: 0, stride: 0, half: 0, duty: 0 };
 /** `m` metres after the start. A foot on the ground stays where it is, so nobody skates over the grass. */
 function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
   const p = upright(len);
-  const { run, stride, half, duty } = gait(speed);
+  const { run, stride, half, duty } = gait(speed, GAIT);
   const at = (shift: number) => (((m / stride + shift) % 1) + 1) % 1;
-  const foot = (s: number, k: number): Pose["footL"] => {
+  const foot = (to: Pose["footL"], s: number, k: number): void => {
     const x = s * lerp(0.085, 0.065, run);
     if (k < duty) {
       const q = k / duty;
       // Lands on the heel, rolls over the sole and pushes off with the toes.
       const off = smoothstep((q - 0.62) / 0.38);
-      return [x, A + off * lerp(0.055, 0.075, run), lerp(half, -half, q) + off * 0.02, s * 0.1, off * 0.75 - (1 - smoothstep(q / 0.2)) * lerp(0.32, 0.12, run)];
+      return set(to, x, A + off * lerp(0.055, 0.075, run), lerp(half, -half, q) + off * 0.02, s * 0.1, off * 0.75 - (1 - smoothstep(q / 0.2)) * lerp(0.32, 0.12, run));
     }
     const q = (k - duty) / (1 - duty);
     const go = lerp(q, smoothstep(q), 0.65);
     const lift = Math.sin(Math.PI * Math.min(1, q ** 0.8));
-    return [x, A + lift * lerp(0.1, 0.23, run) + (1 - q) ** 2 * lerp(0.055, 0.075, run), lerp(-half + 0.02, half, go) + lift * 0.03, s * 0.1, lerp(0.75, lerp(-0.32, -0.12, run), smoothstep(q * 1.1)) + lift * 0.35 * run];
+    set(to, x, A + lift * lerp(0.1, 0.23, run) + (1 - q) ** 2 * lerp(0.055, 0.075, run), lerp(-half + 0.02, half, go) + lift * 0.03, s * 0.1, lerp(0.75, lerp(-0.32, -0.12, run), smoothstep(q * 1.1)) + lift * 0.35 * run);
   };
-  const [l, rr] = [at(0), at(0.5)];
-  p.footL = foot(1, l);
-  p.footR = foot(-1, rr);
+  const l = at(0);
+  foot(p.footL, 1, l);
+  foot(p.footR, -1, at(0.5));
   // The leg that carries is in its middle twice per cycle: a walker is highest there, a runner lowest.
   const beat = Math.cos(4 * Math.PI * (l - duty / 2));
   const swing = Math.cos(2 * Math.PI * (l - 0.04));
-  p.hips = [Math.cos(2 * Math.PI * (l - duty / 2)) * lerp(0.022, 0.012, run), lerp(0.592, 0.585, run) + beat * lerp(0.013, -0.034, run), 0];
-  p.hipYaw = [-swing * lerp(0.14, 0.2, run)];
-  p.chest = [lerp(0.06, 0.2, run), swing * lerp(0.16, 0.24, run), Math.cos(2 * Math.PI * (l - duty / 2)) * -0.03];
-  p.head = [lerp(0, -0.04, run) - beat * 0.02, 0, swing * 0.025];
-  const arm = (s: number, k: number): V => {
+  set(p.hips, Math.cos(2 * Math.PI * (l - duty / 2)) * lerp(0.022, 0.012, run), lerp(0.592, 0.585, run) + beat * lerp(0.013, -0.034, run), 0);
+  set(p.hipYaw, -swing * lerp(0.14, 0.2, run));
+  set(p.chest, lerp(0.06, 0.2, run), swing * lerp(0.16, 0.24, run), Math.cos(2 * Math.PI * (l - duty / 2)) * -0.03);
+  set(p.head, lerp(0, -0.04, run) - beat * 0.02, 0, swing * 0.025);
+  const arm = (to: V, s: number, k: number): void => {
     const bend = lerp(0.03, 0.17, run);
-    return [s * lerp(0.28, 0.245, run), 0.61 + bend + Math.max(0, k) * lerp(0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(0.17, 0.23, run)];
+    set(to, s * lerp(0.28, 0.245, run), 0.61 + bend + Math.max(0, k) * lerp(0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(0.17, 0.23, run));
   };
-  p.handL = arm(1, -swing);
+  arm(p.handL, 1, -swing);
   if (armed) {
     carry(p);
-    for (const v of [p.handR, p.grip]) {
-      v[1] += beat * lerp(0.008, -0.03, run);
-      v[2] += swing * 0.015;
-    }
-  } else p.handR = arm(-1, swing);
-  p.brow = [0.35, 0.1];
+    p.handR[1] = p.grip[1] += beat * lerp(0.008, -0.03, run);
+    p.handR[2] = p.grip[2] += swing * 0.015;
+  } else arm(p.handR, -1, swing);
+  set(p.brow, 0.35, 0.1);
   return p;
 }
 
-/** Place in the frame of the cart (forwards, left, up) as seen by the golfer on his way into the seat. */
-function fromCart(q: number): (f: number, l: number, h: number) => V {
-  const b = boarding(q);
-  const [c, s] = [Math.cos(b.face), Math.sin(b.face)];
-  return (f, l, h) => {
-    const [df, dl] = [f - b.f, l - b.l];
-    return [-s * df + c * dl, h - b.up, c * df + s * dl];
-  };
+const board: Boarding = { f: 0, l: 0, face: 0, up: 0 };
+/** Writes a place in the frame of the cart (forwards, left, up) as seen by the golfer on his way into the seat. */
+function fromCart(q: number, to: number[], f: number, l: number, h: number): void {
+  const b = boarding(q, board);
+  const c = Math.cos(b.face);
+  const s = Math.sin(b.face);
+  to[0] = -s * (f - b.f) + c * (l - b.l);
+  to[1] = h - b.up;
+  to[2] = c * (f - b.f) + s * (l - b.l);
 }
 
 /** Hands on the rim of the helm, they go round with it. */
-function onHelm(steer: number, side: number): [number, number, number] {
+function onHelm(q: number, to: V, steer: number, side: number): void {
   const a = clamp(steer * 2.4, -0.9, 0.9) + (side > 0 ? 0.3 : Math.PI - 0.3);
-  const [u, w] = [Math.cos(a) * HELM.r, Math.sin(a) * HELM.r];
-  return [HELM.at[0] + Math.sin(Math.PI / 2 - HELM.lean) * w, -HELM.at[2] + u, HELM.at[1] + Math.cos(Math.PI / 2 - HELM.lean) * w];
+  const w = Math.sin(a) * HELM.r;
+  fromCart(q, to, HELM.at[0] + Math.sin(Math.PI / 2 - HELM.lean) * w, -HELM.at[2] + Math.cos(a) * HELM.r, HELM.at[1] + Math.cos(Math.PI / 2 - HELM.lean) * w);
 }
 
 /** Feet on the floor of the cart: forwards from the seat, to the left of it. */
@@ -246,59 +307,68 @@ const FEET: [number, number][] = [[0.38, 0.11], [0.4, -0.1]];
 
 function ridePose(t: number, speed: number, steer = 0, push = 0): Pose {
   const p = upright();
-  const at = fromCart(1);
   const bump = (Math.sin(t * 19) + 0.6 * Math.sin(t * 31)) * 0.004 * Math.min(1, speed / 6);
-  p.hips = [0, 0.415 + bump, -0.02];
-  p.chest = [0.05 + push * 0.12, steer * 0.25, -steer * 0.22];
+  set(p.hips, 0, 0.415 + bump, -0.02);
+  set(p.chest, 0.05 + push * 0.12, steer * 0.25, -steer * 0.22);
   // Looks where the way goes, now and then to the side.
   const glance = smoothstep((Math.sin(t * 0.9) - 0.72) / 0.16) * Math.min(1, speed / 6);
-  p.head = [0.03 + push * 0.06, steer * 0.8 + glance * 0.7, -steer * 0.14];
-  FEET.forEach(([f, l], i) => {
-    const foot: Pose["footL"] = [l, A + (i ? 0.02 : 0), f, i ? -0.12 : 0.12, i ? -0.16 : -0.04];
-    if (i) p.footR = foot;
-    else p.footL = foot;
-  });
-  p.handL = at(...onHelm(steer, 1));
-  p.handR = at(...onHelm(steer, -1));
-  p.grip = [...p.handR];
-  p.brow = [0.4, 0.12];
-  p.mouth = [0.4, 0.7, 0];
+  set(p.head, 0.03 + push * 0.06, steer * 0.8 + glance * 0.7, -steer * 0.14);
+  set(p.footL, FEET[0][1], A, FEET[0][0], 0.12, -0.04);
+  set(p.footR, FEET[1][1], A + 0.02, FEET[1][0], -0.12, -0.16);
+  onHelm(1, p.handL, steer, 1);
+  onHelm(1, p.handR, steer, -1);
+  same(p.grip, p.handR);
+  set(p.brow, 0.4, 0.12);
+  set(p.mouth, 0.4, 0.7, 0);
   return p;
 }
 
+/** Where the feet are on the ground, on the way and in the cart, and where the hands hang before they reach for something. */
+const GROUND: V[] = [[DOOR[0] + 0.1, DOOR[1], A], [DOOR[0] - 0.1, DOOR[1], A]];
+const SILL: V = [SEAT[0] + 0.33, 0.44, FLOOR + A];
+const INSIDE = FEET.map(([f, l]): V => [SEAT[0] + f, SEAT[1] + l, FLOOR + A]);
+const LEFT: V = [0.27, 0.62, 0.08];
+const RIGHT: V = [-0.27, 0.62, 0.08];
+
 /** Into the cart: the left foot goes up first, the body follows and turns, then he sits down. Backwards to get out. */
 function climbPose(q: number, len: number): Pose {
-  const at = fromCart(q);
-  const { face } = boarding(q);
+  const { face } = boarding(q, board);
   const p = upright(len);
   const sit = smoothstep((q - 0.56) / 0.44);
   const effort = Math.sin(Math.PI * clamp((q - 0.08) / 0.8, 0, 1));
-  p.hips = [0.02 * effort, lerp(0.605, 0.415, sit) - 0.075 * effort, lerp(-0.02, -0.05, effort)];
-  p.chest = [0.05 + 0.34 * effort, 0.1 * effort, 0];
-  p.head = [0.16 * effort, 0.15 * effort, 0];
+  set(p.hips, 0.02 * effort, lerp(0.605, 0.415, sit) - 0.075 * effort, lerp(-0.02, -0.05, effort));
+  set(p.chest, 0.05 + 0.34 * effort, 0.1 * effort, 0);
+  set(p.head, 0.16 * effort, 0.15 * effort, 0);
   /** Along an arc between two places, both given on the cart. */
-  const step = (a: V, b: V, k: number, high: number, turn: number): Pose["footL"] => {
+  const step = (to: Pose["footL"], a: V, b: V, k: number, high: number, turn: number): void => {
     const e = smoothstep(k);
-    const v = at(lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], Math.min(1, e * 1.25)) + Math.sin(Math.PI * clamp(k, 0, 1)) * high);
-    return [v[0], v[1], v[2], turn * e - Math.PI / 2 * (1 - e) - face, Math.sin(Math.PI * clamp(k, 0, 1)) * 0.35];
+    fromCart(q, to, lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], Math.min(1, e * 1.25)) + Math.sin(Math.PI * clamp(k, 0, 1)) * high);
+    to[3] = turn * e - Math.PI / 2 * (1 - e) - face;
+    to[4] = Math.sin(Math.PI * clamp(k, 0, 1)) * 0.35;
   };
-  const seat = (i: number): V => [SEAT[0] + FEET[i][0], SEAT[1] + FEET[i][1], FLOOR + A];
-  const sill: V = [SEAT[0] + 0.33, 0.44, FLOOR + A];
-  p.footL = q < 0.55 ? step([DOOR[0] + 0.1, DOOR[1], A], sill, (q - 0.02) / 0.3, 0.12, -0.7) : step(sill, seat(0), (q - 0.55) / 0.35, 0.03, 0.12);
-  if (q >= 0.55) p.footL[3] = lerp(-0.7 - 0.0, 0.12, smoothstep((q - 0.55) / 0.35)) - face;
-  p.footR = step([DOOR[0] - 0.1, DOOR[1], A], seat(1), (q - 0.38) / 0.42, 0.17, -0.12);
+  if (q < 0.55) step(p.footL, GROUND[0], SILL, (q - 0.02) / 0.3, 0.12, -0.7);
+  else {
+    step(p.footL, SILL, INSIDE[0], (q - 0.55) / 0.35, 0.03, 0.12);
+    p.footL[3] = lerp(-0.7, 0.12, smoothstep((q - 0.55) / 0.35)) - face;
+  }
+  step(p.footR, GROUND[1], INSIDE[1], (q - 0.38) / 0.42, 0.17, -0.12);
   // One hand reaches for the helm, the other one for the arm rest.
   const rest = smoothstep(q / 0.22);
-  const helm = onHelm(0, 1);
-  p.handL = mixed([0.27, 0.62, 0.08], at(helm[0], helm[1], helm[2]), rest);
-  p.handR = mixed([-0.27, 0.62, 0.08], at(-0.45, 0.575, 1.04), rest * (1 - smoothstep((q - 0.5) / 0.2)) + 0.0001);
-  const ride = ridePose(0, 0);
-  p.handR = mixed(p.handR, ride.handR, smoothstep((q - 0.55) / 0.35));
-  p.grip = [...p.handR];
-  p.brow = [0.3, 0.05];
+  onHelm(q, p.handL, 0, 1);
+  mixed(p.handL, LEFT, p.handL, rest);
+  fromCart(q, p.handR, -0.45, 0.575, 1.04);
+  mixed(p.handR, RIGHT, p.handR, rest * (1 - smoothstep((q - 0.5) / 0.2)) + 0.0001);
+  mixed(p.handR, p.handR, ridePose(0, 0).handR, smoothstep((q - 0.55) / 0.35));
+  same(p.grip, p.handR);
+  set(p.brow, 0.3, 0.05);
   return p;
 }
-const mixed = (a: V, b: V, k: number): V => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const mixed = (out: V, a: V, b: V, k: number): void => set(out, lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k));
+
+/** The left hand on the edge of the bag, the right one on a club that is still inside and on one that is out of it. */
+const EDGE: V = [0.17, 1.12, 0.5];
+const IN: V = [-0.12, 1.2, 0.53];
+const OUT: V = [-0.16, 1.45, 0.47];
 
 /** At the bag. `k` runs from the hand on a club to the club over the shoulder. */
 function bagPose(k: number, len: number, t: number): Pose {
@@ -307,20 +377,21 @@ function bagPose(k: number, len: number, t: number): Pose {
   const pull = smoothstep((k - 0.3) / 0.28);
   const over = smoothstep((k - 0.52) / 0.42);
   const lean = reach * (1 - over);
-  p.hips = [0, 0.612 - lean * 0.012, lean * 0.03];
-  p.chest = [0.03 + lean * 0.16, lean * 0.22, 0];
-  p.head = [lerp(0, -0.12, lean) + Math.sin(t * 2) * 0.02, -lean * 0.12, 0];
-  p.handL = mixed(p.handL, [0.17, 1.12, 0.4], lean);
+  set(p.hips, 0, 0.612 - lean * 0.012, lean * 0.03);
+  set(p.chest, 0.03 + lean * 0.22, lean * 0.22, 0);
+  set(p.head, lerp(0, -0.16, lean) + Math.sin(t * 2) * 0.02, -lean * 0.12, 0);
+  mixed(p.handL, p.handL, EDGE, lean);
   const up = carry(upright(len));
   // Clubs stand in the bag upside down. The hand takes one below its head, pulls and lets the shaft slide through.
-  const hold = mixed([-0.12, 1.2, 0.4], [-0.16, 1.47, 0.36], pull);
-  p.handR = mixed(mixed(p.handR, hold, reach), up.handR, over);
+  mixed(p.grip, IN, OUT, pull);
+  mixed(p.handR, p.handR, p.grip, reach);
+  mixed(p.handR, p.handR, up.handR, over);
   const slide = lerp(0.86, 0, smoothstep((k - 0.4) / 0.45)) * len;
-  const dir = new THREE.Vector3(0, 1, 0.12).normalize().lerp(vec(up.dir).normalize(), over).normalize();
-  p.dir = arr(dir);
-  p.grip = arr(vec(p.handR).addScaledVector(dir, -slide));
-  p.square = mixed([1, 0, 0], up.square, over);
-  p.brow = [0.3, 0.05];
+  const dir = v3(0, 1, 0.12).normalize().lerp(vec(up.dir).normalize(), over).normalize();
+  put(p.dir, dir);
+  put(p.grip, vec(p.handR).addScaledVector(dir, -slide));
+  mixed(p.square, p.square, up.square, over);
+  set(p.brow, 0.3, 0.05);
   return p;
 }
 /** Clubs in the hand appear and disappear while the hand is inside the bag. */
@@ -340,6 +411,9 @@ const LEN = Object.fromEntries((["driver", "iron", "wedge", "putter"] as const).
 
 /** The pose the golfer is heading for. The caller smooths the way there. */
 export function poseOf(g: GolferState, now: number, ride: { steer: number; push: number }, rise = 0): Pose {
+  vector.again();
+  quaternion.again();
+  pose.again();
   const kind = gripOf(g.club);
   const len = LEN[kind];
   switch (g.act) {
@@ -352,25 +426,26 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       const p = swingPose(kind, -s.arm * top + waggle * 0.25, -s.club * top + waggle, 0, rise);
       if (!g.back) {
         const look = smoothstep((beat - 2.8) / 0.35) * smoothstep((4.5 - beat) / 0.35);
-        p.head = [lerp(0.62, 0.05, look), look * 1.25, 0];
+        set(p.head, lerp(0.62, 0.05, look), look * 1.25, 0);
         p.hips[1] += Math.sin(now * 2.4) * 0.006;
-      } else p.brow = [-0.1, -0.35];
+      } else set(p.brow, -0.1, -0.35);
       return p;
     }
     case "swing":
       return swingAt(kind, g.back, g.t, rise);
     case "watch": {
-      const p = cane(upright(len), [-0.27, 0.6, 0.12]);
-      p.hipYaw = [0.9];
-      p.chest = [0, 1.15, 0];
-      p.head = [-0.08, 1.4, 0];
-      p.footL = [0.13, A, 0.02, 1.2, 0];
-      p.footR = [-0.12, A, -0.02, 0.7, 0];
+      const p = cane(upright(len), -0.27, 0.6, 0.12);
+      set(p.hipYaw, 0.9);
+      set(p.chest, 0, 1.15, 0);
+      set(p.head, -0.08, 1.4, 0);
+      set(p.footL, 0.13, A, 0.02, 1.2, 0);
+      set(p.footR, -0.12, A, -0.02, 0.7, 0);
       // Hand above the eyes.
-      p.handL = [0.33, 1.38, 0.2];
-      p.grip = p.handR = [-0.18, 0.62, 0.24];
-      p.brow = [0.1, -0.05];
-      p.mouth = [0.6, 0, 0];
+      set(p.handL, 0.33, 1.38, 0.2);
+      set(p.grip, -0.18, 0.62, 0.24);
+      set(p.handR, -0.18, 0.62, 0.24);
+      set(p.brow, 0.1, -0.05);
+      set(p.mouth, 0.6, 0, 0);
       return p;
     }
     case "walk":
@@ -388,43 +463,44 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       if (g.mood === 2) {
         const hop = Math.abs(Math.sin(Math.min(g.t, 1.35) * 5.8)) * smoothstep(g.t * 6);
         p.hips[1] += hop * 0.24 - 0.02;
-        p.footL = [0.13, A + hop * 0.26, -hop * 0.1, 0.3, hop * 0.6];
-        p.footR = [-0.13, A + hop * 0.22, -hop * 0.05, -0.3, hop * 0.5];
-        p.handL = [0.33, 1.42 + hop * 0.24, 0.1];
-        p.handR = p.grip = [-0.3, 1.4 + hop * 0.24, 0.12];
-        p.dir = [-0.35, 0.92, 0.1];
-        p.head = [-0.2, 0.15, 0.08];
-        p.mouth = [0, 1, 0];
-        p.brow = [1, 0.3];
+        set(p.footL, 0.13, A + hop * 0.26, -hop * 0.1, 0.3, hop * 0.6);
+        set(p.footR, -0.13, A + hop * 0.22, -hop * 0.05, -0.3, hop * 0.5);
+        set(p.handL, 0.33, 1.42 + hop * 0.24, 0.1);
+        set(p.handR, -0.3, 1.4 + hop * 0.24, 0.12);
+        set(p.grip, -0.3, 1.4 + hop * 0.24, 0.12);
+        set(p.dir, -0.35, 0.92, 0.1);
+        set(p.head, -0.2, 0.15, 0.08);
+        set(p.mouth, 0, 1, 0);
+        set(p.brow, 1, 0.3);
       } else {
         // Fist pump.
         const pump = Math.sin(clamp(g.t * 9, 0, 9.4));
-        cane(p, [-0.3, 0.62, 0.12]);
-        p.handL = [0.2, 0.96 + pump * 0.12, 0.3];
+        cane(p, -0.3, 0.62, 0.12);
+        set(p.handL, 0.2, 0.96 + pump * 0.12, 0.3);
         p.hips[1] -= Math.max(0, -pump) * 0.035;
-        p.head = [0.06, 0.3, 0.05];
-        p.mouth = [0.3, 0.8, 0];
-        p.brow = [0.7, 0.05];
+        set(p.head, 0.06, 0.3, 0.05);
+        set(p.mouth, 0.3, 0.8, 0);
+        set(p.brow, 0.7, 0.05);
       }
       return p;
     }
     case "sad": {
-      const p = cane(upright(len), [-0.29, 0.58, 0.14]);
+      const p = cane(upright(len), -0.29, 0.58, 0.14);
       p.hips[1] = 0.6;
-      p.chest = [0.24, 0, 0];
-      p.head = [0.42, Math.sin(g.t * 6.5) * 0.24, 0];
-      p.handL = [0.1, 1.06, 0.4];
-      p.mouth = [0, 0, 1];
-      p.brow = [0.25, 0.75];
-      p.eyes = [0.55];
+      set(p.chest, 0.24, 0, 0);
+      set(p.head, 0.42, Math.sin(g.t * 6.5) * 0.24, 0);
+      set(p.handL, 0.1, 1.06, 0.4);
+      set(p.mouth, 0, 0, 1);
+      set(p.brow, 0.25, 0.75);
+      set(p.eyes, 0.55);
       return p;
     }
     case "shrug": {
-      const p = cane(upright(len), [-0.3, 0.6, 0.14]);
-      p.handL = [0.36, 0.8, 0.2];
-      p.head = [0.05, 0, 0.16];
-      p.mouth = [0.2, 0, 0.5];
-      p.brow = [0.8, 0.3];
+      const p = cane(upright(len), -0.3, 0.6, 0.14);
+      set(p.handL, 0.36, 0.8, 0.2);
+      set(p.head, 0.05, 0, 0.16);
+      set(p.mouth, 0.2, 0, 0.5);
+      set(p.brow, 0.8, 0.3);
       return p;
     }
     case "dance": {
@@ -433,30 +509,31 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       const side = Math.sin(beat * Math.PI);
       const p = upright(len);
       if (g.mood < 0) {
-        cane(p, [-0.3, 0.62, 0.14]);
-        p.handL = [0.3, 1.18 + Math.sin(g.t * 6) * 0.03, 0.18];
-        p.head = [0.02, Math.sin(g.t * 0.8) * 0.2, 0.05];
+        cane(p, -0.3, 0.62, 0.14);
+        set(p.handL, 0.3, 1.18 + Math.sin(g.t * 6) * 0.03, 0.18);
+        set(p.head, 0.02, Math.sin(g.t * 0.8) * 0.2, 0.05);
         return p;
       }
       const hop = Math.floor(beat / 8) % 2 ? Math.abs(Math.sin(beat * Math.PI * 0.5)) : 0;
-      p.hips = [side * 0.055, 0.59 + hop * 0.17 + Math.abs(side) * 0.015, 0];
-      p.hipYaw = [side * 0.22];
-      p.chest = [0, -side * 0.16, -side * 0.09];
-      p.head = [-0.1, side * 0.12, side * 0.1];
-      p.footL = [0.15, A + hop * 0.17 + Math.max(0, -side) * 0.05, 0, 0.35, Math.max(0, -side) * 0.4];
-      p.footR = [-0.15, A + hop * 0.17 + Math.max(0, side) * 0.05, 0, -0.35, Math.max(0, side) * 0.4];
-      p.handL = [0.34, 1.3 + side * 0.13 + hop * 0.2, 0.14];
-      p.handR = p.grip = [-0.34, 1.34 - side * 0.13 + hop * 0.2, 0.14];
-      p.dir = arr(new THREE.Vector3(-0.3 - side * 0.35, 0.9, 0.05).normalize());
-      p.mouth = [0.2, 0.9, 0];
-      p.brow = [0.9, 0.2];
+      set(p.hips, side * 0.055, 0.59 + hop * 0.17 + Math.abs(side) * 0.015, 0);
+      set(p.hipYaw, side * 0.22);
+      set(p.chest, 0, -side * 0.16, -side * 0.09);
+      set(p.head, -0.1, side * 0.12, side * 0.1);
+      set(p.footL, 0.15, A + hop * 0.17 + Math.max(0, -side) * 0.05, 0, 0.35, Math.max(0, -side) * 0.4);
+      set(p.footR, -0.15, A + hop * 0.17 + Math.max(0, side) * 0.05, 0, -0.35, Math.max(0, side) * 0.4);
+      set(p.handL, 0.34, 1.3 + side * 0.13 + hop * 0.2, 0.14);
+      set(p.handR, -0.34, 1.34 - side * 0.13 + hop * 0.2, 0.14);
+      set(p.grip, -0.34, 1.34 - side * 0.13 + hop * 0.2, 0.14);
+      put(p.dir, v3(-0.3 - side * 0.35, 0.9, 0.05).normalize());
+      set(p.mouth, 0.2, 0.9, 0);
+      set(p.brow, 0.9, 0.2);
       return p;
     }
     case "triumph": {
       const t = joyAt(g.t);
       const p = upright(len);
-      p.mouth = [0, 1, 0];
-      p.brow = [1, 0.25];
+      set(p.mouth, 0, 1, 0);
+      set(p.brow, 1, 0.25);
       const stars = 2 * JOY.star;
       if (t < stars + JOY.turn) {
         const star = t < stars;
@@ -466,32 +543,34 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
         const crouch = Math.max(0, 1 - Math.abs(k - (k < 0.5 ? 0.06 : 0.94)) / 0.12) * 0.1;
         const up = air * (star ? 0.36 : 0.46);
         const wide = star ? air : 0;
-        p.hips = [0, 0.6 - crouch + up, 0];
-        p.chest = [crouch * 2 - 0.05 * air, 0, 0];
-        p.head = [-0.25 * air, 0, 0];
-        p.footL = [0.13 + 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.12 * air, 0.3 + 0.3 * wide, 0.5 * air];
-        p.footR = [-0.13 - 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.16 * air, -0.3 - 0.3 * wide, 0.5 * air];
-        p.handL = [0.32 + 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1];
-        p.handR = p.grip = [-0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1];
-        p.dir = arr(new THREE.Vector3(-0.2 - 0.5 * wide, 0.9, 0.05).normalize());
+        set(p.hips, 0, 0.6 - crouch + up, 0);
+        set(p.chest, crouch * 2 - 0.05 * air, 0, 0);
+        set(p.head, -0.25 * air, 0, 0);
+        set(p.footL, 0.13 + 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.12 * air, 0.3 + 0.3 * wide, 0.5 * air);
+        set(p.footR, -0.13 - 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.16 * air, -0.3 - 0.3 * wide, 0.5 * air);
+        set(p.handL, 0.32 + 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
+        set(p.handR, -0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
+        set(p.grip, -0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
+        put(p.dir, v3(-0.2 - 0.5 * wide, 0.9, 0.05).normalize());
         return p;
       }
       const beat = Math.sin(((t - stars - JOY.turn) / JOY.pump) * Math.PI * 4);
-      p.hips = [0, 0.54 - Math.max(0, -beat) * 0.05, -0.05];
-      p.chest = [0.3 + beat * 0.06, 0.2, 0];
-      p.head = [-0.2, 0, 0.05];
-      p.footL = [0.2, A, 0.08, 0.35, 0];
-      p.footR = [-0.2, A, -0.06, -0.35, 0];
-      p.handL = [0.22, 1.02 + beat * 0.16, 0.34];
-      p.handR = p.grip = [-0.33, 1.34, 0.08];
-      p.dir = [-0.35, 0.92, 0.1];
+      set(p.hips, 0, 0.54 - Math.max(0, -beat) * 0.05, -0.05);
+      set(p.chest, 0.3 + beat * 0.06, 0.2, 0);
+      set(p.head, -0.2, 0, 0.05);
+      set(p.footL, 0.2, A, 0.08, 0.35, 0);
+      set(p.footR, -0.2, A, -0.06, -0.35, 0);
+      set(p.handL, 0.22, 1.02 + beat * 0.16, 0.34);
+      set(p.handR, -0.33, 1.34, 0.08);
+      set(p.grip, -0.33, 1.34, 0.08);
+      set(p.dir, -0.35, 0.92, 0.1);
       return p;
     }
     default: {
-      const p = cane(upright(len), [-0.29, 0.62, 0.14]);
+      const p = cane(upright(len), -0.29, 0.62, 0.14);
       p.hips[0] = Math.sin(now * 0.7) * 0.015;
-      p.head = [0, Math.sin(now * 0.45) * 0.35, 0];
-      p.handL = [0.25, 0.66, -0.02];
+      set(p.head, 0, Math.sin(now * 0.45) * 0.35, 0);
+      set(p.handL, 0.25, 0.66, -0.02);
       return p;
     }
   }
@@ -516,15 +595,15 @@ function aim(bone: THREE.Bone, at: THREE.Vector3, dir: THREE.Vector3, side: THRE
 
 /** Two bones from `root` towards `goal`, bent to the side of `pole`. Returns the place the end really reaches. */
 function limb(upper: THREE.Bone, lower: THREE.Bone, root: THREE.Vector3, goal: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3): THREE.Vector3 {
-  const dir = goal.clone().sub(root);
+  const dir = like(goal).sub(root);
   const len = clamp(dir.length(), 0.08, (l1 + l2) * 0.998);
   dir.normalize();
   const along = (l1 * l1 - l2 * l2 + len * len) / (2 * len);
   const out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
-  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
-  const joint = root.clone().addScaledVector(dir, along).addScaledVector(bend, out);
-  const end = root.clone().addScaledVector(dir, len);
-  const side = new THREE.Vector3().crossVectors(bend, dir);
+  const bend = like(pole).addScaledVector(dir, -pole.dot(dir)).normalize();
+  const joint = like(root).addScaledVector(dir, along).addScaledVector(bend, out);
+  const end = like(root).addScaledVector(dir, len);
+  const side = vector().crossVectors(bend, dir);
   aim(upper, root, DOWNWARDS.subVectors(joint, root), side);
   aim(lower, joint, DOWNWARDS.subVectors(end, joint), side);
   return end;
@@ -533,43 +612,50 @@ function limb(upper: THREE.Bone, lower: THREE.Bone, root: THREE.Vector3, goal: T
 /** Distance of a hand from the grip of the club. */
 function gap(hand: THREE.Vector3, p: Pose): number {
   const d = vec(p.dir).normalize();
-  const v = hand.clone().sub(vec(p.grip));
+  const v = like(hand).sub(vec(p.grip));
   const along = clamp(v.dot(d), -0.08, p.len[0]);
   return v.addScaledVector(d, -along).length();
+}
+
+function pushOut(v: V, middle: THREE.Vector3, r: number): void {
+  const off = vec(v).sub(middle);
+  const d = off.length();
+  if (d < r && d > 1e-4) put(v, off.multiplyScalar(r / d).add(middle));
 }
 
 /** Such a large head is easily in the way. Hands and the club go around it. */
 function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
   const r = 0.29 * SIZE.head;
-  for (const v of [p.handL, p.handR, p.grip]) {
-    const off = vec(v).sub(middle);
-    const d = off.length();
-    if (d < r && d > 1e-4) [v[0], v[1], v[2]] = arr(off.multiplyScalar(r / d).add(middle));
-  }
+  pushOut(p.handL, middle, r);
+  pushOut(p.handR, middle, r);
+  pushOut(p.grip, middle, r);
   if (!armed) return;
   const grip = vec(p.grip);
   const dir = vec(p.dir).normalize();
-  const along = clamp(middle.clone().sub(grip).dot(dir), 0, p.len[0]);
-  const off = grip.clone().addScaledVector(dir, along).sub(middle);
+  const along = clamp(like(middle).sub(grip).dot(dir), 0, p.len[0]);
+  const off = like(grip).addScaledVector(dir, along).sub(middle);
   const d = off.length();
   if (along < 0.12 || d > r || d < 1e-4) return;
-  p.dir = arr(off.multiplyScalar(r / d).add(middle).sub(grip).normalize());
+  put(p.dir, off.multiplyScalar(r / d).add(middle).sub(grip).normalize());
 }
 
-const euler = (p: V, order: THREE.EulerOrder) => new THREE.Quaternion().setFromEuler(new THREE.Euler(p[0], p[1], p[2], order));
+const euler = (p: V, order: THREE.EulerOrder) => quaternion().setFromEuler(bent.set(p[0], p[1], p[2], order));
+const MOUTHS = [{ n: "smile", y: 0.186, z: 0.245 }, { n: "laugh", y: 0.138, z: 0.238 }, { n: "frown", y: 0.09, z: 0.236 }] as const;
 
 export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number): void {
+  vector.again();
+  quaternion.again();
   const bone = (n: (typeof BONES)[number]) => bones[B[n]];
   const hips = vec(p.hips);
-  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.hipYaw[0]);
+  const yaw = about(Y, p.hipYaw[0]);
   bone("hips").position.copy(hips);
-  bone("hips").quaternion.copy(yaw).multiply(new THREE.Quaternion().setFromAxisAngle(X, p.chest[0] * 0.45));
+  bone("hips").quaternion.copy(yaw).multiply(about(X, p.chest[0] * 0.45));
 
   const spine = euler(p.chest, "XYZ");
-  const waist = hips.clone().add(new THREE.Vector3(0, 0.03, 0));
+  const waist = v3(hips.x, hips.y + 0.03, hips.z);
   bone("chest").position.copy(waist);
   bone("chest").quaternion.copy(spine);
-  const on = (x: number, y: number, z: number, q: THREE.Quaternion, at: THREE.Vector3) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at);
+  const on = (x: number, y: number, z: number, q: THREE.Quaternion, at: THREE.Vector3) => v3(x, y, z).applyQuaternion(q).add(at);
 
   const headAt = on(0, SIZE.neck, 0, spine, waist);
   const headTurn = euler(p.head, "YXZ");
@@ -583,27 +669,29 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   eyes.quaternion.copy(headTurn);
   eyes.scale.set(big, big * open, big);
   eyes.position.copy(on(0, 0.283 * big * (1 - open), 0, headTurn, headAt));
-  for (const s of [1, -1]) {
+  for (let s = 1; s > -2; s -= 2) {
     const b = bone(s > 0 ? "browL" : "browR");
     b.position.copy(on(s * 0.096 * big, (0.362 + p.brow[0] * 0.018) * big, 0.236 * big, headTurn, headAt));
-    b.quaternion.copy(headTurn).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * p.brow[1] * 0.5));
+    b.quaternion.copy(headTurn).multiply(about(Z, -s * p.brow[1] * 0.5));
     b.scale.setScalar(big);
   }
-  (["smile", "laugh", "frown"] as const).forEach((n, i) => {
+  const widest = Math.max(p.mouth[0], p.mouth[1], p.mouth[2]);
+  for (let i = 0; i < MOUTHS.length; i++) {
+    const { n, y, z } = MOUTHS[i];
     const b = bone(n);
     // One mouth at a time, whatever the poses in between would like.
-    const size = p.mouth[i] < 0.12 || p.mouth[i] < Math.max(...p.mouth) ? 0.0001 : Math.min(1, 0.35 + p.mouth[i]) * big;
-    b.position.copy(on(0, [0.186, 0.138, 0.09][i] * big, [0.245, 0.238, 0.236][i] * big, headTurn, headAt));
-    b.quaternion.copy(headTurn).multiply(new THREE.Quaternion().setFromAxisAngle(X, 0.03));
+    const size = p.mouth[i] < 0.12 || p.mouth[i] < widest ? 0.0001 : Math.min(1, 0.35 + p.mouth[i]) * big;
+    b.position.copy(on(0, y * big, z * big, headTurn, headAt));
+    b.quaternion.copy(headTurn).multiply(about(X, 0.03));
     b.scale.setScalar(size);
-  });
+  }
 
   const chestTurn = spine;
   /** How far the right hand stays from its place, the left one goes with it. */
-  const slip = new THREE.Vector3();
-  for (const s of [-1, 1]) {
+  const slip = v3(0, 0, 0);
+  for (let s = -1; s < 2; s += 2) {
     const root = on(s * SIZE.shoulder, SIZE.chest, 0, chestTurn, waist);
-    const pole = new THREE.Vector3(s * 0.55, -0.75, -0.45).applyQuaternion(chestTurn);
+    const pole = v3(s * 0.55, -0.75, -0.45).applyQuaternion(chestTurn);
     const goal = vec(s > 0 ? p.handL : p.handR);
     // A hand on the club lies along it, the knuckles look away from the arm.
     const hold = armed ? smoothstep((0.11 - gap(goal, p)) / 0.05) : 0;
@@ -616,35 +704,35 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
     hand.quaternion.copy(fore);
     if (hold > 0) {
       const along = vec(p.dir).normalize();
-      const out = new THREE.Vector3(0, 0, 1).applyQuaternion(fore).addScaledVector(DOWNWARDS.set(0, -1, 0).applyQuaternion(fore), 0.9);
-      const side = new THREE.Vector3().crossVectors(along.clone().negate(), out);
+      const out = v3(0, 0, 1).applyQuaternion(fore).addScaledVector(DOWNWARDS.set(0, -1, 0).applyQuaternion(fore), 0.9);
+      const side = vector().crossVectors(like(along).negate(), out);
       if (side.lengthSq() > 1e-4) {
         aim(hand, end, along, side);
         hand.quaternion.slerpQuaternions(fore, hand.quaternion, hold);
       }
     }
   }
-  for (const s of [1, -1]) {
+  for (let s = 1; s > -2; s -= 2) {
     const f = s > 0 ? p.footL : p.footR;
     const root = on(s * SIZE.hip, -0.02, 0, yaw, hips);
-    const pole = new THREE.Vector3(Math.sin(f[3]) + s * 0.12, 0.15, Math.cos(f[3]));
-    const end = limb(bone(s > 0 ? "thighL" : "thighR"), bone(s > 0 ? "shinL" : "shinR"), root, new THREE.Vector3(f[0], f[1], f[2]), SIZE.thigh, SIZE.shin, pole);
+    const pole = v3(Math.sin(f[3]) + s * 0.12, 0.15, Math.cos(f[3]));
+    const end = limb(bone(s > 0 ? "thighL" : "thighR"), bone(s > 0 ? "shinL" : "shinR"), root, v3(f[0], f[1], f[2]), SIZE.thigh, SIZE.shin, pole);
     const foot = bone(s > 0 ? "footL" : "footR");
     foot.position.copy(end);
-    foot.quaternion.setFromEuler(new THREE.Euler(f[4], f[3], 0, "YXZ"));
+    foot.quaternion.setFromEuler(bent.set(f[4], f[3], 0, "YXZ"));
   }
 
   // The club never leaves the right hand, even where the arm is a little too short. Its head stays where it belongs.
   const tip = vec(p.dir).normalize().multiplyScalar(p.len[0]).add(vec(p.grip));
   const grip = vec(p.grip).add(slip);
-  const dir = tip.clone().sub(grip);
+  const dir = like(tip).sub(grip);
   const len = dir.length();
   dir.normalize();
   aim(bone("grip"), grip, dir, vec(p.square));
   const turn = bone("grip").quaternion;
   bone("shaft").position.copy(grip);
   bone("shaft").quaternion.copy(turn);
-  const level = turn.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, p.lie[0]));
+  const level = quaternion().copy(turn).multiply(about(X, p.lie[0]));
   const shown = armed ? 1 : 0.0001;
   bone("grip").scale.setScalar(shown);
   bone("shaft").scale.set(shown, shown * len, shown);
