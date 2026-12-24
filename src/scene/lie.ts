@@ -74,7 +74,7 @@ export function crater(): THREE.BufferGeometry {
   return build(parts);
 }
 
-/** Where the tee is `t` seconds after the ball has left it. A driver throws it out, other clubs only tip it over. */
+/** Where the tee is `t` seconds after the ball has left it. `thrown` says whether it gets knocked out or only tipped over. */
 export function flyTee(peg: THREE.Object3D, base: { x: number; y: number; z: number; ground: number }, yaw: number, r: number, t: number, thrown: boolean): void {
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
   if (!thrown) {

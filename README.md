@@ -37,7 +37,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, překryvy, přesuny, kamera, počasí a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -114,6 +114,18 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 | Cesty | drobné zrno a mírně nerovné okraje |
 
 V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělají se v nich kroužky od kapek. O déšť, sníh a kaluže se stará `src/scene/skylight.ts`. Trsy jsou instancované a kreslí se jen ty poblíž kamery.
+
+## Co vyletí při odpalu
+
+| Odkud | Co je vidět |
+| --- | --- |
+| Bunkr | vějíř písku, prach, který se rozplyne, a důlek v místě úderu |
+| Fairway, semirough, odpaliště | železa a wedge vyrazí drn se zeminou, hrudky hlíny a pár stébel, v trávě zůstane hnědá jizva |
+| Rough | totéž, jen víc stébel a míň hlíny |
+| Driver, dřeva a hybrid | žádný drn, jen pár stébel a z odpaliště týčko |
+| Putter a jemný chip | putter nic, chip jen pár stébel a hrudek |
+
+V dešti k tomu létají kapky vody, písek je tmavší, těžší a skoro nepráší. Drny a jizvy zůstanou do konce jamky, nejvýš 12 od každého, na slabších zařízeních 6. Kolik čeho vyletí, je v `src/scene/divot.ts`, kreslí to `src/scene/Strike.tsx`. Všechno jsou instancované modely a dotyková zařízení dostanou méně kusů. Spustí se to v okamžiku, kdy se hůl v animaci dotkne míčku.
 
 ## Hole
 

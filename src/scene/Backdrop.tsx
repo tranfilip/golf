@@ -12,6 +12,7 @@ import { Surf } from "@/game/surface";
 import { courseUrl, prepare, stockUp, type Place } from "@/game/prepare";
 import { stance, type CartState, type GolferState } from "@/game/trip";
 import { Cart } from "./Cart";
+import { throwsTee } from "./divot";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { Scenery, Stage, WarmUp } from "./GameCanvas";
 import { golfBall } from "./golfball";
@@ -99,7 +100,7 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
       const base = { x: at[0], y: at[1], z: ground + up, ground };
       const away = fly > 0 && k < BEAT.end - 0.8;
       peg.current.position.set(base.x, base.z, -base.y);
-      if (away) flyTee(peg.current, base, yaw, BALL_RADIUS, fly, kit.club === "driver");
+      if (away) flyTee(peg.current, base, yaw, BALL_RADIUS, fly, throwsTee(kit.club, POWER));
       else peg.current.quaternion.identity();
     }
 

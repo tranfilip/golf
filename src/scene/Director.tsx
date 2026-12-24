@@ -22,6 +22,7 @@ import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
+import { strikeGround } from "./Strike";
 import { TRACE_SECONDS } from "./trace";
 
 /** Balls in games fly a little faster than real ones. */
@@ -95,7 +96,10 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       r.close = false;
       r.from[0] = live.ball.x;
       r.from[1] = live.ball.y;
-      if (live.sim && !live.sim.rolling) burst(game.lie === Surf.Bunker ? "sand" : "grass", live.ball.x, live.ball.y, live.ball.z, 8);
+      const { x, y } = live.ball;
+      // The contact lies somewhere between the last picture and this one, everything that flies up knows when exactly.
+      if (live.sim && !live.sim.rolling)
+        strikeGround({ x, y, yaw: live.heading, lie: game.lie, club: golfer.club, power: golfer.back, teed: onTee(world, x, y), at: live.swungAt + strikeDelay(golfer.club, golfer.back) });
     }
     /** Seconds after the ball has stopped until its ribbon is gone. Nobody turns away before that. */
     const shown = r.landed && useSettings.getState().tracer ? r.landed + TRACE_SECONDS - live.since : 0;

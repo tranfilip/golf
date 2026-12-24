@@ -21,6 +21,10 @@ export const C = {
   sandRim: "#dcf4a0",
   beach: "#fff3c0",
   beachRim: "#c3ea86",
+  /** Under the turf. */
+  soil: "#80522f",
+  soilDark: "#5f3b22",
+  soilLight: "#a26f43",
   forest: "#62b659",
   forest2: "#59ad55",
   wetland: "#74c58b",
