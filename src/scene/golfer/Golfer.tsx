@@ -5,22 +5,30 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { clamp, long, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
+import type { Outfit } from "@/game/outfit";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
-import { fromShelf } from "../packed";
-import { brightMaterial, drawAlways, outlineOf } from "../shapes";
+import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
-import { BONES, golferGeometry } from "./body";
+import { dressed } from "./body";
+import { BONES } from "./figure";
 import { A, applyPose, mix, newPose, poseOf, TAKEN, twirl, type Pose } from "./pose";
 
 /** Seconds of the passage from one act to the next. */
 const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, address: 0.32, walk: 0.24, climb: 0.2, ride: 0.2, draw: 0.24, stow: 0.24 };
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** The golfer. Reads his state every frame and glides from pose to pose. */
-export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartState; floor(x: number, y: number): number }) {
+type Props = {
+  state: GolferState; cart: CartState; floor(x: number, y: number): number; outfit: Outfit;
+  /** Seconds that pass for the golfer. Usually those of the game, which stand still while it is paused. */
+  time?(): number;
+};
+
+/** The golfer. Reads his state every frame and glides from pose to pose. A new outfit makes a new model, the movement goes on. */
+export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props) {
+  const { body } = outfit;
   const rig = useMemo(() => {
-    const geometry = fromShelf("golfer", golferGeometry);
+    const geometry = ownCopy(dressed(outfit));
     const material = brightMaterial(0.12);
     const shadow = pressedShadow();
     const root = new THREE.Group();
@@ -36,7 +44,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
     return { geometry, outline, material, shadow, root, bones, skeleton, tilt, still: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0 } };
-  }, []);
+  }, [outfit]);
   useEffect(
     () => () => {
       rig.geometry.dispose();
@@ -50,7 +58,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
 
   useFrame((_, rawDt) => {
     const g = state;
-    const now = nowSeconds();
+    const now = time();
     const dt = Math.min(rawDt, 0.05);
     const cos = Math.cos(g.face);
     const sin = Math.sin(g.face);
@@ -63,7 +71,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
     const tilt = cart.tilt;
     rig.ride.steer = tilt?.steer ?? cart.steer;
     rig.ride.push = tilt?.dip ?? 0;
-    const goal = poseOf(g, now, rig.ride, stroke ? clamp(under(ahead, far) + (g.tee ?? 0) * 0.8, -0.3, 0.3) : 0);
+    const goal = poseOf(g, now, rig.ride, stroke ? clamp(under(ahead, far) + (g.tee ?? 0) * 0.8, -0.3, 0.3) : 0, body);
 
     // Whatever he has been doing fades out while the next act already runs at its own pace.
     const act = g.act === "address" && g.back > 0 ? "strike" : g.act;
@@ -98,7 +106,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
     const wink = now % 3.7;
     const blink = wink < 0.13 ? Math.abs(wink / 0.065 - 1) : 1;
     const armed = g.armed !== false && !(g.act === "draw" && g.t < TAKEN * 0.95) && !(g.act === "stow" && g.t > (1 - TAKEN) * 0.78);
-    applyPose(rig.bones, shown, headOf(g.club), armed, blink);
+    applyPose(rig.bones, shown, headOf(g.club), armed, blink, body);
 
     // In the cart he leans with it.
     let y = ground;
@@ -116,7 +124,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
       rig.tilt.multiply(rig.still.setFromAxisAngle(UP, -cart.yaw));
     }
     rig.root.position.set(g.x, y + (g.up ?? 0), -g.y);
-    rig.root.quaternion.setFromAxisAngle(UP, g.face + Math.PI / 2 + (g.act === "triumph" ? twirl(g.t) : 0)).premultiply(rig.tilt);
+    rig.root.quaternion.setFromAxisAngle(UP, g.face + Math.PI / 2 + twirl(g, body)).premultiply(rig.tilt);
     pressAt(rig.shadow, g.x, g.y, floor);
   });
 

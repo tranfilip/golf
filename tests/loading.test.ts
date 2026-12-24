@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { finishLoading, loaded, startLoading, useLoading } from "../src/game/loading.ts";
+import { CLASSIC } from "../src/game/outfit.ts";
 import { loadSettings, saveSettings } from "../src/lib/storage.ts";
 import { makeStock } from "../src/scene/stock.ts";
 
@@ -30,7 +31,7 @@ describe("the bar on the loading screen", () => {
   });
   it("hears of every step while the models are made", () => {
     const steps: number[] = [];
-    makeStock((share) => steps.push(share));
+    makeStock(CLASSIC, (share) => steps.push(share));
     expect(steps.length).toBeGreaterThan(5);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(steps.at(-1)).toBeCloseTo(1);

@@ -11,6 +11,7 @@ import type { Place } from "@/game/prepare";
 import { sound } from "@/game/sound";
 import { isAiming, useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
+import { useWardrobe } from "@/lib/wardrobe";
 import { Ball } from "./Ball";
 import { Cart } from "./Cart";
 import { Director } from "./Director";
@@ -233,11 +234,12 @@ const shaders = (share: number) => loaded("shaders", share);
 
 function Hole(place: Place) {
   const { world, terrain } = place;
+  const outfit = useWardrobe((s) => s.outfit);
   return (
     <>
       <Scenery {...place} />
-      <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} />
-      <Cart state={live.cart} floor={terrain.floorAt} watched={watched} />
+      <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} outfit={outfit} />
+      <Cart state={live.cart} floor={terrain.floorAt} watched={watched} outfit={outfit} />
       <Guide terrain={terrain} />
       <Slopes world={world} terrain={terrain} />
       <Ball world={world} />

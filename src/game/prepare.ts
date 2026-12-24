@@ -3,6 +3,7 @@
  * so the picture never stands still meanwhile. Where no worker can run, the hole is made on the spot.
  */
 import type { Model, Stock } from "@/scene/packed";
+import { useWardrobe } from "@/lib/wardrobe";
 import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
 import type { Daytime } from "./daylight.ts";
@@ -70,7 +71,7 @@ const holeOf = ({ course, hole: own }: HoleWorld) => hole(course, course.holes.i
 let stock: Promise<void> | null = null;
 /** Golfer, cart, trees, ball and noise. Better asked for before the course is there, the worker has nothing else to do yet. */
 export function stockUp(onStep?: OnStep): Promise<void> {
-  return (stock ??= ask<Stock>({ job: "stock" }, onStep).then(async (made) => {
+  return (stock ??= ask<Stock>({ job: "stock", outfit: useWardrobe.getState().outfit }, onStep).then(async (made) => {
     if (made) (await import("@/scene/packed")).fillShelf(made);
   }));
 }

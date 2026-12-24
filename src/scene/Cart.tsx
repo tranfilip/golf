@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { clamp, long } from "@/game/geom";
 import { live } from "@/game/live";
+import type { Outfit } from "@/game/outfit";
 import type { CartState } from "@/game/trip";
 import { cartModels, HELM, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
@@ -25,9 +26,10 @@ const TRACK = WHEELS[0][1] - WHEELS[1][1];
  * @param floor   height of whatever the wheels stand on
  * @param watched what the player has to see right now. A cart parked in front of it turns to glass.
  */
-export function Cart({ state, floor, watched }: { state: CartState; floor(x: number, y: number): number; watched?(): { x: number; y: number } | null }) {
+export function Cart({ state, floor, watched, outfit }: { state: CartState; floor(x: number, y: number): number; watched?(): { x: number; y: number } | null; outfit: Outfit }) {
+  const { bag, cart: paint } = outfit;
   const kit = useMemo(() => {
-    const geos = cartModels();
+    const geos = cartModels({ bag, cart: paint });
     const material = brightMaterial(0.12);
     const glassMaterial = new THREE.MeshBasicMaterial({ color: C.glass, transparent: true, opacity: PANE, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
     const shadow = pressedShadow();
@@ -74,7 +76,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
       }),
     );
     return { geos, material, wheelMaterial, glassMaterial, lights, lightMaterial, shadow, root, body, helm, wheels, wheel, solid: [shell, helm, wheels], ghosts, faint: [clear, clearWheels], under: [0, 0, 0, 0], drawn: false, last: 0, seen: 1, spin: 0, roll: 0, x: NaN, y: NaN };
-  }, []);
+  }, [bag, paint]);
   useEffect(
     () => () => {
       Object.values(kit.geos).forEach((g) => g.dispose());

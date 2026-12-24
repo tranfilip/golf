@@ -18,6 +18,7 @@ import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
+import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
@@ -38,6 +39,7 @@ export function Play({ courseId }: { courseId: string }) {
   const { t, lang } = useText();
   const router = useRouter();
   const init = useSettings((s) => s.init);
+  const dress = useWardrobe((s) => s.init);
   const open = useGame((s) => s.open);
   const close = useGame((s) => s.close);
   const phase = useGame((s) => s.phase);
@@ -52,10 +54,11 @@ export function Play({ courseId }: { courseId: string }) {
 
   useEffect(() => {
     init();
+    dress();
     setWebgl(hasWebGL());
     void open(courseId);
     return close;
-  }, [courseId, init, open, close]);
+  }, [courseId, init, dress, open, close]);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);

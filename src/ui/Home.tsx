@@ -11,10 +11,12 @@ import { useText } from "@/i18n";
 import { findCourses, groupByRegion } from "@/lib/courses";
 import { useSettings } from "@/lib/settings";
 import { isStarted, loadBest, loadRound, type Best } from "@/lib/storage";
+import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { Credit, Settings } from "./Settings";
+import { Wardrobe } from "./Wardrobe";
 
 const Backdrop = dynamic(() => import("@/scene/Backdrop").then((m) => m.Backdrop), { ssr: false });
 
@@ -108,7 +110,9 @@ export function Home() {
   const { t, lang } = useText();
   const init = useSettings((s) => s.init);
   const [saved, setSaved] = useState<Saved>({ best: {}, rounds: {} });
+  const dress = useWardrobe((s) => s.init);
   const [settings, setSettings] = useState(false);
+  const [wardrobe, setWardrobe] = useState(false);
   const [scene, setScene] = useState<"off" | "loading" | "ready">("off");
   const [covered, setCovered] = useState(false);
   const front = useRef<HTMLDivElement>(null);
@@ -116,12 +120,13 @@ export function Home() {
 
   useEffect(() => {
     init();
+    dress();
     setSaved({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])) });
     // The page is usable at once, the scene joins in when the browser has a moment.
     if (!hasWebGL()) return;
     const later = setTimeout(() => setScene("loading"), 120);
     return () => clearTimeout(later);
-  }, [init]);
+  }, [init, dress]);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
@@ -137,7 +142,7 @@ export function Home() {
       <div className={`backdrop ${scene === "ready" ? "ready" : ""}`} aria-hidden="true">
         {scene !== "off" && (
           <div className="backdrop-scene">
-            <Backdrop paused={settings || covered} onReady={ready} />
+            <Backdrop paused={settings || wardrobe || covered} onReady={ready} />
           </div>
         )}
       </div>
@@ -149,10 +154,14 @@ export function Home() {
         <button type="button" className="icon-btn home-settings" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
           <Icon name="gear" />
         </button>
+        <button type="button" className="icon-btn home-wardrobe" onClick={() => setWardrobe(true)} aria-label={t("wardrobe.title")}>
+          <Icon name="hanger" />
+        </button>
         <Credit className="home-credit" />
       </div>
       <CourseList saved={saved} />
       {settings && <Settings onClose={() => setSettings(false)} />}
+      {wardrobe && <Wardrobe onClose={() => setWardrobe(false)} />}
     </main>
   );
 }

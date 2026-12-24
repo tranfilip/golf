@@ -37,7 +37,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, šatník, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -81,6 +81,25 @@ Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i dél
 Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají cíl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
 Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
+
+## Šatník
+
+Ramínko na úvodní stránce otevře šatník. Postava stojí na podstavci, tažením nebo šipkami se otáčí a každá změna je na ní hned vidět. Uloží ji až tlačítko **Uložit**, **Zrušit** i Esc nechají všechno při starém.
+
+| Co | Z čeho se vybírá |
+| --- | --- |
+| Postava | muž, nebo žena, každý má vlastní proporce i pohyby, a šest odstínů pleti |
+| Vlasy | muž krátké, ježek, kudrny, culík a mikádo, žena culík, mikádo, kudrny, dlouhé, krátké a drdol, obojí v osmi barvách |
+| Hlava | bekovka, kšiltovka, klobouk, štítek, čelenka, nebo nic |
+| Horní díl | pruhovaný svetr, polo tričko, vesta s kosočtverci, mikina, větrovka |
+| Spodní díl | golfové pumpky, kalhoty, kraťasy, sukně |
+| Doplňky | golfové boty, rukavice, golfový bag a vozítko |
+
+Všechno je v seznamech v `src/game/outfit.ts`, každá věc má sedm nebo osm barev. Nová barva věci je jedno slovo v seznamu, nová věc potřebuje i tvar v `src/scene/golfer/clothes.ts` nebo `heads.ts` a název v `src/i18n`.
+
+Zatím je všechno odemčené. Věc se zamkne tím, že její položka dostane `lock: { key: "…" }`: v šatníku pak má zámek a nejde vybrat, dokud její klíč není v sadě `earned` v `src/lib/wardrobe.ts`.
+
+Postava se skládá z částí a pokaždé se vyrobí znovu jen ta, která se změnila. Do scény jde jako jediný model na jedno vykreslení, ať má na sobě cokoliv.
 
 ## Počasí a denní doba
 
@@ -267,7 +286,7 @@ src/i18n     texty cs.json a en.json
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, nastavení a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, oblečení, nastavení a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 ## Zvuky
 

@@ -1,13 +1,18 @@
 /**
  * Poses of the golfer. A pose says where hips, hands, feet and the club are, inverse kinematics does the rest.
  * Frame: feet at the origin, y up, the golfer looks to +z and the target of a stroke lies to +x.
+ *
+ * Man and woman move in ways of their own: she swings longer and finishes higher, walks with her hips and carries the
+ * club at her side, holds on to the roof of the cart and cheers with a pirouette. When a ball is hit and where the feet
+ * are when somebody gets in is the same for both, the game counts on it.
  */
 import * as THREE from "three";
 import { clamp, lerp, smoothstep } from "@/game/geom";
+import type { Body } from "@/game/outfit";
 import { boarding, DOOR, FLOOR, gripOf, SEAT, STANCE, type Boarding, type GolferState, type Grip } from "@/game/trip";
 import { HELM } from "../cartmodel";
 import { HEADS, type Head } from "../clubheads";
-import { B, BONES, SIZE } from "./body";
+import { B, BONES, HIP_DROP, SIZES } from "./figure";
 
 type V = [number, number, number];
 export type Pose = {
@@ -83,7 +88,17 @@ function set(out: number[], a: number, b = 0, c = 0, d = 0, e = 0): void {
 const put = (out: V, v: THREE.Vector3): void => set(out, v.x, v.y, v.z);
 const same = (out: V, v: V): void => set(out, v[0], v[1], v[2]);
 
-export const A = SIZE.ankle;
+/** Whose pose is being worked out. Set at the beginning of `poseOf` and `applyPose`. */
+let body: Body = "man";
+let SIZE = SIZES[body];
+let she = false;
+function turnTo(who: Body): void {
+  body = who;
+  SIZE = SIZES[who];
+  she = who === "woman";
+}
+
+export const A = SIZES.man.ankle;
 /** Time from the top of the backswing to the ball, for a full swing. */
 export const DOWN: Record<Grip, number> = { driver: 0.27, iron: 0.25, wedge: 0.25, putter: 0.26 };
 /** Seconds between the player's tap and the hit. */
@@ -92,11 +107,20 @@ export const strikeDelay = (club: GolferState["club"], power: number): number =>
   return DOWN[g] * (g === "putter" ? 0.8 + 0.4 * power : 0.68 + 0.32 * power);
 };
 
-const SWING: Record<Grip, { arm: number; club: number; through: number; lean: number; hands: V; wide: number; follow: number }> = {
-  driver: { arm: 1.92, club: 4.1, through: 2.3, lean: 0.42, hands: [0.03, 0.56, 0.31], wide: 0.2, follow: 0.72 },
-  iron: { arm: 1.75, club: 3.75, through: 2.2, lean: 0.5, hands: [0, 0.54, 0.31], wide: 0.17, follow: 0.66 },
-  wedge: { arm: 1.5, club: 3.2, through: 1.75, lean: 0.52, hands: [0, 0.53, 0.3], wide: 0.13, follow: 0.6 },
-  putter: { arm: 0.42, club: 0.42, through: 0.55, lean: 0.6, hands: [0.02, 0.53, 0.29], wide: 0.12, follow: 0.45 },
+type Swing = { arm: number; club: number; through: number; lean: number; hands: V; wide: number; follow: number };
+const SWING: Record<Body, Record<Grip, Swing>> = {
+  man: {
+    driver: { arm: 1.92, club: 4.1, through: 2.3, lean: 0.42, hands: [0.03, 0.56, 0.31], wide: 0.2, follow: 0.72 },
+    iron: { arm: 1.75, club: 3.75, through: 2.2, lean: 0.5, hands: [0, 0.54, 0.31], wide: 0.17, follow: 0.66 },
+    wedge: { arm: 1.5, club: 3.2, through: 1.75, lean: 0.52, hands: [0, 0.53, 0.3], wide: 0.13, follow: 0.6 },
+    putter: { arm: 0.42, club: 0.42, through: 0.55, lean: 0.6, hands: [0.02, 0.53, 0.29], wide: 0.12, follow: 0.45 },
+  },
+  woman: {
+    driver: { arm: 2.08, club: 4.45, through: 2.48, lean: 0.38, hands: [0.03, 0.555, 0.305], wide: 0.16, follow: 0.92 },
+    iron: { arm: 1.92, club: 4.05, through: 2.4, lean: 0.46, hands: [0, 0.535, 0.305], wide: 0.135, follow: 0.84 },
+    wedge: { arm: 1.6, club: 3.4, through: 1.95, lean: 0.48, hands: [0, 0.525, 0.295], wide: 0.105, follow: 0.74 },
+    putter: { arm: 0.42, club: 0.42, through: 0.55, lean: 0.56, hands: [0.02, 0.525, 0.285], wide: 0.085, follow: 0.55 },
+  },
 };
 /** From the end of the shaft to the sweet spot: towards the target and towards the toe. */
 const SPOT: Record<Grip, [number, number]> = { driver: [0.034, 0.063], iron: [0.02, 0.058], wedge: [0.016, 0.058], putter: [0.028, 0.032] };
@@ -124,12 +148,12 @@ function sweep(dir: THREE.Vector3, angle: number): THREE.Vector3 {
  * the finish. `rise` is how much higher than the feet the ball lies.
  */
 function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0): Pose {
-  const s = SWING[kind];
+  const s = SWING[body][kind];
   const { far, ahead } = STANCE[kind];
   const putt = kind === "putter";
   const full = putt ? 0 : clamp(Math.abs(arm) / 1.8, 0, 1);
   const back = arm < 0 ? full : 0;
-  const lean = lerp(s.lean, putt ? s.lean : 0.08, smoothstep(out * 1.1));
+  const lean = lerp(s.lean, putt ? s.lean : she ? 0.02 : 0.08, smoothstep(out * 1.1));
   const p = pose();
   set(p.hips, lerp(-0.03 * back, 0.1, putt ? 0 : smoothstep(out)), lerp(0.585, 0.605, smoothstep(out)), lerp(-0.13, -0.02, putt ? 0 : smoothstep(out)));
   const centre = shoulders(p.hips[0], p.hips[1], p.hips[2], lean);
@@ -145,17 +169,20 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
   const twist = putt ? arm * 0.25 : arm * (arm < 0 ? 0.62 : 0.58);
   const left = v3(SIZE.shoulder, 0, 0).applyEuler(bent.set(lean, twist, 0, "XYZ")).add(centre);
   const span = left.distanceTo(grip);
-  if (span > 0.525) grip.lerp(left, 1 - 0.525 / span);
+  const longest = (SIZE.upper + SIZE.lower) * 0.972;
+  if (span > longest) grip.lerp(left, 1 - longest / span);
   const square = like(clubDir).cross(sweep(like(ball).sub(hands).normalize(), club + Math.PI / 2)).cross(clubDir).normalize();
   const o = putt ? 0 : smoothstep(out * 1.15);
   const w = s.wide;
   const turned = smoothstep((out - 0.25) / 0.6);
-  set(p.hipYaw, putt ? 0 : arm * (arm < 0 ? 0.26 : 0.6));
+  set(p.hipYaw, putt ? 0 : arm * (arm < 0 ? (she ? 0.33 : 0.26) : she ? 0.64 : 0.6));
   set(p.chest, lean, twist, 0);
   set(p.head, lerp(0.62, -0.06, turned * (putt ? 0.55 : 1)), turned * 1.2, 0);
   put(p.handL, like(grip).addScaledVector(clubDir, -0.035));
   put(p.handR, like(grip).addScaledVector(clubDir, 0.055));
-  set(p.footL, w, A, 0, 0.3 + 0.35 * o, 0);
+  // Her left heel comes off the ground at the top of a long backswing.
+  const heel = she ? smoothstep((back - 0.45) / 0.55) : 0;
+  set(p.footL, w - 0.02 * heel, A + 0.045 * heel, 0, 0.3 + 0.35 * o - 0.25 * heel, 0.5 * heel);
   set(p.footR, -w + 0.05 * o, A + 0.085 * o, 0.02 * o, -0.12 + 1.15 * o, 0.95 * o);
   put(p.grip, grip);
   put(p.dir, clubDir);
@@ -170,7 +197,7 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
 }
 
 function swingAt(kind: Grip, power: number, t: number, rise: number): Pose {
-  const s = SWING[kind];
+  const s = SWING[body][kind];
   const putt = kind === "putter";
   const p = topOf(kind, power);
   const down = DOWN[kind] * (putt ? 0.8 + 0.4 * power : 0.68 + 0.32 * power);
@@ -197,8 +224,9 @@ function upright(len = 0.8): Pose {
   set(p.head, 0, 0, 0);
   set(p.handL, 0.29, 0.55, 0.07);
   set(p.handR, -0.3, 0.62, 0.14);
-  set(p.footL, 0.12, A, 0, 0.25, 0);
-  set(p.footR, -0.12, A, 0, -0.25, 0);
+  const w = she ? 0.09 : 0.12;
+  set(p.footL, w, A, 0, 0.25, 0);
+  set(p.footR, -w, A, 0, -0.25, 0);
   set(p.grip, -0.3, 0.62, 0.14);
   set(p.dir, 0, -1, 0);
   set(p.square, 1, 0, 0);
@@ -223,8 +251,17 @@ function cane(p: Pose, x: number, y: number, z: number): Pose {
   return p;
 }
 
-/** Club over the right shoulder. */
+/** How far down the shaft the hand holds a club that is carried. */
+const HELD = 0.3;
+/** Club over the right shoulder. She carries it at her side, level and with the head in front. */
 function carry(p: Pose): Pose {
+  if (she) {
+    set(p.handR, -0.265, 0.6, 0.06);
+    put(p.dir, v3(-0.1, -0.1, 0.98).normalize());
+    put(p.grip, vec(p.handR).addScaledVector(vec(p.dir), -HELD));
+    set(p.square, -1, 0, 0);
+    return p;
+  }
   set(p.handR, -0.23, 0.86, 0.2);
   set(p.grip, -0.23, 0.86, 0.2);
   set(p.dir, -0.06, 0.6, -0.8);
@@ -248,7 +285,7 @@ function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
   const { run, stride, half, duty } = gait(speed, GAIT);
   const at = (shift: number) => (((m / stride + shift) % 1) + 1) % 1;
   const foot = (to: Pose["footL"], s: number, k: number): void => {
-    const x = s * lerp(0.085, 0.065, run);
+    const x = s * lerp(she ? 0.045 : 0.085, she ? 0.05 : 0.065, run);
     if (k < duty) {
       const q = k / duty;
       // Lands on the heel, rolls over the sole and pushes off with the toes.
@@ -266,19 +303,24 @@ function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
   // The leg that carries is in its middle twice per cycle: a walker is highest there, a runner lowest.
   const beat = Math.cos(4 * Math.PI * (l - duty / 2));
   const swing = Math.cos(2 * Math.PI * (l - 0.04));
-  set(p.hips, Math.cos(2 * Math.PI * (l - duty / 2)) * lerp(0.022, 0.012, run), lerp(0.592, 0.585, run) + beat * lerp(0.013, -0.034, run), 0);
-  set(p.hipYaw, -swing * lerp(0.14, 0.2, run));
-  set(p.chest, lerp(0.06, 0.2, run), swing * lerp(0.16, 0.24, run), Math.cos(2 * Math.PI * (l - duty / 2)) * -0.03);
-  set(p.head, lerp(0, -0.04, run) - beat * 0.02, 0, swing * 0.025);
+  const sway = Math.cos(2 * Math.PI * (l - duty / 2));
+  set(p.hips, sway * lerp(she ? 0.036 : 0.022, 0.012, run), lerp(she ? 0.6 : 0.592, 0.585, run) + beat * lerp(0.013, -0.034, run), 0);
+  set(p.hipYaw, -swing * lerp(she ? 0.27 : 0.14, she ? 0.26 : 0.2, run));
+  set(p.chest, lerp(she ? 0.01 : 0.06, she ? 0.15 : 0.2, run), swing * lerp(she ? 0.12 : 0.16, 0.24, run), sway * (she ? 0.035 : -0.03));
+  set(p.head, lerp(0, -0.04, run) - beat * 0.02, 0, swing * 0.025 - (she ? sway * 0.05 : 0));
   const arm = (to: V, s: number, k: number): void => {
-    const bend = lerp(0.03, 0.17, run);
-    set(to, s * lerp(0.28, 0.245, run), 0.61 + bend + Math.max(0, k) * lerp(0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(0.17, 0.23, run));
+    const bend = lerp(she ? 0.0 : 0.03, she ? 0.2 : 0.17, run);
+    // Hers hang closer in front and further out behind, and when she runs the elbows stay high.
+    set(to, s * (lerp(she ? 0.262 : 0.28, she ? 0.225 : 0.245, run) - (she ? k * 0.035 : 0)), 0.61 + bend + Math.max(0, k) * lerp(she ? 0.05 : 0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(she ? 0.2 : 0.17, 0.23, run));
   };
   arm(p.handL, 1, -swing);
   if (armed) {
     carry(p);
-    p.handR[1] = p.grip[1] += beat * lerp(0.008, -0.03, run);
-    p.handR[2] = p.grip[2] += swing * 0.015;
+    const [up, on] = [beat * lerp(0.008, -0.03, run) + (she ? run * 0.07 : 0), swing * (she ? 0.06 : 0.015)];
+    p.handR[1] += up;
+    p.grip[1] += up;
+    p.handR[2] += on;
+    p.grip[2] += on;
   } else arm(p.handR, -1, swing);
   set(p.brow, 0.35, 0.1);
   return p;
@@ -303,7 +345,7 @@ function onHelm(q: number, to: V, steer: number, side: number): void {
 }
 
 /** Feet on the floor of the cart: forwards from the seat, to the left of it. */
-const FEET: [number, number][] = [[0.38, 0.11], [0.4, -0.1]];
+const FEET: Record<Body, [number, number][]> = { man: [[0.38, 0.11], [0.4, -0.1]], woman: [[0.4, 0.05], [0.37, -0.06]] };
 
 function ridePose(t: number, speed: number, steer = 0, push = 0): Pose {
   const p = upright();
@@ -313,8 +355,9 @@ function ridePose(t: number, speed: number, steer = 0, push = 0): Pose {
   // Looks where the way goes, now and then to the side.
   const glance = smoothstep((Math.sin(t * 0.9) - 0.72) / 0.16) * Math.min(1, speed / 6);
   set(p.head, 0.03 + push * 0.06, steer * 0.8 + glance * 0.7, -steer * 0.14);
-  set(p.footL, FEET[0][1], A, FEET[0][0], 0.12, -0.04);
-  set(p.footR, FEET[1][1], A + 0.02, FEET[1][0], -0.12, -0.16);
+  const [l, r] = FEET[body];
+  set(p.footL, l[1], A, l[0], she ? 0.02 : 0.12, -0.04);
+  set(p.footR, r[1], A + (she ? 0 : 0.02), r[0], she ? 0.1 : -0.12, she ? -0.04 : -0.16);
   onHelm(1, p.handL, steer, 1);
   onHelm(1, p.handR, steer, -1);
   same(p.grip, p.handR);
@@ -326,7 +369,8 @@ function ridePose(t: number, speed: number, steer = 0, push = 0): Pose {
 /** Where the feet are on the ground, on the way and in the cart, and where the hands hang before they reach for something. */
 const GROUND: V[] = [[DOOR[0] + 0.1, DOOR[1], A], [DOOR[0] - 0.1, DOOR[1], A]];
 const SILL: V = [SEAT[0] + 0.33, 0.44, FLOOR + A];
-const INSIDE = FEET.map(([f, l]): V => [SEAT[0] + f, SEAT[1] + l, FLOOR + A]);
+const inside = (who: Body) => FEET[who].map(([f, l]): V => [SEAT[0] + f, SEAT[1] + l, FLOOR + A]);
+const INSIDE: Record<Body, V[]> = { man: inside("man"), woman: inside("woman") };
 const LEFT: V = [0.27, 0.62, 0.08];
 const RIGHT: V = [-0.27, 0.62, 0.08];
 
@@ -336,9 +380,10 @@ function climbPose(q: number, len: number): Pose {
   const p = upright(len);
   const sit = smoothstep((q - 0.56) / 0.44);
   const effort = Math.sin(Math.PI * clamp((q - 0.08) / 0.8, 0, 1));
-  set(p.hips, 0.02 * effort, lerp(0.605, 0.415, sit) - 0.075 * effort, lerp(-0.02, -0.05, effort));
-  set(p.chest, 0.05 + 0.34 * effort, 0.1 * effort, 0);
-  set(p.head, 0.16 * effort, 0.15 * effort, 0);
+  // He bends forwards, she pulls herself up on the post of the roof and stays upright.
+  set(p.hips, 0.02 * effort, lerp(0.605, 0.415, sit) - (she ? 0.045 : 0.075) * effort, lerp(-0.02, she ? -0.015 : -0.05, effort));
+  set(p.chest, 0.05 + (she ? 0.1 : 0.34) * effort, (she ? 0.28 : 0.1) * effort, she ? -0.07 * effort : 0);
+  set(p.head, (she ? 0.02 : 0.16) * effort, (she ? 0.35 : 0.15) * effort, 0);
   /** Along an arc between two places, both given on the cart. */
   const step = (to: Pose["footL"], a: V, b: V, k: number, high: number, turn: number): void => {
     const e = smoothstep(k);
@@ -348,13 +393,19 @@ function climbPose(q: number, len: number): Pose {
   };
   if (q < 0.55) step(p.footL, GROUND[0], SILL, (q - 0.02) / 0.3, 0.12, -0.7);
   else {
-    step(p.footL, SILL, INSIDE[0], (q - 0.55) / 0.35, 0.03, 0.12);
+    step(p.footL, SILL, INSIDE[body][0], (q - 0.55) / 0.35, 0.03, 0.12);
     p.footL[3] = lerp(-0.7, 0.12, smoothstep((q - 0.55) / 0.35)) - face;
   }
-  step(p.footR, GROUND[1], INSIDE[1], (q - 0.38) / 0.42, 0.17, -0.12);
+  step(p.footR, GROUND[1], INSIDE[body][1], (q - 0.38) / 0.42, she ? 0.23 : 0.17, -0.12);
   // One hand reaches for the helm, the other one for the arm rest.
   const rest = smoothstep(q / 0.22);
   onHelm(q, p.handL, 0, 1);
+  if (she) {
+    const post = vec(p.handR);
+    fromCart(q, p.handR, 0.36, 0.545, 1.62);
+    mixed(p.handL, p.handR, p.handL, smoothstep((q - 0.52) / 0.3));
+    put(p.handR, post);
+  }
   mixed(p.handL, LEFT, p.handL, rest);
   fromCart(q, p.handR, -0.45, 0.575, 1.04);
   mixed(p.handR, RIGHT, p.handR, rest * (1 - smoothstep((q - 0.5) / 0.2)) + 0.0001);
@@ -386,7 +437,7 @@ function bagPose(k: number, len: number, t: number): Pose {
   mixed(p.grip, IN, OUT, pull);
   mixed(p.handR, p.handR, p.grip, reach);
   mixed(p.handR, p.handR, up.handR, over);
-  const slide = lerp(0.86, 0, smoothstep((k - 0.4) / 0.45)) * len;
+  const slide = lerp(0.86 * len, she ? HELD : 0, smoothstep((k - 0.4) / 0.45));
   const dir = v3(0, 1, 0.12).normalize().lerp(vec(up.dir).normalize(), over).normalize();
   put(p.dir, dir);
   put(p.grip, vec(p.handR).addScaledVector(dir, -slide));
@@ -401,33 +452,152 @@ export const TAKEN = 0.3;
 const JOY = { star: 0.72, turn: 0.95, pump: 0.95 };
 const JOY_LOOP = 2 * JOY.star + JOY.turn + JOY.pump;
 const joyAt = (t: number) => t % JOY_LOOP;
-/** Turn of the whole body during the jump in the middle. */
-export function twirl(t: number): number {
-  const k = (joyAt(t) - 2 * JOY.star) / JOY.turn;
+/** Beats of a dance in a second, and those in which she turns on her toes: every other pair of bars. */
+const TEMPO = 2.3;
+const PIROUETTE = { from: 8, beats: 3.4 };
+const pirouette = (t: number) => (((t * TEMPO) % 16) - PIROUETTE.from) / PIROUETTE.beats;
+/** Turn of the whole body: during the jump in the middle of a triumph, and in her dance. */
+export function twirl(g: GolferState, who: Body): number {
+  const dances = g.act === "dance" && who === "woman" && g.mood >= 0;
+  if (g.act !== "triumph" && !dances) return 0;
+  const k = dances ? pirouette(g.t) : (joyAt(g.t) - 2 * JOY.star) / JOY.turn;
   return k > 0 && k < 1 ? 2 * Math.PI * smoothstep((k - 0.12) / 0.7) : 0;
 }
 
-const LEN = Object.fromEntries((["driver", "iron", "wedge", "putter"] as const).map((k) => [k, swingPose(k, 0, 0, 0).len[0]])) as Record<Grip, number>;
+/** Length of the clubs in the hands of each of them. */
+const lengths = (who: Body) => {
+  turnTo(who);
+  return Object.fromEntries((["driver", "iron", "wedge", "putter"] as const).map((k) => [k, swingPose(k, 0, 0, 0).len[0]])) as Record<Grip, number>;
+};
+const LEN: Record<Body, Record<Grip, number>> = { woman: lengths("woman"), man: lengths("man") };
+
+/** The free hand waves, or she jumps with her heels in the air when it was a great one. */
+function herJoy(p: Pose, t: number, great: boolean): Pose {
+  if (!great) {
+    cane(p, -0.27, 0.61, 0.12);
+    const wave = Math.sin(t * 11);
+    set(p.handL, 0.34 + wave * 0.07, 1.34 - Math.abs(wave) * 0.02, 0.16);
+    p.hips[0] = 0.03;
+    p.hips[1] += Math.abs(Math.sin(t * 5.5)) * 0.018 - 0.012;
+    set(p.chest, 0, 0.1, -0.05);
+    set(p.head, -0.05, 0.25, -0.1);
+    set(p.mouth, 0.3, 0.85, 0);
+    set(p.brow, 0.8, 0.1);
+    return p;
+  }
+  const beat = Math.min(t, 1.35) * 5.8;
+  const hop = Math.abs(Math.sin(beat)) * smoothstep(t * 6);
+  // First one leg goes up behind her, then the other one.
+  const left = Math.floor(beat / Math.PI) % 2 === 0;
+  const kick = (to: Pose["footL"], s: number, k: number) => set(to, s * 0.085, A + hop * (0.2 + 0.2 * k), -hop * (0.05 + 0.24 * k), s * 0.15, hop * (0.5 + 0.8 * k));
+  p.hips[1] += hop * 0.22 - 0.015;
+  kick(p.footL, 1, left ? 1 : 0);
+  kick(p.footR, -1, left ? 0 : 1);
+  set(p.chest, -0.06 * hop, 0, left ? 0.07 : -0.07);
+  set(p.handL, 0.4, 1.36 + hop * 0.24, 0.1);
+  set(p.handR, -0.37, 1.34 + hop * 0.24, 0.12);
+  same(p.grip, p.handR);
+  set(p.dir, -0.4, 0.9, 0.1);
+  set(p.head, -0.18, 0.1, left ? -0.1 : 0.1);
+  set(p.mouth, 0, 1, 0);
+  set(p.brow, 1, 0.3);
+  return p;
+}
+
+/** On the toes of one foot with the other one at the knee and both arms in a wide circle above the head. `k` runs from 0 to 1. */
+function onToes(p: Pose, k: number): void {
+  const up = smoothstep(k / 0.18) * smoothstep((1 - k) / 0.18);
+  p.hips[1] += up * 0.055;
+  p.hips[0] += up * 0.02;
+  set(p.footL, 0.085 - up * 0.055, A + up * 0.075, 0, 0.25, up * 0.85);
+  set(p.footR, -0.09 + up * 0.075, A + up * 0.29, up * 0.1, -0.25 - up * 0.7, up * 0.9);
+  set(p.handL, lerp(0.36, 0.3, up), lerp(1.15, 1.44, up), 0.1);
+  set(p.handR, lerp(-0.36, -0.3, up), lerp(1.15, 1.44, up), 0.1);
+  same(p.grip, p.handR);
+  put(p.dir, v3(-0.25, 0.95, 0.05).normalize());
+  set(p.head, -0.12 * up, 0, 0);
+}
+
+/** Two bars: steps from side to side with the arms swinging along, then a pirouette and hands that sway above the head. */
+function herDance(p: Pose, t: number, side: number): Pose {
+  set(p.mouth, 0.2, 0.9, 0);
+  set(p.brow, 0.9, 0.2);
+  const k = pirouette(t);
+  if (k > 0 && k < 1) {
+    onToes(p, k);
+    return p;
+  }
+  const high = k >= 1 ? 1 : 0;
+  set(p.hips, side * 0.085, 0.595 + Math.abs(side) * 0.012, 0);
+  set(p.hipYaw, side * 0.34);
+  set(p.chest, -0.02, -side * 0.24, -side * 0.12);
+  set(p.head, -0.06, side * 0.1, side * 0.14);
+  set(p.footL, 0.1 + Math.max(0, side) * 0.03, A + Math.max(0, -side) * 0.045, Math.max(0, -side) * 0.05, 0.25, Math.max(0, -side) * 0.6);
+  set(p.footR, -0.1 - Math.max(0, -side) * 0.03, A + Math.max(0, side) * 0.045, Math.max(0, side) * 0.05, -0.25, Math.max(0, side) * 0.6);
+  set(p.handL, 0.36 + side * 0.08, lerp(0.92 + side * 0.24, 1.42, high), 0.2 - 0.08 * high);
+  set(p.handR, -0.36 + side * 0.08, lerp(0.98 - side * 0.24, 1.42, high), 0.2 - 0.08 * high);
+  same(p.grip, p.handR);
+  put(p.dir, v3(-0.35 - side * 0.3, 0.9, 0.1).normalize());
+  return p;
+}
+
+/** Two jumps with the heels high behind her, a pirouette, then both arms wave to everybody. */
+function herTriumph(p: Pose, t: number): Pose {
+  const stars = 2 * JOY.star;
+  if (t < stars) {
+    const k = (t % JOY.star) / JOY.star;
+    const air = Math.sin(Math.PI * clamp((k - 0.16) / 0.68, 0, 1));
+    const crouch = Math.max(0, 1 - Math.abs(k - (k < 0.5 ? 0.06 : 0.94)) / 0.12) * 0.09;
+    const up = air * 0.4;
+    set(p.hips, 0, 0.6 - crouch + up, 0);
+    set(p.chest, crouch * 1.6 - 0.16 * air, 0, 0);
+    set(p.head, -0.22 * air, 0, 0);
+    set(p.footL, 0.085, A + up * 1.25, -0.27 * air, 0.12, 1.25 * air);
+    set(p.footR, -0.085, A + up * 1.05, -0.2 * air, -0.12, 1.05 * air);
+    set(p.handL, 0.36 + 0.06 * air, 1.05 + 0.38 * air + up - crouch, 0.08);
+    set(p.handR, -0.36 - 0.06 * air, 1.05 + 0.38 * air + up - crouch, 0.08);
+    same(p.grip, p.handR);
+    put(p.dir, v3(-0.45, 0.88, 0.05).normalize());
+    return p;
+  }
+  if (t < stars + JOY.turn) {
+    onToes(p, (t - stars) / JOY.turn);
+    return p;
+  }
+  const wave = Math.sin(((t - stars - JOY.turn) / JOY.pump) * Math.PI * 4);
+  set(p.hips, wave * 0.05, 0.598, 0);
+  set(p.hipYaw, wave * 0.18);
+  set(p.chest, -0.05, 0, -wave * 0.08);
+  set(p.head, -0.12, 0, wave * 0.1);
+  set(p.handL, 0.35 + wave * 0.1, 1.42, 0.12);
+  set(p.handR, -0.35 + wave * 0.1, 1.42, 0.12);
+  same(p.grip, p.handR);
+  put(p.dir, v3(-0.25 + wave * 0.25, 0.92, 0.05).normalize());
+  return p;
+}
 
 /** The pose the golfer is heading for. The caller smooths the way there. */
-export function poseOf(g: GolferState, now: number, ride: { steer: number; push: number }, rise = 0): Pose {
+export function poseOf(g: GolferState, now: number, ride: { steer: number; push: number }, rise = 0, who: Body = "man"): Pose {
+  turnTo(who);
   vector.again();
   quaternion.again();
   pose.again();
   const kind = gripOf(g.club);
-  const len = LEN[kind];
+  const len = LEN[body][kind];
   switch (g.act) {
     case "address": {
-      const s = SWING[kind];
+      const s = SWING[body][kind];
       const top = g.back > 0 ? topOf(kind, g.back) : 0;
       // A waggle now and then, and a look at the target.
       const beat = now % 5.2;
-      const waggle = g.back > 0 ? 0 : Math.sin(now * 5) * 0.07 * smoothstep((beat - 0.4) / 0.4) * smoothstep((2.4 - beat) / 0.5);
+      const waggle = g.back > 0 ? 0 : Math.sin(now * (she ? 3.4 : 5)) * (she ? 0.1 : 0.07) * smoothstep((beat - 0.4) / 0.4) * smoothstep((2.4 - beat) / 0.5);
       const p = swingPose(kind, -s.arm * top + waggle * 0.25, -s.club * top + waggle, 0, rise);
       if (!g.back) {
         const look = smoothstep((beat - 2.8) / 0.35) * smoothstep((4.5 - beat) / 0.35);
         set(p.head, lerp(0.62, 0.05, look), look * 1.25, 0);
         p.hips[1] += Math.sin(now * 2.4) * 0.006;
+        // She shifts her weight from one foot to the other until she stands well.
+        if (she) p.hipYaw[0] += Math.sin(now * 3.4) * 0.08 * smoothstep((beat - 0.4) / 0.4) * smoothstep((2.4 - beat) / 0.5);
       } else set(p.brow, -0.1, -0.35);
       return p;
     }
@@ -460,6 +630,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       return bagPose(1 - g.t / 0.78, len, g.t);
     case "cheer": {
       const p = upright(len);
+      if (she) return herJoy(p, g.t, g.mood === 2);
       if (g.mood === 2) {
         const hop = Math.abs(Math.sin(Math.min(g.t, 1.35) * 5.8)) * smoothstep(g.t * 6);
         p.hips[1] += hop * 0.24 - 0.02;
@@ -505,7 +676,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
     }
     case "dance": {
       // Two bars: swinging hips with the club in the air, then a hop with both fists up.
-      const beat = g.t * 2.3;
+      const beat = g.t * TEMPO;
       const side = Math.sin(beat * Math.PI);
       const p = upright(len);
       if (g.mood < 0) {
@@ -514,6 +685,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
         set(p.head, 0.02, Math.sin(g.t * 0.8) * 0.2, 0.05);
         return p;
       }
+      if (she) return herDance(p, g.t, side);
       const hop = Math.floor(beat / 8) % 2 ? Math.abs(Math.sin(beat * Math.PI * 0.5)) : 0;
       set(p.hips, side * 0.055, 0.59 + hop * 0.17 + Math.abs(side) * 0.015, 0);
       set(p.hipYaw, side * 0.22);
@@ -535,6 +707,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       set(p.mouth, 0, 1, 0);
       set(p.brow, 1, 0.25);
       const stars = 2 * JOY.star;
+      if (she) return herTriumph(p, t);
       if (t < stars + JOY.turn) {
         const star = t < stars;
         const k = star ? (t % JOY.star) / JOY.star : (t - stars) / JOY.turn;
@@ -571,6 +744,17 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       p.hips[0] = Math.sin(now * 0.7) * 0.015;
       set(p.head, 0, Math.sin(now * 0.45) * 0.35, 0);
       set(p.handL, 0.25, 0.66, -0.02);
+      if (she) {
+        // One hand on the hip and the weight on one leg.
+        p.hips[0] += 0.028;
+        p.hips[1] += Math.sin(now * 1.9) * 0.004;
+        set(p.hipYaw, -0.12);
+        set(p.chest, 0.0, 0.08, 0.045 + Math.sin(now * 0.7) * 0.01);
+        set(p.head, 0, Math.sin(now * 0.45) * 0.35, -0.05 + Math.sin(now * 0.6) * 0.05);
+        set(p.handL, 0.215, 0.665, 0.035);
+        set(p.footL, 0.075, A, -0.01, 0.15, 0);
+        set(p.footR, -0.12, A, 0.07, -0.4, 0);
+      }
       return p;
     }
   }
@@ -579,6 +763,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
 // ---- bones ------------------------------------------------------------------
 
 const DOWNWARDS = new THREE.Vector3();
+const STILL = new THREE.Quaternion();
 const basis = new THREE.Matrix4();
 const [ax, ay, az] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
@@ -642,7 +827,8 @@ function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
 const euler = (p: V, order: THREE.EulerOrder) => quaternion().setFromEuler(bent.set(p[0], p[1], p[2], order));
 const MOUTHS = [{ n: "smile", y: 0.186, z: 0.245 }, { n: "laugh", y: 0.138, z: 0.238 }, { n: "frown", y: 0.09, z: 0.236 }] as const;
 
-export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number): void {
+export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number, who: Body = "man"): void {
+  turnTo(who);
   vector.again();
   quaternion.again();
   const bone = (n: (typeof BONES)[number]) => bones[B[n]];
@@ -714,9 +900,17 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   }
   for (let s = 1; s > -2; s -= 2) {
     const f = s > 0 ? p.footL : p.footR;
-    const root = on(s * SIZE.hip, -0.02, 0, yaw, hips);
+    const root = on(s * SIZE.hip, -HIP_DROP, 0, yaw, hips);
     const pole = v3(Math.sin(f[3]) + s * 0.12, 0.15, Math.cos(f[3]));
     const end = limb(bone(s > 0 ? "thighL" : "thighR"), bone(s > 0 ? "shinL" : "shinR"), root, v3(f[0], f[1], f[2]), SIZE.thigh, SIZE.shin, pole);
+    // Half of a skirt goes the way of its leg, a little less far and without turning around it. Its corners are given from the middle of the hips.
+    const thigh = bone(s > 0 ? "thighL" : "thighR").quaternion;
+    const hem = bone(s > 0 ? "hemL" : "hemR");
+    const seat = bone("hips").quaternion;
+    hem.quaternion.setFromUnitVectors(v3(0, -1, 0).applyQuaternion(seat), DOWNWARDS.set(0, -1, 0).applyQuaternion(thigh));
+    const lag = 0.42 * Math.min(1, 0.6 / (hem.quaternion.angleTo(STILL) + 0.01));
+    hem.quaternion.slerp(STILL, lag).multiply(seat);
+    hem.position.copy(v3(-s * SIZE.hip, HIP_DROP, 0).applyQuaternion(hem.quaternion).add(root));
     const foot = bone(s > 0 ? "footL" : "footR");
     foot.position.copy(end);
     foot.quaternion.setFromEuler(bent.set(f[4], f[3], 0, "YXZ"));
