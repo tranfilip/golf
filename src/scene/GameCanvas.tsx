@@ -223,7 +223,7 @@ function Hole(place: Place) {
       <Guide terrain={terrain} />
       <Slopes world={world} terrain={terrain} />
       <Ball world={world} />
-      <Tracer world={world} />
+      <Tracer world={world} terrain={terrain} />
       <Effects />
       <Director world={world} terrain={terrain} />
       <WarmUp world={world} onShown={shown} />

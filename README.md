@@ -68,7 +68,9 @@ Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně
 | těsně před červeným okrajem | 39 m | 18 m | 8 m |
 | na samém konci lišty | 76 m | 36 m | 17 m |
 
-Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlutou, zkažený úder červenou. Po dopadu ještě chvíli zůstane a pomalu zmizí. Vypíná ji „Zobrazit stopu letu“ v nastavení. Kamera letí výš a dál za míčkem a dívá se po zaměřené čáře, aby byl oblouk vidět.
+Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlutou, zkažený úder červenou. Kreslí jen let vzduchem a končí v místě prvního dopadu, odskoky a kutálení do ní nepatří. Po dopadu se během 1,8 sekundy smaže od odpaliště směrem k míčku, jako v televizi. Na obrazovce je všude stejně široká. Vypíná ji „Zobrazit stopu letu“ v nastavení.
+
+Míček má skutečnou velikost, 4,3 cm v průměru, a s dálkou se nezvětšuje. Když je na obrazovce moc malý, ukazuje ho tenký bílý kroužek, který zblízka zmizí. Jamka je naopak schválně větší než opravdová, aby se na telefonu dalo puttovat.
 
 Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
 
@@ -139,6 +141,8 @@ Vzdálenost kamery se nezadává v metrech, ale jako podíl výšky obrazovky, k
 | Míření a odpal, postavička | 13,5–14,5 % | 19–20 % |
 | Chůze k vozítku a jízda, vozítko | 13,5 % | 13,5 % |
 | U jamky a oslava, postavička | 20 % | 20 % |
+
+Jen za letícím míčkem se vzdálenost řídí jeho rychlostí a výškou.
 
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 

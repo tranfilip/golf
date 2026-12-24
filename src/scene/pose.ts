@@ -47,8 +47,6 @@ export const SHARE = {
   cart: [0.135, 0.135],
   /** The golfer next to the hole and whenever he celebrates. */
   hole: [0.2, 0.2],
-  /** A golfer standing where the ball is, in the first moment of its flight. */
-  flight: [0.075, 0.085],
   /** The cart, if it stood on the line of the hole while the camera flies over it. */
   intro: [0.058, 0.058],
 } as const satisfies Record<string, readonly [tall: number, wide: number]>;
@@ -162,35 +160,6 @@ export function tripPose(out: Pose, g: GolferState, cart: CartState, gz: number,
   const ride = g.act === "ride";
   // The feet of the driver are up in the cart, what counts is the ground it stands on.
   return followPose(out, ride ? cart.x : g.x, ride ? cart.y : g.y, gz - (g.up ?? 0), cart.yaw + BESIDE, aspect);
-}
-
-/** While the ball flies the camera falls back from it by this share of the way it has flown. */
-const FALL_BACK = 0.65;
-/**
- * After a ball in the air. The camera stays high up and far enough behind to have most of the way of the ball in the
- * picture, and it looks along the line the player has aimed at. So a slice or a hook leaves the middle of the picture for
- * its side, instead of dragging the camera along.
- *
- * @param from   place the ball was struck from
- * @param close  0 in the air, up to 1 when the ball has come down and the camera has moved in on it
- */
-export function flightPose(out: Pose, ball: Spot & { ground: number }, from: Vec2, yaw: number, aspect: number, close: number): Pose {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
-  const along = Math.max(0, (ball.x - from[0]) * c + (ball.y - from[1]) * s);
-  const side = (ball.y - from[1]) * c - (ball.x - from[0]) * s;
-  const half = halfOf(aspect);
-  const high = ball.z - ball.ground;
-  // Even at the end the last part of the arc has to be seen, so it never gets quite close.
-  const start = GOLFER.tall / (2 * half * shareFor(SHARE.flight, aspect));
-  const back = (start + FALL_BACK * along) * (1 - 0.25 * close);
-  const up = 0.42 * back + 0.3 * high;
-  // The ball sits in the upper part of the picture, below it there is room for the way it has come.
-  const pitch = Math.atan((up - high) / back) + Math.atan(0.3 * half);
-  // Half of the way to the side is seen as such, but never so much that the ball gets close to the edge.
-  const edge = 0.5 * back * half * aspect;
-  const seen = clamp(side * 0.55, -edge, edge) * (1 - 0.25 * close);
-  return setPose(out, ball.x + s * seen, ball.y - c * seen, ball.ground + up - back * Math.tan(pitch), yaw, pitch, back / Math.cos(pitch));
 }
 
 /** Metres from the hole up to which the golfer is in the picture together with it. */
