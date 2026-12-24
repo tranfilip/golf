@@ -4,18 +4,18 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { C } from "@/game/palette";
-import { SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
+import { FRAY, SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER } from "./skylight";
 import { breeze } from "./wind";
 
-function geometry(m: SoftMesh, extra?: { name: string; data: Float32Array }): THREE.BufferGeometry {
+function geometry(m: SoftMesh, extra: Record<string, Float32Array> = {}): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(m.position, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3));
   g.setAttribute("color", new THREE.BufferAttribute(m.color, 3));
-  if (extra) g.setAttribute(extra.name, new THREE.BufferAttribute(extra.data, 2));
+  for (const [name, data] of Object.entries(extra)) g.setAttribute(name, new THREE.BufferAttribute(data, data.length / (m.position.length / 3)));
   g.setIndex(new THREE.BufferAttribute(m.position.length < 3 * 65536 ? Uint16Array.from(m.index) : m.index, 1));
   g.computeBoundingSphere();
   return g;
@@ -35,16 +35,27 @@ type Maps = {
   uShore: { value: THREE.DataTexture | null };
   uTurf: { value: THREE.DataTexture | null };
   uArea: { value: THREE.Vector4 };
-  /** Way of the first shot, the stripes of the mower follow it. */
+  /** Way of the first shot, the stripes of the tee lie across it. */
   uAlong: { value: THREE.Vector2 };
 };
 
 const paint = (hex: string) => ({ value: new THREE.Color(hex) });
 const share = (n: number) => n.toFixed(4);
 
+/** What the shaders of land and paths have in common. */
+const PAINT = /* glsl */ `
+  // 1 inside of an edge and 0 outside, in between it runs from one to the other over 'wide' metres on both sides.
+  float within(float d, float wide, float pixel) {
+    wide = max(wide, pixel * 0.6);
+    return 1.0 - smoothstep(-wide, wide, d);
+  }
+  // Noise between about -0.4 and 0.4, 'size' is the side of the square in metres after which it repeats.
+  vec4 noise(vec2 p, float size) { return texture2D(uGrain, p / size) - 0.5; }`;
+
 /**
- * Everything on dry land. Fairways, greens, tees and bunkers are painted from the distance to their edges,
- * each with a light rim and its mowing or raking pattern, and a strip of sand runs along the water.
+ * Everything on dry land. Fairways, greens, tees and bunkers are painted from the distance to their edges, and none of
+ * these edges is a line: one kind of grass grows into the next. On top of the plain colours lie the stripes of the mower,
+ * patches, clumps and blades or the waves and grains of the sand. A strip of sand runs along the water.
  */
 function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -53,12 +64,12 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
       ...maps,
       uSemi: paint(C.semi), uFairway: paint(C.fairway), uFairwayRim: paint(C.fairwayRim), uFringe: paint(C.fringe),
       uGreen: paint(C.green), uGreenRim: paint(C.greenRim), uTee: paint(C.tee), uTeeRim: paint(C.teeRim),
-      uSand: paint(C.sand), uSandShade: paint(C.sand2), uSandRim: paint(C.sandRim), uBeach: paint(C.beach), uBeachRim: paint(C.beachRim), uHaze: paint(C.haze),
+      uSand: paint(C.sand), uSandShade: paint(C.sandShade), uSandRim: paint(C.sandRim), uBeach: paint(C.beach), uBeachRim: paint(C.beachRim), uHaze: paint(C.haze),
     });
-    groundWeather(s);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 tint;\nvarying vec4 vGround;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = vec4(position.x, -position.z, tint);");
+      .replace("#include <common>", "#include <common>\nattribute vec2 tint;\nattribute float lane;\nvarying vec4 vGround;\nvarying vec2 vLay;")
+      // The second number tells how level the ground is, water does not stay on a slope.
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = vec4(position.x, -position.z, tint);\nvLay = vec2(lane, normal.y);");
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
@@ -68,11 +79,11 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
         uniform sampler2D uShore, uTurf;
         uniform vec3 uSemi, uFairway, uFairwayRim, uFringe, uGreen, uGreenRim, uTee, uTeeRim, uSand, uSandShade, uSandRim, uBeach, uBeachRim, uHaze;
         varying vec4 vGround;
-        // 1 inside of an edge, d metres away, with one soft pixel. How large a pixel is has to be asked only once for each distance.
-        float within(float d, float sharp) { return clamp(0.5 - d * sharp, 0.0, 1.0); }
+        varying vec2 vLay;
+        ${PAINT}
         // -1 and 1 in turns, fading to 0 where the stripes would be thinner than a pixel.
         float stripe(float at, float wide, float pixel) {
-          float soft = max(0.001, pixel / wide);
+          float soft = max(0.05, pixel / wide);
           float tri = abs(fract(at / wide * 0.5) * 2.0 - 1.0) - 0.5;
           return clamp(tri / soft, -1.0, 1.0) * clamp((0.9 - soft) * 1.8, 0.0, 1.0);
         }`,
@@ -80,62 +91,131 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        vec2 spot = (vGround.xy - uArea.xy) / uArea.zw;
+        vec2 at = vGround.xy;
+        vec2 spot = (at - uArea.xy) / uArea.zw;
         float known = step(0.0, min(min(spot.x, spot.y), min(1.0 - spot.x, 1.0 - spot.y)));
+        // Metres to the edges of the fairway, the green, the sand and the tee.
         vec4 turf = mix(vec4(6.0), (texture2D(uTurf, spot) * 255.0 - 128.0) / ${TURF_SCALE.toFixed(1)}, known);
         vec2 edge = texture2D(uShore, spot).rg;
         float bank = mix(2.0, 2.0 - edge.r * ${share(255 / SHORE_SCALE)}, known);
         float open = mix(1.0, edge.g, known);
         // Along the first shot and across it.
-        vec2 lane = vec2(dot(vGround.xy, uAlong), dot(vGround.xy, vec2(-uAlong.y, uAlong.x)));
-        float beach = bank + sin(vGround.x * 1.1) * 0.07 + sin(vGround.y * 1.4 + 1.0) * 0.07;
-        vec4 sharp = 1.0 / max(vec4(0.02), fwidth(turf));
-        vec3 pixel = fwidth(vec3(lane, beach));
-        float shore = 1.0 / max(0.02, pixel.z);
-        vec3 c = diffuseColor.rgb;
-        c = mix(c, uSemi, within(turf.x - 3.0, sharp.x));
-        c = mix(c, uFairwayRim, within(turf.x, sharp.x));
-        c = mix(c, uFairway * (1.0 + stripe(lane.y, 5.5, pixel.y) * 0.04), within(turf.x + 0.45, sharp.x));
-        c = mix(c, uFringe, within(turf.y - 1.6, sharp.y));
-        c = mix(c, uBeachRim, within(beach - 1.1, shore));
-        c = mix(c, uBeach, within(beach - 0.78, shore));
-        c = mix(c, uTeeRim, within(turf.w, sharp.w));
-        c = mix(c, uTee * (1.0 + stripe(lane.x, 1.3, pixel.x) * 0.035), within(turf.w + 0.3, sharp.w));
-        c = mix(c, uSandRim, within(turf.z - 0.42, sharp.z));
-        c = mix(c, uSandShade, within(turf.z, sharp.z));
-        c = mix(c, uSand * (1.0 + stripe(turf.z, 0.34, 1.0 / sharp.z) * 0.022), within(turf.z + 0.4, sharp.z));
-        c = mix(c, uGreenRim, within(turf.y, sharp.y));
-        c = mix(c, uGreen * (1.0 + stripe(lane.y, 1.7, pixel.y) * stripe(lane.x, 1.7, pixel.x) * 0.026), within(turf.y + 0.3, sharp.y));
+        vec2 way = vec2(dot(at, uAlong), dot(at, vec2(-uAlong.y, uAlong.x)));
+        vec4 pixel = fwidth(turf);
+        vec4 step_ = fwidth(vec4(at, vLay.x, bank));
+        float grid = max(step_.x, step_.y);
+
+        // The same noise three times: patches of a meadow, clumps of grass, single blades and grains.
+        vec4 broad = noise(at, 73.0);
+        vec4 mid = noise(vec2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8), 9.3);
+        vec4 fine = noise(way.yx, 2.4);
+        // Blades reach over every edge, here more of them and there fewer.
+        float ruffle = mid.r * 0.7 + mid.g * 0.3 + fine.a * 0.3;
+
+        // Rough: patches of yellow and of deep green, coarse and uneven. Fields of corn, which are not green, have less of them.
+        float tone = broad.r * 0.9 + mid.r * 0.6;
+        float lush = clamp(0.35 + (diffuseColor.g - diffuseColor.r) * 6.0, 0.35, 1.0);
+        vec3 c = diffuseColor.rgb * mix(vec3(1.0), mix(vec3(0.76, 0.92, 0.98), vec3(1.15, 1.06, 0.76), clamp(0.5 + tone * 1.15, 0.0, 1.0)), lush);
+        c *= 0.95 + (tone * 0.62 + mid.g * 0.3) * lush + mid.a * 0.32 + fine.a * 0.36;
+        if (turf.x < 5.5) {
+          // Every step closer to the fairway the grass gets shorter and more even.
+          c = mix(c, uSemi * (1.0 + tone * 0.2 + mid.g * 0.09 + mid.a * 0.12 + fine.a * 0.22), within(turf.x - 2.7 + ruffle * 1.6, 1.3, pixel.x));
+          vec3 lawn = uFairway * mix(vec3(0.84, 0.905, 0.85), vec3(1.05, 1.035, 0.98), 0.5 + 0.5 * stripe(vLay.x + fine.b * 0.1, 5.0, step_.z));
+          lawn *= 1.0 + tone * 0.12 + mid.a * 0.05 + fine.a * 0.17;
+          c = mix(c, mix(lawn, uFairwayRim, 0.3 * smoothstep(-1.1, -0.1, turf.x)), within(turf.x + ruffle * 0.45, 0.32, pixel.x));
+        }
+        if (turf.y < 2.6) c = mix(c, uFringe * (1.0 + tone * 0.08 + fine.a * 0.15), within(turf.y - 1.5 + ruffle * 0.5, 0.35, pixel.y));
+
+        float grains = fine.b * 0.24 - 0.13 * smoothstep(0.24, 0.36, fine.b) + mid.r * 0.1;
+        // Small waves that the wind has left in the sand.
+        float waves = 0.0;
+        if (turf.z < 0.5 || bank < 1.4) {
+          float swell = dot(at, vec2(0.83, 0.56)) * 10.5 + mid.r * 7.0 + broad.r * 14.0;
+          waves = sin(swell + 0.7 * sin(swell)) * (1.0 - smoothstep(0.1, 0.32, grid));
+        }
+        float beach = 2.0;
+        if (bank < 1.98) {
+          beach = bank + sin(at.x * 1.1) * 0.07 + sin(at.y * 1.4 + 1.0) * 0.07 + ruffle * 0.16;
+          c = mix(c, uBeachRim * (1.0 + fine.a * 0.2), within(beach - 1.15, 0.3, step_.w));
+          c = mix(c, uBeach * (1.0 + grains + waves * 0.018), within(beach - 0.78, 0.12, step_.w));
+        }
+
+        // Share of ground that is kept short and dry.
+        float neat = 0.0;
+        if (turf.w < 1.8) {
+          c = mix(c, uFringe * (0.96 + fine.a * 0.2), 0.75 * within(turf.w - 0.75 + ruffle * 0.4, 0.4, pixel.w));
+          vec3 deck = uTee * mix(vec3(0.875, 0.925, 0.87), vec3(1.04, 1.03, 0.98), 0.5 + 0.5 * stripe(way.x + fine.b * 0.05, 1.3, grid));
+          deck *= 1.0 + mid.r * 0.06 + fine.a * 0.13;
+          neat = within(turf.w + ruffle * 0.16, 0.13, pixel.w);
+          c = mix(c, mix(deck, uTeeRim, 0.4 * smoothstep(-0.7, -0.05, turf.w)), neat);
+        }
+
+        // Sand: grains and waves, and a darker rim in the shade of the grass.
+        if (turf.z < 1.2) {
+          float rim = 1.0 - smoothstep(0.0, 1.25, mid.r * 0.7 - turf.z);
+          vec3 sand = mix(uSand * (1.0 + grains + waves * 0.045 * (1.0 - rim * 0.6)), uSandShade * (1.0 + grains * 1.2), rim * 0.9);
+          c = mix(c, uSandRim * (1.0 + fine.a * 0.24), 0.7 * within(turf.z - 0.42 + ruffle * 0.3, 0.26, pixel.z));
+          c = mix(c, sand, within(turf.z - 0.03 + mid.g * 0.1 + fine.a * 0.1, 0.07, pixel.z));
+        }
+
+        // The green is the smoothest place of all: no stripes, only a breath of a second tone.
+        if (turf.y < 0.6) {
+          vec3 velvet = uGreen * (0.985 + broad.r * 0.08 + mid.r * 0.06 + fine.a * 0.075 + fine.b * 0.05);
+          velvet *= mix(vec3(0.985, 1.0, 1.0), vec3(1.015, 1.0, 0.97), 0.5 + broad.r + mid.r * 0.4);
+          float putt = within(turf.y + ruffle * 0.14, 0.15, pixel.y);
+          c = mix(c, mix(velvet, uGreenRim, 0.45 * smoothstep(-0.75, -0.1, turf.y)), putt);
+          neat = max(neat, putt);
+        }
+
         // Metres to the closest grass that somebody takes care of. Neither puddles nor snow stay lying there.
         float tended = min(turf.y, turf.w);
-        if (uWet > 0.0) c = soaked(c, vGround.xy, smoothstep(0.6, 2.2, min(tended, turf.z)), max(pixel.x, pixel.y));
-        if (uSnow > 0.0) c = snowed(c, vGround.xy, smoothstep(0.4, 3.2, min(tended, turf.x)) * smoothstep(0.0, 1.2, beach));
-        c *= vGround.z * mix(vec3(0.50, 0.63, 0.62), vec3(1.0), open);
+        if (uWet > 0.0) c = soaked(c, at, smoothstep(0.6, 2.2, min(tended, turf.z)) * smoothstep(0.3, 1.4, beach) * smoothstep(0.985, 0.997, vLay.y), mid.r, grid);
+        if (uSnow > 0.0) c = snowed(c, at, smoothstep(0.4, 3.2, min(tended, turf.x)) * smoothstep(0.0, 1.2, beach));
+        vec3 shaded = vGround.z * mix(vec3(0.50, 0.63, 0.62), vec3(1.0), open);
+        c *= shaded;
+        bottom *= shaded;
         diffuseColor.rgb = mix(c, mix(uHaze, vec3(0.93, 0.97, 1.0), uSnow * 0.7), vGround.w);`,
       )
-      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(vGround.xy);");
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(at);")
+      .replace("#include <opaque_fragment>", "if (uWet > 0.0) outgoingLight = glossy(outgoingLight, at, mix(0.42, 0.3, neat) * (1.0 - vGround.w), fine, normal, normalize(vViewPosition), grid);\n#include <opaque_fragment>");
+    // Last, so that it stands before everything that makes use of it.
+    groundWeather(s);
   };
   return mat;
 }
 
-/** Paths, roads and streams: thin strips on top of the land. */
+/** Paths, roads and streams: thin strips on top of the land. Their edges are frayed by the shader, pixel by pixel. */
 function ribbonMaterial(): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const mat = new THREE.MeshLambertMaterial({
+    vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    // An edge may cover a part of a pixel. The picture itself has to stay solid, or the page would shine through.
+    alphaToCoverage: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+  });
   mat.onBeforeCompile = (s) => {
-    groundWeather(s);
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vSpot;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = vec2(position.x, -position.z);");
+      .replace("#include <common>", "#include <common>\nattribute vec2 edge;\nvarying vec2 vSpot;\nvarying vec3 vEdge;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = vec2(position.x, -position.z);\nvEdge = vec3(edge, normal.y);");
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vSpot;")
+      .replace("#include <common>", `#include <common>\nvarying vec2 vSpot;\nvarying vec3 vEdge;\n${PAINT}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-        vec2 pixel = fwidth(vSpot);
-        if (uWet > 0.0) diffuseColor.rgb = soaked(diffuseColor.rgb, vSpot, 1.0, max(pixel.x, pixel.y));
+        float grid = max(fwidth(vSpot.x), fwidth(vSpot.y));
+        vec4 mid = noise(vSpot, 6.1);
+        vec4 fine = noise(vSpot.yx, 1.7);
+        // Grass creeps over the edge in some places, in others gravel has rolled into it.
+        float inside = vEdge.x - ${FRAY.toFixed(2)} + (mid.r * 0.34 + fine.r * 0.05 + fine.b * 0.05) * vEdge.y;
+        float kept = vEdge.x > 8.0 ? 1.0 : 1.0 - within(inside, 0.07, max(grid, fwidth(vEdge.x)));
+        if (kept < 0.02) discard;
+        diffuseColor.a = kept;
+        diffuseColor.rgb *= 1.0 + (mid.r * 0.2 + fine.g * 0.13 + fine.b * 0.2 - 0.12 * smoothstep(0.24, 0.36, fine.b)) * (0.35 + 0.65 * vEdge.y);
+        if (uWet > 0.0) diffuseColor.rgb = soaked(diffuseColor.rgb, vSpot, vEdge.x > 8.0 ? 0.0 : smoothstep(0.985, 0.997, abs(vEdge.z)), mid.r, grid);
         if (uSnow > 0.0) diffuseColor.rgb = snowed(diffuseColor.rgb, vSpot, 0.55);`,
       )
-      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(vSpot);");
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(vSpot);")
+      .replace("#include <opaque_fragment>", "if (uWet > 0.0) outgoingLight = glossy(outgoingLight, vSpot, 0.6, fine, normal, normalize(vViewPosition), grid);\n#include <opaque_fragment>");
+    groundWeather(s);
   };
   return mat;
 }
@@ -257,10 +337,10 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
 export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: Terrain; banks: Uint8Array }) {
   const parts = useMemo(
     () => ({
-      land: geometry(terrain.land, { name: "tint", data: terrain.land.tint }),
+      land: geometry(terrain.land, { tint: terrain.land.tint, lane: terrain.land.lane }),
       bed: geometry(terrain.bed),
-      water: geometry(terrain.water, { name: "wet", data: terrain.water.wet }),
-      ribbons: geometry(terrain.ribbons),
+      water: geometry(terrain.water, { wet: terrain.water.wet }),
+      ribbons: geometry(terrain.ribbons, { edge: terrain.ribbons.edge }),
     }),
     [terrain],
   );

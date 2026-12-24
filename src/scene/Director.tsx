@@ -19,7 +19,7 @@ import { burst } from "./Effects";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
-import { aimPose, BESIDE, between, cupPose, fovFor, Glide, introPose, isTall, overviewPose, RIDE, turned, turnTowards, WALK, type Pose } from "./pose";
+import { aimPose, BESIDE, between, CLIMB, cupPose, fovFor, Glide, introPose, isTall, overviewPose, RIDE, turned, turnTowards, WALK, type Pose } from "./pose";
 
 /** Balls in games fly a little faster than real ones. */
 const PACE = 1.25;
@@ -188,6 +188,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         const down = done || sim?.captured ? 1 : 0;
         want = cupPose(world, r.cupYaw, aspect, down);
         stiff = down ? 8 : 6;
+      } else if (putting && act === "pause" && game.outcome === "rest") {
+        // Back to the golfer before he sets off, otherwise the camera would start right above his head.
+        want = onFoot(cam.at?.yaw ?? live.heading);
       } else if (putting) {
         // Stay put and pan gently, so that the line of the putt remains readable.
         want = { ...aimPose(ball, live.heading, Math.max(2.5, toPin), size, 0, true), yaw: cam.at?.yaw ?? live.heading };
@@ -203,7 +206,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         stiff = lerp(0.5, 4.6, go);
         if (s) move = [s.vx * PACE * go, s.vy * PACE * go];
       }
-      if (act === "pause" && !done) stiff = 2.6;
+      if (act === "pause" && !done) stiff = putting ? 4 : 2.6;
     } else if (act === "swing") {
       stiff = 2.4;
       pivot = [ball.x, ball.y];
@@ -263,6 +266,16 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size);
     else label(live.labels.landing, false, 0, 0, 0, camera, size);
 
+    /**
+     * On the way to the ball the picture is the one for aiming, only around the golfer instead of the ball. So neither the
+     * angle nor the distance changes until he stands there.
+     */
+    function onFoot(yaw: number): Pose {
+      const end = trip?.end.golfer;
+      const left = end ? long(end.x - gx, end.y - gy) : Infinity;
+      return between(aimPose({ x: gx, y: gy, z: gz }, yaw, reach, size, 0, putting), aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
+    }
+
     /** Golfer and cart on their way. All of it is seen from one side, so that the picture hardly turns. */
     function tripPose(kind: Shot): Pose {
       // A narrow screen shows less to the sides, so the camera steps back a little.
@@ -272,14 +285,14 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         // His face, from the side the camera will need next.
         const front = golfer.face + Math.PI;
         const next = (trip!.cart ? cart.yaw + BESIDE : live.heading) - front;
-        return { ...spot, yaw: front + (Math.sin(next) < 0 ? -0.6 : 0.6), pitch: 0.55, dist: 5.4 * back };
+        return { ...spot, yaw: front + (Math.sin(next) < 0 ? -0.6 : 0.6), pitch: 0.55, dist: 6.2 * back };
       }
       if (golfer.act === "ride") return { ...spot, x: cart.x, y: cart.y, z: spot.z - 0.2, yaw: cart.yaw + BESIDE, ...RIDE, dist: RIDE.dist * back };
-      if (kind !== "ball") return { ...spot, yaw: cart.yaw + BESIDE, ...WALK, dist: (golfer.act === "climb" ? 6.1 : WALK.dist) * back };
-      // On the way to the ball the camera already turns towards the hole and ends right in the pose for aiming.
-      const end = trip!.end.golfer;
-      const left = long(end.x - gx, end.y - gy);
-      return between({ ...spot, yaw: live.heading, ...WALK, dist: WALK.dist * back }, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
+      if (kind !== "ball") {
+        const { pitch, dist } = golfer.act === "climb" ? CLIMB : WALK;
+        return { ...spot, yaw: cart.yaw + BESIDE, pitch, dist: dist * back };
+      }
+      return onFoot(live.heading);
     }
   }, -1);
 

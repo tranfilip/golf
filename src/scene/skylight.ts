@@ -9,6 +9,7 @@ import { C } from "@/game/palette";
 import type { Weather } from "@/game/weather";
 import { FEWER } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
+import { grain } from "./grain";
 import { fadeShadows, SUN } from "./shadow";
 
 /** Seconds in which one time of the day or one weather turns into another one. */
@@ -77,8 +78,9 @@ export const shared = {
   uLamps: { value: 0 },
   uWet: { value: 0 },
   uSnow: { value: 0 },
-  /** What puddles mirror. */
+  /** What water on the ground mirrors: the sky at the horizon and the one straight above. */
   uMirror: { value: new THREE.Color(C.sky) },
+  uMirrorTop: { value: new THREE.Color(C.sky) },
   /** Light of the lamps on the ground, warm in red and white in green, one point for each metre. */
   uGlow: { value: null as THREE.Texture | null },
   uGlowArea: { value: new THREE.Vector4(0, 0, 1, 1) },
@@ -144,17 +146,23 @@ export function snowedIn(s: Shader, amount: string): void {
 }
 
 /**
- * What the weather and the lamps do to the ground. Adds `lamplight` and three functions:
- * `soaked` darkens a colour and lays puddles on it, `snowed` covers it, both take the share of the ground that lets them.
+ * What the weather and the lamps do to the ground. Adds `lamplight` and these functions:
+ * `soaked` darkens a colour and finds the puddles, `snowed` covers it, both take the share of the ground that lets them.
+ * `glossy` comes after all the light and lays the sky on everything that is wet.
+ * The noise of grain.ts is there as `uGrain`.
  */
 export function groundWeather(s: Shader): void {
-  Object.assign(s.uniforms, { ...shared, uTime: SHOWER });
+  Object.assign(s.uniforms, { ...shared, uTime: SHOWER, uGrain: { value: grain() } });
   s.fragmentShader = s.fragmentShader.replace(
     "#include <common>",
     `#include <common>
     ${LAMPLIGHT}
     uniform float uWet, uSnow, uTime;
-    uniform vec3 uMirror;
+    uniform vec3 uMirror, uMirrorTop;
+    uniform sampler2D uGrain;
+    /** Share of a puddle at this pixel and what lies under its water. */
+    float puddle = 0.0;
+    vec3 bottom = vec3(0.0);
     float speck(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
     float patches(vec2 p) {
       vec2 i = floor(p);
@@ -162,22 +170,72 @@ export function groundWeather(s: Shader): void {
       f = f * f * (3.0 - 2.0 * f);
       return mix(mix(speck(i), speck(i + vec2(1.0, 0.0)), f.x), mix(speck(i + vec2(0.0, 1.0)), speck(i + 1.0), f.x), f.y);
     }
-    // Rings of falling drops, one after the other in cells of their own.
-    float rings(vec2 p) {
+    // Rings of falling drops, one after the other in cells of their own: slope of the water in two directions and its height.
+    vec3 rings(vec2 p, float pace) {
       vec2 id = floor(p);
       float own = speck(id);
-      float age = fract(uTime * 1.3 + own);
-      vec2 at = fract(p) - 0.5 - (vec2(own, speck(id + 9.0)) - 0.5) * 0.4;
-      return (1.0 - smoothstep(0.03, 0.09, abs(length(at) - age * 0.3))) * (1.0 - age);
+      float beat = uTime * pace + own;
+      float age = fract(beat);
+      // The next drop falls somewhere else.
+      vec2 off = vec2(speck(id + floor(beat) * 0.37), speck(id + 9.0 + floor(beat) * 0.73)) - 0.5;
+      vec2 at = fract(p) - 0.5 - off * 0.36;
+      float d = length(at);
+      float wave = d - age * 0.32;
+      float high = (1.0 - age) * (1.0 - smoothstep(0.0, 0.1, abs(wave))) * smoothstep(0.0, 0.04, age);
+      return vec3(at / max(d, 0.001) * sin(wave * 46.0), cos(wave * 46.0)) * high;
     }
-    vec3 soaked(vec3 c, vec2 p, float pools, float pixel) {
-      float n = patches(p * 0.17) * 0.62 + patches(p * 0.53 + 17.0) * 0.38;
-      float soft = max(0.012, pixel * 0.25);
-      float deep = smoothstep(0.715 - soft, 0.715 + soft, n) * pools;
-      float damp = smoothstep(0.6, 0.715, n) * pools;
-      vec3 dark = c * (0.8 - 0.14 * damp);
-      vec3 pool = mix(dark * 0.75, uMirror, 0.56) + rings(p * 1.25) * 0.2 * (1.0 - smoothstep(0.1, 0.5, pixel));
-      return mix(c, mix(dark, pool, deep), uWet);
+    /** Clouds of the noise at a size of its own. Without asking the neighbours, so it may stand behind any condition. */
+    float cloudy(vec2 p, float size, float pixel) { return textureLod(uGrain, p / size, log2(max(1.0, pixel * 256.0 / size))).r - 0.5; }
+    /** @param uneven some finer noise, it breaks up the banks of the puddles */
+    vec3 soaked(vec3 c, vec2 p, float pools, float uneven, float pixel) {
+      // Never sharper than this, which keeps the banks round.
+      float n = 0.5 + cloudy(p + 15.0, 48.0, max(pixel, 0.38)) + uneven * 0.07 - (1.0 - pools) * 0.3;
+      float soft = max(0.007, pixel * 0.05);
+      puddle = smoothstep(0.765 - soft, 0.765 + soft, n) * uWet;
+      // Wet grass is a little darker, right around the water it is soaked through.
+      float damp = smoothstep(0.64, 0.765, n);
+      // The water swallows more of the light the deeper it gets.
+      float deep = smoothstep(0.765, 0.85, n);
+      bottom = c * mix(vec3(0.6, 0.74, 0.72), vec3(0.16, 0.34, 0.4), deep) + vec3(0.0, 0.1, 0.14) * deep;
+      return c * mix(1.0, 0.88 - 0.22 * damp, uWet);
+    }
+    /** The sky in the direction of 'way', with a few clouds that drift by. A grey one keeps a touch of blue, or it would not look like water. */
+    vec3 mirrored(vec3 way) {
+      float up = max(way.y, 0.0);
+      vec3 c = mix(uMirror, uMirrorTop, smoothstep(0.1, 0.8, up));
+      float cloud = cloudy(way.xz / (up + 0.3) + uTime * 0.027, 9.0, 0.1);
+      float light = dot(c, vec3(0.3, 0.5, 0.2));
+      return mix(c, light * vec3(0.46, 1.06, 1.36), 0.5) * (0.98 + cloud * 1.5);
+    }
+    /**
+     * @param lit   the ground with all light on it
+     * @param shine how much of the sky it throws back when it is wet
+     * @param fine  noise as fine as blades and grains
+     * @param n     normal and way to the eye, both in the frame of the camera
+     */
+    vec3 glossy(vec3 lit, vec2 p, float shine, vec4 fine, vec3 n, vec3 eye, float pixel) {
+      // A film of water on blades and grains: more of the sky the lower one looks, broken up into small glints.
+      float flat_ = 1.0 - clamp(dot(n, eye), 0.0, 1.0);
+      float film = shine * uWet * (0.04 + 0.7 * flat_ * flat_ * flat_ * flat_) * (1.0 + fine.a * 2.0);
+      vec3 c = mix(lit, uMirror, min(0.5, film));
+      c += uMirror * smoothstep(0.18, 0.36, fine.b) * shine * uWet * (0.1 + flat_ * 0.4);
+      if (puddle > 0.002) {
+        vec3 up = eye * mat3(viewMatrix);
+        float close = 1.0 - smoothstep(0.03, 0.2, pixel);
+        vec3 drop = vec3(0.0);
+        if (close > 0.0) drop = (rings(p * 1.7, 1.1) + rings(p * 1.15 + 7.3, 0.8)) * close;
+        // The breeze hardly moves it.
+        float lap = cloudy(p + uTime * 0.06, 3.0, pixel) * 0.12;
+        vec3 face = normalize(vec3(drop.x * 0.42 + lap, 1.0, lap - drop.y * 0.42));
+        float low = 1.0 - clamp(dot(face, up), 0.0, 1.0);
+        vec3 water = mix(bottom * uMirror * 1.2, mirrored(reflect(-up, face)), 0.2 + 0.7 * low * sqrt(low));
+        water += uMirror * (max(0.0, drop.z) * 0.38 - max(0.0, -drop.z) * 0.1);
+        if (uLamps > 0.0) water += lamplight(p) * (0.3 + max(0.0, drop.z) * 0.6);
+        // Where the water ends it bends up and catches the light.
+        water += uMirror * 0.3 * smoothstep(0.15, 0.5, puddle) * (1.0 - smoothstep(0.55, 0.98, puddle)) * close;
+        c = mix(c, water, puddle);
+      }
+      return c;
     }
     vec3 snowed(vec3 c, vec2 p, float share) {
       float n = patches(p * 0.23) * 0.5 + patches(p * 0.9 + 5.0) * 0.32 + patches(p * 3.1) * 0.18;
@@ -269,7 +327,8 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   shared.uLamps.value = sky.lamps;
   shared.uWet.value = smoothstep(sky.rain * 2.2);
   shared.uSnow.value = smoothstep(sky.snow * 2.2);
-  shared.uMirror.value.copy(sky.middle).lerp(sky.horizon, 0.5).multiplyScalar(1 + 1.6 * light.night);
+  shared.uMirror.value.copy(sky.middle).lerp(sky.horizon, 0.5).multiplyScalar(1 + 3.6 * light.night);
+  shared.uMirrorTop.value.copy(sky.top).multiplyScalar(1 + 3.6 * light.night);
   SHOWER.value = (SHOWER.value + Math.min(dt, 0.1)) % 600;
 
   // The sun cannot wander with its shadows, they are drawn only once. So they fade, the sun moves and they come back.

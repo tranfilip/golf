@@ -4,7 +4,7 @@
  * coarser with the distance, and a Delaunay triangulation joins them. Every
  * corner then takes the colour of the ground around it, so that one tone runs softly into the next.
  *
- * Mown grass, sand and banks are drawn by the shader from maps of distances to their
+ * Mown grass, sand and banks are drawn by the shader, with all their stripes and grains, from maps of distances to their
  * edges, so their outlines and rims stay smooth however coarse the triangles are.
  * Under water the ground goes on as a bed that can be seen through the surface.
  *
@@ -21,8 +21,11 @@ import type { HoleWorld } from "./world.ts";
 export type SoftMesh = { position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint32Array };
 /** All that takes long to work out, in plain arrays. It can be prepared elsewhere, see `terrainOf`. */
 export type TerrainData = {
-  /** `tint` holds two numbers for each corner: how light the ground is and how much of it fades into the haze. */
-  land: SoftMesh & { tint: Float32Array };
+  /**
+   * `tint` holds two numbers for each corner: how light the ground is and how much of it fades into the haze.
+   * `lane` is how many metres to the left of the line of the hole it lies, the stripes of the mower run along that line.
+   */
+  land: SoftMesh & { tint: Float32Array; lane: Float32Array };
   /** Bottom of ponds, rivers and brooks. */
   bed: SoftMesh;
   /** `wet` holds two numbers for each corner: 0 at the bank to 1 on open water, where waves move it, and the depth in metres. */
@@ -31,7 +34,8 @@ export type TerrainData = {
   shore: ShoreMap;
   /** Distances to the edges of fairways, greens, bunkers and tees on the same grid. */
   turf: Uint8Array;
-  ribbons: SoftMesh;
+  /** `edge` holds two numbers for each corner: metres to the edge of the strip and how uneven that edge is. */
+  ribbons: SoftMesh & { edge: Float32Array };
   facets: Facets;
 };
 export type Terrain = TerrainData & {
@@ -79,6 +83,10 @@ const BED = [rgb(C.bed), rgb(C.bed2), rgb(C.bed3)];
 const RIBBON = { path: rgb(C.path), road: rgb(C.road), rail: rgb(C.rail), stream: rgb(C.water) };
 const EDGE = { path: rgb(C.pathEdge), road: rgb(C.roadEdge), rail: rgb(C.rail), stream: rgb(C.water) };
 const STEEL = rgb(C.metalDark);
+/** Strips are this much wider than they should be, in metres. The shader takes the rest away again and leaves an uneven edge. */
+export const FRAY = 0.12;
+/** How uneven the edges are. Gravel gets lost in the grass, asphalt hardly does. */
+const UNEVEN = { path: 1, road: 0.45, stream: 0.45, rail: 0 } as const;
 /** Corners of the hole that is really cut out of the green. The cup in it has as many. */
 export const CUP_CORNERS = 32;
 
@@ -394,7 +402,28 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const { extra: wet, ...surface } = water.mesh(xy, (v) => z[v], (v) => [Math.min(1, shoreAt[v] / 3), depth[v]]);
   const { extra: _, ...bottom } = bed.mesh(xy, (v) => z[v] - depth[v]);
   const shore = shoreMap(world);
-  return { land: { ...ground, tint }, bed: bottom, water: { ...surface, wet }, shore, turf: turfMap(world, shore), ribbons: ribbons(world, heightAt), facets };
+  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: bottom, water: { ...surface, wet }, shore, turf: turfMap(world, shore), ribbons: ribbons(world, heightAt), facets };
+}
+
+/** How far a bend of the hole is stretched for the mower, in metres. */
+const SWEEP = 45;
+/** Metres from the line of the hole for every corner, positive to the left of it. Both ends of the line go on straight ahead. */
+function lanes(world: HoleWorld, position: Float32Array): Float32Array {
+  const p = roundCorners(world.hole.line.flat(), SWEEP, false, 1);
+  const last = p.length - 4;
+  return Float32Array.from({ length: position.length / 3 }, (_, v) => {
+    const [x, y] = [position[v * 3], -position[v * 3 + 2]];
+    let [near, side] = [Infinity, 0];
+    for (let i = 0; i <= last; i += 2) {
+      const [dx, dy] = [p[i + 2] - p[i], p[i + 3] - p[i + 1]];
+      const l = Math.hypot(dx, dy) || 1;
+      const [ox, oy] = [x - p[i], y - p[i + 1]];
+      const along = Math.max(i ? 0 : -Infinity, Math.min(i < last ? l : Infinity, (ox * dx + oy * dy) / l));
+      const d = Math.hypot(ox - (dx / l) * along, oy - (dy / l) * along);
+      if (d < near) [near, side] = [d, dx * oy - dy * ox];
+    }
+    return side < 0 ? -near : near;
+  });
 }
 
 const SQUARE = 8;
@@ -566,9 +595,10 @@ function turfMap(world: HoleWorld, { w, h, x, y }: ShoreMap): Uint8Array {
 }
 
 /** Footpaths and roads: narrow strips laid on top of the ground, with a lighter border. */
-function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): SoftMesh {
+function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): TerrainData["ribbons"] {
   const pos: number[] = [];
   const col: number[] = [];
+  const edge: number[] = [];
   const index: number[] = [];
   const [x0, y0, x1, y1] = world.view;
   const rails = world.course.lines.filter((l) => l.k === "rail");
@@ -576,9 +606,10 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     const b = ringBox(l.p);
     return b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   });
-  const corner = (x: number, y: number, up: number, c: RGB): number => {
+  const corner = (x: number, y: number, up: number, c: RGB, inside: number, uneven: number): number => {
     pos.push(x, heightAt(x, y) + up, -y);
     col.push(...c);
+    edge.push(inside, uneven);
     return pos.length / 3 - 1;
   };
   lines.forEach(({ l, rank }) => {
@@ -587,18 +618,21 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     const half = l.w / 2;
     const lift = liftOf(l.k, rank);
     const inner = half - Math.min(0.32, l.w * 0.13);
+    const uneven = UNEVEN[l.k];
     /** Bands along the line, each with places across it and one colour. */
     const bands = rail
       ? ([[-half, -0.82, EDGE.rail], [-0.82, -0.62, STEEL], [-0.62, 0.62, RIBBON.rail], [0.62, 0.82, STEEL], [0.82, half, EDGE.rail]] as const).map(([a, b, tone]) => ({ cuts: [a, b], tone, up: lift }))
-      : [{ cuts: [-half, 0, half], tone: EDGE[l.k], up: lift - BORDER_DROP }, { cuts: [-inner, 0, inner], tone: RIBBON[l.k], up: lift }];
+      : [{ cuts: [-half - FRAY, 0, half + FRAY], tone: EDGE[l.k], up: lift - BORDER_DROP }, { cuts: [-inner - FRAY, 0, inner + FRAY], tone: RIBBON[l.k], up: lift }];
+    /** Metres to the edge of a band. Those of the railway have none that would have to be found. */
+    const inside = (cuts: readonly number[], c: number) => (rail ? 9 : cuts[cuts.length - 1] - Math.abs(c));
     /** Half a disc that closes an open end; `way` leads out of the path. */
     const cap = (p: Vec2, way: Vec2, f: number) => {
       const turn = Math.atan2(way[1], way[0]) - Math.PI / 2;
       for (const { cuts, tone, up } of bands) {
         const r = cuts[cuts.length - 1];
         const c = shade(tone, f);
-        const middle = corner(p[0], p[1], up, c);
-        const rim = Array.from({ length: 13 }, (_, k) => corner(p[0] + Math.cos(turn + (k / 12) * Math.PI) * r, p[1] + Math.sin(turn + (k / 12) * Math.PI) * r, up, c));
+        const middle = corner(p[0], p[1], up, c, r, uneven);
+        const rim = Array.from({ length: 13 }, (_, k) => corner(p[0] + Math.cos(turn + (k / 12) * Math.PI) * r, p[1] + Math.sin(turn + (k / 12) * Math.PI) * r, up, c, 0, uneven));
         for (let k = 0; k < 12; k++) index.push(middle, rim[k], rim[k + 1]);
       }
     };
@@ -615,7 +649,7 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
       const f = 0.985 + noise2(p[0] / 7, p[1] / 7, 37) * 0.03;
       if (!rail && i === 0) cap(p, [a[0] - b[0], a[1] - b[1]], f);
       if (!rail && i === pts.length - 1) cap(p, [b[0] - a[0], b[1] - a[1]], f);
-      const cur = bands.map(({ cuts, tone, up }) => cuts.map((c) => corner(p[0] + nx * c, p[1] + ny * c, up, shade(tone, f))));
+      const cur = bands.map(({ cuts, tone, up }) => cuts.map((c) => corner(p[0] + nx * c, p[1] + ny * c, up, shade(tone, f), inside(cuts, c), uneven)));
       if (prev)
         for (const [n, to] of cur.entries()) {
           const from = prev[n];
@@ -625,5 +659,5 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     });
   });
   const [position, faces] = [Float32Array.from(pos), Uint32Array.from(index)];
-  return { position, normal: normals(position, faces), color: Float32Array.from(col), index: faces };
+  return { position, normal: normals(position, faces), color: Float32Array.from(col), index: faces, edge: Float32Array.from(edge) };
 }
