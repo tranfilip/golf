@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Decor } from "@/game/decor";
 import { hash2 } from "@/game/geom";
@@ -17,18 +17,19 @@ const FLOCKS = 3;
 const PER_FLOCK = 9;
 const BUTTERFLIES = 14;
 
-/** Wings along ±z, nose towards +x. `flap` says how far a corner moves with the beat. */
-function wings(tris: { p: [number, number, number]; flap: number }[][], colors: RGB[]): THREE.BufferGeometry {
+type Corner = { x: number; y: number; z: number; flap: number };
+/** Fans of triangles, one for each piece with a colour of its own. `flap` says how far a corner moves with the beat of the wings. */
+function fans(pieces: { rim: Corner[]; color: RGB }[]): THREE.BufferGeometry {
   const pos: number[] = [];
   const flap: number[] = [];
   const col: number[] = [];
-  tris.forEach((t, i) => {
-    for (const v of t) {
-      pos.push(...v.p);
-      flap.push(v.flap);
-      col.push(...colors[i % colors.length]);
-    }
-  });
+  for (const { rim, color } of pieces)
+    for (let i = 1; i < rim.length - 1; i++)
+      for (const v of [rim[0], rim[i], rim[i + 1]]) {
+        pos.push(v.x, v.y, v.z);
+        flap.push(v.flap);
+        col.push(...color);
+      }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("flap", new THREE.Float32BufferAttribute(flap, 1));
@@ -36,34 +37,53 @@ function wings(tris: { p: [number, number, number]; flap: number }[][], colors: 
   return g;
 }
 
+/** Nose towards +x, wings along ±z. */
 function birdGeometry(): THREE.BufferGeometry {
-  const v = (x: number, y: number, z: number, flap = 0) => ({ p: [x, y, z] as [number, number, number], flap });
   const dark = rgb("#3a5560");
   const light = rgb("#eef4f2");
-  const tris = [
-    [v(0.5, 0, 0), v(-0.35, 0.09, 0), v(-0.3, -0.05, 0.1)], [v(0.5, 0, 0), v(-0.3, -0.05, -0.1), v(-0.35, 0.09, 0)],
-    [v(-0.3, 0, 0), v(-0.72, 0, 0.13), v(-0.72, 0, -0.13)],
-    ...[1, -1].flatMap((s) => [
-      [v(0.2, 0.02, 0), v(-0.18, 0.02, 0), v(0.1, 0.05, s * 0.55, 0.5)],
-      [v(-0.18, 0.02, 0), v(-0.12, 0.05, s * 0.5, 0.5), v(0.1, 0.05, s * 0.55, 0.5)],
-      [v(0.1, 0.05, s * 0.55, 0.5), v(-0.12, 0.05, s * 0.5, 0.5), v(-0.2, 0, s * 1.12, 1)],
-    ]),
-  ];
-  return wings(tris, [light, light, dark, light, light, dark, light, light, dark]);
+  /** Slice of a wing between two places along its length, swept back and narrower towards its round tip. */
+  const slice = (s: number, from: number, to: number): Corner[] => {
+    const at = (t: number, front: boolean): Corner => {
+      const wide = 0.2 * Math.sqrt(Math.max(0, 1 - t ** 3));
+      return { x: 0.02 + 0.16 * Math.sin(t * 2.4) - 0.26 * t * t + (front ? wide : -wide) * (1 - 0.35 * t), y: 0.02 + 0.05 * Math.sin(t * 3), z: s * (0.03 + t * 1.1), flap: t };
+    };
+    return [at(from, true), at(from, false), at(to, false), at(to, true)];
+  };
+  const steps = [0, 0.25, 0.5, 0.72, 0.88, 1];
+  // Two round discs that stand on each other make a body that looks full from every side.
+  const body = (up: number, side: number): Corner[] =>
+    Array.from({ length: 14 }, (_, i) => {
+      const a = (i / 14) * 6.283;
+      return { x: 0.02 + Math.cos(a) * 0.48, y: Math.sin(a) * up, z: Math.sin(a) * side, flap: 0 };
+    });
+  const tail = [-1, -0.5, 0, 0.5, 1].map((t): Corner => ({ x: -0.76 + 0.08 * t * t, y: 0, z: t * 0.14, flap: 0 }));
+  return fans([
+    { rim: body(0.09, 0), color: light }, { rim: body(0, 0.1), color: light },
+    { rim: [{ x: -0.36, y: 0, z: 0, flap: 0 }, ...tail], color: dark },
+    ...[1, -1].flatMap((s) => steps.slice(1).map((to, i) => ({ rim: slice(s, steps[i], to), color: i < 3 ? light : dark }))),
+  ]);
 }
 
 function butterflyGeometry(): THREE.BufferGeometry {
-  const v = (x: number, z: number, flap: number, y = 0) => ({ p: [x, y, z] as [number, number, number], flap });
   const w = rgb("#ffffff");
   const ink = rgb("#3a2f2a");
-  const tris = [
-    ...[1, -1].flatMap((s) => [
-      [v(0.02, s * 0.01, 0), v(0.16, s * 0.2, 1), v(-0.02, s * 0.22, 1)],
-      [v(-0.02, s * 0.01, 0), v(-0.02, s * 0.18, 0.85), v(-0.15, s * 0.13, 0.7)],
-    ]),
-    [v(0.11, 0, 0, 0.012), v(-0.11, 0.012, 0), v(-0.11, -0.012, 0)],
+  /** Round wing with its root at the body. */
+  const wing = (s: number, x: number, z: number, long: number, wide: number, turn: number): Corner[] => [
+    { x: x * 0.12, y: 0, z: 0, flap: 0 },
+    ...Array.from({ length: 11 }, (_, i): Corner => {
+      const a = (i / 10 - 0.5) * 4.6 + turn;
+      const [u, v] = [Math.sin(a) * wide, Math.cos(a) * long];
+      return { x: x + u, y: 0, z: s * Math.max(0.004, z + v), flap: Math.min(1, Math.max(0, (z + v) / 0.2)) };
+    }),
   ];
-  return wings(tris, [w, w, w, w, ink]);
+  const body = Array.from({ length: 10 }, (_, i): Corner => {
+    const a = (i / 10) * 6.283;
+    return { x: Math.cos(a) * 0.115, y: 0.006, z: Math.sin(a) * 0.013, flap: 0 };
+  });
+  return fans([
+    ...[1, -1].flatMap((s) => [{ rim: wing(s, 0.075, 0.115, 0.1, 0.075, 0.3), color: w }, { rim: wing(s, -0.07, 0.095, 0.075, 0.062, -0.3), color: w }]),
+    { rim: body, color: ink },
+  ]);
 }
 
 /** Wings beat in the vertex shader, only the bodies are moved from here. */
@@ -86,6 +106,17 @@ function wingMaterial(speed: number, reach: number, glide: boolean): THREE.MeshB
   return mat;
 }
 
+/** The model of a duck and a drake, built once and kept for the next pond. */
+const ducklings: THREE.BufferGeometry[] = [];
+const dummy = new THREE.Object3D();
+function place(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, bank: number, s: number): void {
+  dummy.position.set(x, z, -y);
+  dummy.rotation.set(bank, yaw, 0, "YXZ");
+  dummy.scale.setScalar(s);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(i, dummy.matrix);
+}
+
 /** Birds in loose flocks, ducks on the ponds and butterflies over the flower beds. */
 export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
   const kit = useMemo(() => {
@@ -98,7 +129,7 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     const material = brightMaterial(0.15);
     const ducks = [true, false].map((drake) => {
       const list = swimmers.filter((s) => (s.i % 2 === 0) === drake);
-      const mesh = new THREE.InstancedMesh(duck(drake), material, Math.max(1, list.length));
+      const mesh = new THREE.InstancedMesh((ducklings[drake ? 1 : 0] ??= duck(drake)), material, Math.max(1, list.length));
       mesh.count = list.length;
       return { mesh, list };
     });
@@ -117,19 +148,14 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     },
     [kit],
   );
-  const o = useMemo(() => new THREE.Object3D(), []);
+  /** The three flower beds next to the camera, looked up now and then. */
+  const near = useRef<{ at: number; beds: (readonly [number, number])[] }>({ at: -1, beds: [] });
+  useEffect(() => void (near.current.at = -1), [decor]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     const line = world.hole.line;
     const mid = line[Math.floor(line.length / 2)];
-    const place = (mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, bank: number, s: number) => {
-      o.position.set(x, z, -y);
-      o.rotation.set(bank, yaw, 0, "YXZ");
-      o.scale.setScalar(s);
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    };
 
     // Each flock follows its own wide loop around the hole.
     for (let f = 0; f < FLOCKS; f++) {
@@ -171,9 +197,13 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     kit.flies.visible = beds.length > 0;
     if (beds.length) {
       // Only the beds near the camera are worth visiting.
-      const near = [...beds].sort((a, b) => Math.hypot(a[0] - live.camera.x, a[1] - live.camera.y) - Math.hypot(b[0] - live.camera.x, b[1] - live.camera.y));
+      if (near.current.at < 0 || t - near.current.at > 1) {
+        const far = (b: readonly [number, number]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
+        near.current = { at: t, beds: [...beds].sort((a, b) => far(a) - far(b)).slice(0, 3) };
+      }
+      const visited = near.current.beds;
       for (let i = 0; i < BUTTERFLIES; i++) {
-        const b = near[i % Math.min(3, near.length)];
+        const b = visited[i % visited.length];
         const q = t * (0.5 + hash2(i, 1, 6) * 0.35) + i * 11;
         const x = b[0] + Math.sin(q * 1.3) * 3.2 + Math.sin(q * 3.1 + i) * 0.7;
         const y = b[1] + Math.cos(q * 0.9 + i) * 3.2 + Math.cos(q * 2.7) * 0.7;

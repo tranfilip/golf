@@ -1,11 +1,11 @@
 /**
- * Models of everything that stands on a course. They are cut from the same cloth: thick pieces with cut edges,
- * flat faces, clean colours, wood and stone in two or three tones. The shade near the ground is baked in.
+ * Models of everything that stands on a course. They are cut from the same cloth: thick pieces with round edges,
+ * clean colours, wood and stone in two or three tones. The shade near the ground is baked in.
  */
 import * as THREE from "three";
-import { C } from "@/game/palette";
+import { C, mix, rgb } from "@/game/palette";
 import { BRIDGE_RAMP } from "@/game/world";
-import { blob, boulder, build, chunk, dice, pillow, pipe, plate, rough, slab, tube, turned, type Part, type XYZ } from "./shapes";
+import { blob, boulder, build, chunk, dice, leaf, lumpy, outline, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;
 const both = (f: (s: number) => Part[]): Part[] => [1, -1].flatMap(f);
@@ -15,10 +15,10 @@ const plankOf = (n: number) => PLANKS[Math.floor(dice(n * 1.7 + 5) * 4)];
 /** Shade of the ground reaches this high up on furniture. */
 const FOOT = 0.45;
 
-/** Trunk with a few sides and a cut edge at the top, bottom at y = 0. */
-const log = (r: number, h: number, sides = 7, top = 0.92) => turned([[0, 0], [r, 0], [r * top, h - r * 0.3], [r * top * 0.76, h], [0, h]], sides);
+/** Trunk with a round top, bottom at y = 0. */
+const log = (r: number, h: number, top = 0.92) => turned([[r, 0], [r * top, h - r * 0.4], [r * top * 0.6, h], [0, h]], 12);
 /** Ring around a trunk. */
-const band = (r: number, h: number, sides = 7) => turned([[r * 0.9, 0], [r, h * 0.12], [r, h * 0.88], [r * 0.9, h]], sides);
+const band = (r: number, h: number, sides = 14) => turned([[r * 0.86, 0], [r, h * 0.22], [r, h * 0.78], [r * 0.86, h]], sides);
 
 /** Boards side by side along x, each a little different. `across` is how far they reach along z. */
 function boards(count: number, from: number, to: number, across: number, y: number, thick: number, seed: number, wild = 1): Part[] {
@@ -47,8 +47,8 @@ export const bench = () =>
 
 /** Staves in two tones, hoops around them. */
 function cask(r: number, h: number, at: XYZ, seed: number, lid = true): Part[] {
-  const sides = 11;
-  const tone = (m: XYZ) => PLANKS[Math.floor(dice(Math.floor(((Math.atan2(m[0] - at[0], m[2] - at[2]) / 6.283 + 1) * sides) % sides) + seed) * 4)];
+  const [staves, sides] = [11, 22];
+  const tone = (m: XYZ) => PLANKS[Math.floor(dice(Math.floor(((Math.atan2(m[0] - at[0], m[2] - at[2]) / 6.283 + 1) * staves) % staves) + seed) * 4)];
   return [
     { geo: turned([[0, 0], [r * 0.82, 0], [r * 0.97, h * 0.3], [r, h * 0.5], [r * 0.97, h * 0.7], [r * 0.84, h], [r * 0.72, h], [r * 0.72, h - 0.07]], sides), color: tone, at },
     ...(lid ? [{ geo: turned([[r * 0.73, h - 0.06], [0, h - 0.06]], sides), color: C.woodMid, at } as Part] : []),
@@ -85,23 +85,23 @@ export const crate = (kind: 0 | 1 | 2) =>
 export const lantern = () =>
   build([
     { geo: boulder(0.3, 0.16, 6, 4), color: S },
-    { geo: log(0.1, 2.75, 7, 0.82), color: C.woodDark },
+    { geo: log(0.1, 2.75, 0.82), color: C.woodDark },
     { geo: band(0.145, 0.16), color: C.woodMid, at: [0, 0.3, 0] },
     { geo: band(0.13, 0.13), color: C.woodMid, at: [0, 1.86, 0] },
     { geo: chunk(0.86, 0.12, 0.12, 0.03), color: C.woodDark, at: [0.3, 2.56, 0] },
     { geo: chunk(0.09, 0.56, 0.09, 0.022), color: C.woodMid, at: [0.2, 2.34, 0], turn: [0, 0, -0.85] },
-    { geo: tube(0.014, 0.014, 0.18, 5), color: C.ink, at: [0.62, 2.42, 0] },
-    { geo: turned([[0, 0.12], [0.05, 0.11], [0.17, 0.0], [0.17, -0.035], [0, -0.035]], 6), color: C.ink, at: [0.62, 2.24, 0] },
-    { geo: turned([[0, -0.3], [0.1, -0.3], [0.125, -0.24], [0.125, -0.03], [0, -0.03]], 6), color: C.lamp, at: [0.62, 2.24, 0] },
-    { geo: turned([[0, -0.36], [0.11, -0.36], [0.14, -0.33], [0.13, -0.29], [0, -0.29]], 6), color: C.ink, at: [0.62, 2.24, 0] },
+    { geo: tube(0.014, 0.014, 0.18), color: C.ink, at: [0.62, 2.42, 0] },
+    { geo: turned([[0, 0.12], [0.05, 0.11], [0.17, 0.0], [0.17, -0.035], [0, -0.035]], 18), color: C.ink, at: [0.62, 2.24, 0] },
+    { geo: turned([[0, -0.3], [0.1, -0.3], [0.125, -0.24], [0.125, -0.03], [0, -0.03]], 18), color: C.lamp, at: [0.62, 2.24, 0] },
+    { geo: turned([[0, -0.36], [0.11, -0.36], [0.14, -0.33], [0.13, -0.29], [0, -0.29]], 18), color: C.ink, at: [0.62, 2.24, 0] },
   ], FOOT);
 
 export const bin = () =>
   build([
     ...cask(0.33, 0.78, [0, 0, 0], 21, false),
-    { geo: turned([[0.25, 0.7], [0, 0.7]], 11), color: C.ink },
-    { geo: turned([[0.2, 0.86], [0.34, 0.8], [0.37, 0.84], [0.35, 0.92], [0.22, 1.02], [0.17, 1.02], [0.17, 0.9]], 11), color: C.teal },
-    { geo: turned([[0.18, 0.93], [0, 0.93]], 11), color: C.ink },
+    { geo: turned([[0.25, 0.7], [0, 0.7]], 22), color: C.ink },
+    { geo: turned([[0.2, 0.86], [0.34, 0.8], [0.37, 0.84], [0.35, 0.92], [0.22, 1.02], [0.17, 1.02], [0.17, 0.9]], 22), color: C.teal },
+    { geo: turned([[0.18, 0.93], [0, 0.93]], 22), color: C.ink },
   ], FOOT);
 
 /** Ball washer: a round tank on a post, a crank that turns the brushes and a towel on a ring. */
@@ -109,14 +109,14 @@ export const washer = () =>
   build([
     { geo: boulder(0.26, 0.1, 7, 2), color: S },
     { geo: log(0.075, 0.86), color: C.woodDark },
-    { geo: turned([[0, 0.78], [0.13, 0.78], [0.19, 0.86], [0.19, 1.14], [0.16, 1.17], [0, 1.17]], 10), color: C.red },
-    { geo: band(0.202, 0.07, 10), color: C.white, at: [0, 0.87, 0] },
-    { geo: turned([[0, 1.15], [0.21, 1.15], [0.215, 1.2], [0.15, 1.28], [0.07, 1.31], [0, 1.31]], 10), color: C.white },
-    { geo: blob(1), color: C.yellow, at: [0, 1.35, 0], scale: 0.06 },
-    { geo: turned([[0.075, 0], [0.065, 0.02], [0, 0.022]], 8), color: C.yellow, at: [0, 1.04, 0.185], turn: [HALF, 0, 0] },
-    { geo: tube(0.03, 0.03, 0.1, 7), color: C.metalDark, at: [0.23, 1.04, 0], turn: [0, 0, HALF] },
+    { geo: turned([[0, 0.78], [0.13, 0.78], [0.19, 0.86], [0.19, 1.14], [0.16, 1.17], [0, 1.17]], 18), color: C.red },
+    { geo: band(0.202, 0.07, 20), color: C.white, at: [0, 0.87, 0] },
+    { geo: turned([[0, 1.15], [0.21, 1.15], [0.215, 1.2], [0.15, 1.28], [0.07, 1.31], [0, 1.31]], 18), color: C.white },
+    { geo: blob(2), color: C.yellow, at: [0, 1.35, 0], scale: 0.06 },
+    { geo: turned([[0.075, 0], [0.065, 0.02], [0, 0.022]], 18), color: C.yellow, at: [0, 1.04, 0.185], turn: [HALF, 0, 0] },
+    { geo: tube(0.03, 0.03, 0.1), color: C.metalDark, at: [0.23, 1.04, 0], turn: [0, 0, HALF] },
     { geo: chunk(0.035, 0.2, 0.035, 0.01), color: C.metal, at: [0.275, 1.11, 0.03], turn: [0.35, 0, 0] },
-    { geo: tube(0.032, 0.032, 0.11, 7), color: C.yellow, at: [0.33, 1.2, 0.062], turn: [0, 0, HALF] },
+    { geo: tube(0.032, 0.032, 0.11), color: C.yellow, at: [0.33, 1.2, 0.062], turn: [0, 0, HALF] },
     { geo: chunk(0.2, 0.045, 0.045, 0.012), color: C.woodDark, at: [-0.26, 1.06, 0] },
     { geo: chunk(0.27, 0.4, 0.05, 0.018, 0.84), color: C.white, at: [-0.33, 0.86, 0.02], turn: [0, 0, 0.03] },
     { geo: chunk(0.275, 0.07, 0.058, 0.014), color: C.teal, at: [-0.33, 0.73, 0.02], turn: [0, 0, 0.03] },
@@ -124,21 +124,21 @@ export const washer = () =>
 
 export const teeMarker = () =>
   build([
-    { geo: blob(1), color: ["#e9a31a", C.yellow, "#ffd75a"], at: [0, 0.15, 0], scale: [0.16, 0.15, 0.16] },
-    { geo: band(0.162, 0.045, 10), color: C.white, at: [0, 0.128, 0] },
-    { geo: turned([[0, 0], [0.09, 0], [0.07, 0.04], [0, 0.04]], 8), color: C.ink },
+    { geo: blob(4), color: ["#e9a31a", C.yellow, "#ffd75a"], at: [0, 0.15, 0], scale: [0.16, 0.15, 0.16] },
+    { geo: band(0.163, 0.045, 28), color: C.white, at: [0, 0.128, 0] },
+    { geo: turned([[0, 0], [0.09, 0], [0.07, 0.04], [0, 0.04]], 18), color: C.ink },
   ]);
 
 export const rake = () =>
   build([
-    { geo: tube(0.026, 0.026, 1.72, 6), color: C.wood, at: [-0.02, 0.09, 0], turn: [0, 0, HALF + 0.03] },
-    { geo: tube(0.034, 0.034, 0.22, 6), color: C.ink, at: [-0.8, 0.067, 0], turn: [0, 0, HALF + 0.03] },
+    { geo: tube(0.026, 0.026, 1.72), color: C.wood, at: [-0.02, 0.09, 0], turn: [0, 0, HALF + 0.03] },
+    { geo: tube(0.034, 0.034, 0.22), color: C.ink, at: [-0.8, 0.067, 0], turn: [0, 0, HALF + 0.03] },
     { geo: chunk(0.08, 0.06, 0.66, 0.02), color: C.red, at: [0.86, 0.085, 0] },
-    ...Array.from({ length: 7 }, (_, i): Part => ({ geo: tube(0.015, 0.008, 0.08, 5), color: C.red, at: [0.86, 0.035, (i - 3) * 0.092] })),
+    ...Array.from({ length: 7 }, (_, i): Part => ({ geo: tube(0.015, 0.008, 0.08), color: C.red, at: [0.86, 0.035, (i - 3) * 0.092] })),
   ]);
 
 export const stake = (color: string) =>
-  build([{ geo: log(0.07, 0.92, 6), color }, { geo: band(0.077, 0.1, 6), color: color === C.white ? C.red : C.white, at: [0, 0.66, 0] }], FOOT);
+  build([{ geo: log(0.07, 0.92), color }, { geo: band(0.077, 0.1), color: color === C.white ? C.red : C.white, at: [0, 0.66, 0] }], FOOT);
 
 /** Outline of a board with round corners, around the origin. */
 export function rounded(w: number, h: number, r: number): THREE.Shape {
@@ -163,11 +163,11 @@ export const SIGN = { w: 1.38, h: 0.86, y: 1.17, z: 0.0755 };
 export const holeSign = () =>
   build([
     ...both((s) => [
-      { geo: log(0.09, 2.02, 7, 0.88), color: C.woodDark, at: [s * 0.84, -0.1, -0.04], turn: [0, 0, s * 0.02] },
+      { geo: log(0.09, 2.02, 0.88), color: C.woodDark, at: [s * 0.84, -0.1, -0.04], turn: [0, 0, s * 0.02] },
       { geo: band(0.125, 0.12), color: C.woodMid, at: [s * 0.84, 0.34, -0.04] },
       { geo: boulder(0.23, 0.17, 6, 3 + s), color: S, at: [s * 0.84, -0.03, -0.02] },
     ]),
-    { geo: plate(rounded(1.54, 1.02, 0.09), 0.09, 0.024, 1, 1), color: C.wood, at: [0, SIGN.y, 0.024] },
+    { geo: plate(rounded(1.56, 1.04, 0.17), 0.1, 0.034, 5, 3), color: C.wood, at: [0, SIGN.y, 0.024] },
     // Roof of three boards on each side.
     ...both((s) =>
       [0, 1, 2].map((i): Part => ({
@@ -181,7 +181,7 @@ const POST: Record<number, string> = { 50: C.yellow, 100: C.red, 150: C.white };
 export const distancePost = (metres: number) =>
   build([
     { geo: boulder(0.24, 0.13, 6, metres), color: S },
-    { geo: log(0.115, 1.05, 7), color: C.white },
+    { geo: log(0.115, 1.05), color: C.white },
     { geo: band(0.128, 0.26), color: POST[metres] === C.white ? C.ink : (POST[metres] ?? C.teal), at: [0, 0.62, 0] },
     { geo: band(0.122, 0.05), color: C.ink, at: [0, 0.5, 0] },
   ], FOOT);
@@ -202,9 +202,9 @@ export const stone = (kind: 0 | 1) =>
 /** Slabs of stone that lie half in the water, the surface is at y = 0. */
 export const bankSlab = () =>
   build([
-    { geo: boulder(1.1, 1.5, 6, 31, 0.1), color: S, at: [0, -1.05, 0], turn: [0.06, 0, -0.08] },
-    { geo: boulder(0.72, 1.2, 6, 34, 0.12), color: S, at: [1.15, -0.95, 0.62], turn: [-0.1, 0, 0.05] },
-    { geo: boulder(0.42, 0.9, 5, 37, 0.14), color: S, at: [-0.98, -0.72, 0.7] },
+    { geo: boulder(1.1, 1.5, 6, 31), color: S, at: [0, -1.05, 0], turn: [0.06, 0, -0.08] },
+    { geo: boulder(0.72, 1.2, 6, 34), color: S, at: [1.15, -0.95, 0.62], turn: [-0.1, 0, 0.05] },
+    { geo: boulder(0.42, 0.9, 5, 37), color: S, at: [-0.98, -0.72, 0.7] },
   ]);
 
 /** How far each of them reaches up from the bottom at its usual size. */
@@ -214,8 +214,8 @@ const BED = ["#7fa79c", "#9cc4b4", "#c8e6d2"] as const;
 export function sunken(kind: 0 | 1 | 2 | 3): THREE.BufferGeometry {
   if (kind === 0)
     return build([
-      { geo: boulder(1.3, 0.75, 6, 51, 0.12), color: BED, at: [0, -0.2, 0], turn: [0.1, 0, 0.12] },
-      { geo: boulder(0.8, 0.5, 6, 53, 0.14), color: BED, at: [1.55, -0.14, 0.5] },
+      { geo: boulder(1.3, 0.75, 6, 51), color: BED, at: [0, -0.2, 0], turn: [0.1, 0, 0.12] },
+      { geo: boulder(0.8, 0.5, 6, 53), color: BED, at: [1.55, -0.14, 0.5] },
     ]);
   if (kind === 1)
     return build([
@@ -226,22 +226,22 @@ export function sunken(kind: 0 | 1 | 2 | 3): THREE.BufferGeometry {
   const leaves = (n: number, h: number, w: number, lean: number, colors: readonly string[]): Part[] =>
     Array.from({ length: n }, (_, i) => {
       const a = (i / n) * 6.283 + dice(i) * 0.6;
-      return { geo: chunk(w, h * (0.75 + 0.5 * dice(i + 9)), 0.035, 0.014, 0.35).translate(0, h / 2, 0), color: colors[i % colors.length], at: [Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12], turn: [Math.sin(a) * lean, a, -Math.cos(a) * lean] };
+      return { geo: leaf(w * 1.2, h * (0.85 + 0.5 * dice(i + 9)), 0.045), color: colors[i % colors.length], at: [Math.cos(a) * 0.12, 0, Math.sin(a) * 0.12], turn: [Math.sin(a) * lean, a, -Math.cos(a) * lean] };
     });
   return kind === 2
     ? build(leaves(7, 1.0, 0.13, 0.34, C.weed))
     : build([
         ...leaves(5, 0.4, 0.2, 0.8, C.weed),
-        ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(0), color: C.coral[i % 3], at: [Math.cos(i * 1.3) * 0.3 * (i ? 1 : 0), 0.42 + dice(i) * 0.24, Math.sin(i * 1.3) * 0.3 * (i ? 1 : 0)], scale: 0.13 + dice(i + 4) * 0.07 })),
+        ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(1), color: C.coral[i % 3], at: [Math.cos(i * 1.3) * 0.3 * (i ? 1 : 0), 0.42 + dice(i) * 0.24, Math.sin(i * 1.3) * 0.3 * (i ? 1 : 0)], scale: 0.13 + dice(i + 4) * 0.07 })),
       ]);
 }
 
-/** Torn rim of foam around whatever stands in the water. Flat, a hand's breadth above the surface. */
+/** Wavy rim of foam around whatever stands in the water. Flat, a hand's breadth above the surface. */
 export function foam(r: number, seed: number, long = 1): THREE.BufferGeometry {
-  const n = 11;
+  const n = 32;
   const at = (i: number) => {
-    const a = (i / n) * 6.283;
-    const q = r * (0.86 + 0.4 * dice(seed * 7 + (i % n)));
+    const a = ((i % n) / n) * 6.283;
+    const q = r * (1.06 + 0.13 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 5 + seed * 2.3));
     return [Math.cos(a) * q * long, 0, Math.sin(a) * q];
   };
   const pos = Array.from({ length: n }, (_, i) => [0, 0, 0, ...at(i + 1), ...at(i)]).flat();
@@ -272,7 +272,7 @@ export function bridge(len: number, width: number, road: boolean, flat: boolean)
         const x = (i / (posts - 1) - 0.5) * (len - 0.24);
         const high = 1.08 + (dice(seed + i * 3 + z) - 0.5) * 0.1;
         parts.push(
-          { geo: log(0.1, high + 0.17, 7, 0.86), color: C.woodDark, at: [x, -0.17, z] },
+          { geo: log(0.1, high + 0.17, 0.86), color: C.woodDark, at: [x, -0.17, z] },
           { geo: band(0.118, 0.09), color: C.woodLight, at: [x, high - 0.25, z] },
         );
         if (!flat) parts.push({ geo: log(0.14, 2.6), color: C.woodDark, at: [x, -2.55, z] });
@@ -310,7 +310,7 @@ export function viaduct(len: number, w: number): THREE.BufferGeometry {
     const bays = Math.max(2, Math.round(len / 3));
     for (let i = 0; i <= bays; i++) parts.push({ geo: chunk(0.2, 1.6, 0.2, 0.04), color: C.teal, at: [(i / bays) * len, 0.7, s * (w / 2)] });
   }
-  for (let x = 0.4; x < len; x += 0.9) parts.push({ geo: new THREE.BoxGeometry(0.3, 0.1, 2.2), color: C.woodDark, at: [x, 0.02, 0] });
+  for (let x = 0.4; x < len; x += 0.9) parts.push({ geo: chunk(0.3, 0.1, 2.2, 0.012), color: C.woodDark, at: [x, 0.02, 0] });
   for (let x = 6; x < len - 3; x += 9) parts.push({ geo: chunk(1.4, 3.2, w * 0.9, 0.16, 0.86), color: S[1], at: [x, -1.8, 0] });
   return build(parts);
 }
@@ -326,7 +326,7 @@ export function pier(len: number, w: number, drop: number): THREE.BufferGeometry
       const x = 0.3 + (i / (posts - 1)) * (len - 0.5);
       const high = 0.34 + dice(seed + i * 5 + k) * 0.34;
       parts.push(
-        { geo: log(0.15, high + drop + 2.4, 7, 0.9), color: C.woodDark, at: [x, -drop - 2.4, z], turn: [0, dice(i + k) * 3, 0] },
+        { geo: log(0.15, high + drop + 2.4, 0.9), color: C.woodDark, at: [x, -drop - 2.4, z], turn: [0, dice(i + k) * 3, 0] },
         { geo: band(0.158, 0.13), color: C.white, at: [x, high - 0.28, z] },
       );
     }
@@ -337,65 +337,46 @@ export function pier(len: number, w: number, drop: number): THREE.BufferGeometry
 
 /** Rowing boat along x, the water line at y = 0. */
 export function boat(): THREE.BufferGeometry {
-  // Cross-sections from the stern to the bow: place, half width at the top, half width at the keel, height of the edge.
-  const ribs = [[-1.25, 0.46, 0.3, 0.4], [-0.6, 0.6, 0.38, 0.36], [0.3, 0.6, 0.36, 0.37], [0.95, 0.4, 0.2, 0.44], [1.45, 0.04, 0.02, 0.56]];
+  const [steps, around] = [14, 12];
+  /** Half width and height of the edge, from the stern at 0 to the bow at 1. */
+  const rib = (t: number) => ({
+    x: -1.28 + 2.76 * t,
+    w: 0.61 * (1 - Math.max(0, (t - 0.42) / 0.58) ** 2.3 * 0.96) * (1 - 0.3 * Math.max(0, 1 - t / 0.4) ** 2),
+    h: 0.36 + 0.2 * t ** 3 + 0.05 * (1 - t) ** 3,
+  });
   const skin = (inset: number, floor: number, out: boolean) => {
+    const at = (i: number, k: number): XYZ => {
+      const { x, w, h } = rib(inset / 2 + (i / steps) * (1 - inset));
+      const a = (k / around) * Math.PI;
+      return [x, h + (floor - h) * Math.sin(a) ** 0.55, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.75 * Math.max(0.01, w - inset)];
+    };
     const pos: number[] = [];
-    const quad = (a: number[], b: number[], c: number[], d: number[]) => pos.push(...(out ? [a, b, c, a, c, d] : [a, c, b, a, d, c]).flat());
-    const at = ribs.map(([x, top, keel, h]) => ({ x: x - Math.sign(x) * inset, t: Math.max(0.01, top - inset), k: Math.max(0.005, keel - inset), h }));
-    for (let i = 0; i < at.length - 1; i++) {
-      const [a, b] = [at[i], at[i + 1]];
-      for (const s of [1, -1]) {
-        const ring = [[a.x, a.h, s * a.t], [a.x, floor, s * a.k], [b.x, floor, s * b.k], [b.x, b.h, s * b.t]];
-        if (s > 0) quad(ring[0], ring[1], ring[2], ring[3]);
-        else quad(ring[3], ring[2], ring[1], ring[0]);
-      }
-      quad([a.x, floor, a.k], [a.x, floor, -a.k], [b.x, floor, -b.k], [b.x, floor, b.k]);
+    const quad = (a: XYZ, b: XYZ, c: XYZ, d: XYZ) => pos.push(...(out ? [a, b, c, a, c, d] : [a, c, b, a, d, c]).flat());
+    for (let k = 0; k < around; k++) {
+      for (let i = 0; i < steps; i++) quad(at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k));
+      const [x, , h] = [rib(inset / 2).x, 0, rib(inset / 2).h];
+      quad([x, h, 0], at(0, k + 1), at(0, k), [x, h, 0]);
     }
-    const s = at[0];
-    quad([s.x, s.h, s.t], [s.x, s.h, -s.t], [s.x, floor, -s.k], [s.x, floor, s.k]);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     return g;
   };
-  const rim = (s: number): Part => ({ geo: pipe(ribs.map(([x, t, , h]): XYZ => [x, h, s * t]), 0.045, 8, 5), color: C.white });
+  const edge = [0, 0.15, 0.35, 0.55, 0.75, 0.9].map(rib);
+  const rim: XYZ[] = [...edge.map(({ x, w, h }): XYZ => [x, h, w]), [rib(1).x, rib(1).h, 0], ...edge.reverse().map(({ x, w, h }): XYZ => [x, h, -w])];
+  const [red, white] = [rgb(C.red), rgb(C.white)];
   return build([
-    { geo: skin(0, -0.3, true), color: (m) => (m[1] < -0.12 ? C.white : C.red) },
+    { geo: skin(0, -0.3, true), color: C.red, shade: ([, y]) => mix(white, red, Math.max(0, Math.min(1, (y + 0.1) / 0.06))) },
     { geo: skin(0.06, 0.08, false), color: C.wood },
-    rim(1), rim(-1),
-    { geo: chunk(0.09, 0.12, 0.96, 0.025), color: C.white, at: [-1.26, 0.38, 0] },
+    { geo: pipe(rim, 0.05, 40, 8, true), color: C.white },
     ...[-0.62, 0.28].map((x, i): Part => ({ geo: chunk(0.27, 0.07, 1.08 - i * 0.02, 0.02), color: C.woodLight, at: [x, 0.2, 0] })),
-    { geo: tube(0.028, 0.028, 1.9, 6), color: C.woodLight, at: [-0.1, 0.3, 0.22], turn: [0.06, 0.12, HALF] },
+    { geo: tube(0.028, 0.028, 1.9), color: C.woodLight, at: [-0.1, 0.3, 0.22], turn: [0.06, 0.12, HALF] },
     { geo: chunk(0.42, 0.03, 0.16, 0.012), color: C.woodLight, at: [0.98, 0.3, 0.1], turn: [0.06, 0.12, 0] },
   ]);
 }
 
-/** Gable roof along x, eaves at y = 0. */
-function gable(len: number, wide: number, high: number): THREE.BufferGeometry {
-  const [a, b] = [len / 2, wide / 2];
-  const t = 0.18;
-  const g = new THREE.BufferGeometry();
-  const v = (x: number, y: number, z: number) => [x, y, z];
-  const q = (p: number[][]) => [...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]];
-  g.setAttribute(
-    "position",
-    new THREE.Float32BufferAttribute(
-      [
-        ...q([v(-a, 0, b), v(a, 0, b), v(a, high, 0), v(-a, high, 0)]),
-        ...q([v(a, 0, -b), v(-a, 0, -b), v(-a, high, 0), v(a, high, 0)]),
-        ...q([v(-a, -t, b), v(a, -t, b), v(a, 0, b), v(-a, 0, b)]),
-        ...q([v(a, -t, -b), v(-a, -t, -b), v(-a, 0, -b), v(a, 0, -b)]),
-        ...q([v(-a, -t, -b), v(a, -t, -b), v(a, -t, b), v(-a, -t, b)]),
-        ...v(a, 0, b), ...v(a, 0, -b), ...v(a, high, 0),
-        ...v(-a, 0, -b), ...v(-a, 0, b), ...v(-a, high, 0),
-        ...q([v(a, -t, b), v(a, -t, -b), v(a, 0, -b), v(a, 0, b)]),
-        ...q([v(-a, -t, -b), v(-a, -t, b), v(-a, 0, b), v(-a, 0, -b)]),
-      ],
-      3,
-    ),
-  );
-  return g;
-}
+/** Gable roof along x with a soft ridge, eaves at y = 0. */
+const gable = (len: number, wide: number, high: number): THREE.BufferGeometry =>
+  plate(outline([[-wide / 2, -0.22], [wide / 2, -0.22], [wide / 2, 0], [0, high], [-wide / 2, 0]], 0.5), len, 0.12, 4, 3).rotateY(HALF);
 
 /** Clubhouse with a terrace towards +z, about 19 by 9 metres. */
 export function clubhouse(): THREE.BufferGeometry {
@@ -404,14 +385,14 @@ export function clubhouse(): THREE.BufferGeometry {
   const roof = C.roofs[0];
   const tile = "#f58f63";
   const parts: Part[] = [
-    { geo: chunk(22, 0.5, 15, 0.12), color: S[2], at: [0, 0.02, 1.8] },
-    { geo: chunk(18, 3.4, 8, 0.1), color: wall, at: [0, 1.9, -1] },
+    { geo: plate(rounded(22, 15, 1.6), 0.5, 0.09, 8, 2).rotateX(HALF), color: S[2], at: [0, 0.02, 1.8] },
+    { geo: chunk(18, 3.4, 8, 0.26), color: wall, at: [0, 1.9, -1] },
     { geo: gable(19.6, 10, 3.2), color: roof, at: [0, 3.66, -1] },
     // Front wing with its own gable.
-    { geo: chunk(6, 4.2, 3.2, 0.1), color: wall, at: [0, 2.3, 3.3] },
+    { geo: chunk(6, 4.2, 3.2, 0.24), color: wall, at: [0, 2.3, 3.3] },
     { geo: gable(4.6, 7.4, 2.6), color: roof, at: [0, 4.42, 3.2], turn: [0, HALF, 0] },
-    { geo: tube(0.66, 0.66, 0.14, 12), color: trim, at: [0, 5.25, 5.4], turn: [HALF, 0, 0] },
-    { geo: tube(0.52, 0.52, 0.18, 12), color: C.ink, at: [0, 5.25, 5.42], turn: [HALF, 0, 0] },
+    { geo: tube(0.66, 0.66, 0.14, 28), color: trim, at: [0, 5.25, 5.4], turn: [HALF, 0, 0] },
+    { geo: tube(0.52, 0.52, 0.18, 28), color: C.ink, at: [0, 5.25, 5.42], turn: [HALF, 0, 0] },
     { geo: chunk(0.08, 0.36, 0.05, 0.01), color: trim, at: [0, 5.4, 5.53] },
     { geo: chunk(0.28, 0.08, 0.05, 0.01), color: trim, at: [0.12, 5.25, 5.53] },
     { geo: chunk(2.0, 2.6, 0.16, 0.04), color: trim, at: [0, 1.55, 4.94] },
@@ -462,20 +443,20 @@ export function clubhouse(): THREE.BufferGeometry {
   for (const [x, z, color] of [[-7.4, 7.6, C.yellow], [-3.4, 7.9, C.red], [5, 7.7, C.teal]] as const) {
     const light = (m: XYZ) => (Math.floor(((Math.atan2(m[0] - x, m[2] - z) / 6.283 + 1) * 8) % 8) % 2 ? C.white : color);
     parts.push(
-      { geo: turned([[0, 0.94], [0.62, 0.94], [0.68, 1.0], [0.62, 1.06], [0, 1.06]], 10), color: C.wood, at: [x, 0, z] },
-      { geo: tube(0.06, 0.06, 2.4, 7), color: C.white, at: [x, 1.4, z] },
-      { geo: turned([[1.5, 2.36], [1.56, 2.44], [0.86, 2.86], [0, 3.1]], 8), color: light, at: [x, 0, z] },
-      { geo: blob(1), color: color, at: [x, 3.14, z], scale: 0.12 },
+      { geo: turned([[0, 0.94], [0.62, 0.94], [0.68, 1.0], [0.62, 1.06], [0, 1.06]], 18), color: C.wood, at: [x, 0, z] },
+      { geo: tube(0.06, 0.06, 2.4), color: C.white, at: [x, 1.4, z] },
+      { geo: turned([[1.5, 2.36], [1.56, 2.44], [0.86, 2.86], [0, 3.1]], 24), color: light, at: [x, 0, z] },
+      { geo: blob(2), color: color, at: [x, 3.14, z], scale: 0.12 },
     );
     for (const a of [0.6, 2.7, 4.8]) parts.push(...cask(0.25, 0.5, [x + Math.cos(a) * 1.1, 0.26, z + Math.sin(a) * 1.1], a * 10));
   }
   // Hedges and flower tubs close the picture.
-  for (const x of [-9.6, 9.6]) parts.push({ geo: chunk(1.1, 1.0, 5.4, 0.28), color: C.bush, at: [x, 0.72, 6.4] });
+  for (const x of [-9.6, 9.6]) parts.push({ geo: chunk(1.1, 1.0, 5.4, 0.3), color: C.bush, at: [x, 0.72, 6.4] });
   for (const x of [-1.8, 1.8])
     parts.push(
       ...cask(0.42, 0.56, [x, 0.26, 5.9], x + 30),
-      { geo: rough(blob(1), 0.2, 4), color: C.bush, at: [x, 1.08, 5.9], scale: 0.48 },
-      ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(0), color: i % 2 ? C.petals[2] : C.white, at: [x + Math.cos(i * 1.3) * 0.36, 1.34, 5.9 + Math.sin(i * 1.3) * 0.36], scale: 0.11 })),
+      { geo: lumpy(blob(3), 0.07, 4), color: C.bush, at: [x, 1.08, 5.9], scale: 0.48 },
+      ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(1), color: i % 2 ? C.petals[2] : C.white, at: [x + Math.cos(i * 1.3) * 0.36, 1.34, 5.9 + Math.sin(i * 1.3) * 0.36], scale: 0.11 })),
     );
   parts.push(...cask(0.4, 0.95, [-9.7, 0.26, 2.4], 41), ...cask(0.4, 0.95, [-10.4, 0.26, 3.1], 44), ...box(0.8, [9.9, 0.26, 2.6], 0.3, 47));
   // Flags of the club.
@@ -494,16 +475,16 @@ export const duck = (drake: boolean) => {
   const wing = drake ? "#b7a68c" : "#8f6a48";
   const face = drake ? "#1f8a6a" : "#9c7550";
   return build([
-    { geo: pillow(0.62, 0.32, 0.38, 0.8, 0.85, 18, 10), color: mid, at: [0, 0.1, 0], soft: true },
-    { geo: blob(2), color: low, at: [0.12, 0.09, 0], scale: [0.18, 0.13, 0.15], smooth: true },
-    { geo: turned([[0, 0], [0.045, 0.04], [0.1, 0.16], [0.11, 0.24]], 12), color: drake ? C.ink : low, at: [-0.4, 0.27, 0], turn: [0, 0, -1.15], scale: [1, 1, 1.1], soft: true },
-    { geo: tube(0.066, 0.1, 0.24, 14), color: drake ? C.white : mid, at: [0.2, 0.24, 0], turn: [0, 0, -0.2], smooth: true },
-    { geo: blob(2), color: face, at: [0.25, 0.39, 0], scale: [0.115, 0.105, 0.1], smooth: true },
-    { geo: pillow(0.16, 0.045, 0.09, 0.7, 0.8, 12, 6), color: C.yellow, at: [0.39, 0.37, 0], turn: [0, 0, -0.12], soft: true },
+    { geo: pillow(0.62, 0.32, 0.38, 0.8, 0.85, 18, 10), color: mid, at: [0, 0.1, 0] },
+    { geo: blob(2), color: low, at: [0.12, 0.09, 0], scale: [0.18, 0.13, 0.15] },
+    { geo: turned([[0, 0], [0.045, 0.04], [0.1, 0.16], [0.11, 0.24]], 12), color: drake ? C.ink : low, at: [-0.4, 0.27, 0], turn: [0, 0, -1.15], scale: [1, 1, 1.1] },
+    { geo: tube(0.066, 0.1, 0.24, 14), color: drake ? C.white : mid, at: [0.2, 0.24, 0], turn: [0, 0, -0.2] },
+    { geo: blob(2), color: face, at: [0.25, 0.39, 0], scale: [0.115, 0.105, 0.1] },
+    { geo: pillow(0.16, 0.045, 0.09, 0.7, 0.8, 12, 6), color: C.yellow, at: [0.39, 0.37, 0], turn: [0, 0, -0.12] },
     ...both((s) => [
-      { geo: blob(1), color: C.ink, at: [0.315, 0.42, s * 0.076], scale: 0.017, smooth: true },
-      { geo: pillow(0.42, 0.2, 0.08, 0.8, 0.8, 14, 8), color: wing, at: [-0.06, 0.17, s * 0.155], turn: [s * 0.2, 0, 0.12], soft: true },
-      { geo: slab(0.12, 0.05, 0.02, 0.01), color: drake ? "#2f7fc4" : top, at: [-0.12, 0.15, s * 0.197], turn: [s * 0.2, 0, 0.12], smooth: true },
+      { geo: blob(2), color: C.ink, at: [0.315, 0.42, s * 0.076], scale: 0.017 },
+      { geo: pillow(0.42, 0.2, 0.08, 0.8, 0.8, 14, 8), color: wing, at: [-0.06, 0.17, s * 0.155], turn: [s * 0.2, 0, 0.12] },
+      { geo: chunk(0.12, 0.05, 0.02, 0.01), color: drake ? "#2f7fc4" : top, at: [-0.12, 0.15, s * 0.197], turn: [s * 0.2, 0, 0.12] },
     ]),
   ]);
 };

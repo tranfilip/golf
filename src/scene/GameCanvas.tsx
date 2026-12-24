@@ -1,14 +1,13 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { planDecor } from "@/game/decor";
 import { holdClock, live } from "@/game/live";
 import { C } from "@/game/palette";
+import type { Place } from "@/game/prepare";
 import { sound } from "@/game/sound";
 import { isAiming, useGame } from "@/game/store";
-import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { Ball } from "./Ball";
 import { Cart } from "./Cart";
@@ -80,42 +79,66 @@ function Light({ world }: { world: HoleWorld }) {
   );
 }
 
-/** Lowers the resolution when the phone cannot keep up, never raises it back mid-game. */
-function Pacer() {
-  const setDpr = useThree((s) => s.setDpr);
-  const stats = useRef({ n: 0, t: 0, skip: 40 });
+/** Pixels of the picture for one pixel of the page, at most. Remembered for the whole visit: a slow phone stays slow. */
+let sharpness = 2;
+/** Slower than this many frames a second is too slow. */
+const TOO_SLOW = 50;
+const WINDOW = 45;
+
+/**
+ * Lowers the resolution when the phone cannot keep up, never raises it back mid-game. Should that not help,
+ * the drawing was not what took so long (some phones simply show 30 frames to save power) and it stays sharp.
+ */
+function Pacer({ onChange }: { onChange(sharpness: number): void }) {
+  const stats = useRef({ n: 0, skip: 40, times: new Float32Array(WINDOW), before: 0, from: 0, over: false });
   useFrame((state, dt) => {
     const s = stats.current;
-    if (s.skip-- > 0 || dt > 0.25) return;
-    s.n++;
-    s.t += dt;
-    if (s.n < 75) return;
-    const avg = s.t / s.n;
-    const dpr = state.viewport.dpr;
-    if (avg > 1 / 42 && dpr > 1) {
-      setDpr(Math.max(1, dpr * 0.8));
-      s.skip = 30;
-    }
+    if (s.over || s.skip-- > 0 || dt > 0.4) return;
+    s.times[s.n++] = dt;
+    if (s.n < WINDOW) return;
     s.n = 0;
-    s.t = 0;
+    // The middle one of all times: a single hiccup says nothing about the resolution.
+    const typical = s.times.sort()[WINDOW >> 1];
+    if (s.before && typical > s.before * 0.93) {
+      s.over = true;
+      return onChange((sharpness = s.from));
+    }
+    s.before = 0;
+    const now = state.viewport.dpr;
+    if (typical < 1 / TOO_SLOW || now <= 1) return;
+    s.before = typical;
+    s.from = now;
+    s.skip = 12;
+    // The time goes with the number of pixels, so a very slow phone gets there in one step.
+    onChange((sharpness = Math.max(1, now * Math.min(0.85, Math.max(0.6, Math.sqrt(1 / 60 / typical))))));
   });
   return null;
 }
 
+/** Gets all shaders ready while the curtain is still closed, also those of things that show up later. */
+function WarmUp({ world }: { world: HoleWorld }) {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    const { gl, scene, camera } = get();
+    gl.compile(scene, camera);
+    // Asking for the inputs of a shader waits until it is linked. Better now than in the middle of a stroke.
+    for (const program of gl.info.programs ?? []) (program as unknown as { getUniforms(): unknown }).getUniforms();
+  }, [get, world]);
+  return null;
+}
+
 /** Everything that belongs to one hole, shared by the game and the home page. */
-export function Scenery({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
-  const decor = useMemo(() => planDecor(world), [world]);
+export function Scenery({ world, terrain, decor, banks }: Place) {
   return (
     <>
       <Light world={world} />
-      <Ground world={world} terrain={terrain} decor={decor} />
+      <Ground world={world} terrain={terrain} banks={banks} />
       <Trees world={world} terrain={terrain} />
       <Flora world={world} terrain={terrain} plants={decor.plants} />
       <Props world={world} terrain={terrain} decor={decor} />
       <Flag world={world} terrain={terrain} />
       <Life world={world} terrain={terrain} decor={decor} />
       <Clouds world={world} />
-      <Pacer />
     </>
   );
 }
@@ -143,10 +166,11 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       holdClock(false);
     };
   }, [paused]);
+  const [sharp, setSharp] = useState(sharpness);
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
-      dpr={[1, 2]}
+      dpr={[1, sharp]}
       frameloop={paused ? "never" : "always"}
       gl={{ antialias: true, powerPreference: "high-performance", stencil: true }}
       camera={{ near: 0.4, far: 3200, fov: 50 }}
@@ -156,6 +180,7 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       }}
     >
       {children}
+      <Pacer onChange={setSharp} />
       <Repaint paused={paused} />
     </Canvas>
   );
@@ -170,11 +195,13 @@ const watched = () => {
 export function GameCanvas({ paused }: { paused: boolean }) {
   const world = useGame((s) => s.world);
   const terrain = useGame((s) => s.terrain);
+  const decor = useGame((s) => s.decor);
+  const banks = useGame((s) => s.banks);
   return (
     <Stage paused={paused}>
-      {world && terrain && (
+      {world && terrain && decor && banks && (
         <>
-          <Scenery world={world} terrain={terrain} />
+          <Scenery world={world} terrain={terrain} decor={decor} banks={banks} />
           <Golfer state={live.golfer} cart={live.cart} floor={terrain.floorAt} />
           <Cart state={live.cart} floor={terrain.floorAt} watched={watched} />
           <Guide terrain={terrain} />
@@ -182,6 +209,7 @@ export function GameCanvas({ paused }: { paused: boolean }) {
           <Ball world={world} />
           <Effects />
           <Director world={world} terrain={terrain} />
+          <WarmUp world={world} />
         </>
       )}
     </Stage>

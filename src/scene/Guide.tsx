@@ -18,13 +18,13 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const ring = useRef<THREE.Group>(null);
   const kit = useMemo(() => {
     const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true });
-    const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), dotMat, DOTS);
+    const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
     dots.frustumCulled = false;
     const over = { depthTest: false, transparent: true } as const;
     return {
       dots, dotMat,
-      ring: new THREE.RingGeometry(0.72, 1, 28).rotateX(-Math.PI / 2),
-      core: new THREE.CircleGeometry(0.26, 14).rotateX(-Math.PI / 2),
+      ring: new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2),
+      core: new THREE.CircleGeometry(0.26, 24).rotateX(-Math.PI / 2),
       ringMat: new THREE.MeshBasicMaterial({ color: C.yellow, ...over }),
     };
   }, []);
@@ -37,6 +37,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     [kit],
   );
   const o = useMemo(() => new THREE.Object3D(), []);
+  const lengths = useRef<number[]>([]);
 
   useFrame(({ clock }) => {
     const { phase, guide: still, overview, look } = useGame.getState();
@@ -51,7 +52,9 @@ export function Guide({ terrain }: { terrain: Terrain }) {
 
     // Even spacing along the path, drifting forward to show the direction.
     let total = 0;
-    const sums = [0];
+    const sums = lengths.current;
+    sums.length = 0;
+    sums.push(0);
     for (let i = 1; i < path.length; i++) {
       total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
       sums.push(total);

@@ -9,18 +9,19 @@ import { isAiming, useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { outline } from "./shapes";
 
 const MARKS = 200;
 type Mark = { x: number; y: number; z: number; yaw: number; steep: number; at: number };
 
 /**
- * Small arrowheads on the green that slide downhill while the player lines up a putt. The steeper the place, the
+ * Small round arrowheads on the green that slide downhill while the player lines up a putt. The steeper the place, the
  * larger and quicker they are. They tell which way the green falls, how much the ball will turn is up to the player.
  */
 export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const mesh = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.Float32BufferAttribute([0.6, 0, 0, -0.4, 0, -0.42, -0.14, 0, 0, -0.14, 0, 0, -0.4, 0, 0.42, 0.6, 0, 0], 3));
+    // The arrowhead lies flat and points along +x.
+    const geo = new THREE.ShapeGeometry(outline([[0.62, 0], [-0.42, 0.44], [-0.16, 0], [-0.42, -0.44]], 0.17), 5).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: "#74b545", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const m = new THREE.InstancedMesh(geo, mat, MARKS);
     m.frustumCulled = false;

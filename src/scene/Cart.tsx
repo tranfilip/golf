@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { clamp } from "@/game/geom";
+import { clamp, long } from "@/game/geom";
 import { live } from "@/game/live";
 import type { CartState } from "@/game/trip";
 import { cartBody, cartGlass, cartWheel, HELM, steeringWheel, WHEEL, WHEELS } from "./cartmodel";
@@ -24,7 +24,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
   const kit = useMemo(() => {
     const geos = { body: cartBody(), wheel: cartWheel(), helm: steeringWheel(), glass: cartGlass() };
     const material = brightMaterial(0.12);
-    const glassMaterial = new THREE.MeshBasicMaterial({ color: C.glass, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false });
+    const glassMaterial = new THREE.MeshBasicMaterial({ color: C.glass, transparent: true, opacity: 0.26, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
     const shadow = pressedShadow();
     const root = new THREE.Group();
     const body = new THREE.Mesh(geos.body, material);
@@ -36,27 +36,25 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     const glass = new THREE.Mesh(geos.glass, glassMaterial);
     glass.renderOrder = 4;
     body.add(helm, glass);
-    const wheels = WHEELS.map(([x, z]) => {
-      const w = new THREE.Mesh(geos.wheel, material);
-      w.position.set(x, WHEEL, z);
-      w.rotation.order = "YXZ";
-      return w;
-    });
-    const outlines = [outlineOf(geos.body), outlineOf(geos.wheel)];
-    const flat = new THREE.Mesh(outlines[0], shadow.material);
-    const flatWheels = WHEELS.map(([x, z]) => {
-      const w = new THREE.Mesh(outlines[1], shadow.material);
-      w.position.set(x, WHEEL, z);
-      return w;
-    });
-    for (const m of [flat, ...flatWheels]) m.renderOrder = 2;
-    root.add(body, ...wheels, flat, ...flatWheels);
-    return { geos, outlines, material, glassMaterial, shadow, root, body, helm, wheels, last: 0, size: 1, spin: 0, roll: 0, x: NaN, y: NaN };
+    // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
+    const wheelMaterial = brightMaterial(0.12);
+    const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
+    wheels.frustumCulled = false;
+    const wheel = new THREE.Object3D();
+    wheel.rotation.order = "YXZ";
+    // One flat shadow for all of it, the wheels are plain discs there.
+    const outline = shadowOutline(geos.body);
+    const flat = new THREE.Mesh(outline, shadow.material);
+    flat.renderOrder = 2;
+    root.add(body, wheels, flat);
+    return { geos, outline, material, wheelMaterial, glassMaterial, shadow, root, body, helm, wheels, wheel, last: 0, size: 1, spin: 0, roll: 0, x: NaN, y: NaN };
   }, []);
   useEffect(
     () => () => {
-      [...Object.values(kit.geos), ...kit.outlines].forEach((g) => g.dispose());
+      [...Object.values(kit.geos), kit.outline].forEach((g) => g.dispose());
+      kit.wheels.dispose();
       kit.material.dispose();
+      kit.wheelMaterial.dispose();
       kit.glassMaterial.dispose();
       kit.shadow.material.dispose();
     },
@@ -75,7 +73,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     const level = (fr + fl + br + bl) / 4 - nose * middle;
 
     // Springs: kerbs and planks are felt by the wheels at once, by the body a little later.
-    const jump = !c.tilt || !(Math.hypot(c.x - kit.x, c.y - kit.y) < 3);
+    const jump = !c.tilt || !(long(c.x - kit.x, c.y - kit.y) < 3);
     const tilt = (c.tilt ??= { y: level, nose, side, steer: c.steer, dip: 0, lean: 0 });
     const soft = jump ? 1 : 1 - Math.exp(-16 * dt);
     tilt.y += (level - tilt.y) * soft;
@@ -103,16 +101,33 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     const way = c.roll - kit.roll;
     if (Math.abs(way) < 1.5) kit.spin = (kit.spin + way / WHEEL) % (Math.PI * 2);
     kit.roll = c.roll;
-    kit.wheels.forEach((w, i) => {
-      const [x, right] = WHEELS[i];
-      w.position.y = WHEEL + clamp(under[i] - tilt.y - tilt.nose * x + tilt.side * right, -0.14, 0.14);
-      w.rotation.y = i < 2 ? tilt.steer * 1.1 : 0;
-      w.rotation.z = -kit.spin;
+    WHEELS.forEach(([x, right], i) => {
+      kit.wheel.position.set(x, WHEEL + clamp(under[i] - tilt.y - tilt.nose * x + tilt.side * right, -0.14, 0.14), right);
+      kit.wheel.rotation.set(0, i < 2 ? tilt.steer * 1.1 : 0, -kit.spin);
+      kit.wheel.updateMatrix();
+      kit.wheels.setMatrixAt(i, kit.wheel.matrix);
     });
+    kit.wheels.instanceMatrix.needsUpdate = true;
     pressAt(kit.shadow, c.x, c.y, floor);
   });
 
   return <primitive object={kit.root} />;
+}
+
+/** Places of all corners of the large parts of the body and of four discs. */
+function shadowOutline(body: THREE.BufferGeometry): THREE.BufferGeometry {
+  const large = outlineOf(body);
+  const count = Math.min(large.drawRange.count, large.index?.count ?? large.getAttribute("position").count);
+  const from = large.getAttribute("position");
+  const places: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const k = large.index ? large.index.getX(i) : i;
+    places.push(from.getX(k), from.getY(k), from.getZ(k));
+  }
+  for (const [x, z] of WHEELS) places.push(...new THREE.CylinderGeometry(WHEEL, WHEEL, 0.18, 28).rotateX(Math.PI / 2).translate(x, WHEEL, z).toNonIndexed().getAttribute("position").array);
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(places, 3));
+  return out;
 }
 
 /** Whether the cart stands between the camera and the place the player has to see. */
@@ -121,6 +136,6 @@ function hides(c: CartState, ground: number, w: { x: number; y: number } | null 
   const eye = live.camera;
   const [dx, dy] = [w.x - eye.x, w.y - eye.y];
   const t = clamp(((c.x - eye.x) * dx + (c.y - eye.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-  if (Math.hypot(c.x - eye.x - dx * t, c.y - eye.y - dy * t) > 1.9) return false;
+  if (long(c.x - eye.x - dx * t, c.y - eye.y - dy * t) > 1.9) return false;
   return eye.z + (live.focus.z - eye.z) * t - ground < 2.9;
 }

@@ -1,5 +1,5 @@
 /** Way finding on a coarse grid. Used to lay cart paths next to the holes and to drive and walk along them. */
-import { dist, distToSegment, lineLength, pointOnLine, type Box, type Vec2 } from "./geom.ts";
+import { dist, distToSegment, lineLength, long, pointOnLine, type Box, type Vec2 } from "./geom.ts";
 
 /** Anything from here up is entered only when there is no other way at all. */
 export const BLOCKED = 120;
@@ -68,14 +68,15 @@ export class Nav {
       const j = (k - i) / w;
       for (let dj = -1; dj <= 1; dj++)
         for (let di = -1; di <= 1; di++) {
-          const [ni, nj] = [i + di, j + dj];
+          const ni = i + di;
+          const nj = j + dj;
           if ((!di && !dj) || ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
           const n = nj * w + ni;
           const g = best[k] + ((cost[k] + cost[n]) / 2) * cell * (di && dj ? Math.SQRT2 : 1);
           if (g >= best[n] - 1e-4) continue;
           best[n] = g;
           prev[n] = k;
-          heap.push(n, g + this.floor * cell * Math.hypot(gi - ni, gj - nj));
+          heap.push(n, g + this.floor * cell * long(gi - ni, gj - nj));
         }
     }
     const cells: Vec2[] = [to];
@@ -185,7 +186,10 @@ export function snap(p: Vec2, lines: readonly { p: ArrayLike<number> }[], reach:
   let d = reach;
   for (const { p: l } of lines)
     for (let i = 2; i < l.length; i += 2) {
-      const [ax, ay, bx, by] = [l[i - 2], l[i - 1], l[i], l[i + 1]];
+      const ax = l[i - 2];
+      const ay = l[i - 1];
+      const bx = l[i];
+      const by = l[i + 1];
       const e = distToSegment(p[0], p[1], ax, ay, bx, by);
       if (e >= d) continue;
       const len2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;

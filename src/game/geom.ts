@@ -9,7 +9,9 @@ export const smoothstep = (t: number) => {
   const c = clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
 };
-export const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** Length of a vector. Math.hypot does the same but is many times slower and leaves garbage behind. */
+export const long = (x: number, y: number) => Math.sqrt(x * x + y * y);
+export const dist = (a: Vec2, b: Vec2) => long(a[0] - b[0], a[1] - b[1]);
 
 export function inRing(x: number, y: number, r: FlatRing): boolean {
   let inside = false;
@@ -33,7 +35,7 @@ export function distToSegment(x: number, y: number, ax: number, ay: number, bx: 
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1) : 0;
-  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  return long(x - ax - t * dx, y - ay - t * dy);
 }
 
 /** Distance to a flat polyline, closed when `closed` is set. */
@@ -182,4 +184,35 @@ export function stringSeed(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+/**
+ * Cuts the sharp corners of an outline or a line round. Gentle bends stay as they are.
+ * @param cut    how far from a corner the bend begins, at most
+ * @param gentle cosine of the largest turn that stays
+ */
+export function roundCorners(r: FlatRing, cut: number, closed: boolean, gentle = 0.93): number[] {
+  const n = r.length / 2;
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const [x, y] = [r[2 * i], r[2 * i + 1]];
+    if (!closed && (i === 0 || i === n - 1)) {
+      out.push(x, y);
+      continue;
+    }
+    const [a, b] = [((i + n - 1) % n) * 2, ((i + 1) % n) * 2];
+    const [ux, uy, vx, vy] = [r[a] - x, r[a + 1] - y, r[b] - x, r[b + 1] - y];
+    const [lu, lv] = [Math.hypot(ux, uy), Math.hypot(vx, vy)];
+    if (lu < 1e-6 || lv < 1e-6) continue;
+    if (-(ux * vx + uy * vy) / (lu * lv) > gentle) {
+      out.push(x, y);
+      continue;
+    }
+    const [ku, kv] = [Math.min(cut, lu * 0.45) / lu, Math.min(cut, lv * 0.45) / lv];
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const [p, q] = [(1 - t) * (1 - t) * ku, t * t * kv];
+      out.push(x + ux * p + vx * q, y + uy * p + vy * q);
+    }
+  }
+  return out;
 }

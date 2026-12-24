@@ -7,7 +7,7 @@ import { C } from "@/game/palette";
 import { BALL_RADIUS } from "@/game/physics";
 import { Surf, type SurfId } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
-import { build, slab, turned, type Part } from "./shapes";
+import { blob, build, leaf, turned, type Part } from "./shapes";
 
 /** Never smaller than a few pixels, whatever the distance to the camera. */
 export const ballSize = (x: number, y: number, z: number): number =>
@@ -44,8 +44,8 @@ export function bladesOf(lie: SurfId): number {
 /** Wooden tee. Its dish is at the origin, the point far below. */
 export const teePeg = (): THREE.BufferGeometry =>
   build([
-    { geo: turned([[0, -4.4], [0.13, -3.9], [0.17, -1.3], [0.22, -0.75], [0.5, -0.16], [0.6, -0.06], [0.6, 0.02], [0.5, 0.03], [0.32, -0.08], [0, -0.13]], 14), color: C.red, soft: true },
-    { geo: turned([[0.184, -1.12], [0.19, -1.1], [0.2, -0.92], [0.196, -0.9]], 14), color: C.white, soft: true },
+    { geo: turned([[0, -4.4], [0.13, -3.9], [0.17, -1.3], [0.22, -0.75], [0.5, -0.16], [0.6, -0.06], [0.6, 0.02], [0.5, 0.03], [0.32, -0.08], [0, -0.13]], 22), color: C.red },
+    { geo: turned([[0.184, -1.12], [0.19, -1.1], [0.2, -0.92], [0.196, -0.9]], 22), color: C.white },
   ]);
 
 /** Ring of blades that lean away from the ball. One unit high. */
@@ -57,20 +57,19 @@ export function blades(color: string, dark: string): THREE.BufferGeometry {
     const way = ((i + a * 0.8) / n) * Math.PI * 2;
     const far = 1.02 + b * 0.75;
     const high = 1.15 + a * 0.75;
-    const g = new THREE.ConeGeometry(0.17, high, 3, 1).translate(0, high / 2 - 0.12, 0);
-    parts.push({ geo: g, color: i % 3 ? color : dark, at: [Math.cos(way) * far, 0, Math.sin(way) * far], turn: [Math.sin(way) * (0.2 + b * 0.4), way, -Math.cos(way) * (0.2 + b * 0.4)] });
+    parts.push({ geo: leaf(0.27, high, 0.14).translate(0, -0.12, 0), color: i % 3 ? color : dark, at: [Math.cos(way) * far, 0, Math.sin(way) * far], turn: [Math.sin(way) * (0.2 + b * 0.4), way, -Math.cos(way) * (0.2 + b * 0.4)] });
   }
   return build(parts);
 }
 
 /** Small crater a ball makes when it drops into sand. */
 export function crater(): THREE.BufferGeometry {
-  const parts: Part[] = [{ geo: turned([[1.02, 0.28], [1.4, 0.42], [1.75, 0.3], [2.25, -0.06]].reverse() as [number, number][], 22), color: C.sand, soft: true }];
+  const parts: Part[] = [{ geo: turned([[1.02, 0.28], [1.4, 0.42], [1.75, 0.3], [2.25, -0.06]].reverse() as [number, number][], 32), color: C.sand }];
   for (let i = 0; i < 9; i++) {
     const way = (i / 9) * Math.PI * 2 + hash2(i, 3, 41);
     const far = 2.1 + hash2(i, 4, 41) * 0.9;
     const s = 0.12 + hash2(i, 5, 41) * 0.14;
-    parts.push({ geo: slab(s, s * 0.7, s, s * 0.3), color: C.sand2, at: [Math.cos(way) * far, 0.03, Math.sin(way) * far], turn: [0, way * 3, 0], soft: true });
+    parts.push({ geo: blob(1), scale: [s * 0.6, s * 0.42, s * 0.6], color: C.sand2, at: [Math.cos(way) * far, 0.03, Math.sin(way) * far], turn: [0, way * 3, 0] });
   }
   return build(parts);
 }

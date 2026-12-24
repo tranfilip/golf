@@ -319,6 +319,8 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
   },
 };
 
+export const SOUNDS = Object.keys(RECIPES) as SoundName[];
+
 /** The samples of one effect. Another take gives the same thing hit a little differently. */
 export function synth(name: SoundName, rate: number, take = 0): Float32Array<ArrayBuffer> {
   const random = rng(name.length * 7919 + name.charCodeAt(0) * 131 + take * 977 + 5);

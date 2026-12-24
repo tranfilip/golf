@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { clubById, isPutter } from "@/game/clubs";
-import { clamp, lerp, smoothstep, type Vec2 } from "@/game/geom";
+import { clamp, lerp, long, smoothstep, type Vec2 } from "@/game/geom";
 import { live, nowSeconds, powerNow } from "@/game/live";
 import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
 import { isFeat, scoreKey } from "@/game/rules";
@@ -89,7 +89,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const [x, y, z] = [lerp(r.bx, sim.x, k), lerp(r.by, sim.y, k), lerp(r.bz, sim.z, k)];
       const ground = terrain.topAt(x, y);
       const above = z - world.topAt(x, y);
-      const inside = Math.hypot(x - px, y - py) < CUP_RADIUS + 0.02;
+      const inside = long(x - px, y - py) < CUP_RADIUS + 0.02;
       live.ball = { x, y, z: ground + (inside ? above : Math.max(0, above)), ground };
       for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now);
       if (sim.landed && !r.landed) r.landed = now;
@@ -140,7 +140,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
     // --- camera -------------------------------------------------------------
     const putting = isPutter(clubById(game.club));
-    const toPin = Math.hypot(px - ball.x, py - ball.y);
+    const toPin = long(px - ball.x, py - ball.y);
     const reach = putting ? toPin : game.guide ? Math.max(game.guide.carry, Math.min(toPin, game.guide.carry * 1.15)) : game.range;
     const aim = aimPose(ball, live.heading, reach, size, live.lift, putting);
     const [gx, gy] = [golfer.x, golfer.y];
@@ -162,10 +162,10 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       want = tripPose(shot);
       // Speed of whoever is being followed. A cut in the film or a step to somebody else is no speed.
       const [fx, fy] = golfer.act === "ride" ? [cart.x, cart.y] : [gx, gy];
-      if (cut || Math.hypot(fx - r.gx, fy - r.gy) > 2) {
+      if (cut || long(fx - r.gx, fy - r.gy) > 2) {
         const [way, v] = golfer.act === "ride" ? [cart.yaw, cart.speed] : [golfer.face, golfer.act === "walk" ? golfer.speed : 0];
         [r.vx, r.vy] = [Math.cos(way) * v, Math.sin(way) * v];
-      } else if (dt > 0 && Math.hypot(fx - r.gx, fy - r.gy) < dt * 16) [r.vx, r.vy] = [(fx - r.gx) / dt, (fy - r.gy) / dt];
+      } else if (dt > 0 && long(fx - r.gx, fy - r.gy) < dt * 16) [r.vx, r.vy] = [(fx - r.gx) / dt, (fy - r.gy) / dt];
       [r.gx, r.gy] = [fx, fy];
       move = [r.vx, r.vy];
       stiff = golfer.act === "ride" ? 4.6 : 3;
@@ -175,7 +175,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       want = overviewPose(world, aspect);
     } else if (act === "flight" || act === "pause") {
       const s = live.sim ?? sim;
-      const v = s ? Math.hypot(s.vx, s.vy) : 0;
+      const v = s ? long(s.vx, s.vy) : 0;
       const done = act === "pause" && game.outcome === "holed" && !game.auto;
       if (game.auto && r.stay) want = r.stay;
       else if (atCup || done) {
@@ -232,7 +232,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     } else pivot = [ball.x, ball.y];
     if (pivot && cam.at) want = turned(want, pivot, cam.at.yaw);
     // Whoever skips a ride does not have to sit through the flight of the camera.
-    if ((act === "aim" || act === "tap") && r.act !== act && cam.at && Math.hypot(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
+    if ((act === "aim" || act === "tap") && r.act !== act && cam.at && long(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
     r.act = act;
 
     const p = live.still ? cam.cut(live.still) : cut ? cam.cut(want, move) : cam.to(want, stiff, swivel ?? stiff, dt, move, pivot);
@@ -240,9 +240,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const cx = p.x - Math.cos(p.yaw) * flat;
     const cy = p.y - Math.sin(p.yaw) * flat;
     const cz = Math.max(p.z + Math.sin(p.pitch) * p.dist, world.height(cx, cy) + 0.9);
-    live.camera = { x: cx, y: cy, z: cz };
+    [live.camera.x, live.camera.y, live.camera.z] = [cx, cy, cz];
     const onGolfer = shot !== null || act === "holed" || act === "done" || act === "tap" || act === "swing" || isAiming(act);
-    live.focus = onGolfer ? { x: gx, y: gy, z: gz + 0.9 } : { x: ball.x, y: ball.y, z: ball.z };
+    [live.focus.x, live.focus.y, live.focus.z] = onGolfer ? [gx, gy, gz + 0.9] : [ball.x, ball.y, ball.z];
     camera.position.set(cx, cz, -cy);
     camera.up.set(0, 1, 0);
     camera.lookAt(target.current.set(p.x, p.z, -p.y));
@@ -259,7 +259,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const showPin = isAiming(act) && toPin > 1.2;
     label(live.labels.pin, showPin, px, py, flagTop, camera, size);
     const l = live.landing;
-    const showLanding = act === "aim" && !putting && !game.overview && !!l && Math.hypot(l[0] - px, l[1] - py) > 12;
+    const showLanding = act === "aim" && !putting && !game.overview && !!l && long(l[0] - px, l[1] - py) > 12;
     if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size);
     else label(live.labels.landing, false, 0, 0, 0, camera, size);
 
@@ -278,7 +278,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       if (kind !== "ball") return { ...spot, yaw: cart.yaw + BESIDE, ...WALK, dist: (golfer.act === "climb" ? 6.1 : WALK.dist) * back };
       // On the way to the ball the camera already turns towards the hole and ends right in the pose for aiming.
       const end = trip!.end.golfer;
-      const left = Math.hypot(end.x - gx, end.y - gy);
+      const left = long(end.x - gx, end.y - gy);
       return between({ ...spot, yaw: live.heading, ...WALK, dist: WALK.dist * back }, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
     }
   }, -1);

@@ -5,15 +5,17 @@ import { clubById, clubChoice, isPutter, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { dist, type Vec2 } from "./geom";
 import { live, nowSeconds } from "./live";
+import type { Decor } from "./decor";
 import { BallSim, foresee, preview, type Preview } from "./physics";
+import { courseUrl, prepare, type Place } from "./prepare";
 import { advise, isFeat, isGimme, newRound, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
-import { buildTerrain, type Terrain } from "./terrain";
+import type { Terrain } from "./terrain";
 import { endTrip, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
-import { HoleWorld } from "./world";
+import type { HoleWorld } from "./world";
 
 /**
  * intro   camera flies over the hole while the cart pulls in
@@ -48,6 +50,9 @@ type Game = {
   course: CourseData | null;
   world: HoleWorld | null;
   terrain: Terrain | null;
+  /** Things on the hole and the shade they throw on the ground, for the eye only. */
+  decor: Decor | null;
+  banks: Uint8Array | null;
   round: Round | null;
   lie: SurfId;
   club: ClubId;
@@ -103,12 +108,15 @@ type Game = {
 
 let request = 0;
 
-type Built = { courseId: string; n: number; world: HoleWorld; terrain: Terrain };
-let ahead: Built | null = null;
-function build(course: CourseData, n: number): Built {
-  if (ahead?.courseId === course.id && ahead.n === n) return ahead;
-  const world = new HoleWorld(course, course.holes[n]);
-  return (ahead = { courseId: course.id, n, world, terrain: buildTerrain(world) });
+/** The hole that is being played or prepared. */
+let ahead: { courseId: string; n: number; place: Promise<Place> } | null = null;
+function ready(course: CourseData, n: number): Promise<Place> {
+  if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
+  const mine = { courseId: course.id, n, place: prepare(course, n) };
+  // Whoever tries again after a failure must not get the same failure.
+  mine.place.catch(() => ahead === mine && (ahead = null));
+  ahead = mine;
+  return mine.place;
 }
 
 export const useGame = create<Game>((set, get) => {
@@ -173,16 +181,13 @@ export const useGame = create<Game>((set, get) => {
   };
 
   /** `origin` is the place the cart comes from, null when the round begins. */
-  const loadHole = (round: Round, origin: Vec2 | null) => {
-    const { course } = get();
-    if (!course) return;
-    const { world, terrain } = build(course, round.scores.length);
+  const loadHole = ({ world, terrain, decor, banks }: Place, round: Round, origin: Vec2 | null) => {
     const { hole } = world;
     // Course data may have been regenerated since the round was saved.
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
     world.wind = roundWind(round);
-    set({ world, terrain, round, outcome: null, shot: null, auto: false });
+    set({ world, terrain, decor, banks, round, outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
     const { yaw, club } = get();
@@ -201,14 +206,16 @@ export const useGame = create<Game>((set, get) => {
 
   /** Swaps the holes behind a closed curtain. */
   const change = (round: Round, origin: Vec2 | null) => {
+    const { course } = get();
+    if (!course) return;
     const ticket = request;
     set({ curtain: true });
-    setTimeout(() => {
+    void Promise.all([ready(course, round.scores.length), new Promise((r) => setTimeout(r, CURTAIN))]).then(([place]) => {
       if (ticket !== request) return;
-      loadHole(round, origin);
+      loadHole(place, round, origin);
       // Two frames later the new hole has been drawn at least once.
       requestAnimationFrame(() => requestAnimationFrame(() => set({ curtain: false })));
-    }, CURTAIN);
+    }).catch(() => ticket === request && set({ curtain: false, error: true }));
   };
 
   return {
@@ -217,6 +224,8 @@ export const useGame = create<Game>((set, get) => {
     course: null,
     world: null,
     terrain: null,
+    decor: null,
+    banks: null,
     round: null,
     lie: Surf.Tee,
     club: "driver",
@@ -235,19 +244,21 @@ export const useGame = create<Game>((set, get) => {
 
     async open(courseId) {
       const ticket = ++request;
-      set({ phase: "loading", error: false, course: null, world: null, terrain: null, round: null, newBest: false, curtain: false });
+      set({ phase: "loading", error: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, newBest: false, curtain: false });
       try {
-        const res = await fetch(`/courses/${courseId}.json`);
+        const res = await fetch(courseUrl(courseId));
         if (!res.ok) throw new Error(String(res.status));
         const course = (await res.json()) as CourseData;
         if (ticket !== request) return;
         set({ course });
         const saved = loadRound(courseId, course.holes.length);
-        // Let the loading screen paint before the terrain is computed.
+        const round = saved ?? newRound(courseId);
+        // Let the loading screen paint first, the hole may have to be made right here.
         await new Promise((r) => setTimeout(r, 30));
         if (ticket !== request) return;
-        const round = saved ?? newRound(courseId);
-        loadHole(round, round.scores.length ? course.holes[round.scores.length - 1].pin : null);
+        const place = await ready(course, round.scores.length);
+        if (ticket !== request) return;
+        loadHole(place, round, round.scores.length ? course.holes[round.scores.length - 1].pin : null);
       } catch {
         if (ticket === request) set({ error: true });
       }
@@ -257,7 +268,7 @@ export const useGame = create<Game>((set, get) => {
       request++;
       ahead = null;
       live.sim = live.trip = live.pending = live.fate = null;
-      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, round: null, guide: null });
+      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, guide: null });
     },
 
     skip() {
@@ -419,7 +430,7 @@ export const useGame = create<Game>((set, get) => {
         // The next hole is prepared while the player reads the result.
         if (next < course.holes.length) {
           const ticket = request;
-          setTimeout(() => ticket === request && build(course, next), 700);
+          setTimeout(() => ticket === request && void ready(course, next), 700);
         }
         return;
       }

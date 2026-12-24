@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
 import { C } from "@/game/palette";
-import { blob, plate, slab, tube, type Part } from "./shapes";
+import { blob, chunk, plate, tube, type Part } from "./shapes";
 
 export const HEADS = ["driver", "wood", "iron", "wedge", "putter"] as const;
 export type Head = (typeof HEADS)[number];
@@ -14,7 +14,7 @@ export const headOf = (club: ClubId): Head =>
 
 /** Big and round behind a flat face, low at the back: `upper` gives the crown, otherwise the sole. */
 function bulb(upper: boolean): THREE.BufferGeometry {
-  const g = new THREE.SphereGeometry(1, 18, 6, 0, Math.PI * 2, upper ? 0 : Math.PI / 2, Math.PI / 2);
+  const g = new THREE.SphereGeometry(1, 26, 9, 0, Math.PI * 2, upper ? 0 : Math.PI / 2, Math.PI / 2);
   const p = g.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
@@ -29,12 +29,12 @@ function wood(s: number, crown: string, mark: string): Part[] {
   const h = s * 0.42;
   const z = s * 0.62;
   return [
-    { geo: bulb(true), color: crown, at: [-0.012, h, z], scale: [s, s * 0.56, s], soft: true },
-    { geo: bulb(false), color: C.ink, at: [-0.012, h, z], scale: [s * 1.004, h / 0.62, s * 1.004], soft: true },
-    { geo: slab(0.014, s * 0.74, s * 1.42, 0.014), color: C.metal, at: [-0.012 + s * 0.41, h * 1.06, z], turn: [0, 0, 0.17], smooth: true },
-    ...[-0.18, 0.06, 0.3].map((y): Part => ({ geo: slab(0.004, 0.004, s * 0.8, 0.001), color: C.metalDark, at: [-0.003 + s * (0.415 - y * 0.18), h + y * s, z], smooth: true })),
+    { geo: bulb(true), color: crown, at: [-0.012, h, z], scale: [s, s * 0.56, s] },
+    { geo: bulb(false), color: C.ink, at: [-0.012, h, z], scale: [s * 1.004, h / 0.62, s * 1.004] },
+    { geo: chunk(0.014, s * 0.74, s * 1.42, 0.014), color: C.metal, at: [-0.012 + s * 0.41, h * 1.06, z], turn: [0, 0, 0.17] },
+    ...[-0.18, 0.06, 0.3].map((y): Part => ({ geo: chunk(0.004, 0.004, s * 0.8, 0.001), color: C.metalDark, at: [-0.003 + s * (0.415 - y * 0.18), h + y * s, z] })),
     // Aiming mark on the crown.
-    { geo: slab(s * 0.24, 0.006, 0.008, 0.002), color: mark, at: [s * 0.02, h + s * 0.545, z], turn: [0, 0, -0.16], smooth: true },
+    { geo: chunk(s * 0.24, 0.006, 0.008, 0.002), color: mark, at: [s * 0.02, h + s * 0.545, z], turn: [0, 0, -0.16] },
   ];
 }
 
@@ -55,14 +55,14 @@ function iron(long: number, heel: number, toe: number, loft: number, sole: numbe
   /** The outline is drawn in x and y, the face has to look to +x and lean back by the loft. */
   const lay = (g: THREE.BufferGeometry, off: number) => g.rotateY(-Math.PI / 2).translate(off, 0, 0).rotateZ(loft);
   const grooves = [0.24, 0.38, 0.52, 0.66].map((k): Part => ({
-    geo: lay(slab(long * (0.66 - 0.42 * k), 0.0028, 0.003, 0.0008).translate(long * (0.47 + 0.24 * k), toe * k, 0), 0.0098), color: C.metalDark, smooth: true,
+    geo: lay(chunk(long * (0.66 - 0.42 * k), 0.0028, 0.003, 0.0008).translate(long * (0.47 + 0.24 * k), toe * k, 0), 0.0098), color: C.metalDark,
   }));
   return [
-    { geo: lay(plate(blade(long, heel, toe), 0.018, 0.005, 7), 0), color: C.metal, soft: true },
+    { geo: lay(plate(blade(long, heel, toe), 0.018, 0.006, 10, 3), 0), color: C.metal },
     ...grooves,
     // Muscle at the back and a sole that gets wider with the loft.
-    { geo: lay(slab(long * 0.62, toe * 0.36, 0.012, 0.005).translate(long * 0.48, toe * 0.36, 0), -0.012), color: back, smooth: true },
-    { geo: slab(sole, 0.012, long * 0.9, 0.006), color: C.metalDark, at: [-sole * 0.32, 0.004, long * 0.42], smooth: true },
+    { geo: lay(chunk(long * 0.62, toe * 0.36, 0.012, 0.005).translate(long * 0.48, toe * 0.36, 0), -0.012), color: back },
+    { geo: chunk(sole, 0.012, long * 0.9, 0.006), color: C.metalDark, at: [-sole * 0.32, 0.004, long * 0.42] },
   ];
 }
 
@@ -74,12 +74,12 @@ function putter(): Part[] {
   body.absarc(-0.012, 0, 0.062, Math.PI / 2, (3 * Math.PI) / 2, false);
   body.lineTo(0.022, -0.062);
   // The outline lies on the ground: its y becomes −z.
-  const flat = plate(body, 0.034, 0.006, 8).rotateX(-Math.PI / 2);
+  const flat = plate(body, 0.034, 0.008, 14, 3).rotateX(-Math.PI / 2);
   return [
-    { geo: flat, color: C.ink, at: [-0.004, 0.019, 0.026], soft: true },
-    { geo: slab(0.008, 0.03, 0.116, 0.004), color: C.metal, at: [0.017, 0.019, 0.026], smooth: true },
-    { geo: slab(0.056, 0.006, 0.01, 0.002), color: C.white, at: [-0.036, 0.0365, 0.026], smooth: true },
-    ...[-1, 1].map((s): Part => ({ geo: slab(0.05, 0.006, 0.006, 0.002), color: C.yellow, at: [-0.034, 0.0365, 0.026 + s * 0.03], smooth: true })),
+    { geo: flat, color: C.ink, at: [-0.004, 0.019, 0.026] },
+    { geo: chunk(0.008, 0.03, 0.116, 0.004), color: C.metal, at: [0.017, 0.019, 0.026] },
+    { geo: chunk(0.056, 0.006, 0.01, 0.002), color: C.white, at: [-0.036, 0.0365, 0.026] },
+    ...[-1, 1].map((s): Part => ({ geo: chunk(0.05, 0.006, 0.006, 0.002), color: C.yellow, at: [-0.034, 0.0365, 0.026 + s * 0.03] })),
   ];
 }
 
@@ -93,15 +93,15 @@ export const headParts: Record<Head, () => Part[]> = {
 
 /** Neck between the shaft and any head. It goes with the shaft, which comes at an angle. */
 export const hoselParts = (): Part[] => [
-  { geo: tube(0.0115, 0.0155, 0.09, 10), color: C.metal, at: [0, 0.04, 0], smooth: true },
-  { geo: tube(0.013, 0.0125, 0.022, 10), color: C.ink, at: [0, 0.094, 0], smooth: true },
+  { geo: tube(0.0115, 0.0155, 0.09, 14), color: C.metal, at: [0, 0.04, 0] },
+  { geo: tube(0.013, 0.0125, 0.022, 14), color: C.ink, at: [0, 0.094, 0] },
 ];
 
 /** Knitted cover over a wood, with a bobble. Stands on the end of the shaft like the head it hides. */
 export const coverParts = (color: string, trim: string): Part[] => [
-  { geo: blob(2), color, at: [0, 0.06, 0.02], scale: [0.07, 0.085, 0.08], smooth: true },
-  { geo: tube(0.036, 0.03, 0.12, 10), color, at: [0, -0.05, 0], smooth: true },
-  { geo: tube(0.039, 0.037, 0.022, 10), color: trim, at: [0, -0.03, 0], smooth: true },
-  { geo: tube(0.034, 0.032, 0.018, 10), color: trim, at: [0, -0.1, 0], smooth: true },
-  { geo: blob(1), color: trim, at: [0, 0.155, 0.02], scale: 0.032, smooth: true },
+  { geo: blob(3), color, at: [0, 0.06, 0.02], scale: [0.07, 0.085, 0.08] },
+  { geo: tube(0.036, 0.03, 0.12, 14), color, at: [0, -0.05, 0] },
+  { geo: tube(0.039, 0.037, 0.022, 14), color: trim, at: [0, -0.03, 0] },
+  { geo: tube(0.034, 0.032, 0.018, 14), color: trim, at: [0, -0.1, 0] },
+  { geo: blob(2), color: trim, at: [0, 0.155, 0.02], scale: 0.032 },
 ];

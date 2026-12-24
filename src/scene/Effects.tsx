@@ -7,7 +7,7 @@ import { live } from "@/game/live";
 import { C } from "@/game/palette";
 
 type Kind = "grass" | "sand" | "water" | "leaf" | "party";
-type Bit = { light: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number };
+type Bit = { light: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number; color: string };
 
 const POOL = 220;
 const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: number; life: number }> = {
@@ -19,19 +19,19 @@ const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: numb
 };
 
 const queue: { kind: Kind; x: number; y: number; z: number; n: number }[] = [];
-/** Throws a handful of flat-coloured chips into the air. */
+/** Throws a handful of soft crumbs into the air. */
 export const burst = (kind: Kind, x: number, y: number, z: number, n: number) => void queue.push({ kind, x, y, z, n });
 
 export function Effects() {
   const { mesh, bits } = useMemo(() => {
-    const mesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
+    const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
     mesh.frustumCulled = false;
-    const bits: Bit[] = Array.from({ length: POOL }, () => ({ light: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, full: 1, size: 0, spin: 0 }));
-    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < POOL; i++) {
-      mesh.setMatrixAt(i, hidden);
-      mesh.setColorAt(i, new THREE.Color("#fff"));
-    }
+    const bits: Bit[] = Array.from({ length: POOL }, () => ({ light: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, full: 1, size: 0, spin: 0, color: "" }));
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(POOL * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    // A ball is round whatever its triangles say.
+    mesh.geometry.setAttribute("normal", mesh.geometry.getAttribute("position").clone());
+    mesh.geometry.normalizeNormals();
     mesh.visible = false;
     return { mesh, bits };
   }, []);
@@ -52,7 +52,7 @@ export function Effects() {
       const q = queue.pop()!;
       const look = LOOK[q.kind];
       let left = q.n;
-      // Chips keep a sensible size on the screen both next to the golfer and far down the fairway.
+      // Crumbs keep a sensible size on the screen both next to the golfer and far down the fairway.
       const scale = q.kind === "party" ? 1 : Math.min(1.3, Math.max(0.3, Math.hypot(live.camera.x - q.x, live.camera.y - q.y, live.camera.z - q.z) / 26));
       for (let i = 0; i < POOL && left > 0; i++) {
         if (bits[i].life > 0) continue;
@@ -62,16 +62,15 @@ export function Effects() {
         bits[i] = {
           light: q.kind === "party",
           x: q.x, y: q.y, z: q.z + 0.1, vx: Math.cos(a) * r, vy: Math.sin(a) * r, vz: look.up * (0.45 + 0.55 * scale) * (0.5 + Math.random() * 0.7),
-          life: look.life, full: look.life, size: look.size * scale * (0.6 + Math.random() * 0.8), spin: Math.random() * 6,
+          life: look.life, full: look.life, size: look.size * scale * (0.6 + Math.random() * 0.8), spin: Math.random() * 6, color: look.colors[i % look.colors.length],
         };
-        mesh.setColorAt(i, color.set(look.colors[i % look.colors.length]));
       }
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    let any = false;
-    bits.forEach((b, i) => {
-      if (b.life <= 0) return;
-      any = true;
+    if (!mesh.visible && !bits.some((b) => b.life > 0)) return;
+    // Only those in the air are drawn, one after the other from the start of the list.
+    let n = 0;
+    for (const b of bits) {
+      if (b.life <= 0) continue;
       b.life -= dt;
       // Paper sails down slowly, everything else just falls.
       b.vz = b.light ? Math.max(b.vz - 9 * dt, -0.9 - (b.spin % 1) * 0.5) : b.vz - 13 * dt;
@@ -81,12 +80,15 @@ export function Effects() {
       const s = b.life > 0 ? b.size * Math.min(1, (b.life / b.full) * 2.2) : 0;
       o.position.set(b.x, b.z, -b.y);
       o.rotation.set(b.spin + b.life * 7, b.spin * 2 + b.life * 5, 0);
-      o.scale.setScalar(s);
+      // Paper and leaves are flat, crumbs and drops are round.
+      o.scale.set(s, b.light ? s * 0.25 : s, s);
       o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    });
-    mesh.visible = any;
-    if (any) mesh.instanceMatrix.needsUpdate = true;
+      mesh.setMatrixAt(n, o.matrix);
+      mesh.setColorAt(n++, color.set(b.color));
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
   });
   return <primitive object={mesh} />;
 }

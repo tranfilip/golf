@@ -1,6 +1,7 @@
 /** Shadows of things that move. They are pressed flat onto the ground, the big shadow map stays untouched. */
 import * as THREE from "three";
 import { C } from "@/game/palette";
+import type { Terrain } from "@/game/terrain";
 
 /** Direction towards the sun, shared with the light of the scene. */
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
@@ -18,19 +19,26 @@ export const shadowMaterial = () =>
 /**
  * Shadow of something that never moves, laid over the ground once and for all. Small things look as if they floated
  * without it, the shadow map of a whole hole is too coarse for them.
- * @param height of the ground under a place of the course
+ * @param ground where the shadow comes to lie: `heightAt` is quick and good enough to find the place, `floorAt` knows
+ *               paths and decks as well
  */
-export function laidShadow(objects: THREE.BufferGeometry, height: (x: number, y: number) => number, material: THREE.Material): THREE.Mesh {
+export function laidShadow(objects: THREE.BufferGeometry, ground: Pick<Terrain, "heightAt" | "floorAt">, material: THREE.Material): THREE.Mesh {
   const from = objects.getAttribute("position");
   const flat = new Float32Array(from.count * 3);
   for (let i = 0; i < from.count; i++) {
-    let [x, y, z] = [from.getX(i), from.getY(i), from.getZ(i)];
+    let x = from.getX(i);
+    let y = from.getY(i);
+    let z = from.getZ(i);
     // Along the ray of the sun until it meets the ground.
-    for (let k = 0; k < 4; k++) {
-      const over = (y - height(x, -z)) / SUN.y;
-      [x, y, z] = [x - SUN.x * over, y - SUN.y * over, z - SUN.z * over];
+    for (let k = 0; k < 3; k++) {
+      const over = (y - ground.heightAt(x, -z)) / SUN.y;
+      x -= SUN.x * over;
+      y -= SUN.y * over;
+      z -= SUN.z * over;
     }
-    flat.set([x, height(x, -z) + 0.03, z], i * 3);
+    flat[i * 3] = x;
+    flat[i * 3 + 1] = ground.floorAt(x, -z) + 0.03;
+    flat[i * 3 + 2] = z;
   }
   // The side in the light already covers all of it. Pressed flat, it faces upwards.
   const index: number[] = [];
