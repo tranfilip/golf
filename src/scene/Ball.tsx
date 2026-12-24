@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { smoothstep } from "@/game/geom";
+import { long, smoothstep } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
 import { C } from "@/game/palette";
 import { useGame } from "@/game/store";
@@ -33,10 +33,10 @@ export function Ball({ world }: { world: HoleWorld }) {
       props: brightMaterial(0.1),
       ball: geometry,
       ballMat: material,
-      disc: new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+      disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
       trail,
-      trailMat: new THREE.MeshBasicMaterial({ color: C.white, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }),
+      trailMat: new THREE.MeshBasicMaterial({ color: C.white, transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     };
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
@@ -59,11 +59,11 @@ export function Ball({ world }: { world: HoleWorld }) {
     const sim = phase === "flight" ? live.sim : null;
     const lie = world.surfaceAt(x, y);
     const teed = !sim && phase !== "pause" && onTee(world, x, y);
-    const calm = sim ? (sim.rolling && !sim.captured ? 1 - smoothstep((Math.hypot(sim.vx, sim.vy) - 0.15) / 0.9) : 0) : 1;
+    const calm = sim ? (sim.rolling && !sim.captured ? 1 - smoothstep((long(sim.vx, sim.vy) - 0.15) / 0.9) : 0) : 1;
     const key = `${world.course.id} ${world.hole.n}`;
     const soft = (rate: number) => (key === b.key ? 1 - Math.exp(-rate * Math.min(dt, 0.05)) : 1);
     if (key !== b.key) b.peg = null;
-    const inside = Math.hypot(x - world.hole.pin[0], y - world.hole.pin[1]) < 0.2;
+    const inside = long(x - world.hole.pin[0], y - world.hole.pin[1]) < 0.2;
     const goal = (v: number) => (teed || inside ? 0 : v * calm);
     b.up += ((teed ? teeHeight(club) : 0) - b.up) * soft(sim ? 5 : 12);
     b.sink += (goal(sinkOf(lie)) - b.sink) * soft(sim && !sim.rolling ? 40 : 7);
@@ -102,7 +102,7 @@ export function Ball({ world }: { world: HoleWorld }) {
       ball.current.position.set(x, z + r, -y);
       ball.current.scale.setScalar(r);
       const [dx, dy] = [x - last.current[0], y - last.current[1]];
-      const way = Math.hypot(dx, dy);
+      const way = long(dx, dy);
       if (way > 1e-4 && way < 3) {
         // Rolls the way it moves. Until it first touches the ground it spins backwards, a slice or a hook also sideways.
         const air = !!sim && !sim.rolling && !sim.landed;
@@ -121,8 +121,9 @@ export function Ball({ world }: { world: HoleWorld }) {
     // Trail: a flat ribbon that always faces the camera.
     const list = points.current;
     const flying = phase === "flight" && !!live.sim && !live.sim.rolling && !live.sim.captured;
-    if (flying) list.unshift(new THREE.Vector3(x, z + r, -y));
-    if (!flying || list.length > TRAIL) list.splice(Math.max(0, list.length - (flying ? list.length - TRAIL : 2)));
+    // The oldest point becomes the newest one.
+    if (flying) list.unshift((list.length > TRAIL ? list.pop()! : new THREE.Vector3()).set(x, z + r, -y));
+    else list.length = Math.max(0, list.length - 2);
     const mesh = trailMesh.current;
     if (!mesh) return;
     mesh.visible = list.length > 2;

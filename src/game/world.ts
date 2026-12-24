@@ -5,10 +5,7 @@
  * Frame: x east, y north, z up, all in metres.
  */
 import type { Area, CourseData, CourseLine, HoleData, TreeKind } from "./course/types.ts";
-import {
-  boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, noise2, resample, ringBox,
-  ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2,
-} from "./geom.ts";
+import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import { jetties, type Pier } from "./jetty.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
@@ -51,7 +48,18 @@ const BUSH_LANE = 14;
 /** One lone tree or thicket per square of this size at most. */
 const LONE_STEP = 17;
 const CART_PATH = 2.3;
-const TURF: Area["k"][] = ["fairway", "green", "bunker", "tee"];
+
+/** What takes long to work out about a hole. It can be prepared elsewhere and handed to the constructor. */
+export type WorldData = {
+  heights: Float32Array;
+  surf: Uint8Array;
+  paths: Stream[];
+  /** Five numbers for each tree: place, kind, size and height of the ground. */
+  trees: Float64Array;
+  bridges: Bridge[];
+  piers: Pier[];
+  parking: { tee: Vec2; green: Vec2 };
+};
 
 export class HoleWorld {
   readonly box: Box;
@@ -84,7 +92,7 @@ export class HoleWorld {
   readonly course: CourseData;
   readonly hole: HoleData;
 
-  constructor(course: CourseData, hole: HoleData) {
+  constructor(course: CourseData, hole: HoleData, ready?: WorldData) {
     this.course = course;
     this.hole = hole;
     const line = ringBox(hole.line.flat());
@@ -103,37 +111,52 @@ export class HoleWorld {
     const cut = (k: (l: CourseLine) => boolean) =>
       course.lines.filter(k).map((l) => ({ line: l, box: ringBox(l.p) })).filter((s) => boxesTouch(s.box, this.view));
     this.streams = cut((l) => l.k === "stream");
-    this.paths = this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
+    this.paths = ready?.paths ?? this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
     this.green = this.shapes.find((s) => s.area.k === "green" && inArea(hole.pin[0], hole.pin[1], s.area.r))!;
     if (!this.green) throw new Error(`Hole ${hole.n} has no green under the pin`);
 
     this.w = this.box[2] - this.box[0] + 1;
     this.h = this.box[3] - this.box[1] + 1;
-    this.heights = new Float32Array(this.w * this.h);
-    this.surf = new Uint8Array(this.w * this.h);
-    for (let j = 0, i = 0; j < this.h; j++)
-      for (let k = 0; k < this.w; k++, i++) {
-        const x = this.box[0] + k;
-        const y = this.box[1] + j;
-        this.heights[i] = this.exactHeight(x, y);
-        this.surf[i] = this.exactSurface(x, y);
-      }
-
     this.house = clubhouseOf(course);
     this.trees = [];
-    const t = course.trees;
-    for (let i = 0; i < t.length; i += 4) this.plant(t[i], t[i + 1], t[i + 2] as TreeKind, t[i + 3]);
-    this.fillWithTrees();
-    this.parking = this.layCartPath();
-    this.findBridges();
-    this.addFootbridges();
-    this.piers = jetties(this);
+    if (ready) {
+      this.heights = ready.heights;
+      this.surf = ready.surf;
+      const t = ready.trees;
+      for (let i = 0; i < t.length; i += 5) this.plant(t[i], t[i + 1], t[i + 2] as TreeKind, t[i + 3], t[i + 4]);
+      this.parking = ready.parking;
+      this.bridges.push(...ready.bridges);
+      this.piers = ready.piers;
+    } else {
+      this.heights = new Float32Array(this.w * this.h);
+      this.surf = new Uint8Array(this.w * this.h);
+      for (let j = 0, i = 0; j < this.h; j++)
+        for (let k = 0; k < this.w; k++, i++) {
+          const x = this.box[0] + k;
+          const y = this.box[1] + j;
+          this.heights[i] = this.exactHeight(x, y);
+          this.surf[i] = this.exactSurface(x, y);
+        }
+      const t = course.trees;
+      for (let i = 0; i < t.length; i += 4) this.plant(t[i], t[i + 1], t[i + 2] as TreeKind, t[i + 3]);
+      this.fillWithTrees();
+      this.parking = this.layCartPath();
+      this.findBridges();
+      this.addFootbridges();
+      this.piers = jetties(this);
+    }
     // From here on whatever comes down on a deck stays on it.
     for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false });
     for (const p of this.piers) {
       const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
       this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true });
     }
+  }
+
+  /** Everything the constructor needs to put the same hole together again in no time. */
+  pack(): WorldData {
+    const { heights, surf, paths, bridges, piers, parking } = this;
+    return { heights, surf, paths, trees: Float64Array.from(this.trees.flatMap((t) => [t.x, t.y, t.kind, t.s, t.z])), bridges, piers, parking };
   }
 
   /** Footpaths of the map now and then run straight across a green or a tee. There they end at its edge. */
@@ -165,10 +188,10 @@ export class HoleWorld {
 
   // ---- things the map does not have ----------------------------------------
 
-  private plant(x: number, y: number, kind: TreeKind, s: number): void {
+  private plant(x: number, y: number, kind: TreeKind, s: number, z?: number): void {
     if (x < this.view[0] || x > this.view[2] || y < this.view[1] || y > this.view[3]) return;
-    if (this.house && Math.hypot(x - this.house.x, y - this.house.y) < 17) return;
-    const tree: Tree = { x, y, z: this.height(x, y), kind, s };
+    if (this.house && long(x - this.house.x, y - this.house.y) < 17) return;
+    const tree: Tree = { x, y, z: z ?? this.height(x, y), kind, s };
     this.trees.push(tree);
     if (!this.inside(x, y)) return;
     const key = this.tileKey(x, y);
@@ -241,7 +264,7 @@ export class HoleWorld {
     if (this.decks.some((d) => Math.abs((x - d.x) * d.cos + (y - d.y) * d.sin) < d.half + 5 && Math.abs(-(x - d.x) * d.sin + (y - d.y) * d.cos) < d.side + 1.6)) return false;
     return (
       this.waterDistance(x, y) > 1.8 && this.distanceTo("green", x, y) > 3.4 && this.distanceTo("bunker", x, y) > 1.6 &&
-      !this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2))
+      !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2))
     );
   }
 
@@ -276,7 +299,7 @@ export class HoleWorld {
     if (k === Surf.Water) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
     if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
     if (this.distanceTo("green", x, y) < 3 || this.waterDistance(x, y) < 1.2) return BLOCKED * 0.4;
-    if (this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 2.4)) return 40;
+    if (this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 2.4)) return 40;
     return k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1;
   }
 
@@ -337,7 +360,7 @@ export class HoleWorld {
           for (let j = 2; j < q.length; j += 2) {
             const hit = crossing(p[i - 2], p[i - 1], p[i], p[i + 1], q[j - 2], q[j - 1], q[j], q[j + 1]);
             if (!hit || this.lineDistance(hit[0], hit[1]) > 160 || this.waterAreaDistance(hit[0], hit[1]) < 1) continue;
-            if (this.bridges.some((b) => Math.hypot(b.x - hit[0], b.y - hit[1]) < 3)) continue;
+            if (this.bridges.some((b) => long(b.x - hit[0], b.y - hit[1]) < 3)) continue;
             const slant = Math.max(0.5, hit[2]);
             this.bridges.push({
               x: hit[0], y: hit[1], z: this.height(hit[0], hit[1]) + 0.05, yaw: Math.atan2(p[i + 1] - p[i - 1], p[i] - p[i - 2]),
@@ -374,13 +397,13 @@ export class HoleWorld {
         const [x, y] = way[i];
         const off = this.lineDistance(x, y);
         if (!this.inside(x, y) || off < 9 || off > 45 || this.waterAreaDistance(x, y) < 6) continue;
-        if (this.bridges.some((b) => Math.hypot(b.x - x, b.y - y) < 52)) continue;
+        if (this.bridges.some((b) => long(b.x - x, b.y - y) < 52)) continue;
         const flow = Math.atan2(way[i + 2][1] - way[i - 2][1], way[i + 2][0] - way[i - 2][0]);
         const len = s.line.w + 2.8;
         const banks = [-1, 1].flatMap((k) => [len / 2 + 0.6, len / 2 + 3].map((d): Vec2 => [x - Math.sin(flow) * d * k, y + Math.cos(flow) * d * k]));
         const firm = banks.every(([u, v]) => {
           const k = this.surfaceAt(u, v);
-          return this.inside(u, v) && (k === Surf.Rough || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => Math.hypot(t.x - u, t.y - v) < 2);
+          return this.inside(u, v) && (k === Surf.Rough || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => long(t.x - u, t.y - v) < 2);
         });
         if (firm) this.bridges.push({ x, y, z: this.height(x, y) + 0.05, yaw: flow + Math.PI / 2, len, w: CART_PATH, road: false, flat: true });
       }
@@ -442,25 +465,25 @@ export class HoleWorld {
         done += dist(way[corner - 1], way[corner]);
         out.push(way[corner++]);
       }
-      const b = this.bridges.find((q) => Math.hypot(q.x - x, q.y - y) < q.len / 2 + 1.7);
+      const b = this.bridges.find((q) => long(q.x - x, q.y - y) < q.len / 2 + 1.7);
       if (!b || this.deckAt(x, y) === null) {
         i++;
         continue;
       }
       let end = i;
-      while (end < line.length && Math.hypot(line[end][0] - b.x, line[end][1] - b.y) < b.len / 2 + 1.7) end++;
+      while (end < line.length && long(line[end][0] - b.x, line[end][1] - b.y) < b.len / 2 + 1.7) end++;
       const last = line[Math.min(end, line.length - 1)];
       const along = (p: Vec2) => (p[0] - b.x) * Math.cos(b.yaw) + (p[1] - b.y) * Math.sin(b.yaw);
       // A way that only touches the end of the deck and turns away does not cross.
       let start = i;
-      while (start > 0 && Math.hypot(line[start - 1][0] - b.x, line[start - 1][1] - b.y) < b.len / 2 + 1.7) start--;
+      while (start > 0 && long(line[start - 1][0] - b.x, line[start - 1][1] - b.y) < b.len / 2 + 1.7) start--;
       if (end < line.length && along(line[start]) * along(last) > 0) {
         i = end + 1;
         continue;
       }
       const go = Math.sign(along(last) - along([x, y])) || 1;
       const reach = (b.len / 2 + 1.7) * go;
-      while (out.length > 1 && Math.hypot(out[out.length - 1][0] - b.x, out[out.length - 1][1] - b.y) < b.len / 2 + 2.2) out.pop();
+      while (out.length > 1 && long(out[out.length - 1][0] - b.x, out[out.length - 1][1] - b.y) < b.len / 2 + 2.2) out.pop();
       if (end < line.length) out.push([b.x - Math.cos(b.yaw) * reach, b.y - Math.sin(b.yaw) * reach], [b.x + Math.cos(b.yaw) * reach, b.y + Math.sin(b.yaw) * reach]);
       else if (start > 0) {
         // The goal is right behind the bridge, or on it.
@@ -505,7 +528,7 @@ export class HoleWorld {
       const k = this.surfaceAt(x, y);
       if (this.waterDistance(x, y) < 0.7) return this.waterAreaDistance(x, y) < 0 ? BLOCKED * 5 : BLOCKED * 1.5;
       if (k === Surf.Bunker) return 5;
-      return this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 1.1) ? 40 : 1;
+      return this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 1.1) ? 40 : 1;
     });
     return soften(this.straightOver(this.stroll.find(from, to)), 2);
   }
@@ -590,7 +613,7 @@ export class HoleWorld {
 
   /** Playable spot next to the water, on the way back towards where the ball came from. */
   dropPoint(entry: Vec2, from: Vec2): Vec2 {
-    const d = Math.hypot(from[0] - entry[0], from[1] - entry[1]);
+    const d = long(from[0] - entry[0], from[1] - entry[1]);
     if (d < 1) return from;
     const u: Vec2 = [(from[0] - entry[0]) / d, (from[1] - entry[1]) / d];
     for (let s = 1.5; s < d; s += 1) {
@@ -599,7 +622,7 @@ export class HoleWorld {
         const y = entry[1] + u[1] * s + u[0] * side;
         const k = this.surfaceAt(x, y);
         if (k === Surf.Water || k === Surf.Bunker || k === Surf.Wetland || this.isOut(x, y)) continue;
-        if (this.waterDistance(x, y) > 1.6 && !this.treesNear(x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 3.2)) return [x, y];
+        if (this.waterDistance(x, y) > 1.6 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 3.2)) return [x, y];
       }
     }
     return from;
@@ -692,15 +715,6 @@ export class HoleWorld {
     let d = FAR;
     for (const p of this.tile(x, y).shapes) if (p.s.area.k === kind) d = Math.min(d, this.signed(p, x, y, REACH));
     return d;
-  }
-
-  /** Signed distances to the nearest fairway, green, bunker and tee, for the map the ground is painted from. */
-  turfDistances(x: number, y: number, out: number[]): void {
-    out.fill(FAR);
-    for (const p of this.tile(x, y).shapes) {
-      const k = TURF.indexOf(p.s.area.k);
-      if (k >= 0) out[k] = Math.min(out[k], this.signed(p, x, y, 15));
-    }
   }
 
   exactSurface(x: number, y: number): SurfId {
@@ -821,7 +835,7 @@ function crossing(ax: number, ay: number, bx: number, by: number, cx: number, cy
   const t = ((cx - ax) * vy - (cy - ay) * vx) / det;
   const k = ((cx - ax) * uy - (cy - ay) * ux) / det;
   if (t < 0 || t > 1 || k < 0 || k > 1) return null;
-  return [ax + ux * t, ay + uy * t, Math.abs(det) / (Math.hypot(ux, uy) * Math.hypot(vx, vy))];
+  return [ax + ux * t, ay + uy * t, Math.abs(det) / (long(ux, uy) * long(vx, vy))];
 }
 
 const easeOut = (t: number) => {

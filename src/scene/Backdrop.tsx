@@ -9,9 +9,8 @@ import { live, nowSeconds } from "@/game/live";
 import { BALL_RADIUS } from "@/game/physics";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
-import { buildTerrain, type Terrain } from "@/game/terrain";
+import { courseUrl, prepare, type Place } from "@/game/prepare";
 import { stance, type CartState, type GolferState } from "@/game/trip";
-import { HoleWorld } from "@/game/world";
 import { Cart } from "./Cart";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { Scenery, Stage } from "./GameCanvas";
@@ -30,14 +29,15 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Obje
 const BEAT = { back: 3.4, top: 4.35, watch: 5.7, cheer: 8, end: 9.6 };
 const POWER = 0.92;
 
-function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain; onReady(): void }) {
+function Scene({ onReady, ...place }: Place & { onReady(): void }) {
+  const { world, terrain } = place;
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const room = useRef<Room | null>(null);
   useEffect(() => {
-    const place = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
-    const top = place(".home-front")?.top ?? 0;
-    const head = (place(".home-head")?.bottom ?? top) - top;
+    const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+    const top = box(".home-front")?.top ?? 0;
+    const head = (box(".home-head")?.bottom ?? top) - top;
     const wide = size.width > size.height * 1.1;
     const free = findRoom(".courses", size, head, wide ? 0.3 : size.height > 700 ? 0.19 : 0.13, top);
     // On a phone held upright the trees must stay below the text, so the golfer stands right above the cards.
@@ -123,7 +123,7 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
 
   return (
     <>
-      <Scenery world={world} terrain={terrain} />
+      <Scenery {...place} />
       <Golfer state={kit.golfer} cart={kit.cart} floor={terrain.floorAt} />
       <Cart state={kit.cart} floor={terrain.floorAt} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
@@ -134,16 +134,16 @@ function Scene({ world, terrain, onReady }: { world: HoleWorld; terrain: Terrain
 
 /** The living picture behind the home page. Until it is ready, the page shows a still of the same place. */
 export function Backdrop({ paused, onReady }: { paused: boolean; onReady(): void }) {
-  const [place, setPlace] = useState<{ world: HoleWorld; terrain: Terrain } | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
   useEffect(() => {
     let gone = false;
     void (async () => {
-      const res = await fetch(`/courses/${PLACE.course}.json`);
+      const res = await fetch(courseUrl(PLACE.course));
       if (!res.ok) return;
       const course = (await res.json()) as CourseData;
       if (gone) return;
-      const world = new HoleWorld(course, course.holes[PLACE.hole - 1]);
-      setPlace({ world, terrain: buildTerrain(world) });
+      const made = await prepare(course, PLACE.hole - 1);
+      if (!gone) setPlace(made);
     })().catch(() => {});
     return () => void (gone = true);
   }, []);

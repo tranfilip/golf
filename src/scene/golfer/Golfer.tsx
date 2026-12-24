@@ -3,7 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { clamp, smoothstep } from "@/game/geom";
+import { clamp, long, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
@@ -65,7 +65,7 @@ export function Golfer({ state, cart, floor }: { state: GolferState; cart: CartS
     const key = `${g.act}${g.act === "address" ? `${g.club}${g.back > 0}` : ""}`;
     if (!rig.poses) rig.poses = { now: copy(goal), from: copy(goal), shown: copy(goal) };
     const { now: pose, from, shown } = rig.poses;
-    const moved = !(Math.hypot(g.x - rig.x, g.y - rig.y) < 2);
+    const moved = !(long(g.x - rig.x, g.y - rig.y) < 2);
     if (key !== rig.key) {
       combine(from, pose, goal, (a, b) => (moved ? 0 : a - b));
       rig.since = now;
@@ -128,7 +128,7 @@ function settle(p: Pose, under: (left: number, front: number) => number): void {
     const base = clamp(under(tip[0], tip[2]), -0.4, 0.4);
     if (p.rest[0] > 0.9) {
       const h = clamp(p.grip[1] - base - 0.004, 0, len * 0.999);
-      const flat = Math.hypot(p.dir[0], p.dir[2]) || 1;
+      const flat = long(p.dir[0], p.dir[2]) || 1;
       const out = Math.sqrt(len * len - h * h);
       [p.dir[0], p.dir[1], p.dir[2]] = [((p.dir[0] / flat) * out) / len * size, (-h / len) * size, ((p.dir[2] / flat) * out) / len * size];
       continue;

@@ -4,7 +4,8 @@ import { clubById, type ClubId, type ClubKind } from "./clubs";
 import { clamp } from "./geom";
 import { RECORDINGS } from "./recordings";
 import { Surf, type SurfId } from "./surface";
-import { synth, type SoundName } from "./synth";
+import { SOUNDS, synth, type SoundName } from "./synth";
+import type { Bake, Baked } from "./synth.worker";
 
 const TAKES = 3;
 const BIRDS = 0.09;
@@ -65,17 +66,37 @@ async function load(a: AudioContext): Promise<void> {
     }),
   );
   if (wanted) start();
+  bake(a);
+}
+
+/** Has everything that is not a file computed ahead by a worker. What it has not sent yet is made when it is needed. */
+function bake(a: AudioContext): void {
+  const list = SOUNDS.filter((name) => !files.has(name)).flatMap((name) => Array.from({ length: name === "motor" ? 1 : TAKES }, (_, n): [SoundName, number] => [name, n]));
+  try {
+    const worker = new Worker(new URL("./synth.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data: { name, take, data } }: MessageEvent<Baked>) => {
+      if (!made.has(name + take)) made.set(name + take, buffer(a, data));
+    };
+    worker.onerror = () => worker.terminate();
+    worker.postMessage({ rate: a.sampleRate, list } satisfies Bake);
+  } catch {
+    // Without workers each sound is computed the first time it is heard.
+  }
+}
+
+function buffer(a: AudioContext, data: Float32Array<ArrayBuffer>): AudioBuffer {
+  const b = a.createBuffer(1, data.length, a.sampleRate);
+  b.copyToChannel(data, 0);
+  return b;
 }
 
 function take(a: AudioContext, name: SoundName, n: number): AudioBuffer {
   const real = files.get(name);
   if (real) return real[n % real.length];
-  const key = `${name}${n}`;
+  const key = name + n;
   let b = made.get(key);
   if (!b) {
-    const data = synth(name, a.sampleRate, n);
-    b = a.createBuffer(1, data.length, a.sampleRate);
-    b.copyToChannel(data, 0);
+    b = buffer(a, synth(name, a.sampleRate, n));
     made.set(key, b);
   }
   return b;

@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { C } from "@/game/palette";
 import { coverParts, headParts, hoselParts, type Head } from "./clubheads";
-import { blob, build, chunk, pillow, pipe, plate, slab, tube, turned, type Part, type XYZ } from "./shapes";
+import { blob, build, chunk, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
 
 const HALF = Math.PI / 2;
 /** Outer radius of a tyre and the places of the wheels: forwards, to the right. */
@@ -59,26 +59,26 @@ function tail(): THREE.Shape {
 /** Bag with pockets, straps and clubs, bottom at the origin, a little inclined towards the cart. */
 export function bagParts(): Part[] {
   const parts: Part[] = [
-    { geo: turned([[0, 0], [0.135, 0], [0.15, 0.03], [0.15, 0.1], [0.142, 0.14], [0.148, 0.5], [0.158, 0.86]], 10), color: C.red },
-    { geo: turned([[0.15, 0], [0.158, 0.02], [0.158, 0.09], [0.15, 0.11]], 10), color: C.ink },
-    { geo: turned([[0.156, 0.8], [0.172, 0.82], [0.174, 0.89], [0.16, 0.905], [0.142, 0.9], [0.14, 0.86], [0, 0.86]], 10), color: C.white },
+    { geo: turned([[0, 0], [0.135, 0], [0.15, 0.03], [0.15, 0.1], [0.142, 0.14], [0.148, 0.5], [0.158, 0.86]], 20), color: C.red },
+    { geo: turned([[0.15, 0], [0.158, 0.02], [0.158, 0.09], [0.15, 0.11]], 20), color: C.ink },
+    { geo: turned([[0.156, 0.8], [0.172, 0.82], [0.174, 0.89], [0.16, 0.905], [0.142, 0.9], [0.14, 0.86], [0, 0.86]], 20), color: C.white },
     // Dividers of the collar.
     { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, 0.03] },
     { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, -0.055] },
     // Pockets with zips.
-    { geo: pillow(0.13, 0.34, 0.22, 0.4, 0.45, 9, 5), color: C.red, at: [-0.155, 0.3, 0] },
-    { geo: pipe([[-0.217, 0.38, -0.085], [-0.222, 0.4, 0], [-0.217, 0.38, 0.085]], 0.006, 6, 5), color: C.white },
-    { geo: pillow(0.09, 0.2, 0.18, 0.4, 0.45, 8, 4), color: "#c43a22", at: [-0.155, 0.6, 0] },
-    { geo: pillow(0.2, 0.36, 0.09, 0.4, 0.45, 8, 4), color: "#c43a22", at: [-0.02, 0.4, -0.15] },
-    { geo: pipe([[0.0, 0.78, 0.165], [-0.02, 0.62, 0.235], [-0.02, 0.4, 0.235], [0.0, 0.26, 0.15]], 0.014, 10, 6), color: C.ink },
-    { geo: turned([[0.1505, 0.47], [0.156, 0.475], [0.156, 0.5], [0.151, 0.505]], 10), color: C.yellow },
+    { geo: pillow(0.13, 0.34, 0.22, 0.58, 0.59, 16, 8), color: C.red, at: [-0.155, 0.3, 0] },
+    { geo: pipe([[-0.217, 0.38, -0.085], [-0.222, 0.4, 0], [-0.217, 0.38, 0.085]], 0.006, 8, 9), color: C.white },
+    { geo: pillow(0.09, 0.2, 0.18, 0.58, 0.59, 16, 8), color: "#c43a22", at: [-0.155, 0.6, 0] },
+    { geo: pillow(0.2, 0.36, 0.09, 0.58, 0.59, 16, 8), color: "#c43a22", at: [-0.02, 0.4, -0.15] },
+    { geo: pipe([[0.0, 0.78, 0.165], [-0.02, 0.62, 0.235], [-0.02, 0.4, 0.235], [0.0, 0.26, 0.15]], 0.014, 14, 9), color: C.ink },
+    { geo: turned([[0.1505, 0.47], [0.156, 0.475], [0.156, 0.5], [0.151, 0.505]], 20), color: C.yellow },
   ];
   /** Heads stand up, so everything is turned upside down. */
   const club = (head: Head | "cover", x: number, z: number, h: number, turn: number, color: string = C.teal, trim: string = C.white) => {
     const lean: XYZ = [z * 0.5, turn, -x * 0.5];
     const top: XYZ = [x * (1 + h * 0.5), 0.88 + h, z * (1 + h * 0.5)];
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...top), new THREE.Quaternion().setFromEuler(new THREE.Euler(...lean)), new THREE.Vector3(1.12, 1.12, 1.12));
-    parts.push({ geo: tube(0.0085, 0.0085, h + 0.06, 6), color: C.metal, at: [x * (1 + h * 0.25), 0.86 + h / 2, z * (1 + h * 0.25)], turn: [lean[0], 0, lean[2]] });
+    parts.push({ geo: tube(0.0085, 0.0085, h + 0.06, 8), color: C.metal, at: [x * (1 + h * 0.25), 0.86 + h / 2, z * (1 + h * 0.25)], turn: [lean[0], 0, lean[2]] });
     const pieces = head === "cover" ? coverParts(color, trim) : [...headParts[head](), ...hoselParts()];
     for (const p of pieces) {
       const own = new THREE.Matrix4().compose(
@@ -109,36 +109,36 @@ export function cartBody(): THREE.BufferGeometry {
     { geo: chunk(0.7, 0.36, 0.62, 0.05), color: C.ink, at: [-0.78, 0.46, 0] },
     { geo: chunk(0.62, 0.08, 1.04, 0.02), color: "#2b4a43", at: [0.18, 0.42, 0] },
     ...[-0.02, 0.08, 0.18, 0.28].map((x): Part => ({ geo: chunk(0.03, 0.016, 0.9, 0.006), color: C.ink, at: [x, 0.463, 0] })),
-    { geo: plate(cowl(), 1.16, 0.05, 4, 1), color: C.white },
-    { geo: plate(tail(), 1.16, 0.05, 4, 1), color: C.white },
+    { geo: plate(cowl(), 1.18, 0.1, 10, 4), color: C.white },
+    { geo: plate(tail(), 1.18, 0.075, 10, 4), color: C.white },
     // Dashboard with shelves and a column for the helm.
-    { geo: pillow(0.2, 0.17, 1.02, 0.25, 0.45, 11, 4), color: C.ink, at: [0.42, 0.9, 0] },
+    { geo: pillow(0.2, 0.17, 1.02, 0.36, 0.59, 28, 12), color: C.ink, at: [0.42, 0.9, 0] },
     { geo: chunk(0.05, 0.1, 0.3, 0.02), color: "#2b4a43", at: [0.325, 0.89, 0.24] },
-    { geo: tube(0.022, 0.028, 0.42, 9), color: C.ink, at: [0.25, 0.955, -0.27], turn: [0, 0, HALF - 0.64] },
+    { geo: tube(0.022, 0.028, 0.42, 14), color: C.ink, at: [0.25, 0.955, -0.27], turn: [0, 0, HALF - 0.64] },
     { geo: chunk(0.05, 0.03, 0.1, 0.012), color: C.metal, at: [0.23, 0.468, -0.2], turn: [0, 0, 0.45] },
     { geo: chunk(0.05, 0.03, 0.07, 0.012), color: C.metalDark, at: [0.23, 0.468, -0.36], turn: [0, 0, 0.45] },
     // Bumpers.
-    { geo: pillow(0.12, 0.13, 1.12, 0.3, 0.6, 10, 4), color: C.ink, at: [1.36, 0.4, 0] },
-    { geo: pillow(0.12, 0.13, 1.12, 0.3, 0.6, 10, 4), color: C.ink, at: [-1.46, 0.41, 0] },
+    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, at: [1.36, 0.4, 0] },
+    { geo: pillow(0.12, 0.13, 1.12, 0.43, 0.78, 28, 12), color: C.ink, at: [-1.46, 0.41, 0] },
     { geo: chunk(0.02, 0.09, 0.26, 0.01), color: C.yellow, at: [-1.525, 0.42, 0.3] },
     // Bench: two cushions, two backs and a rail behind them.
     ...both((s) => [
-      { geo: pillow(0.54, 0.17, 0.53, 0.3, 0.55, 11, 5), color: SEAT, at: [-0.33, 0.745, s * 0.268], turn: [0, 0, 0.05] },
-      { geo: pillow(0.15, 0.42, 0.53, 0.32, 0.5, 11, 5), color: SEAT, at: [-0.635, 1.06, s * 0.268], turn: [0, 0, 0.17] },
+      { geo: pillow(0.54, 0.17, 0.53, 0.43, 0.72, 28, 12), color: SEAT, at: [-0.33, 0.745, s * 0.268], turn: [0, 0, 0.05] },
+      { geo: pillow(0.15, 0.42, 0.53, 0.46, 0.65, 28, 12), color: SEAT, at: [-0.635, 1.06, s * 0.268], turn: [0, 0, 0.17] },
       { geo: chunk(0.012, 0.05, 0.3, 0.005), color: SEAT_DARK, at: [-0.555, 1.13, s * 0.268], turn: [0, 0, 0.17] },
       // Arm rest.
-      { geo: pipe([[-0.6, 0.76, s * 0.56], [-0.6, 0.98, s * 0.575], [-0.5, 1.02, s * 0.575], [-0.24, 1.0, s * 0.575], [-0.17, 0.9, s * 0.57], [-0.19, 0.7, s * 0.56]], 0.017, 16, 7), color: C.ink },
+      { geo: pipe([[-0.6, 0.76, s * 0.56], [-0.6, 0.98, s * 0.575], [-0.5, 1.02, s * 0.575], [-0.24, 1.0, s * 0.575], [-0.17, 0.9, s * 0.57], [-0.19, 0.7, s * 0.56]], 0.017, 22, 9), color: C.ink },
     ]),
     { geo: chunk(0.05, 0.44, 1.02, 0.02), color: C.ink, at: [-0.72, 1.03, 0], turn: [0, 0, 0.17] },
     // Roof with a raised middle and a gutter around it.
-    { geo: pillow(2.06, 0.17, 1.36, 0.22, 0.6, 18, 5), color: C.yellow, at: [-0.16, 2.17, 0] },
-    { geo: pillow(1.72, 0.13, 1.02, 0.22, 0.6, 15, 4), color: C.white, at: [-0.16, 2.215, 0] },
+    { geo: pillow(2.06, 0.17, 1.36, 0.32, 0.78, 28, 12), color: C.yellow, at: [-0.16, 2.17, 0] },
+    { geo: pillow(1.72, 0.13, 1.02, 0.32, 0.78, 28, 12), color: C.white, at: [-0.16, 2.215, 0] },
     // Bag, its rack and a box for drinks.
     { geo: chunk(0.36, 0.03, 0.96, 0.012), color: C.ink, at: [-1.25, 0.566, 0] },
-    { geo: pipe([[-0.9, 1.0, -0.5], [-1.03, 1.03, -0.42], [-1.05, 1.03, 0], [-1.03, 1.03, 0.42], [-0.9, 1.0, 0.5]], 0.016, 14, 6), color: C.ink },
+    { geo: pipe([[-0.9, 1.0, -0.5], [-1.03, 1.03, -0.42], [-1.05, 1.03, 0], [-1.03, 1.03, 0.42], [-0.9, 1.0, 0.5]], 0.016, 19, 9), color: C.ink },
     { geo: chunk(0.28, 0.24, 0.36, 0.04), color: C.teal, at: [-1.24, 0.7, 0.26] },
     { geo: chunk(0.3, 0.07, 0.38, 0.03), color: C.white, at: [-1.24, 0.85, 0.26] },
-    { geo: pipe([[-1.24, 0.87, 0.12], [-1.24, 0.95, 0.16], [-1.24, 0.95, 0.36], [-1.24, 0.87, 0.4]], 0.011, 10, 6), color: C.ink },
+    { geo: pipe([[-1.24, 0.87, 0.12], [-1.24, 0.95, 0.16], [-1.24, 0.95, 0.36], [-1.24, 0.87, 0.4]], 0.011, 14, 9), color: C.ink },
   ];
   parts.push(
     ...both((s) => [
@@ -146,22 +146,22 @@ export function cartBody(): THREE.BufferGeometry {
       { geo: chunk(0.5, 0.1, 0.1, 0.03), color: C.white, at: [0.19, 0.39, s * 0.52] },
       { geo: chunk(0.66, 0.05, 0.02, 0.01), color: C.teal, at: [-0.5, 0.665, s * 0.571], turn: [0, 0, 0.012] },
       { geo: chunk(0.4, 0.05, 0.02, 0.01), color: C.teal, at: [0.62, 0.74, s * 0.571], turn: [0, 0, -0.1] },
-      { geo: turned([[0.07, 0], [0.05, 0.022], [0, 0.03]], 9), color: "#fff3c9", at: [1.357, 0.665, s * 0.36], turn: [0, 0, -HALF + 0.36] },
-      { geo: turned([[0.092, -0.04], [0.09, 0.012], [0.076, 0.02], [0.066, 0]], 9), color: C.ink, at: [1.352, 0.663, s * 0.36], turn: [0, 0, -HALF + 0.36] },
+      { geo: turned([[0.07, 0], [0.05, 0.022], [0, 0.03]], 20), color: "#fff3c9", at: [1.357, 0.665, s * 0.36], turn: [0, 0, -HALF + 0.36] },
+      { geo: turned([[0.092, -0.04], [0.09, 0.012], [0.076, 0.02], [0.066, 0]], 20), color: C.ink, at: [1.352, 0.663, s * 0.36], turn: [0, 0, -HALF + 0.36] },
       { geo: chunk(0.02, 0.09, 0.05, 0.01), color: C.red, at: [-1.452, 0.475, s * 0.46] },
       // Posts of the roof.
-      { geo: pipe([[0.52, 0.92, s * 0.5], [0.46, 1.2, s * 0.53], [0.32, 1.8, s * 0.55], [0.24, 2.13, s * 0.53]], 0.032, 8, 7), color: C.ink },
-      { geo: pipe([[-0.86, 0.7, s * 0.5], [-0.9, 1.0, s * 0.53], [-0.95, 1.8, s * 0.55], [-0.93, 2.13, s * 0.53]], 0.032, 8, 7), color: C.ink },
+      { geo: pipe([[0.52, 0.92, s * 0.5], [0.46, 1.2, s * 0.53], [0.32, 1.8, s * 0.55], [0.24, 2.13, s * 0.53]], 0.032, 11, 9), color: C.ink },
+      { geo: pipe([[-0.86, 0.7, s * 0.5], [-0.9, 1.0, s * 0.53], [-0.95, 1.8, s * 0.55], [-0.93, 2.13, s * 0.53]], 0.032, 11, 9), color: C.ink },
       // Mirror.
-      { geo: pipe([[0.41, 1.42, s * 0.54], [0.43, 1.45, s * 0.64], [0.42, 1.5, s * 0.67]], 0.009, 6, 5), color: C.ink },
-      { geo: pillow(0.05, 0.13, 0.1, 0.5, 0.6, 8, 4), color: C.ink, at: [0.42, 1.55, s * 0.68] },
-      { geo: pillow(0.02, 0.1, 0.076, 0.5, 0.6, 8, 4), color: C.glass, at: [0.396, 1.55, s * 0.68] },
+      { geo: pipe([[0.41, 1.42, s * 0.54], [0.43, 1.45, s * 0.64], [0.42, 1.5, s * 0.67]], 0.009, 8, 9), color: C.ink },
+      { geo: pillow(0.05, 0.13, 0.1, 0.72, 0.78, 16, 8), color: C.ink, at: [0.42, 1.55, s * 0.68] },
+      { geo: pillow(0.02, 0.1, 0.076, 0.72, 0.78, 16, 8), color: C.glass, at: [0.396, 1.55, s * 0.68] },
     ]),
     // Frame of the windscreen.
-    { geo: pipe([[0.3, 1.88, -0.55], [0.3, 1.88, 0.55]], 0.014, 2, 6), color: C.ink },
+    { geo: pipe([[0.3, 1.88, -0.55], [0.3, 1.88, 0.55]], 0.014, 2, 9), color: C.ink },
     // Badge on the bonnet.
-    { geo: turned([[0.066, -0.02], [0.062, 0.006], [0, 0.012]], 10), color: C.red, at: [1.12, 0.838, 0], turn: [0, 0, -0.42] },
-    { geo: blob(1), color: C.white, at: [1.125, 0.849, 0], scale: [0.028, 0.014, 0.028], turn: [0, 0, -0.42] },
+    { geo: turned([[0.066, -0.02], [0.062, 0.006], [0, 0.012]], 20), color: C.red, at: [1.12, 0.838, 0], turn: [0, 0, -0.42] },
+    { geo: blob(2), color: C.white, at: [1.125, 0.849, 0], scale: [0.028, 0.014, 0.028], turn: [0, 0, -0.42] },
   );
   const lean = new THREE.Matrix4().makeRotationZ(-0.1).scale(new THREE.Vector3(0.9, 0.9, 0.9)).setPosition(BAG_AT[0] - 0.04, 0.58, -BAG_AT[1]);
   for (const p of bagParts()) {
@@ -183,23 +183,23 @@ export function cartGlass(): THREE.BufferGeometry {
 /** Tyre with a tread, a rim with six holes, bolts and a cap. Turns around z. */
 export function cartWheel(): THREE.BufferGeometry {
   const parts: Part[] = [
-    { geo: turned([[0.165, -0.085], [0.2, -0.098], [0.25, -0.092], [0.273, -0.07], [WHEEL, -0.045], [WHEEL, 0.045], [0.273, 0.07], [0.25, 0.092], [0.2, 0.098], [0.165, 0.085]], 30), color: C.ink, turn: [HALF, 0, 0], soft: true },
+    { geo: turned([[0.165, -0.085], [0.2, -0.098], [0.25, -0.092], [0.273, -0.07], [WHEEL, -0.045], [WHEEL, 0.045], [0.273, 0.07], [0.25, 0.092], [0.2, 0.098], [0.165, 0.085]], 36), color: C.ink, turn: [HALF, 0, 0] },
   ];
   for (let i = 0; i < 30; i++) {
     const a = (i / 30) * Math.PI * 2;
-    parts.push({ geo: slab(0.012, 0.022, 0.12, 0.004), color: "#2b4a43", at: [Math.cos(a) * WHEEL * 0.985, Math.sin(a) * WHEEL * 0.985, 0], turn: [0, 0, a], smooth: true });
+    parts.push({ geo: chunk(0.012, 0.022, 0.12, 0.004), color: "#2b4a43", at: [Math.cos(a) * WHEEL * 0.985, Math.sin(a) * WHEEL * 0.985, 0], turn: [0, 0, a] });
   }
   for (const s of [1, -1]) {
     const face: XYZ = [s * HALF, 0, 0];
     parts.push(
-      { geo: turned([[0.172, 0.09], [0.166, 0.1], [0.155, 0.09], [0.146, 0.07], [0.06, 0.082], [0, 0.082]], 26), color: C.white, turn: face, soft: true },
-      { geo: turned([[0.05, 0.08], [0.046, 0.104], [0.03, 0.112], [0, 0.114]], 16), color: C.yellow, turn: face, soft: true },
+      { geo: turned([[0.172, 0.09], [0.166, 0.1], [0.155, 0.09], [0.146, 0.07], [0.06, 0.082], [0, 0.082]], 26), color: C.white, turn: face },
+      { geo: turned([[0.05, 0.08], [0.046, 0.104], [0.03, 0.112], [0, 0.114]], 16), color: C.yellow, turn: face },
     );
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
       parts.push(
-        { geo: turned([[0.021, 0], [0.021, 0.004], [0, 0.004]], 10), color: C.metalDark, at: [Math.cos(a) * 0.107, Math.sin(a) * 0.107, s * 0.0745], turn: face, soft: true },
-        { geo: tube(0.007, 0.007, 0.012, 6), color: C.metalDark, at: [Math.cos(a + 0.52) * 0.068, Math.sin(a + 0.52) * 0.068, s * 0.084], turn: face, smooth: true },
+        { geo: turned([[0.021, 0], [0.021, 0.004], [0, 0.004]], 12), color: C.metalDark, at: [Math.cos(a) * 0.107, Math.sin(a) * 0.107, s * 0.0745], turn: face },
+        { geo: tube(0.007, 0.007, 0.012, 6), color: C.metalDark, at: [Math.cos(a + 0.52) * 0.068, Math.sin(a + 0.52) * 0.068, s * 0.084], turn: face },
       );
     }
   }
@@ -210,8 +210,8 @@ export function cartWheel(): THREE.BufferGeometry {
 export function steeringWheel(): THREE.BufferGeometry {
   const { r } = HELM;
   return build([
-    { geo: new THREE.TorusGeometry(r, 0.018, 8, 26), color: C.ink, smooth: true },
-    ...[HALF, HALF + 2.2, HALF - 2.2].map((a): Part => ({ geo: slab(r, 0.026, 0.014, 0.006), color: C.metalDark, at: [(Math.cos(a) * r) / 2, (Math.sin(a) * r) / 2, 0], turn: [0, 0, a], smooth: true })),
-    { geo: turned([[0.042, 0], [0.032, 0.02], [0, 0.024]], 14), color: C.red, turn: [HALF, 0, 0], soft: true },
+    { geo: new THREE.TorusGeometry(r, 0.018, 10, 36), color: C.ink },
+    ...[HALF, HALF + 2.2, HALF - 2.2].map((a): Part => ({ geo: chunk(r, 0.026, 0.014, 0.006), color: C.metalDark, at: [(Math.cos(a) * r) / 2, (Math.sin(a) * r) / 2, 0], turn: [0, 0, a] })),
+    { geo: turned([[0.042, 0], [0.032, 0.02], [0, 0.024]], 14), color: C.red, turn: [HALF, 0, 0] },
   ]);
 }
