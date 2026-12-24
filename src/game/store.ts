@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
-import { clubById, clubChoice, isPutter, type ClubId } from "./clubs";
+import { clubById, clubChoice, isPutter, puttReach, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
 import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
 import { knownWeather, weatherAt } from "./forecast";
@@ -10,14 +10,14 @@ import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
-import { advise, isFeat, isGimme, newRound, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
+import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
 import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
-import { CALM, greenDrag, groundIn, PRESETS, type Weather, type Wind } from "./weather";
+import { CALM, groundIn, PRESETS, type Weather, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
 
@@ -74,7 +74,9 @@ type Game = {
   sway: number;
   /** Where the shot is meant to end up; moves with the aim. */
   range: number;
-  /** Meter reading that reaches the target. */
+  /** Metres a putt at 100 % rolls, to a tenth, so that it does not change with every move of a finger. */
+  putt: number;
+  /** Meter reading that reaches the target, with the putter the hole. */
   mark: number;
   /** Length of the last shot and what is left to the pin, in metres. */
   shot: { length: number; left: number } | null;
@@ -100,6 +102,8 @@ type Game = {
   turn(delta: number): void;
   /** Works out the way of the ball for the direction the player has turned to. */
   renew(): void;
+  /** Moves the point a putt is aimed at away from the ball or closer. As cheap as `turn`. */
+  stretch(step: number): void;
   changeClub(step: number): void;
   pickClub(club: ClubId): void;
   /** Sets the aiming line swinging. */
@@ -161,7 +165,7 @@ export const useGame = create<Game>((set, get) => {
   /** Way of the ball with the aiming line stopped at `sway`, without wind and luck. */
   const plan = (power: number, sway: number, out: Preview | null): Preview | null => {
     const { world, club, lie } = get();
-    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway), out ?? undefined);
+    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway, undefined, live.aim), out ?? undefined);
   };
 
   /** Recomputes the drawn path for the current club and direction. */
@@ -171,10 +175,17 @@ export const useGame = create<Game>((set, get) => {
     const { yaw } = live;
     const from = ballPos();
     const c = clubById(club);
-    const goal: Vec2 = [from[0] + Math.cos(yaw) * range, from[1] + Math.sin(yaw) * range];
-    live.mark = targetPower(from, lie, c, goal, world.hole.pin, greenDrag(world.ground));
-    live.guide = plan(live.mark, 0, live.guide)!;
-    live.landing = isPutter(c) ? null : live.guide.land;
+    const ahead = (d: number): Vec2 => [from[0] + Math.cos(yaw) * d, from[1] + Math.sin(yaw) * d];
+    const putting = isPutter(c);
+    live.power = live.mark = targetPower(from, lie, c, ahead(range));
+    live.aim = putting ? onGreen(world, from, yaw, live.wish) : live.wish;
+    live.target = putting ? ahead(live.aim) : null;
+    if (putting) live.mark = cupPower(from, world.hole.pin, live.aim);
+    // The strip of clubs shows it even while another club is chosen.
+    const putt = Math.round(puttReach(live.aim) * 10) / 10;
+    if (putt !== get().putt) set({ putt });
+    live.guide = plan(live.power, 0, live.guide)!;
+    live.landing = putting ? null : live.guide.land;
     live.stale = false;
     live.labels.carry?.();
   };
@@ -230,6 +241,7 @@ export const useGame = create<Game>((set, get) => {
     live.yaw = live.heading = a.yaw;
     live.lift = 0;
     live.turnedAt = null;
+    live.wish = puttAim(from, world.hole.pin);
     set({ lie, club: a.club, tip: a.club, sway: 0, range: dist(from, a.target), outcome: null, overview: false });
     refresh();
   };
@@ -320,6 +332,7 @@ export const useGame = create<Game>((set, get) => {
     tip: "driver",
     sway: 0,
     range: 100,
+    putt: 1,
     mark: 1,
     shot: null,
     outcome: null,
@@ -395,6 +408,14 @@ export const useGame = create<Game>((set, get) => {
       live.stale = true;
     },
 
+    stretch(step) {
+      const { phase, world } = get();
+      if (phase !== "aim" || !world) return;
+      live.wish = moveAim(world, ballPos(), live.yaw, live.wish, step);
+      live.turnedAt ??= nowSeconds();
+      live.stale = true;
+    },
+
     renew() {
       if (live.stale) refresh();
     },
@@ -410,6 +431,8 @@ export const useGame = create<Game>((set, get) => {
       const { phase, club: old, lie } = get();
       if (phase !== "aim" || club === old || !clubChoice(lie).includes(club)) return;
       sound.tick();
+      // With the putter the finger moves the target, so nobody could lower a raised camera again.
+      if (isPutter(clubById(club))) live.lift = 0;
       set({ club });
       refresh();
     },
@@ -433,7 +456,7 @@ export const useGame = create<Game>((set, get) => {
     lockDirection(sway) {
       if (get().phase !== "line") return;
       sound.tick();
-      live.guide = plan(live.mark, sway, live.guide);
+      live.guide = plan(live.power, sway, live.guide);
       if (live.landing && live.guide) live.landing = live.guide.land;
       set({ sway });
       enter("locked");
@@ -445,18 +468,18 @@ export const useGame = create<Game>((set, get) => {
       live.strokeStart = live.since + BREATH;
     },
 
-    look: (sway) => (swung = plan(live.mark, sway, swung)),
+    look: (sway) => (swung = plan(live.power, sway, swung)),
 
     hit(power) {
       const { phase, world, club, lie, sway, round } = get();
       const { yaw } = live;
       if (phase !== "power" || !world || !round) return;
       const from = ballPos();
-      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck());
+      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck(), live.aim);
       live.fate = foresee(world, from, live.pending);
       live.heading = yaw;
       pose("swing");
-      live.golfer.back = power;
+      live.golfer.back = isPutter(clubById(club)) ? puttSwing(power, live.aim) : power;
       enter("swing");
       live.swungAt = live.since;
     },

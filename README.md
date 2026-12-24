@@ -45,7 +45,7 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 
 ## Ovládání
 
-Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru. Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
+Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš cíl). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč uhne a zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 70 až 100 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
 2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní. Přetažení přidá délku, ale až dvakrát zvětší chybu směru.
@@ -56,6 +56,8 @@ Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpališt
 | --- | --- | --- | --- | --- | --- | --- |
 | 0,85 s | 0,95 s | 1,05 s | 1,15 s | 1,3 s | 1,5 s | 1,9 s |
 
+Putterem se nemíří jen směrem, ale na bod na greenu, který ukazuje malý kroužek. Na začátku leží na jamce. Tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, třeba kvůli sklonu. Lišta síly se počítá podle vzdálenosti k tomuto bodu: 100 % na rovném a suchém greenu zastaví míček 35 cm za ním, menší i větší síla úměrně blíž a dál. Značka „jamka“ ukazuje sílu, která by míček po rovině dostala přesně k jamce. Když je kroužek tak blízko, že by na jamku nestačilo ani plné přetažení, značka na liště není. Sklon a mokrý green lišta nezná, ty musíš odhadnout.
+
 Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
 
 Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
@@ -64,7 +66,7 @@ Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a 
 
 Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Na greenu ukazuje jen to, co k jamce zbývá. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv.
 
-Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
+Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají cíl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
 Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
 
@@ -80,7 +82,7 @@ Východ a západ slunce počítá hra sama ze souřadnic hřiště a z pražské
 | Déšť | brzdí 1,25× víc | brzdí 1,15× víc | o 12 % nižší |
 | Sníh | brzdí 1,4× víc | brzdí 1,1× víc | o 20 % nižší |
 
-Značka na ukazateli síly s pomalejším greenem počítá. Skutečný vítr hra omezuje na 8 m/s. Všechny tyto hodnoty jsou spolu s délkou svítání, platností předpovědi a počtem kapek a vloček v `src/game/weatherconfig.ts`.
+Ukazatel síly s pomalejším greenem nepočítá, na mokru je třeba patovat silněji. Skutečný vítr hra omezuje na 8 m/s. Všechny tyto hodnoty jsou spolu s délkou svítání, platností předpovědi a počtem kapek a vloček v `src/game/weatherconfig.ts`.
 
 V nastavení jde „Skutečné počasí“ vypnout a vybrat si denní dobu (východ, den, západ, noc) a počasí (jasno, zataženo, déšť, mlha, sníh) ručně.
 
@@ -134,24 +136,24 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Golf Hodkovičky (9 jamek) | −2,3 | +4,3 | +14,9 |
-| Golf Hostivař | −10,9 | +1,1 | +14,4 |
-| Zámecký Resort Hluboká | −6,9 | +4,8 | +20,9 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,0 | 0,0 | +4,1 |
-| Golf Resort Karlovy Vary | −4,6 | +11,1 | +33,9 |
-| Golf Resort Kynžvart | −6,5 | +8,2 | +25,3 |
-| Royal Golf Club Mariánské Lázně | −5,5 | +6,5 | +25,2 |
-| Ypsilon Golf | −8,4 | +4,1 | +19,5 |
-| Golf Resort Čeladná, New Course | −3,4 | +13,1 | +31,6 |
-| Golf Resort Čeladná, Old Course | −0,7 | +14,6 | +35,6 |
-| Golf Resort Lipiny (9 jamek) | −2,9 | +3,9 | +12,4 |
-| Golf Resort Lázně Bohdaneč | −6,2 | +6,6 | +27,5 |
-| Greensgate Golf Resort | +1,7 | +15,7 | +39,1 |
-| Greensgate Golf Resort, Akademie (6 jamek) | −3,9 | −1,4 | +1,9 |
-| Albatross Golf Resort | +2,0 | +16,8 | +30,9 |
-| Golf Resort Karlštejn | −3,0 | +9,7 | +27,9 |
-| Loreta Golf Club Pyšely | −7,1 | +6,3 | +18,9 |
-| Panorama Golf Resort Kácov | −5,7 | +9,6 | +25,5 |
+| Golf Hodkovičky (9 jamek) | −2,6 | +4,5 | +14,4 |
+| Golf Hostivař | −11,1 | +0,8 | +13,5 |
+| Zámecký Resort Hluboká | −7,3 | +4,6 | +20,6 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,1 | −0,2 | +4,2 |
+| Golf Resort Karlovy Vary | −5,2 | +11,1 | +33,5 |
+| Golf Resort Kynžvart | −6,8 | +7,7 | +24,7 |
+| Royal Golf Club Mariánské Lázně | −6,0 | +6,6 | +24,9 |
+| Ypsilon Golf | −8,3 | +4,3 | +18,5 |
+| Golf Resort Čeladná, New Course | −3,6 | +13,1 | +31,3 |
+| Golf Resort Čeladná, Old Course | −1,1 | +14,6 | +35,5 |
+| Golf Resort Lipiny (9 jamek) | −3,1 | +3,8 | +12,1 |
+| Golf Resort Lázně Bohdaneč | −6,8 | +6,2 | +27,4 |
+| Greensgate Golf Resort | +1,5 | +15,4 | +38,6 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −4,1 | −1,4 | +1,9 |
+| Albatross Golf Resort | +1,9 | +16,5 | +30,9 |
+| Golf Resort Karlštejn | −3,0 | +9,4 | +27,8 |
+| Loreta Golf Club Pyšely | −7,6 | +5,7 | +18,3 |
+| Panorama Golf Resort Kácov | −5,9 | +9,6 | +25,1 |
 
 ## Jak věrná hřiště jsou
 

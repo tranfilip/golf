@@ -16,8 +16,15 @@ export const live = {
   swungAt: 0,
   /** Direction the player aims to. It changes with every move of the finger, so nothing of it goes through React. */
   yaw: 0,
-  /** Power that takes the ball to where the player aims. The gauge gets to know it when the stroke begins. */
+  /** Power that takes the ball to where the player aims. */
+  power: 1,
+  /** Place of the flag on the gauge: the same power, with the putter the one that reaches the hole. The gauge gets to know it when the stroke begins. */
   mark: 1,
+  /** Metres to the point the putt is aimed at. `wish` is what the player has asked for, the point itself never leaves the green. */
+  aim: 1,
+  wish: 1,
+  /** The point itself, null with any other club. */
+  target: null as Vec2 | null,
   /** Way of the ball for the current club and direction, and whether they have changed since it was worked out. */
   guide: null as Preview | null,
   stale: false,

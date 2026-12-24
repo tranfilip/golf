@@ -360,6 +360,9 @@ a { color: inherit; }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--turn)) translateY(0); } 70% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--turn)) translateY(-62px) scaleY(0.2); } }
 .gauge-mark { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; background: var(--ink); }
 .gauge-mark .icon { position: absolute; left: 50%; bottom: calc(100% + 1px); transform: translateX(-50%); width: 26px; height: 26px; padding: 4px; border-radius: 7px; background: var(--white); color: var(--red); }
+/* With the putter the mark is the hole. Its name slides along itself like the tag above, so it stays on the screen. */
+.gauge-mark.cup span { position: absolute; left: 50%; bottom: calc(100% + 1px); translate: var(--at) 0; display: flex; align-items: center; height: 26px; padding-right: 8px; border-radius: 7px; background: var(--white); font: 800 16px/1 var(--head); white-space: nowrap; }
+.gauge-mark.cup .icon { position: static; transform: none; background: none; }
 
 .controls-row { display: flex; gap: 10px; margin-top: 10px; }
 .club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); }

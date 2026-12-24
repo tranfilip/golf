@@ -16,9 +16,13 @@ const PUTT = { share: 0.38, min: 0.8, max: 3 };
 
 const far = (a: readonly number[], b: readonly number[]) => long(long(a[0] - b[0], a[1] - b[1]), a[2] - b[2]);
 
-/** Dotted path of the coming shot and a ring where the ball should land. While the line swings, all of it swings. */
+/**
+ * Dotted path of the coming shot and a ring where the ball should land. While the line swings, all of it swings.
+ * A putt has a small ring at the point it is aimed at instead, that one stays where the player has put it.
+ */
 export function Guide({ terrain }: { terrain: Terrain }) {
   const ring = useRef<THREE.Group>(null);
+  const small = useRef<THREE.Mesh>(null);
   const kit = useMemo(() => {
     const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false });
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
@@ -29,13 +33,16 @@ export function Guide({ terrain }: { terrain: Terrain }) {
       ring: new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2),
       core: new THREE.CircleGeometry(0.26, 24).rotateX(-Math.PI / 2),
       ringMat: new THREE.MeshBasicMaterial({ color: C.yellow, ...over }),
+      /** For putts: a stronger line, as white as the dots. */
+      small: new THREE.RingGeometry(0.62, 1, 48).rotateX(-Math.PI / 2),
+      smallMat: new THREE.MeshBasicMaterial({ color: C.white, ...over }),
     };
   }, []);
   useEffect(
     () => () => {
       kit.dots.geometry.dispose();
       kit.dots.dispose();
-      for (const k of [kit.dotMat, kit.ring, kit.core, kit.ringMat]) k.dispose();
+      for (const k of [kit.dotMat, kit.ring, kit.core, kit.ringMat, kit.small, kit.smallMat]) k.dispose();
     },
     [kit],
   );
@@ -50,6 +57,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     if (guide && phase === "line" && live.landing) live.landing = guide.land;
     kit.dots.visible = show;
     if (ring.current) ring.current.visible = show && !!live.landing;
+    if (small.current) small.current.visible = show && !!live.target;
     if (!show || !guide) return;
     const { path } = guide;
     const putt = !live.landing;
@@ -89,13 +97,15 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     }
     kit.dots.instanceMatrix.needsUpdate = true;
 
-    if (ring.current && live.landing) {
-      const [x, y] = live.landing;
+    const goal = live.landing ?? live.target;
+    const mark = live.landing ? ring.current : small.current;
+    if (mark && goal) {
+      const [x, y] = goal;
       const z = terrain.heightAt(x, y);
       const d = long(long(live.camera.x - x, live.camera.y - y), live.camera.z - z);
-      const s = d * (overview ? 0.018 : 0.024) * (1 + 0.06 * Math.sin(clock.elapsedTime * 4));
-      ring.current.position.set(x, z + 0.15, -y);
-      ring.current.scale.setScalar(s);
+      const s = d * (putt ? 0.02 : overview ? 0.018 : 0.024) * (1 + 0.06 * Math.sin(clock.elapsedTime * 4));
+      mark.position.set(x, z + (putt ? 0.02 : 0.15), -y);
+      mark.scale.setScalar(s);
     }
   });
 
@@ -106,6 +116,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
         <mesh geometry={kit.ring} material={kit.ringMat} renderOrder={5} />
         <mesh geometry={kit.core} material={kit.ringMat} renderOrder={5} />
       </group>
+      <mesh ref={small} geometry={kit.small} material={kit.smallMat} renderOrder={5} />
     </group>
   );
 }

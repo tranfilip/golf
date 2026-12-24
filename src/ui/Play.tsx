@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf } from "@/game/clubs";
+import { clubById, clubChoice, isPutter, liePower, reachOf } from "@/game/clubs";
 import { timeOf } from "@/game/daylight";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
@@ -141,12 +141,15 @@ function Touch() {
     const [dx, dy] = [e.clientX - h.x, e.clientY - h.y];
     h.x = e.clientX;
     h.y = e.clientY;
-    const { phase, club, turn, overview, toggleOverview } = useGame.getState();
+    const { phase, club, turn, stretch, overview, toggleOverview } = useGame.getState();
     if (phase !== "aim" || !(dx || dy)) return;
     if (overview) toggleOverview(false);
-    const per = (club === "putter" ? 0.55 : 0.8) / Math.min(700, Math.max(320, window.innerWidth));
+    const putting = club === "putter";
+    const per = (putting ? 0.55 : 0.8) / Math.min(700, Math.max(320, window.innerWidth));
     if (dx) turn(-dx * per);
-    live.lift = Math.min(1, Math.max(0, live.lift + dy / 260));
+    // A putt is aimed at a point, so the finger takes it to all sides. Otherwise there is only a direction and the camera.
+    if (putting) stretch(-dy / 260);
+    else live.lift = Math.min(1, Math.max(0, live.lift + dy / 260));
   };
   const up = (e: PointerEvent<HTMLDivElement>) => {
     if (held.current.id === e.pointerId) held.current.id = NOBODY;
@@ -161,8 +164,9 @@ function Touch() {
       const fine = e.shiftKey ? 0.002 : 0.012;
       if (e.key === "ArrowLeft") g.turn(fine);
       else if (e.key === "ArrowRight") g.turn(-fine);
-      else if (e.key === "ArrowUp") g.changeClub(-1);
-      else if (e.key === "ArrowDown") g.changeClub(1);
+      // On the green there is no other club, the same keys move the target there.
+      else if (e.key === "ArrowUp") g.lie === Surf.Green ? g.stretch(fine * 2) : g.changeClub(-1);
+      else if (e.key === "ArrowDown") g.lie === Surf.Green ? g.stretch(-fine * 2) : g.changeClub(1);
       else if (e.key === "Escape") g.cancelStroke();
       else if (e.key === " ") {
         e.preventDefault();
@@ -353,7 +357,7 @@ function ClubStrip() {
   const club = useGame((s) => s.club);
   const tip = useGame((s) => s.tip);
   const lie = useGame((s) => s.lie);
-  const world = useGame((s) => s.world)!;
+  const putt = useGame((s) => s.putt);
   const pick = useGame((s) => s.pickClub);
   const strip = useRef<HTMLDivElement>(null);
   const drawn = useRef(false);
@@ -369,7 +373,7 @@ function ClubStrip() {
     >
       {clubChoice(lie).map((id) => {
         const c = clubById(id);
-        const reach = isPutter(c) ? putterRange(dist([live.ball.x, live.ball.y], world.hole.pin)) : reachOf(c, lie);
+        const reach = isPutter(c) ? putt : reachOf(c, lie);
         return (
           <button
             key={id} type="button" role="radio" aria-checked={id === club} className="club" onClick={() => pick(id)}
@@ -391,7 +395,7 @@ function Controls() {
   const club = useGame((s) => s.club);
   const lie = useGame((s) => s.lie);
   const sway = useGame((s) => s.sway);
-  const world = useGame((s) => s.world)!;
+  const length = useGame((s) => s.putt);
   const round = useGame((s) => s.round)!;
   const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
@@ -399,7 +403,7 @@ function Controls() {
   const zone = zoneOf(sway);
   const share = Math.round(liePower(c, lie) * 100);
   const reach = putt
-    ? t("hud.putt", { d: distance(putterRange(dist([live.ball.x, live.ball.y], world.hole.pin))) })
+    ? t("hud.putt", { d: distance(length) })
     : share === 100 ? t("hud.fullShot") : t("hud.lessShot", { n: share });
   const aiming = phase === "aim";
   const running = phase === "line" || phase === "power";

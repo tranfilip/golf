@@ -4,7 +4,7 @@ import { clubById, type ClubId } from "../src/game/clubs.ts";
 import { DAYTIMES, lightAt, lightOf, sunTimes, timeOf, type Daytime } from "../src/game/daylight.ts";
 import { dist } from "../src/game/geom.ts";
 import { BallSim, launch } from "../src/game/physics.ts";
-import { strike, targetPower } from "../src/game/rules.ts";
+import { cupPower, strike } from "../src/game/rules.ts";
 import { Surf, SURFACES } from "../src/game/surface.ts";
 import { CALM, greenDrag, groundIn, PRESETS, readForecast, WEATHER_KINDS, windFor, windFrom, windVector, type WeatherKind } from "../src/game/weather.ts";
 import { FRESH_MINUTES, GROUND_EFFECT, RETRY_MINUTES, WIND_MAX } from "../src/game/weatherconfig.ts";
@@ -154,9 +154,8 @@ describe("weather in the game", () => {
     }
     expect(runOut("snow", club).run).toBeLessThan(runOut("rain", club).run);
   });
-  it("slows the green down and moves the mark on the gauge with it", () => {
+  it("slows the green down and leaves it to the player to count with that", () => {
     const { pin } = world.hole;
-    const putter = clubById("putter");
     const from: [number, number] = [pin[0] - 6, pin[1]];
     // A little past the hole, so that the ball does not fall in.
     const yaw = 0.35;
@@ -166,12 +165,13 @@ describe("weather in the game", () => {
       while (!sim.done) sim.step();
       return dist([sim.x, sim.y], from);
     };
-    const mark = (kind: WeatherKind) => targetPower(from, Surf.Green, putter, pin, pin, greenDrag(groundIn(kind)));
-    const dry = length("clear", mark("clear"));
+    const dry = length("clear", 1);
     for (const kind of ["rain", "snow"] as const) {
-      expect(length(kind, mark("clear")), kind).toBeLessThan(dry);
-      expect(mark(kind), kind).toBeGreaterThan(mark("clear"));
-      expect(Math.abs(length(kind, mark(kind)) - dry), kind).toBeLessThan(dry * 0.05);
+      expect(length(kind, 1), kind).toBeLessThan(dry * 0.95);
+      expect(Math.abs(length(kind, greenDrag(groundIn(kind))) - dry), kind).toBeLessThan(dry * 0.05);
+      // The mark of the hole is where it would be on a dry day.
+      world.ground = groundIn(kind);
+      expect(cupPower(from, pin, 6), kind).toBeCloseTo(6 / 6.35, 6);
     }
   });
   it("keeps the effects small", () => {
