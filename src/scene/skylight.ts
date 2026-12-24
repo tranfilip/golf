@@ -1,0 +1,313 @@
+/**
+ * Light and weather as they are in this very picture. The game only says what they should be, here they run softly from
+ * one to the other. Materials share the numbers below, so that nothing has to be compiled again when the weather turns.
+ */
+import * as THREE from "three";
+import { DAYTIMES, DAYLIGHT, timeOf, type Daytime, type Light } from "@/game/daylight";
+import { clamp, smoothstep } from "@/game/geom";
+import { C } from "@/game/palette";
+import type { Weather } from "@/game/weather";
+import { FEWER } from "@/game/weatherconfig";
+import type { HoleWorld } from "@/game/world";
+import { fadeShadows, SUN } from "./shadow";
+
+/** Seconds in which one time of the day or one weather turns into another one. */
+const TURN = 3;
+
+type Look = {
+  sun: THREE.Color; strength: number;
+  /** Light from the sky and light thrown back by the ground. */
+  above: THREE.Color; below: THREE.Color; soft: number;
+  /** Sky straight above, halfway down and at the horizon, and all of it under thick clouds. */
+  top: THREE.Color; middle: THREE.Color; horizon: THREE.Color; grey: THREE.Color;
+  /** Light around the sun. */
+  glow: THREE.Color;
+  cloud: THREE.Color;
+  /** Share of the light that things have of their own, see `brightMaterial`. */
+  own: THREE.Color;
+  /** Mist over the course even in fine weather. */
+  haze: number;
+};
+const look = (l: { [K in keyof Look]: Look[K] extends number ? number : string }): Look =>
+  Object.fromEntries(Object.entries(l).map(([k, v]) => [k, typeof v === "number" ? v : new THREE.Color(v)])) as unknown as Look;
+
+const LOOKS: Record<Daytime, Look> = {
+  sunrise: look({
+    sun: "#ffb184", strength: 3.7, above: "#ffdcd6", below: "#efcdb0", soft: 1.95,
+    top: "#93c3e8", middle: "#f8c6cf", horizon: "#ffd3ac", grey: "#dccdcc", glow: "#ff9d6e", cloud: "#ffd9d2", own: "#ffe2d8", haze: 0.17,
+  }),
+  day: look({
+    sun: "#ffefca", strength: 2.45, above: "#eaf8ff", below: "#f0e0b4", soft: 1.58,
+    top: C.sky, middle: C.sky, horizon: C.sky, grey: "#cbdade", glow: "#000000", cloud: "#ffffff", own: "#ffffff", haze: 0,
+  }),
+  sunset: look({
+    sun: "#ffa04a", strength: 4.2, above: "#ffe0bd", below: "#e6b486", soft: 1.78,
+    top: "#7fa6d6", middle: "#f8b48d", horizon: "#ffc777", grey: "#d2b7a2", glow: "#ff8a3c", cloud: "#ffcfa0", own: "#ffdcb4", haze: 0.05,
+  }),
+  night: look({
+    sun: "#a9c2ff", strength: 0.95, above: "#86a2ea", below: "#4d608a", soft: 1.3,
+    top: "#0d1d42", middle: "#173163", horizon: "#2c4f88", grey: "#1c2b48", glow: "#000000", cloud: "#46608f", own: "#6379a8", haze: 0.02,
+  }),
+};
+
+/** Everything about the picture right now. */
+export const sky = {
+  light: { ...DAYLIGHT } as Light,
+  /** Thickness of the clouds as far as the light is concerned: a few of them change nothing. */
+  cover: 0, rain: 0, snow: 0, fog: 0,
+  /** How far the lamps are turned on, from 0 to 1. */
+  lamps: 0,
+  /** Strength of all shadows. */
+  shade: 1,
+  /** The time of the day whose shadows lie on the ground. */
+  facing: "day" as Daytime,
+  /** Goes up whenever the sun has moved and the shadows have to be drawn again. */
+  drawn: 0,
+  strength: LOOKS.day.strength, soft: LOOKS.day.soft, haze: 0,
+  sun: new THREE.Color(), above: new THREE.Color(), below: new THREE.Color(),
+  top: new THREE.Color(), middle: new THREE.Color(), horizon: new THREE.Color(), glow: new THREE.Color(), cloud: new THREE.Color(),
+  /** Colour of flat things that no lamp ever shines on: birds, the inside of the cup. */
+  flat: new THREE.Color(1, 1, 1),
+};
+
+// ---- shared by the materials ---------------------------------------------------
+
+export const shared = {
+  uOwn: { value: new THREE.Color(1, 1, 1) },
+  uLamps: { value: 0 },
+  uWet: { value: 0 },
+  uSnow: { value: 0 },
+  /** What puddles mirror. */
+  uMirror: { value: new THREE.Color(C.sky) },
+  /** Light of the lamps on the ground, warm in red and white in green, one point for each metre. */
+  uGlow: { value: null as THREE.Texture | null },
+  uGlowArea: { value: new THREE.Vector4(0, 0, 1, 1) },
+  /** Head lamps of the cart: place, direction and strength. */
+  uBeam: { value: new THREE.Vector4() },
+  /** Soft light around whoever is playing: place and strength. */
+  uPool: { value: new THREE.Vector3() },
+};
+
+const LAMPLIGHT = /* glsl */ `
+  uniform sampler2D uGlow;
+  uniform vec4 uGlowArea, uBeam;
+  uniform vec3 uPool;
+  uniform float uLamps;
+  /** Light of all lamps at a place of the course. There is not a single lamp for the graphics chip to work with. */
+  vec3 lamplight(vec2 at) {
+    vec2 spot = (at - uGlowArea.xy) / uGlowArea.zw;
+    float known = step(0.0, min(min(spot.x, spot.y), min(1.0 - spot.x, 1.0 - spot.y)));
+    vec2 glow = texture2D(uGlow, spot).rg * known;
+    vec2 off = at - uPool.xy;
+    float pool = uPool.z / (1.0 + dot(off, off) * 0.035);
+    vec2 from = at - uBeam.xy;
+    float beam = 0.0;
+    // Most of the picture is far from the cart.
+    if (dot(from, from) < 400.0) {
+      vec2 way = vec2(cos(uBeam.z), sin(uBeam.z));
+      float ahead = dot(from, way);
+      beam = uBeam.w * smoothstep(0.9, 2.4, ahead) * (1.0 - smoothstep(4.0, 17.0, ahead)) * (1.0 - smoothstep(0.34, 0.62, abs(dot(from, vec2(-way.y, way.x))) / (ahead + 1.6)));
+    }
+    return (vec3(1.0, 0.66, 0.3) * glow.r * 0.78 + vec3(0.78, 0.88, 0.9) * (glow.g * 0.34 + pool) + vec3(1.0, 0.86, 0.58) * beam * 0.5) * uLamps;
+  }`;
+
+type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
+
+/** Lamps shine on things corner by corner, that is plenty for anything that is not the ground. Adds `vLamp` for the fragments. */
+export function litByLamps(s: Shader, share = "1.0"): void {
+  const { uGlow, uGlowArea, uBeam, uPool, uLamps, uOwn } = shared;
+  Object.assign(s.uniforms, { uGlow, uGlowArea, uBeam, uPool, uLamps, uOwn });
+  s.vertexShader = s.vertexShader
+    .replace("#include <common>", `#include <common>\n${LAMPLIGHT}\nvarying vec3 vLamp;`)
+    .replace(
+      "#include <fog_vertex>",
+      `#include <fog_vertex>
+      vLamp = vec3(0.0);
+      if (uLamps > 0.0) {
+        vec4 lit = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          lit = instanceMatrix * lit;
+        #endif
+        lit = modelMatrix * lit;
+        vLamp = lamplight(vec2(lit.x, -lit.z)) * ${share};
+      }`,
+    );
+  s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uOwn;\nvarying vec3 vLamp;");
+}
+
+/** Lets snow lie on everything that looks up. `amount` is a number for the shader, 1 covers a flat top completely. */
+export function snowedIn(s: Shader, amount: string): void {
+  s.uniforms.uSnow = shared.uSnow;
+  s.vertexShader = s.vertexShader
+    .replace("#include <common>", "#include <common>\nuniform float uSnow;")
+    .replace("#include <fog_vertex>", `#include <fog_vertex>\nvColor.rgb = mix(vColor.rgb, vec3(0.93, 0.97, 1.0), clamp(uSnow * (${amount}), 0.0, 1.0));`);
+}
+
+/**
+ * What the weather and the lamps do to the ground. Adds `lamplight` and three functions:
+ * `soaked` darkens a colour and lays puddles on it, `snowed` covers it, both take the share of the ground that lets them.
+ */
+export function groundWeather(s: Shader): void {
+  Object.assign(s.uniforms, { ...shared, uTime: SHOWER });
+  s.fragmentShader = s.fragmentShader.replace(
+    "#include <common>",
+    `#include <common>
+    ${LAMPLIGHT}
+    uniform float uWet, uSnow, uTime;
+    uniform vec3 uMirror;
+    float speck(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+    float patches(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(speck(i), speck(i + vec2(1.0, 0.0)), f.x), mix(speck(i + vec2(0.0, 1.0)), speck(i + 1.0), f.x), f.y);
+    }
+    // Rings of falling drops, one after the other in cells of their own.
+    float rings(vec2 p) {
+      vec2 id = floor(p);
+      float own = speck(id);
+      float age = fract(uTime * 1.3 + own);
+      vec2 at = fract(p) - 0.5 - (vec2(own, speck(id + 9.0)) - 0.5) * 0.4;
+      return (1.0 - smoothstep(0.03, 0.09, abs(length(at) - age * 0.3))) * (1.0 - age);
+    }
+    vec3 soaked(vec3 c, vec2 p, float pools, float pixel) {
+      float n = patches(p * 0.17) * 0.62 + patches(p * 0.53 + 17.0) * 0.38;
+      float soft = max(0.012, pixel * 0.25);
+      float deep = smoothstep(0.715 - soft, 0.715 + soft, n) * pools;
+      float damp = smoothstep(0.6, 0.715, n) * pools;
+      vec3 dark = c * (0.8 - 0.14 * damp);
+      vec3 pool = mix(dark * 0.75, uMirror, 0.56) + rings(p * 1.25) * 0.2 * (1.0 - smoothstep(0.1, 0.5, pixel));
+      return mix(c, mix(dark, pool, deep), uWet);
+    }
+    vec3 snowed(vec3 c, vec2 p, float share) {
+      float n = patches(p * 0.23) * 0.5 + patches(p * 0.9 + 5.0) * 0.32 + patches(p * 3.1) * 0.18;
+      return mix(c, vec3(0.93, 0.97, 1.0), smoothstep(0.24, 0.5, n) * share * uSnow * 0.92);
+    }`,
+  );
+}
+/** Clock of the rain, it never stands still for long and starts over before the numbers get coarse. */
+export const SHOWER = { value: 0 };
+
+// ---- fog ----------------------------------------------------------------------
+
+// The fog begins behind the place the player looks at and gets thicker evenly from there: `fogNear` is where, `fogFar` how fast.
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(min(0.0, fogNear - vFogDepth) / fogFar));
+#endif`;
+
+/** Metres in which the fog swallows two thirds of the light. */
+export function sightOf(): number {
+  const { fog, rain, snow, haze } = sky;
+  const dense = haze / 100 + rain * 0.0011 + snow * 0.0016 + smoothstep(fog) * 0.0135;
+  return dense > 1e-5 ? 1 / dense : 1e7;
+}
+
+// ---- one picture after the other ---------------------------------------------------
+
+/** Direction towards the sun or the moon. The moon always stands a little beside the way to the flag, where it can be seen. */
+export function towardsSun(time: Daytime, world: HoleWorld, out = new THREE.Vector3()): THREE.Vector3 {
+  if (time === "day") return out.set(-0.52, 0.72, 0.46).normalize();
+  if (time === "sunrise") return out.set(0.92, 0.31, 0.3).normalize();
+  if (time === "sunset") return out.set(-0.9, 0.3, 0.32).normalize();
+  const a = moonAt(world);
+  return out.set(Math.cos(a) * 0.72, 0.8, -Math.sin(a) * 0.72).normalize();
+}
+export function moonAt({ hole: { line, pin } }: HoleWorld): number {
+  return Math.atan2(pin[1] - line[0][1], pin[0] - line[0][0]) - 0.24;
+}
+
+const mixed = new THREE.Color();
+const near = (now: number, goal: number, step: number) => now + clamp(goal - now, -step, step);
+/** Thickness of the clouds that changes the light. In a mostly blue sky nothing happens at all. */
+const thick = (cover: number) => smoothstep((cover - 0.2) / 0.75);
+
+/** @param at  true puts everything in place at once, for a scene that has not been seen yet */
+export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, at: boolean): void {
+  const step = at ? 1 : Math.min(dt, 0.1) / TURN;
+  for (const t of DAYTIMES) sky.light[t] = near(sky.light[t], goal[t], step);
+  sky.cover = near(sky.cover, w.cover, step);
+  for (const k of ["rain", "snow", "fog"] as const) sky[k] = near(sky[k], w[k], step);
+  sky.lamps = smoothstep((sky.light.night - 0.25) / 0.6);
+
+  const cloudy = thick(sky.cover);
+  const { light } = sky;
+  for (const key of ["sun", "above", "below", "glow", "cloud", "top", "middle", "horizon"] as const) {
+    const c = sky[key].setRGB(0, 0, 0);
+    for (const t of DAYTIMES) if (light[t]) c.add(mixed.copy(LOOKS[t][key]).multiplyScalar(light[t]));
+  }
+  const own = shared.uOwn.value.setRGB(0, 0, 0);
+  const grey = GREY.setRGB(0, 0, 0);
+  let [strength, soft, haze] = [0, 0, 0];
+  for (const t of DAYTIMES) {
+    const l = LOOKS[t];
+    own.add(mixed.copy(l.own).multiplyScalar(light[t]));
+    grey.add(mixed.copy(l.grey).multiplyScalar(light[t]));
+    strength += l.strength * light[t];
+    soft += l.soft * light[t];
+    haze += l.haze * light[t];
+  }
+  // Rain clouds are darker, fog and snow are brighter than the grey sky they come with.
+  grey.multiplyScalar(1 - 0.3 * sky.rain).lerp(mixed.setRGB(1, 1, 1).multiplyScalar(0.3 + 0.7 * light.day), 0.24 * Math.max(sky.fog, sky.snow) * (1 - light.night));
+  // In the dark the fog holds the light of the moon, otherwise nobody would notice it.
+  grey.lerp(MOONLIT, 0.5 * smoothstep(sky.fog * 1.4) * light.night);
+  const closed = Math.max(cloudy, smoothstep(sky.fog * 1.6));
+  sky.top.lerp(grey, closed);
+  sky.middle.lerp(grey, closed);
+  sky.horizon.lerp(grey, closed * 0.94);
+  sky.glow.multiplyScalar(1 - 0.85 * closed);
+  // What the sun loses comes back from everywhere, only a little less of it.
+  sky.sun.lerp(mixed.setRGB(1, 1, 1).multiplyScalar(sky.sun.r * 0.4 + sky.sun.g * 0.4 + sky.sun.b * 0.2), closed * 0.55);
+  // Snow under a warm light would look like sand.
+  for (const c of [sky.sun, sky.above, sky.below]) c.lerp(mixed.setRGB(0.96, 0.98, 1.04).multiplyScalar(c.r * 0.3 + c.g * 0.5 + c.b * 0.2), 0.8 * smoothstep(sky.snow * 1.6) * (1 - light.night));
+  sky.strength = strength * (1 - 0.74 * closed);
+  sky.soft = soft * (1 + (0.2 + 0.08 * light.day + 0.1 * sky.snow) * closed) * (1 - 0.14 * sky.rain * (1 - light.night));
+  sky.haze = haze;
+  own.multiplyScalar(1 - 0.12 * sky.rain);
+  sky.cloud.lerp(mixed.copy(grey).multiplyScalar(1.12), closed * 0.9);
+  sky.flat.copy(own).lerp(WHITE, 0.12);
+
+  shared.uLamps.value = sky.lamps;
+  shared.uWet.value = smoothstep(sky.rain * 2.2);
+  shared.uSnow.value = smoothstep(sky.snow * 2.2);
+  shared.uMirror.value.copy(sky.middle).lerp(sky.horizon, 0.5).multiplyScalar(1 + 1.6 * light.night);
+  SHOWER.value = (SHOWER.value + Math.min(dt, 0.1)) % 600;
+
+  // The sun cannot wander with its shadows, they are drawn only once. So they fade, the sun moves and they come back.
+  const time = timeOf(light);
+  const goalShade = 1 - 0.72 * closed;
+  towardsSun(time, world, AIM);
+  const still = SUN.distanceToSquared(AIM) < 1e-6;
+  if (at) SUN.copy(AIM);
+  else if (still) fade = near(fade, 1, dt * 1.1);
+  else if (fade > 0) fade = near(fade, 0, dt * 1.6);
+  else {
+    SUN.lerp(AIM, 1 - Math.exp(-4 * dt)).normalize();
+    if (SUN.distanceToSquared(AIM) < 4e-4) SUN.copy(AIM);
+  }
+  if (at) fade = 1;
+  if (SUN.equals(AIM) && (at || sky.facing !== time)) {
+    sky.facing = time;
+    sky.drawn++;
+  }
+  sky.shade = goalShade * fade * (1 - 0.25 * light.night);
+  fadeShadows(sky.shade);
+}
+let fade = 1;
+const AIM = new THREE.Vector3();
+const GREY = new THREE.Color();
+const WHITE = new THREE.Color(1, 1, 1);
+/** Fog at night. */
+const MOONLIT = new THREE.Color("#8093b8");
+
+// ---- how much a device can bear ----------------------------------------------------
+
+let slow = false;
+/** Called once the picture has turned out to be too slow. */
+export const slowDown = () => void (slow = true);
+/** Share of drops and flakes this device gets. */
+export function plenty(): number {
+  if (typeof window === "undefined") return 1;
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  const weak = (navigator.hardwareConcurrency ?? 8) <= 4;
+  return (touch ? FEWER.touch : 1) * (weak ? FEWER.weak : 1) * (slow ? FEWER.slow : 1);
+}

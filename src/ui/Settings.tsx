@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { DAYTIMES } from "@/game/daylight";
 import { sound } from "@/game/sound";
+import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { Icon } from "./Icon";
@@ -13,7 +15,7 @@ function Choice<T extends string | boolean>({ label, note, value, options, onCha
   return (
     <fieldset className="choice">
       <legend>{label}</legend>
-      <div className="choice-row">
+      <div className={options.length > 4 ? "choice-row many" : "choice-row"}>
         {options.map((o) => (
           <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
             {o.text}
@@ -51,6 +53,22 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
         label={t("settings.gimme")} note={t("settings.gimmeNote")} value={s.gimme} onChange={(gimme) => s.set({ gimme })}
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />
+      <Choice
+        label={t("settings.realWeather")} note={t("settings.realWeatherNote")} value={s.realWeather} onChange={(realWeather) => s.set({ realWeather })}
+        options={[{ value: true, text: t("settings.weatherOn") }, { value: false, text: t("settings.weatherOff") }]}
+      />
+      {!s.realWeather && (
+        <>
+          <Choice
+            label={t("settings.daytime")} value={s.daytime} onChange={(daytime) => s.set({ daytime })}
+            options={DAYTIMES.map((value) => ({ value, text: t(`daytime.${value}`) }))}
+          />
+          <Choice
+            label={t("settings.weather")} value={s.weather} onChange={(weather) => s.set({ weather })}
+            options={WEATHER_CHOICE.map((value) => ({ value, text: t(`weather.${value}`) }))}
+          />
+        </>
+      )}
       {onLeave && (
         <div className="stack">
           <button type="button" className="btn plain" onClick={onLeave}>
@@ -75,11 +93,13 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
   );
 }
 
+/** Where the shapes of the courses and the weather come from. Both licences ask for it wherever they are shown. */
 export function Credit({ className }: { className?: string }) {
   const { t } = useText();
   return (
-    <a className={`credit ${className ?? ""}`} href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
-      {t("credit")}
-    </a>
+    <p className={`credit ${className ?? ""}`}>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("credit")}</a>
+      <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("creditWeather")}</a>
+    </p>
   );
 }

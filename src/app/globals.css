@@ -97,8 +97,9 @@ a { color: inherit; }
 .bar::-webkit-progress-value { background: var(--yellow); border-radius: 6px; }
 .bar::-moz-progress-bar { background: var(--yellow); border-radius: 6px; }
 
-.credit { font-size: 13px; color: var(--ink); text-decoration: none; }
-.credit:is(:hover, :active) { text-decoration: underline; }
+.credit { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 13px; color: var(--ink); }
+.credit a { text-decoration: none; white-space: nowrap; }
+.credit a:is(:hover, :active) { text-decoration: underline; }
 
 /* ---- home ----------------------------------------------------------------- */
 
@@ -266,6 +267,13 @@ a { color: inherit; }
 /* The arrow shows where the wind blows, turned with the camera. */
 .wind { display: flex; align-items: center; gap: 5px; height: 42px; padding: 0 12px 0 7px; border-radius: var(--r-btn); background: var(--ink); color: var(--white); font: 800 20px/1 var(--head); white-space: nowrap; }
 .wind path { fill: var(--yellow); }
+.sky-now { padding: 0 6px; }
+.sky-icon .sun { fill: var(--yellow); }
+.sky-icon .cloud { fill: var(--white); stroke: var(--ink); stroke-width: 1.8; paint-order: stroke; }
+.sky-icon .flake { fill: var(--white); }
+.sky-icon .line { fill: none; stroke: var(--yellow); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sky-icon .line.drop { stroke: var(--water); }
+.sky-icon .line.mist { stroke: var(--line); }
 
 .counter {
   position: absolute; top: calc(var(--top) + 108px); left: 50%; transform: translateX(-50%);
@@ -438,6 +446,8 @@ a { color: inherit; }
 .choice-row button { flex: 1; min-height: 46px; margin-bottom: 3px; border-radius: 12px; background: var(--mist); font-weight: 700; touch-action: manipulation; }
 .choice-row button[data-pressed] { background: #dcebe0; }
 .choice-row button[aria-pressed="true"] { --edge: #0a1d19; background: var(--ink); color: var(--white); }
+.choice-row.many { flex-wrap: wrap; }
+.choice-row.many button { flex: 1 0 30%; }
 .choice .note { margin-top: 5px; }
 @media (hover: hover) {
   .choice-row button:hover { background: #dcebe0; }
@@ -448,7 +458,8 @@ a { color: inherit; }
 .note { font-size: 14px; color: var(--ink-soft); }
 .about { margin-top: 22px; padding-top: 18px; border-top: 2px solid var(--mist); font-size: 14px; }
 .about h3 { font-size: 20px; margin-bottom: 6px; }
-.about .credit { display: inline-block; margin-top: 8px; font-weight: 700; text-decoration: underline; }
+.about .credit { margin-top: 8px; font-weight: 700; }
+.about .credit a { text-decoration: underline; }
 
 /* ---- scorecard ------------------------------------------------------------ */
 

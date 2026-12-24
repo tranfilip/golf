@@ -58,6 +58,8 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 await each(SHOTS, async (s) => {
   const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: 1 });
   await page.addInitScript(([course, n]) => {
+    // Always the same light, whatever the weather is like today.
+    localStorage.setItem("golfingers.settings", JSON.stringify({ realWeather: false, daytime: "day", weather: "clear" }));
     const round = { v: 1, courseId: course, scores: Array(n - 1).fill(4), strokes: 0, ball: null };
     localStorage.setItem(`golfingers.round.${course}`, JSON.stringify(round));
   }, [s.course, s.hole]);

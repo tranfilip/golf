@@ -1,5 +1,7 @@
 /** Everything the game remembers lives in localStorage, there are no accounts. */
+import { DAYTIMES, type Daytime } from "@/game/daylight";
 import type { Round } from "@/game/rules";
+import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
 
 const PREFIX = "golfingers.";
 /** The game used to have another name. Rounds and best scores saved under it are still found. */
@@ -8,6 +10,7 @@ const KEY = {
   settings: "settings",
   best: "best",
   round: (courseId: string) => `round.${courseId}`,
+  weather: (courseId: string) => `weather.${courseId}`,
 };
 
 export type Lang = "cs" | "en";
@@ -18,6 +21,10 @@ export type Settings = {
   sound: boolean;
   /** A ball that stops right next to the hole is tapped in without asking. */
   gimme: boolean;
+  /** Weather and light as they are at the course right now. Without it the two below hold. */
+  realWeather: boolean;
+  daytime: Daytime;
+  weather: WeatherChoice;
 };
 export type Best = { strokes: number; date: string };
 
@@ -48,6 +55,9 @@ export function loadSettings(): Settings {
     units: saved.units === "yd" ? "yd" : "m",
     sound: saved.sound !== false,
     gimme: saved.gimme !== false,
+    realWeather: saved.realWeather !== false,
+    daytime: DAYTIMES.find((t) => t === saved.daytime) ?? "day",
+    weather: WEATHER_CHOICE.find((w) => w === saved.weather) ?? "clear",
   };
 }
 export const saveSettings = (s: Settings) => write(KEY.settings, s);
@@ -81,3 +91,17 @@ export const saveRound = (r: Round) => write(KEY.round(r.courseId), r);
 export const clearRound = (courseId: string) => write(KEY.round(courseId), null);
 /** A round counts as started after the first stroke. */
 export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
+
+export type SavedWeather = { at: number; weather: Weather };
+/** The last answer about the weather at a course, however old. */
+export function loadWeather(courseId: string): SavedWeather | null {
+  const s = read<SavedWeather>(KEY.weather(courseId));
+  const w = s?.weather;
+  const ok =
+    !!s && !!w && Number.isFinite(s.at) && WEATHER_KINDS.includes(w.kind) &&
+    [w.cover, w.rain, w.snow, w.fog].every(Number.isFinite) &&
+    (w.temperature === null || Number.isFinite(w.temperature)) &&
+    (w.wind === null || (Number.isFinite(w.wind?.speed) && Number.isFinite(w.wind?.to)));
+  return ok ? s : null;
+}
+export const saveWeather = (courseId: string, s: SavedWeather) => write(KEY.weather(courseId), s);

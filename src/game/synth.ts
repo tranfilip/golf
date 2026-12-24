@@ -10,7 +10,7 @@ export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole"
   | "turf" | "bunker" | "path" | "leaves" | "splash"
-  | "step" | "motor" | "birds" | "tick" | "good" | "poor" | "triumph" | "applause";
+  | "step" | "motor" | "birds" | "rain" | "tick" | "good" | "poor" | "triumph" | "applause";
 
 /** Frequency in Hz, time to fall to a third in milliseconds, loudness. */
 type Mode = [hz: number, ms: number, gain: number];
@@ -277,6 +277,17 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     for (let i = 0; i < 7; i++) {
       const [at, f, g] = [1 + random() * 11, 2600 + random() * 2200, 0.1 + random() * 0.2];
       for (let k = 0; k < 3 + random() * 5; k++) t.slide(at + k * 0.13, 22, f * (1 + random() * 0.2), f * (0.8 + random() * 0.4), g);
+    }
+    return t.loop(1);
+  },
+  /** Rain all around: an even rush far away and single drops on leaves close by. */
+  rain(tape, random) {
+    const t = tape(7);
+    t.hiss(0, 0.4, 1e7, 500, 7500, 0.16);
+    t.hiss(0, 0.4, 1e7, 150, 900, 0.05);
+    for (let i = 0; i < 260; i++) {
+      const [at, f, g] = [random() * 6.9, 900 + random() * 2600, 0.03 + 0.12 * random() ** 3];
+      t.slide(at, 5 + random() * 6, f, f * (1.1 + random() * 0.5), g);
     }
     return t.loop(1);
   },

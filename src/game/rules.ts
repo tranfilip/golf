@@ -5,7 +5,7 @@ import { foresee, launch, type BallSim, type Launch } from "./physics.ts";
 import { drift, lengthOf, overswing } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
-import { windFor, type Wind } from "./weather.ts";
+import { greenDrag, windFor, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
 const RAD = Math.PI / 180;
@@ -25,7 +25,7 @@ export type Round = {
 
 export const newRound = (courseId: string, seed = Math.floor(Math.random() * 1e6)): Round => ({ v: 1, courseId, scores: [], strokes: 0, ball: null, seed });
 
-/** Wind on the hole that is being played. */
+/** Wind the game makes up for the hole that is being played. */
 export const roundWind = (r: Round): Wind => windFor(r.seed ?? stringSeed(r.courseId) % 1e6, r.scores.length);
 
 export type Outcome = "holed" | "rest" | "water" | "out";
@@ -52,11 +52,12 @@ export function tapIn(world: HoleWorld, ball: Vec2): Launch | null {
   const d = dist(ball, pin);
   const yaw = Math.atan2(pin[1] - ball[1], pin[0] - ball[0]);
   const club = clubById("putter");
+  const drag = greenDrag(world.ground);
   for (const extra of [0.45, 0.9, 0.25, 1.5, 2.2])
     for (let i = 0; i < 25; i++) {
       // Straight at the hole first, then a little more to either side.
       const off = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.6 * RAD;
-      const l = launch(club, yaw + off, d + extra);
+      const l = launch(club, yaw + off, (d + extra) * drag);
       if (foresee(world, ball, l).holed) return l;
     }
   return null;
@@ -128,12 +129,14 @@ export function advise(world: HoleWorld, ball: Vec2, lie: SurfId): Advice {
 
 /**
  * Gauge reading (0 to 1) that covers the distance to the target, 1 when the club is too short. It counts with level
- * ground and still air. Slope and wind are up to the player.
+ * ground and still air. Slope and wind are up to the player, only a slow green is counted in.
+ *
+ * @param drag  how many times harder than usual a putt has to be hit, see `greenDrag`
  */
-export function targetPower(ball: Vec2, lie: SurfId, club: Club, target: Vec2, pin: Vec2): number {
+export function targetPower(ball: Vec2, lie: SurfId, club: Club, target: Vec2, pin: Vec2, drag = 1): number {
   const d = dist(ball, target);
   // A putt needs a little extra to reach the cup with some life in it.
-  if (isPutter(club)) return Math.min(1, Math.max(0.04, (d + 0.35) / putterRange(dist(ball, pin))));
+  if (isPutter(club)) return Math.min(1, Math.max(0.04, ((d + 0.35) * drag) / putterRange(dist(ball, pin))));
   return Math.min(1, Math.max(0.05, d / reachOf(club, lie)));
 }
 

@@ -378,6 +378,13 @@ export function boat(): THREE.BufferGeometry {
 const gable = (len: number, wide: number, high: number): THREE.BufferGeometry =>
   plate(outline([[-wide / 2, -0.22], [wide / 2, -0.22], [wide / 2, 0], [0, high], [-wide / 2, 0]], 0.5), len, 0.12, 4, 3).rotateY(HALF);
 
+/** Windows of the clubhouse: middle, size and the side they look to. At night there is light behind them. */
+export const CLUBHOUSE_PANES = [
+  ...[-7.4, -4.8, 4.8, 7.4].map((x) => ({ x, y: 2.2, z: 3, w: 1.5, h: 1.5, turn: 0 })),
+  ...[-7, -3.5, 0, 3.5, 7].map((x) => ({ x, y: 2.2, z: -5, w: 1.4, h: 1.4, turn: Math.PI })),
+  ...[-3, 1].flatMap((z) => [1, -1].map((side) => ({ x: 9 * side, y: 2.2, z, w: 1.4, h: 1.5, turn: HALF * side }))),
+];
+
 /** Clubhouse with a terrace towards +z, about 19 by 9 metres. */
 export function clubhouse(): THREE.BufferGeometry {
   const wall = "#fff1d2";
@@ -413,7 +420,7 @@ export function clubhouse(): THREE.BufferGeometry {
   parts.push({ geo: chunk(19.9, 0.26, 0.46, 0.08), color: tile, at: [0, 6.86, -1] }, { geo: chunk(0.42, 0.24, 5, 0.08), color: tile, at: [0, 7.02, 3.2] });
   // Foot of the walls in field stones.
   for (let i = 0; i < 17; i++) if (Math.abs(i - 8) > 2) parts.push({ geo: chunk(1.02, 0.5 + dice(i) * 0.24, 0.3, 0.09), color: S[1 + (i % 2)], at: [(i - 8) * 1.06, 0.5, 3.05] });
-  const pane = (x: number, y: number, z: number, w = 1.5, h = 1.5, turn = 0) => {
+  const pane = (x: number, y: number, z: number, w: number, h: number, turn: number) => {
     const face: XYZ = [0, turn, 0];
     const out = (d: number): XYZ => [x + Math.sin(turn) * d, y, z + Math.cos(turn) * d];
     parts.push(
@@ -423,12 +430,7 @@ export function clubhouse(): THREE.BufferGeometry {
       { geo: chunk(w + 0.46, 0.17, 0.34, 0.05), color: C.wood, at: [out(0.14)[0], y - h / 2 - 0.12, out(0.14)[2]], turn: face },
     );
   };
-  for (const x of [-7.4, -4.8, 4.8, 7.4]) pane(x, 2.2, 3);
-  for (const x of [-7, -3.5, 0, 3.5, 7]) pane(x, 2.2, -5, 1.4, 1.4, Math.PI);
-  for (const z of [-3, 1]) {
-    pane(9, 2.2, z, 1.4, 1.5, HALF);
-    pane(-9, 2.2, z, 1.4, 1.5, -HALF);
-  }
+  for (const p of CLUBHOUSE_PANES) pane(p.x, p.y, p.z, p.w, p.h, p.turn);
   // Striped awnings over the veranda.
   for (const side of [-1, 1]) {
     for (let i = 0; i < 8; i++)

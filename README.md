@@ -37,7 +37,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, přesuny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, přesuny, počasí a zvuky
 npm run typecheck
 ```
 
@@ -58,7 +58,7 @@ Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpališt
 
 Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
 
-Vítr se mění každou jamku a šipka vpravo nahoře ukazuje, kam fouká vzhledem k pohledu kamery. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
+Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
 
 Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a připočte se jedna rána. V nastavení se to dá vypnout přepínačem „Automaticky dohrát krátké paty“, pak dohraješ každý putt.
 
@@ -67,6 +67,24 @@ Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i dél
 Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
 Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
+
+## Počasí a denní doba
+
+Na začátku kola se hra zeptá služby [Open-Meteo](https://open-meteo.com), jaké je na hřišti právě teď počasí: teplota, oblačnost, déšť a sníh, viditelnost, rychlost a směr větru. Službu volá přímo prohlížeč, bez klíče a bez registrace. Odesílá jen souřadnice hřiště zaokrouhlené na tisíciny stupně, nic o hráči. Odpověď platí 15 minut. Když služba neodpoví, je jasný den a vítr si hra pro každou jamku vymyslí jako dřív.
+
+Východ a západ slunce počítá hra sama ze souřadnic hřiště a z pražského času, nezáleží tedy na tom, kde je zařízení. Jedno světlo přechází do druhého plynule. V noci svítí lampy podél cest, okna klubovny, světla vozítka a jemné světlo má odpaliště, green i místo, odkud se hraje.
+
+| | Kutálení mimo green | Green | Odskok |
+| --- | --- | --- | --- |
+| Jasno, polojasno, zataženo, mlha | beze změny | beze změny | beze změny |
+| Déšť | brzdí 1,25× víc | brzdí 1,15× víc | o 12 % nižší |
+| Sníh | brzdí 1,4× víc | brzdí 1,1× víc | o 20 % nižší |
+
+Značka na ukazateli síly s pomalejším greenem počítá. Skutečný vítr hra omezuje na 8 m/s. Všechny tyto hodnoty jsou spolu s délkou svítání, platností předpovědi a počtem kapek a vloček v `src/game/weatherconfig.ts`.
+
+V nastavení jde „Skutečné počasí“ vypnout a vybrat si denní dobu (východ, den, západ, noc) a počasí (jasno, zataženo, déšť, mlha, sníh) ručně.
+
+Kapky, vločky a kroužky na zemi se kreslí každé jedním voláním. Na dotykových zařízeních a na slabších procesorech jich je méně, a když se obraz zpomalí, ubere se jich ještě. Lampy nejsou skutečná světla: jejich svit je předem spočítaný v mapě o jednom bodu na metr.
 
 ## Hole
 
@@ -179,18 +197,18 @@ Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš
 ## Kde co je
 
 ```
-src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole, rytmus úderu, vítr, pravidla, přesuny, zvuky, stav
+src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole, rytmus úderu, vítr a počasí, denní světlo, pravidla, přesuny, zvuky, stav
 src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objekty, zvířata, golfista, vozítko, kamera
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre a nastavení se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, nastavení a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 ## Zvuky
 
-Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, listí, motor vozítka, signály i fanfára s potleskem po hole in one a eaglu.
+Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, déšť, listí, motor vozítka, signály i fanfára s potleskem po hole in one a eaglu.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 
@@ -206,4 +224,4 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 Zdroje a licence zvuků, písem a dat jsou v [CREDITS.md](CREDITS.md).
 
-Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Odhadnuté jamky obsahují upravená data Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.
+Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Počasí: [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0. Odhadnuté jamky obsahují upravená data Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.

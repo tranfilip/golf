@@ -7,7 +7,7 @@ import { advise, isGimme, rollLuck, settle, strike, targetPower, type Luck } fro
 import { rhythmOf } from "../src/game/stroke.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import type { SurfId } from "../src/game/surface.ts";
-import { windFor } from "../src/game/weather.ts";
+import { greenDrag, windFor } from "../src/game/weather.ts";
 import type { HoleWorld } from "../src/game/world.ts";
 
 export const loadCourse = (id: string): CourseData =>
@@ -49,7 +49,7 @@ export function playStroke(world: HoleWorld, ball: Vec2, lie: SurfId, skill: Ski
   /** Roughly a bell curve with a spread of 1. */
   const noise = () => (random() + random() + random() + random() - 2) * 1.73;
   const a = advise(world, ball, lie);
-  const plain: Plan = { club: a.club, yaw: a.yaw, power: targetPower(ball, lie, clubById(a.club), a.target, world.hole.pin) };
+  const plain: Plan = { club: a.club, yaw: a.yaw, power: targetPower(ball, lie, clubById(a.club), a.target, world.hole.pin, greenDrag(world.ground)) };
   const right = solve(world, ball, lie, plain, a.target);
   const [e1, e2] = [1 - skill.reading * noise(), 1 - skill.reading * noise()];
   const r = rhythmOf(a.club, lie, random());

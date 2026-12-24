@@ -286,6 +286,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
   return null;
 }
 
+const wetNow = () => useGame.getState().weather.rain > 0;
+
 /** Sounds, chips and the shiver of the flag that belong to an event of the simulation. */
 function react(e: BallEvent, now: number): void {
   const { x, y, z } = live.ball;
@@ -294,6 +296,7 @@ function react(e: BallEvent, now: number): void {
     case "bounce":
       if (e.speed <= 1.2) return;
       sound.land(e.surface, e.speed);
+      if (wetNow() && e.surface !== Surf.Bunker) burst("splash", x, y, z, e.speed > 6 ? 10 : 6);
       if (e.surface === Surf.Bunker) burst("sand", x, y, z, 9);
       else if (e.speed > 6 && e.surface !== Surf.Path) burst("grass", x, y, z, 5);
       return;
@@ -332,7 +335,8 @@ function label(
   el.style.visibility = ok ? "visible" : "hidden";
   if (!ok) return;
   const sx = clamp(((v.x + 1) / 2) * size.width, 40, size.width - 40);
-  // Next to the cards at the top there is no room, below them there is. A pole taller than the picture keeps its label.
-  const sy = Math.max(((1 - v.y) / 2) * size.height, sx < 230 || sx > size.width - 230 ? 112 : 44);
+  // Next to the cards at the top there is no room, below them there is. On the right wind and weather hang there too.
+  // A pole taller than the picture keeps its label.
+  const sy = Math.max(((1 - v.y) / 2) * size.height, sx > size.width - 200 ? 150 : sx < 230 || sx > size.width - 230 ? 112 : 44);
   el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
 }

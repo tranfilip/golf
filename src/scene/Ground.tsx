@@ -7,6 +7,7 @@ import { C } from "@/game/palette";
 import { SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { SUN } from "./shadow";
+import { groundWeather, shared, SHOWER } from "./skylight";
 import { breeze } from "./wind";
 
 function geometry(m: SoftMesh, extra?: { name: string; data: Float32Array }): THREE.BufferGeometry {
@@ -54,6 +55,7 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
       uGreen: paint(C.green), uGreenRim: paint(C.greenRim), uTee: paint(C.tee), uTeeRim: paint(C.teeRim),
       uSand: paint(C.sand), uSandShade: paint(C.sand2), uSandRim: paint(C.sandRim), uBeach: paint(C.beach), uBeachRim: paint(C.beachRim), uHaze: paint(C.haze),
     });
+    groundWeather(s);
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 tint;\nvarying vec4 vGround;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = vec4(position.x, -position.z, tint);");
@@ -104,9 +106,36 @@ function landMaterial(maps: Maps): THREE.MeshLambertMaterial {
         c = mix(c, uSand * (1.0 + stripe(turf.z, 0.34, 1.0 / sharp.z) * 0.022), within(turf.z + 0.4, sharp.z));
         c = mix(c, uGreenRim, within(turf.y, sharp.y));
         c = mix(c, uGreen * (1.0 + stripe(lane.y, 1.7, pixel.y) * stripe(lane.x, 1.7, pixel.x) * 0.026), within(turf.y + 0.3, sharp.y));
+        // Metres to the closest grass that somebody takes care of. Neither puddles nor snow stay lying there.
+        float tended = min(turf.y, turf.w);
+        if (uWet > 0.0) c = soaked(c, vGround.xy, smoothstep(0.6, 2.2, min(tended, turf.z)), max(pixel.x, pixel.y));
+        if (uSnow > 0.0) c = snowed(c, vGround.xy, smoothstep(0.4, 3.2, min(tended, turf.x)) * smoothstep(0.0, 1.2, beach));
         c *= vGround.z * mix(vec3(0.50, 0.63, 0.62), vec3(1.0), open);
-        diffuseColor.rgb = mix(c, uHaze, vGround.w);`,
-      );
+        diffuseColor.rgb = mix(c, mix(uHaze, vec3(0.93, 0.97, 1.0), uSnow * 0.7), vGround.w);`,
+      )
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(vGround.xy);");
+  };
+  return mat;
+}
+
+/** Paths, roads and streams: thin strips on top of the land. */
+function ribbonMaterial(): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.onBeforeCompile = (s) => {
+    groundWeather(s);
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vSpot;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = vec2(position.x, -position.z);");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vSpot;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        vec2 pixel = fwidth(vSpot);
+        if (uWet > 0.0) diffuseColor.rgb = soaked(diffuseColor.rgb, vSpot, 1.0, max(pixel.x, pixel.y));
+        if (uSnow > 0.0) diffuseColor.rgb = snowed(diffuseColor.rgb, vSpot, 0.55);`,
+      )
+      .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(vSpot);");
   };
   return mat;
 }
@@ -122,7 +151,7 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea,
+      uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea, uOwn: shared.uOwn, uWet: shared.uWet, uShower: SHOWER,
       uFoam: paint(C.foam), uShallow: paint(C.waterShallow), uWater: paint(C.water), uDeep: paint(C.waterDeep),
     });
     shader.vertexShader = shader.vertexShader
@@ -145,8 +174,8 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
       .replace(
         "#include <common>",
         `#include <common>
-        uniform float uTime;
-        uniform vec3 uFoam, uShallow, uWater, uDeep, uSun;
+        uniform float uTime, uWet, uShower;
+        uniform vec3 uFoam, uShallow, uWater, uDeep, uSun, uOwn;
         uniform vec4 uArea;
         uniform sampler2D uShore;
         varying vec3 vSpot;
@@ -192,6 +221,16 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
         float foam = max(edge, line * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, glide);
         diffuseColor.a = max(diffuseColor.a, glide);
+        if (uWet > 0.0) {
+          // Every drop leaves a ring on the water.
+          vec2 cell = vSpot.xy * 1.15;
+          float own = hash(floor(cell));
+          float age = fract(uShower * 1.25 + own);
+          float ring = 1.0 - smoothstep(0.03, 0.09, abs(length(fract(cell) - 0.5 - (vec2(own, hash(floor(cell) + 9.0)) - 0.5) * 0.4) - age * 0.3));
+          ring *= (1.0 - age) * uWet * (1.0 - smoothstep(0.08, 0.5, fwidth(cell.x) + fwidth(cell.y)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, ring * 0.55);
+          diffuseColor.a = max(diffuseColor.a, ring * 0.7);
+        }
         diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
         diffuseColor.a = mix(diffuseColor.a, 1.0, foam);`,
       )
@@ -206,7 +245,8 @@ function waterMaterial(maps: Maps): THREE.MeshLambertMaterial {
         vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
         float glint = step(0.93, dot(reflect(-sun, tilt), eye)) * step(0.35, sin(uTime * (1.4 + spark) + spark * 50.0));
         glint *= (1.0 - smoothstep(0.24, 0.3, length(inside * vec2(1.0, 2.1)))) * open;
-        outgoingLight = mix(outgoingLight, uFoam, max(glint, foam * 0.85));
+        glint *= 1.0 - uWet;
+        outgoingLight = mix(outgoingLight, uFoam * uOwn, max(glint, foam * 0.85));
         diffuseColor.a = max(diffuseColor.a, glint);
         #include <opaque_fragment>`,
       );
@@ -233,9 +273,7 @@ export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: T
         land: landMaterial(maps),
         bed: bedMaterial(),
         water: waterMaterial(maps),
-        ribbons: new THREE.MeshLambertMaterial({
-          vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-        }),
+        ribbons: ribbonMaterial(),
       },
     };
   }, []);

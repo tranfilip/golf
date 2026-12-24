@@ -11,6 +11,7 @@ import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { duck } from "./models";
 import { brightMaterial } from "./shapes";
+import { sky } from "./skylight";
 import { breeze } from "./wind";
 
 const FLOCKS = 3;
@@ -155,6 +156,10 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
     const line = world.hole.line;
+    for (const m of [kit.birds, kit.flies]) (m.material as THREE.MeshBasicMaterial).color.copy(sky.flat);
+    // At night and in bad weather they stay at home.
+    const out = sky.light.night < 0.5 && Math.max(sky.rain, sky.snow, sky.fog) < 0.25;
+    kit.birds.visible = out;
     const mid = line[Math.floor(line.length / 2)];
 
     // Each flock follows its own wide loop around the hole.
@@ -194,8 +199,8 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     }
 
     const beds = decor.beds;
-    kit.flies.visible = beds.length > 0;
-    if (beds.length) {
+    kit.flies.visible = beds.length > 0 && out;
+    if (kit.flies.visible) {
       // Only the beds near the camera are worth visiting.
       if (near.current.at < 0 || t - near.current.at > 1) {
         const far = (b: readonly [number, number]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;

@@ -1,5 +1,6 @@
 /** One clock and one breeze for everything that moves by itself: leaves, grass, water and wings. */
 import * as THREE from "three";
+import { litByLamps, snowedIn } from "./skylight";
 
 export const breeze = { value: 0 };
 
@@ -30,8 +31,11 @@ export function treeMaterial(): THREE.MeshLambertMaterial {
           transformed.xz += lean * 0.0032 * high * high + flutter;
         #endif`,
       );
+    // The higher a branch, the less of the light of a lamp gets there.
+    litByLamps(s, "(1.0 / (1.0 + 0.05 * transformed.y * transformed.y))");
+    snowedIn(s, "smoothstep(0.12, 0.7, objectNormal.y) * 0.92");
     // A little light of their own keeps the shaded side of a crown fresh.
-    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * 0.1;");
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * (uOwn * 0.1 + vLamp);");
   };
   return mat;
 }
@@ -51,6 +55,9 @@ export function floraMaterial(near: number, far: number): THREE.MeshLambertMater
         float away = distance(cameraPosition, root);
         transformed = mix(root, transformed, 1.0 - smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, away));`,
       );
+    litByLamps(s);
+    snowedIn(s, "0.25 + bend * 0.9");
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * vLamp;");
     // Lit like the ground it stands on, whichever way a blade happens to face.
     s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
   };

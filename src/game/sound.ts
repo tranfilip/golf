@@ -9,6 +9,7 @@ import type { Bake, Baked } from "./synth.worker";
 
 const TAKES = 3;
 const BIRDS = 0.09;
+const RAIN = 0.2;
 
 let ctx: AudioContext | null = null;
 let out: AudioNode | null = null;
@@ -17,8 +18,10 @@ const made = new Map<string, AudioBuffer>();
 let last = -1;
 
 /** The loops that run while a hole is on the screen. */
-let place: { birds: GainNode; motor: GainNode; pace: AudioParam } | null = null;
+let place: { birds: GainNode; motor: GainNode; pace: AudioParam; rain: GainNode | null } | null = null;
 let wanted = false;
+/** What the weather lets one hear: how hard it rains and how many birds still sing, both from 0 to 1. */
+const air = { rain: 0, birds: 1 };
 
 function audio(): AudioContext | null {
   if (typeof window === "undefined" || !window.AudioContext || !useSettings.getState().sound) return null;
@@ -71,7 +74,7 @@ async function load(a: AudioContext): Promise<void> {
 
 /** Has everything that is not a file computed ahead by a worker. What it has not sent yet is made when it is needed. */
 function bake(a: AudioContext): void {
-  const list = SOUNDS.filter((name) => !files.has(name)).flatMap((name) => Array.from({ length: name === "motor" ? 1 : TAKES }, (_, n): [SoundName, number] => [name, n]));
+  const list = SOUNDS.filter((name) => !files.has(name)).flatMap((name) => Array.from({ length: name === "motor" || name === "rain" ? 1 : TAKES }, (_, n): [SoundName, number] => [name, n]));
   try {
     const worker = new Worker(new URL("./synth.worker.ts", import.meta.url), { type: "module" });
     worker.onmessage = ({ data: { name, take, data } }: MessageEvent<Baked>) => {
@@ -135,23 +138,33 @@ function play(name: SoundName, { gain, at = 0, rate = 1, top }: How): void {
   src.start(a.currentTime + Math.max(0, at));
 }
 
+/** A sound that goes on and on, silent at first. */
+function loop(a: AudioContext, name: SoundName) {
+  const src = a.createBufferSource();
+  src.buffer = take(a, name, 0);
+  src.loop = true;
+  const g = a.createGain();
+  g.gain.value = 0;
+  src.connect(g).connect(out!);
+  src.start();
+  return { src, g };
+}
+
 /** Starts the birds and the motor of the cart, the motor is silent until it drives. */
 function start(): void {
   const a = audio();
   if (!a || !out || place) return;
-  const loop = (name: SoundName) => {
-    const src = a.createBufferSource();
-    src.buffer = take(a, name, 0);
-    src.loop = true;
-    const g = a.createGain();
-    g.gain.value = 0;
-    src.connect(g).connect(out!);
-    src.start();
-    return { src, g };
-  };
-  const [birds, motor] = [loop("birds"), loop("motor")];
-  birds.g.gain.setTargetAtTime(BIRDS, a.currentTime, 1.5);
-  place = { birds: birds.g, motor: motor.g, pace: motor.src.playbackRate };
+  const [birds, motor] = [loop(a, "birds"), loop(a, "motor")];
+  place = { birds: birds.g, motor: motor.g, pace: motor.src.playbackRate, rain: null };
+  breathe(1.5);
+}
+
+/** Brings birds and rain to where the weather wants them. */
+function breathe(soft: number): void {
+  if (!place || !ctx) return;
+  if (air.rain > 0 && wanted && !place.rain) place.rain = loop(ctx, "rain").g;
+  place.birds.gain.setTargetAtTime(wanted ? BIRDS * air.birds : 0, ctx.currentTime, soft);
+  place.rain?.gain.setTargetAtTime(wanted ? RAIN * air.rain : 0, ctx.currentTime, soft);
 }
 
 const HITS: Record<ClubKind, SoundName> = { wood: "driver", iron: "iron", wedge: "wedge", putter: "putter" };
@@ -177,6 +190,8 @@ export const sound = {
 
   land(surface: SurfId, speed: number) {
     const gain = clamp(0.05 + speed * 0.032, 0, 0.75);
+    // Water jumps out of the wet ground.
+    if (air.rain > 0.2 && speed > 2.5) play("splash", { gain: gain * 0.3, rate: 1.5 });
     if (surface === Surf.Bunker) play("bunker", { gain });
     else if (surface === Surf.Path) play("path", { gain: gain * 0.8 });
     else play("turf", { gain, top: surface === Surf.Green || surface === Surf.Fringe ? 2600 : 6000 });
@@ -207,8 +222,15 @@ export const sound = {
     // A computed bird is only the last resort, so the file gets its time to arrive.
     if (on && audio() && files.size) start();
     if (!place || !ctx) return;
-    place.birds.gain.setTargetAtTime(on ? BIRDS : 0, ctx.currentTime, on ? 1 : 0.2);
+    breathe(on ? 1 : 0.2);
     if (!on) place.motor.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+  },
+
+  /** Called every frame with the weather of the picture. */
+  weather(rain: number, birds: number) {
+    if (Math.abs(rain - air.rain) < 0.02 && Math.abs(birds - air.birds) < 0.02 && !!rain === !!air.rain) return;
+    [air.rain, air.birds] = [rain, birds];
+    breathe(0.5);
   },
 
   fanfare: (good: boolean) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: 0.2 }),

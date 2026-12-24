@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { holdClock, live } from "@/game/live";
 import { C } from "@/game/palette";
@@ -18,66 +18,11 @@ import { Golfer } from "./golfer/Golfer";
 import { Ground } from "./Ground";
 import { Guide } from "./Guide";
 import { Life } from "./Life";
-import { Clouds, Flag, Props } from "./Props";
-import { SUN } from "./shadow";
+import { Flag, Props } from "./Props";
+import { slowDown } from "./skylight";
+import { Sky } from "./Sky";
 import { Slopes } from "./Slopes";
 import { Trees } from "./Trees";
-
-/** Warm low sun. Shadows of the hole are drawn once and then reused. */
-function Light({ world }: { world: HoleWorld }) {
-  const gl = useThree((s) => s.gl);
-  const sun = useMemo(() => {
-    const [x0, y0, x1, y1] = world.box;
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    // Tight frame: long holes would otherwise waste most of the shadow map.
-    const light = new THREE.DirectionalLight("#ffefca", 2.45);
-    light.position.set(cx + SUN.x * 500, SUN.y * 500, -cy + SUN.z * 500);
-    light.target.position.set(cx, 0, -cy);
-    light.updateMatrixWorld();
-    light.target.updateMatrixWorld();
-    const cam = light.shadow.camera;
-    const view = new THREE.Matrix4().lookAt(light.position, light.target.position, new THREE.Vector3(0, 1, 0)).setPosition(light.position).invert();
-    const v = new THREE.Vector3();
-    let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity];
-    const pad = 48;
-    for (const [x, y] of world.hole.line)
-      for (const [dx, dy, h] of [[-pad, 0, 0], [pad, 0, 0], [0, -pad, 0], [0, pad, 0], [0, 0, 14]]) {
-        v.set(x + dx, h, -(y + dy)).applyMatrix4(view);
-        l = Math.min(l, v.x);
-        r = Math.max(r, v.x);
-        b = Math.min(b, v.y);
-        t = Math.max(t, v.y);
-      }
-    Object.assign(cam, { left: l, right: r, bottom: b, top: t, near: 50, far: 1000 });
-    cam.updateProjectionMatrix();
-    const long = Math.max(r - l, t - b);
-    const px = Math.min(2048, gl.capabilities.maxTextureSize);
-    light.shadow.mapSize.set(Math.max(512, Math.round((px * (r - l)) / long)), Math.max(512, Math.round((px * (t - b)) / long)));
-    light.shadow.bias = -0.0006;
-    light.shadow.normalBias = 0.25;
-    light.shadow.radius = 2.4;
-    light.castShadow = true;
-    return light;
-  }, [world, gl]);
-
-  useEffect(() => {
-    gl.shadowMap.autoUpdate = false;
-    gl.shadowMap.needsUpdate = true;
-    return () => {
-      sun.shadow.map?.dispose();
-      sun.dispose();
-    };
-  }, [gl, sun]);
-
-  return (
-    <>
-      <primitive object={sun} />
-      <primitive object={sun.target} />
-      <hemisphereLight args={["#eaf8ff", "#f0e0b4", 1.58]} />
-    </>
-  );
-}
 
 /** Pixels of the picture for one pixel of the page, at most. Remembered for the whole visit: a slow phone stays slow. */
 let sharpness = 2;
@@ -105,7 +50,9 @@ function Pacer({ onChange }: { onChange(sharpness: number): void }) {
     }
     s.before = 0;
     const now = state.viewport.dpr;
-    if (typical < 1 / TOO_SLOW || now <= 1) return;
+    if (typical < 1 / TOO_SLOW) return;
+    slowDown();
+    if (now <= 1) return;
     s.before = typical;
     s.from = now;
     s.skip = 12;
@@ -131,14 +78,13 @@ function WarmUp({ world }: { world: HoleWorld }) {
 export function Scenery({ world, terrain, decor, banks }: Place) {
   return (
     <>
-      <Light world={world} />
+      <Sky world={world} terrain={terrain} decor={decor} />
       <Ground world={world} terrain={terrain} banks={banks} />
       <Trees world={world} terrain={terrain} />
       <Flora world={world} terrain={terrain} plants={decor.plants} />
       <Props world={world} terrain={terrain} decor={decor} />
       <Flag world={world} terrain={terrain} />
       <Life world={world} terrain={terrain} decor={decor} />
-      <Clouds world={world} />
     </>
   );
 }
@@ -177,6 +123,8 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.NoToneMapping;
         scene.background = new THREE.Color(C.sky);
+        // There from the start, or every material would have to be compiled again when the fog comes.
+        scene.fog = new THREE.Fog(C.sky, 1, 1e7);
       }}
     >
       {children}
