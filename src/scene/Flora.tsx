@@ -61,7 +61,9 @@ function hideFar(patches: THREE.Mesh[], far: number): void {
   const cam = live.camera;
   for (const p of patches) {
     const { center, radius } = p.geometry.boundingSphere!;
-    const [x, y, z] = [center.x - cam.x, center.z + cam.y, center.y - cam.z];
+    const x = center.x - cam.x;
+    const y = center.z + cam.y;
+    const z = center.y - cam.z;
     p.visible = x * x + y * y + z * z < (far + radius) ** 2;
   }
 }

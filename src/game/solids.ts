@@ -54,7 +54,7 @@ export function gapTo(s: Solid, x: number, y: number): number {
 }
 
 /** Closest distance between a straight line and a point. */
-export function lineToPoint(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
+function lineToPoint(ax: number, ay: number, bx: number, by: number, x: number, y: number): number {
   const [dx, dy] = [bx - ax, by - ay];
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;

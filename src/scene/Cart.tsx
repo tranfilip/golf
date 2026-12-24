@@ -8,7 +8,7 @@ import { live } from "@/game/live";
 import type { CartState } from "@/game/trip";
 import { cartModels, HELM, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
-import { brightMaterial } from "./shapes";
+import { brightMaterial, drawAlways } from "./shapes";
 import { pressAt, pressedShadow } from "./shadow";
 import { shared, sky } from "./skylight";
 
@@ -47,7 +47,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
     const wheelMaterial = brightMaterial(0.12);
     const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
-    wheels.frustumCulled = false;
+    drawAlways(wheels);
     const wheel = new THREE.Object3D();
     wheel.rotation.order = "YXZ";
     // One flat shadow for all of it, the wheels are plain discs there.
@@ -64,7 +64,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
         if (part === wheels) {
           ghost = new THREE.InstancedMesh(part.geometry, mat, WHEELS.length);
           (ghost as THREE.InstancedMesh).instanceMatrix = wheels.instanceMatrix;
-          ghost.frustumCulled = false;
+          drawAlways(ghost as THREE.InstancedMesh);
         }
         ghost.renderOrder = 7 + i * 0.5;
         ghost.visible = false;

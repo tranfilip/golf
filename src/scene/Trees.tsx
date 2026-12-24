@@ -10,6 +10,7 @@ import { TREE_SIZE, type LookName } from "@/game/woods";
 import type { HoleWorld } from "@/game/world";
 import { LEVELS, modelOf, type Level } from "./treemodels";
 import { treeMaterial } from "./wind";
+import { drawAlways } from "./shapes";
 
 const NAMES = Object.keys(TREE_SIZE) as LookName[];
 
@@ -96,7 +97,7 @@ class Woods {
       const mesh = new THREE.InstancedMesh(modelOf(NAMES[kind], level), mat, size);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.matrixAutoUpdate = false;
-      mesh.frustumCulled = false;
+      drawAlways(mesh);
       mesh.visible = false;
       return mesh;
     };
@@ -194,7 +195,9 @@ class Woods {
       const px = this.place[i * 3];
       const py = this.place[i * 3 + 1] + (this.bush[i] ? 1 : TALL / 2) * s;
       const pz = this.place[i * 3 + 2];
-      const [x, y, z] = [px - ex, py - ey, pz - ez];
+      const x = px - ex;
+      const y = py - ey;
+      const z = pz - ez;
       const deep = x * fx + y * fy + z * fz;
       let inside = deep > -r;
       const slack = -r - Math.abs(deep) * SWING * 1.5;

@@ -16,6 +16,8 @@ export const live = {
   swungAt: 0,
   /** Direction the player aims to. It changes with every move of the finger, so nothing of it goes through React. */
   yaw: 0,
+  /** Power that takes the ball to where the player aims. The gauge gets to know it when the stroke begins. */
+  mark: 1,
   /** Way of the ball for the current club and direction, and whether they have changed since it was worked out. */
   guide: null as Preview | null,
   stale: false,

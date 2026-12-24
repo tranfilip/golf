@@ -156,26 +156,27 @@ export const useGame = create<Game>((set, get) => {
 
   const ballPos = (): Vec2 => [live.ball.x, live.ball.y];
 
+  /** Way of the ball while the line swings. Always written into the same place, like the one in `live`. */
+  let swung: Preview | null = null;
   /** Way of the ball with the aiming line stopped at `sway`, without wind and luck. */
-  const plan = (power: number, sway: number): Preview | null => {
+  const plan = (power: number, sway: number, out: Preview | null): Preview | null => {
     const { world, club, lie } = get();
-    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway));
+    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway), out ?? undefined);
   };
 
   /** Recomputes the drawn path for the current club and direction. */
   const refresh = () => {
-    const { world, club, lie, range, mark: old } = get();
+    const { world, club, lie, range } = get();
     if (!world) return;
     const { yaw } = live;
     const from = ballPos();
     const c = clubById(club);
     const goal: Vec2 = [from[0] + Math.cos(yaw) * range, from[1] + Math.sin(yaw) * range];
-    const mark = targetPower(from, lie, c, goal, world.hole.pin, greenDrag(world.ground));
-    live.guide = plan(mark, 0)!;
+    live.mark = targetPower(from, lie, c, goal, world.hole.pin, greenDrag(world.ground));
+    live.guide = plan(live.mark, 0, live.guide)!;
     live.landing = isPutter(c) ? null : live.guide.land;
     live.stale = false;
     live.labels.carry?.();
-    if (mark !== old) set({ mark });
   };
 
   /** Lets the weather act on the hole. Never while a stroke is on its way, the ball must meet what the player has seen. */
@@ -419,7 +420,7 @@ export const useGame = create<Game>((set, get) => {
       get().renew();
       live.rhythm = rhythmOf(club, lie, Math.random());
       live.strokeStart = nowSeconds();
-      set({ overview: false, sway: 0 });
+      set({ overview: false, sway: 0, mark: live.mark });
       enter("line");
     },
 
@@ -432,7 +433,7 @@ export const useGame = create<Game>((set, get) => {
     lockDirection(sway) {
       if (get().phase !== "line") return;
       sound.tick();
-      live.guide = plan(get().mark, sway);
+      live.guide = plan(live.mark, sway, live.guide);
       if (live.landing && live.guide) live.landing = live.guide.land;
       set({ sway });
       enter("locked");
@@ -444,7 +445,7 @@ export const useGame = create<Game>((set, get) => {
       live.strokeStart = live.since + BREATH;
     },
 
-    look: (sway) => plan(get().mark, sway),
+    look: (sway) => (swung = plan(live.mark, sway, swung)),
 
     hit(power) {
       const { phase, world, club, lie, sway, round } = get();

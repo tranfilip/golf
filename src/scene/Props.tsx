@@ -221,6 +221,8 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
       dotMat: new THREE.MeshBasicMaterial({ color: C.ink, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     };
   }, []);
+  /** These lie in the shade of the hole and get darker with the day. */
+  const lit = useMemo(() => [kit.soilMat, kit.floorMat, kit.rimMat], [kit]);
   const shade = useRef<THREE.Mesh>(null);
   const dot = useRef<THREE.Mesh>(null);
   const inside = useRef<THREE.Group>(null);
@@ -230,7 +232,7 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     if (!cloth.current || !pole.current) return;
     // The flag is lit a little better than the rest of the night.
     kit.clothMat.color.copy(sky.flat).lerp(BRIGHT, sky.lamps * 0.55);
-    for (const m of [kit.soilMat, kit.floorMat, kit.rimMat]) m.color.copy(m.userData.day).multiply(sky.flat);
+    for (const m of lit) m.color.copy(m.userData.day).multiply(sky.flat);
     if (shade.current) {
       const flat = long(SUN.x, SUN.z);
       shade.current.rotation.y = Math.atan2(SUN.z, -SUN.x);
@@ -248,7 +250,8 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     // A fold that turns away from the sun is a little darker.
     const c = cloth.current.geometry.getAttribute("color") as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i += 2) {
-      const [a, b] = [Math.max(0, i - 2), Math.min(p.count - 2, i + 2)];
+      const a = Math.max(0, i - 2);
+      const b = Math.min(p.count - 2, i + 2);
       const slope = (p.getZ(b) - p.getZ(a)) / (p.getX(b) - p.getX(a));
       const k = 0.93 + Math.max(-0.11, Math.min(0.07, slope * 0.16));
       for (let j = i; j < i + 2; j++) c.setXYZ(j, CLOTH[0] * k, CLOTH[1] * k, CLOTH[2] * k);

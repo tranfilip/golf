@@ -65,6 +65,7 @@ function Pacer({ onChange }: { onChange(sharpness: number): void }) {
 const pause = () => new Promise<void>((done) => setTimeout(done));
 
 /** Has all shaders made, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
+const kept = new WeakSet<object>();
 async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }, gone: () => boolean): Promise<void> {
   const known = new Set<string>();
   const first: THREE.Object3D[] = [];
@@ -86,12 +87,15 @@ async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: 
     gl.compile(o, camera, scene);
     await breathe();
   }
-  const programs = () => (gl.info.programs ?? []) as unknown as { isReady(): boolean; getUniforms(): unknown }[];
+  const programs = () => (gl.info.programs ?? []) as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[];
   while (!gone() && !programs().every((p) => p.isReady())) await pause();
   // Asking for the inputs of a shader waits until it is linked. Better now than in the middle of a stroke.
   for (const program of programs()) {
     if (gone()) return;
     program.getUniforms();
+    // One more user than there is: the shaders of a hole outlive its materials, the next hole needs the very same ones.
+    if (!kept.has(program)) program.usedTimes++;
+    kept.add(program);
     await breathe();
   }
 }

@@ -43,10 +43,12 @@ export function Ball({ world }: { world: HoleWorld }) {
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
   const trailMesh = useRef<THREE.Mesh>(null);
   const points = useRef<THREE.Vector3[]>([]);
+  /** Points that are not in use, so that a shot does not have to make new ones. */
+  const spare = useRef<THREE.Vector3[]>(Array.from({ length: TRAIL + 1 }, () => new THREE.Vector3()));
   const last = useRef<[number, number]>([0, 0]);
   const props = { peg: useRef<THREE.Mesh>(null), blades: useRef<THREE.Mesh>(null), crater: useRef<THREE.Mesh>(null) };
   /** How far the ball has settled: height of the tee, depth in the ground, height of the blades, size of the crater. */
-  const bed = useRef({ key: "", up: 0, sink: 0, grass: 0, sand: 0, hit: 0, peg: null as null | { x: number; y: number; ground: number; z: number; r: number; yaw: number; thrown: boolean } });
+  const bed = useRef({ world: null as HoleWorld | null, up: 0, sink: 0, grass: 0, sand: 0, hit: 0, peg: null as null | { x: number; y: number; ground: number; z: number; r: number; yaw: number; thrown: boolean } });
   const tmp = useMemo(() => ({ dir: new THREE.Vector3(), eye: new THREE.Vector3(), side: new THREE.Vector3() }), []);
 
   useFrame(({ camera }, dt) => {
@@ -63,21 +65,30 @@ export function Ball({ world }: { world: HoleWorld }) {
     const lie = world.surfaceAt(x, y);
     const teed = !sim && phase !== "pause" && onTee(world, x, y);
     const calm = sim ? (sim.rolling && !sim.captured ? 1 - smoothstep((long(sim.vx, sim.vy) - 0.15) / 0.9) : 0) : 1;
-    const key = `${world.course.id} ${world.hole.n}`;
-    const soft = (rate: number) => (key === b.key ? 1 - Math.exp(-rate * Math.min(dt, 0.05)) : 1);
-    if (key !== b.key) b.peg = null;
+    const same = b.world === world;
+    const soft = (rate: number) => (same ? 1 - Math.exp(-rate * Math.min(dt, 0.05)) : 1);
+    if (!same) b.peg = null;
     const inside = long(x - world.hole.pin[0], y - world.hole.pin[1]) < 0.2;
     const goal = (v: number) => (teed || inside ? 0 : v * calm);
     b.up += ((teed ? teeHeight(club) : 0) - b.up) * soft(sim ? 5 : 12);
     b.sink += (goal(sinkOf(lie)) - b.sink) * soft(sim && !sim.rolling ? 40 : 7);
     b.grass += (goal(bladesOf(lie)) - b.grass) * soft(sim && !sim.rolling ? 30 : 7);
     b.sand += (goal(lie === Surf.Bunker ? 1 : 0) - b.sand) * soft(sim && !sim.rolling ? 30 : 9);
-    b.key = key;
+    b.world = world;
     // Over the hole it rests on the grass in full size, inside of it the drawn size counts.
     const z = live.ball.z + (b.up - b.sink) * r;
     const above = z - ground;
 
-    if (teed) b.peg = { x, y, ground, z: ground + b.up * r, r, yaw: live.heading, thrown: club === "driver" };
+    if (teed) {
+      const peg = (b.peg ??= { x, y, ground, z: 0, r, yaw: 0, thrown: false });
+      peg.x = x;
+      peg.y = y;
+      peg.ground = ground;
+      peg.z = ground + b.up * r;
+      peg.r = r;
+      peg.yaw = live.heading;
+      peg.thrown = club === "driver";
+    }
     if (sim && !b.hit) b.hit = nowSeconds();
     if (!sim && phase !== "pause") b.hit = 0;
     const peg = props.peg.current;
@@ -104,7 +115,8 @@ export function Ball({ world }: { world: HoleWorld }) {
       ball.current.visible = !wet;
       ball.current.position.set(x, z + r, -y);
       ball.current.scale.setScalar(r);
-      const [dx, dy] = [x - last.current[0], y - last.current[1]];
+      const dx = x - last.current[0];
+      const dy = y - last.current[1];
       const way = long(dx, dy);
       if (way > 1e-4 && way < 3) {
         // Rolls the way it moves. Until it first touches the ground it spins backwards, a slice or a hook also sideways.
@@ -113,7 +125,8 @@ export function Ball({ world }: { world: HoleWorld }) {
         ball.current.rotateOnWorldAxis(tmp.dir.set(-dy, 0, -dx).normalize(), by);
         if (air) ball.current.rotateOnWorldAxis(tmp.dir.set(0, 1, 0), sim.curve * 160 * Math.min(dt, 0.05));
       }
-      last.current = [x, y];
+      last.current[0] = x;
+      last.current[1] = y;
     }
     if (shadow.current) {
       shadow.current.visible = !wet && live.ball.z - ground > -0.004 && b.sand < 0.3;
@@ -125,8 +138,8 @@ export function Ball({ world }: { world: HoleWorld }) {
     const list = points.current;
     const flying = phase === "flight" && !!live.sim && !live.sim.rolling && !live.sim.captured;
     // The oldest point becomes the newest one.
-    if (flying) list.unshift((list.length > TRAIL ? list.pop()! : new THREE.Vector3()).set(x, z + r, -y));
-    else list.length = Math.max(0, list.length - 2);
+    if (flying) list.unshift((list.length > TRAIL ? list.pop()! : spare.current.pop() ?? new THREE.Vector3()).set(x, z + r, -y));
+    else for (let i = 0; i < 2 && list.length; i++) spare.current.push(list.pop()!);
     const mesh = trailMesh.current;
     if (!mesh) return;
     mesh.visible = list.length > 2;

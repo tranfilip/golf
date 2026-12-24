@@ -1,6 +1,6 @@
 /** Keeps the camera out of walls, signs and lanterns. Trees do not count: those in the way turn to glass, see Trees.tsx. */
 import { clamp, long, smoothstep } from "@/game/geom";
-import { gapTo, lineToPoint, type Solid } from "@/game/solids";
+import { gapTo, type Solid } from "@/game/solids";
 import type { HoleWorld } from "@/game/world";
 
 type Spot = { x: number; y: number; z: number };
@@ -53,8 +53,11 @@ export class Sight {
     for (let i = 0; i < this.things.length; i++) {
       const s = this.things[i];
       const wide = s.reach + SOFT;
-      if (lineToPoint(from.x, from.y, to.x, to.y, s.x, s.y) > wide) continue;
-      const middle = flat > 0.01 ? ((s.x - from.x) * dx + (s.y - from.y) * dy) / (flat * flat) : 0.5;
+      const ox = s.x - from.x;
+      const oy = s.y - from.y;
+      const middle = flat > 0.01 ? (ox * dx + oy * dy) / (flat * flat) : 0.5;
+      const off = clamp(middle, 0, 1);
+      if ((ox - dx * off) ** 2 + (oy - dy * off) ** 2 > wide * wide) continue;
       const half = flat > 0.01 ? wide / flat : 1;
       const end = Math.min(free, middle + half);
       for (let t = Math.max(NEAREST / far, middle - half); t < end; ) {

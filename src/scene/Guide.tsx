@@ -3,15 +3,18 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { clamp } from "@/game/geom";
+import { clamp, long } from "@/game/geom";
 import { live, swayNow } from "@/game/live";
 import { C } from "@/game/palette";
 import { isAiming, useGame } from "@/game/store";
 import type { Terrain } from "@/game/terrain";
+import { drawAlways } from "./shapes";
 
 const DOTS = 24;
 /** A putt shows only its beginning: this share of the way, at least and at most so many metres. The rest has to be read. */
 const PUTT = { share: 0.38, min: 0.8, max: 3 };
+
+const far = (a: readonly number[], b: readonly number[]) => long(long(a[0] - b[0], a[1] - b[1]), a[2] - b[2]);
 
 /** Dotted path of the coming shot and a ring where the ball should land. While the line swings, all of it swings. */
 export function Guide({ terrain }: { terrain: Terrain }) {
@@ -19,7 +22,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const kit = useMemo(() => {
     const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false });
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
-    dots.frustumCulled = false;
+    drawAlways(dots);
     const over = { depthTest: false, transparent: true, fog: false } as const;
     return {
       dots, dotMat,
@@ -57,7 +60,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     sums.length = 0;
     sums.push(0);
     for (let i = 1; i < path.length; i++) {
-      total += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1], path[i][2] - path[i - 1][2]);
+      total += far(path[i], path[i - 1]);
       sums.push(total);
     }
     if (putt) total = Math.min(total, clamp(total * PUTT.share, PUTT.min, PUTT.max));
@@ -71,11 +74,12 @@ export function Guide({ terrain }: { terrain: Terrain }) {
       if (i < count && s <= total) {
         while (j < path.length - 1 && sums[j] < s) j++;
         const t = (s - sums[j - 1]) / (sums[j] - sums[j - 1] || 1);
-        const [a, b] = [path[j - 1], path[j]];
+        const a = path[j - 1];
+        const b = path[j];
         const x = a[0] + (b[0] - a[0]) * t;
         const y = a[1] + (b[1] - a[1]) * t;
         const z = putt ? terrain.topAt(x, y) + 0.05 : a[2] + (b[2] - a[2]) * t;
-        const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
+        const d = long(long(live.camera.x - x, live.camera.y - y), live.camera.z - z);
         size = d * (putt ? 0.0036 : 0.0042) * Math.min(1, s / gap, (total - s) / gap + 0.25);
         o.position.set(x, z, -y);
       }
@@ -88,7 +92,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     if (ring.current && live.landing) {
       const [x, y] = live.landing;
       const z = terrain.heightAt(x, y);
-      const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z);
+      const d = long(long(live.camera.x - x, live.camera.y - y), live.camera.z - z);
       const s = d * (overview ? 0.018 : 0.024) * (1 + 0.06 * Math.sin(clock.elapsedTime * 4));
       ring.current.position.set(x, z + 0.15, -y);
       ring.current.scale.setScalar(s);

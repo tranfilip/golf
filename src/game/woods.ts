@@ -9,15 +9,15 @@ export type LookName = "spruce" | "fir" | "pine" | "round" | "oak" | "maple" | "
 
 /** For a tree of size 1: radius of the crown, height at which it begins, radius of everything below and height of the tip. */
 export const TREE_SIZE: Record<LookName, { wide: number; base: number; trunk: number; top: number }> = {
-  spruce: { wide: 2.47, base: 1.25, trunk: 0.5, top: 9.7 },
+  spruce: { wide: 2.47, base: 1.25, trunk: 0.57, top: 9.7 },
   fir: { wide: 2.22, base: 0.78, trunk: 0.5, top: 7.2 },
-  pine: { wide: 2.52, base: 4.4, trunk: 0.5, top: 9 },
-  round: { wide: 3.12, base: 3.1, trunk: 0.62, top: 8.2 },
-  oak: { wide: 3.52, base: 2.5, trunk: 0.8, top: 8.1 },
-  maple: { wide: 2.48, base: 3.5, trunk: 0.5, top: 7.6 },
+  pine: { wide: 2.52, base: 4.4, trunk: 0.54, top: 9 },
+  round: { wide: 3.12, base: 3.1, trunk: 0.65, top: 8.5 },
+  oak: { wide: 3.52, base: 2.5, trunk: 0.84, top: 8.1 },
+  maple: { wide: 2.48, base: 3.5, trunk: 0.52, top: 7.8 },
   cherry: { wide: 2.72, base: 2.3, trunk: 0.62, top: 6.8 },
   poplar: { wide: 1.5, base: 2.6, trunk: 0.48, top: 10.5 },
-  willow: { wide: 2.98, base: 1.3, trunk: 0.66, top: 7.3 },
+  willow: { wide: 2.98, base: 1.3, trunk: 0.68, top: 7.3 },
   birch: { wide: 1.76, base: 3.6, trunk: 0.36, top: 8.6 },
   bush: { wide: 1.78, base: 0, trunk: 0, top: 1.7 },
   blossom: { wide: 1.62, base: 0, trunk: 0, top: 1.75 },

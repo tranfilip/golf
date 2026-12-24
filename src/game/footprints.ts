@@ -29,11 +29,11 @@ export const THINGS = {
   crate0: { r: 0.41, to: 0.88 },
   crate1: { r: 0.51, to: 0.7 },
   crate2: { f: [-0.61, 0.98], l: [-1.31, 0.41], r: 0.05, to: 1.03 },
-  slab: { f: [-1.4, 1.83], l: [-1.2, 1.09], r: 0.3, to: 0.56, deep: 1.5 },
+  slab: { f: [-1.43, 1.96], l: [-1.35, 1.21], r: 0.3, to: 0.56, deep: 1.5 },
   boat: { f: [-1.4, 1.52], l: [-0.68, 0.68], r: 0.2, to: 0.62, deep: 0.4 },
   sunken0: { f: [-1.36, 2.31], l: [-1.38, 1.4], r: 0.3, to: UNDER, deep: DEEP },
   sunken1: { f: [-0.4, 0.8], l: [-0.67, 0.39], r: 0.2, to: UNDER, deep: DEEP },
-  sunken2: { r: 0.68, to: UNDER, deep: DEEP },
+  sunken2: { f: [-0.17, 0.51], l: [-0.59, 0.66], r: 0.2, to: UNDER, deep: DEEP },
   sunken3: { r: 0.52, to: UNDER, deep: DEEP },
 } satisfies Record<string, Round | Long>;
 export type Thing = keyof typeof THINGS;
@@ -42,7 +42,7 @@ export type Thing = keyof typeof THINGS;
 export const PLANTS: Record<Plant["kind"], Round> = {
   tuft: { r: 0.24, to: 0.42 },
   tall: { r: 0.34, to: 0.78 },
-  flower: { r: 0.37, to: 0.45 },
+  flower: { r: 0.37, to: 0.48 },
   reed: { r: 0.42, to: 1.6 },
   lily: { r: 0.43, to: 0.25 },
   fern: { r: 0.46, to: 0.4 },
@@ -72,13 +72,13 @@ export const buildingSolid = (b: { r: number[]; h: number }): Solid => block(b.r
 const slope = (b: Bridge) => (b.flat ? 0 : BRIDGE_RAMP);
 /** All of a bridge from one end to the other. */
 export const bridgeSolid = (b: Bridge): Solid => {
-  const [f, l] = [b.len / 2 + slope(b) + (b.road ? 0.35 : 0.1), b.w / 2 + (b.road ? 0.98 : 0.66)];
+  const [f, l] = [b.len / 2 + slope(b) + (b.road ? 0.35 : 0.1), b.w / 2 + (b.road ? 0.98 : 0.71)];
   return slab(b.x, b.y, b.yaw, [-f, f], [-l, l], 0.05, 1.4, -DEEP);
 };
 /** Its two railings, whoever crosses it goes between them. */
 export const railings = (b: Bridge): Solid[] =>
   [1, -1].map((k) => {
-    const [f, l0, l1] = [b.len / 2 + (b.road ? 0.33 : 0.02), b.w / 2 + (b.road ? 0.27 : 0.36), b.w / 2 + (b.road ? 0.95 : 0.64)];
+    const [f, l0, l1] = [b.len / 2 + (b.road ? 0.33 : 0.02), b.w / 2 + (b.road ? 0.27 : 0.36), b.w / 2 + (b.road ? 0.95 : 0.71)];
     return slab(b.x, b.y, b.yaw, [-f, f], k > 0 ? [l0, l1] : [-l1, -l0], 0.02, 1.4);
   });
 export const pierSolid = (p: Pier): Solid => slab(p.x, p.y, p.yaw, [-0.5, p.len + 0.1], [-p.w / 2 - 0.25, p.w / 2 + 0.25], 0.05, 0.8, -DEEP);

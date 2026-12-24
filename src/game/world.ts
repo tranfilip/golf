@@ -524,7 +524,8 @@ export class HoleWorld {
   /** Bridge or jetty at a place and how far beyond the end of its deck that is, 0 on the deck itself. */
   private deckNear(x: number, y: number, inset = 0): { deck: Deck; beyond: number; end: number } | null {
     for (const deck of this.decks) {
-      const [dx, dy] = [x - deck.x, y - deck.y];
+      const dx = x - deck.x;
+      const dy = y - deck.y;
       if (Math.abs(-dx * deck.sin + dy * deck.cos) > deck.side - inset) continue;
       const along = dx * deck.cos + dy * deck.sin;
       const beyond = Math.abs(along) - deck.half;
