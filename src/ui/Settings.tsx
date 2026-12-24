@@ -82,6 +82,10 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />
       <Choice
+        label={t("settings.skipMoves")} note={t("settings.skipMovesNote")} value={s.skipMoves} onChange={(skipMoves) => s.set({ skipMoves })}
+        options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
+      />
+      <Choice
         label={t("settings.tracer")} value={s.tracer} onChange={(tracer) => s.set({ tracer })}
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />

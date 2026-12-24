@@ -3,12 +3,14 @@ import { modelsOf, shadowsOf, type SceneModels } from "@/scene/scenemodels";
 import { makeStock } from "@/scene/stock";
 import type { CourseData } from "./course/types.ts";
 import { afterStroke } from "./foresight.ts";
-import { pack, unpack, type Order, type Reply, type Site } from "./packing.ts";
+import { pack, unpack, type OnStep, type Order, type Reply, type Site } from "./packing.ts";
 
 let known: { url: string; course: Promise<CourseData> } | null = null;
 /** The hole that is being played and the one after it, for all questions that come later. */
 const kept = new Map<string, { site: Site; small: SceneModels["small"] }>();
 const KEPT = 2;
+/** Share of the work on a hole that is done when only its models are missing. */
+const PACKED = 0.8;
 
 async function load(url: string): Promise<CourseData> {
   const res = await fetch(url);
@@ -31,14 +33,15 @@ function copied<T>(value: T): T {
   return value;
 }
 
-async function work(order: Order): Promise<unknown> {
-  if (order.job === "stock") return makeStock();
+async function work(order: Order, step: OnStep): Promise<unknown> {
+  if (order.job === "stock") return makeStock(step);
   const { url, n } = order;
   const key = `${url} ${n}`;
   if (order.job === "hole") {
     if (known?.url !== url) known = { url, course: load(url) };
     const course = await known.course;
-    const packed = pack(course, n);
+    const packed = pack(course, n, (share) => step(share * PACKED));
+    step(PACKED);
     const site = unpack(course, n, packed);
     const models = modelsOf(site, order.time);
     kept.delete(key);
@@ -53,12 +56,12 @@ async function work(order: Order): Promise<unknown> {
   return order.job === "stroke" ? afterStroke(place.site.world, order.stroke) : shadowsOf(place.small, place.site.terrain, order.sun);
 }
 
-const post = (reply: Reply, transfer: Transferable[]) => (self as unknown as Worker).postMessage(reply, transfer);
+const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
 self.onmessage = async ({ data: order }: MessageEvent<Order>) => {
   let done: unknown;
   try {
-    done = await work(order);
+    done = await work(order, (step) => post({ id: order.id, step }));
   } catch {
     if (order.job === "hole") known = null;
   }

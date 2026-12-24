@@ -149,6 +149,8 @@
   "settings.off": "Vypnutý",
   "settings.gimme": "Automaticky dohrát krátké paty",
   "settings.gimmeNote": "Míček do 2 m od jamky golfista doťukne sám a připočte ránu.",
+  "settings.skipMoves": "Automaticky přeskakovat přesuny",
+  "settings.skipMovesNote": "Bez jízdy vozítkem, chůze a přeletu nad jamkou. Hned můžeš hrát další ránu.",
   "settings.tracer": "Zobrazit stopu letu",
   "settings.realWeather": "Skutečné počasí",
   "settings.realWeatherNote": "Počasí a denní doba jako teď na hřišti. Bez připojení svítí slunce.",

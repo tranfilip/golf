@@ -33,6 +33,8 @@ export type Settings = {
   volumes: Volumes;
   /** A ball that stops right next to the hole is tapped in without asking. */
   gimme: boolean;
+  /** Nobody is seen walking or driving, neither to the ball nor to the next tee. */
+  skipMoves: boolean;
   /** Ribbon along the way of a flying ball. */
   tracer: boolean;
   /** Weather and light as they are at the course right now. Without it the two below hold. */
@@ -78,6 +80,7 @@ export function loadSettings(): Settings {
     units: saved.units === "yd" ? "yd" : "m",
     volumes: loadVolumes(saved),
     gimme: saved.gimme !== false,
+    skipMoves: saved.skipMoves === true,
     tracer: saved.tracer !== false,
     realWeather: saved.realWeather !== false,
     daytime: DAYTIMES.find((t) => t === saved.daytime) ?? "day",

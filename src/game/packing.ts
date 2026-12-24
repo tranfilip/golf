@@ -32,12 +32,18 @@ export type Job =
       | { job: "shadows"; sun: number[] }
     ));
 export type Order = { id: number } & Job;
-export type Reply = { id: number; done?: unknown };
+/** `step` says how much of the job is done, from 0 to 1. The reply without it is the last one. */
+export type Reply = { id: number; step?: number; done?: unknown };
+/** Told now and then how much is done, from 0 to 1. */
+export type OnStep = (share: number) => void;
 
-export function pack(course: CourseData, n: number): Packed {
+export function pack(course: CourseData, n: number, step: OnStep = () => {}): Packed {
   const world = new HoleWorld(course, course.holes[n]);
+  step(0.2);
   const terrain = planTerrain(world);
+  step(0.4);
   const decor = planDecor(world);
+  step(0.6);
   world.furnish(decor);
   const { data } = terrain.shore;
   const shade = groundShade(world, decor, terrain.shore);
@@ -46,6 +52,7 @@ export function pack(course: CourseData, n: number): Packed {
     banks[2 * i] = data[i];
     banks[2 * i + 1] = shade[i];
   }
+  step(0.8);
   return { world: world.pack(), terrain, decor, banks, answers: atStart(world) };
 }
 

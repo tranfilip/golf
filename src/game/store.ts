@@ -8,6 +8,7 @@ import { knownWeather, weatherAt } from "./forecast";
 import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
+import { finishLoading, loaded, startLoading } from "./loading";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
 import { pinPower } from "./reach";
@@ -48,6 +49,8 @@ export const canSkip = (p: Phase) => p === "intro" || p === "travel" || p === "l
 export const INTRO_SECONDS = 4;
 /** The screen is covered for at least this long while one hole is swapped for the next, in milliseconds. */
 export const CURTAIN = 260;
+/** The bar on the loading screen gets this long to run to its end before the hole is shown, in milliseconds. */
+const FILL = 300;
 /** Longest wait for the first picture of a hole, for example in a tab that nobody looks at. */
 const DRAWN_BY = 6000;
 /** Milliseconds after the golfer has reached the first ball of a hole until the next hole is made. */
@@ -138,7 +141,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let ahead: { courseId: string; n: number; place: Promise<() => Place> } | null = null;
 function ready(course: CourseData, n: number): Promise<() => Place> {
   if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
-  const mine = { courseId: course.id, n, place: prepare(course, n, timeOf(useGame.getState().light)) };
+  const mine = { courseId: course.id, n, place: prepare(course, n, timeOf(useGame.getState().light), (share) => ahead === mine && !useGame.getState().place && loaded("hole", share)) };
   // Whoever tries again after a failure must not get the same failure.
   mine.place.catch(() => ahead === mine && (ahead = null));
   ahead = mine;
@@ -295,6 +298,12 @@ export const useGame = create<Game>((set, get) => {
     enter("intro");
     // The cart comes into view just as the camera reaches the tee.
     live.tripAt = live.since + INTRO_SECONDS - live.trip.parts[0].dur;
+    hurry();
+  };
+
+  /** Whoever does not want to watch golfer and cart on their way is there at once. */
+  const hurry = () => {
+    if (useSettings.getState().skipMoves) get().skip();
   };
 
   /** Swaps the holes behind a closed curtain. */
@@ -311,6 +320,8 @@ export const useGame = create<Game>((set, get) => {
   };
 
   useSettings.subscribe((s, old) => {
+    // Holds from this moment on, also for a trip that has already begun.
+    if (s.skipMoves && !old.skipMoves) get().skip();
     const { course } = get();
     if (!course || (s.realWeather === old.realWeather && s.daytime === old.daytime && s.weather === old.weather)) return;
     setSky();
@@ -345,13 +356,15 @@ export const useGame = create<Game>((set, get) => {
 
     async open(courseId) {
       const ticket = ++request;
-      void stockUp();
+      startLoading();
+      void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
       set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, newBest: false, curtain: false, drawn: false });
       try {
         const res = await fetch(courseUrl(courseId));
         if (!res.ok) throw new Error(String(res.status));
         const course = (await res.json()) as CourseData;
         if (ticket !== request) return;
+        loaded("course");
         real = null;
         set({ course });
         const sky = askSky(course);
@@ -362,8 +375,12 @@ export const useGame = create<Game>((set, get) => {
         // Let the loading screen paint first, the hole may have to be made right here.
         await wait(30);
         if (ticket !== request) return;
-        const [place] = await Promise.all([ready(course, round.scores.length), Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)])]);
+        const [place] = await Promise.all([
+          ready(course, round.scores.length),
+          Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)]).then(() => ticket === request && loaded("sky")),
+        ]);
         if (ticket !== request) return;
+        loaded("hole");
         loadHole(place(), round);
       } catch {
         if (ticket === request) set({ error: true });
@@ -376,14 +393,23 @@ export const useGame = create<Game>((set, get) => {
       holdClock(false, "hole");
       real = null;
       clearInterval(clock);
+      startLoading();
       live.sim = live.trip = live.pending = live.fate = live.guide = null;
       set({ phase: "loading", curtain: false, drawn: false, course: null, place: null, world: null, terrain: null, round: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
     },
 
     show() {
-      if (get().drawn) return;
-      holdClock(false, "hole");
-      set({ drawn: true, curtain: false });
+      const { drawn, curtain, place } = get();
+      if (drawn) return;
+      const start = () => {
+        holdClock(false, "hole");
+        set({ drawn: true, curtain: false });
+      };
+      // Behind the curtain there is no bar to wait for.
+      if (curtain) return start();
+      finishLoading();
+      const ticket = request;
+      setTimeout(() => ticket === request && get().place === place && !get().drawn && start(), FILL);
     },
 
     skip() {
@@ -566,6 +592,7 @@ export const useGame = create<Game>((set, get) => {
       live.trip = planTrip({ world, golfer, cart, ball: ballPos(), yaw: live.yaw, club: get().club, mood });
       enter("travel");
       live.tripAt = live.since;
+      hurry();
     },
 
     nextHole() {
@@ -575,9 +602,11 @@ export const useGame = create<Game>((set, get) => {
         pose("dance", 2);
         return enter("done");
       }
-      live.trip = planDeparture(world, live.golfer, live.cart, course.holes[round.scores.length].line[0]);
+      // Without a way to go everybody stays where he is until the curtain has closed.
+      live.trip = useSettings.getState().skipMoves ? null : planDeparture(world, live.golfer, live.cart, course.holes[round.scores.length].line[0]);
       enter("leave");
       live.tripAt = live.since;
+      hurry();
     },
 
     restart() {
