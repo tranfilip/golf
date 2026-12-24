@@ -95,8 +95,8 @@ export class HoleWorld {
   private readonly walls = new Solids();
   /** Everything low enough to run into. Grows when the furniture comes, see `furnish`. */
   readonly solids = new Solids();
-  /** All of it but the trees: what the camera must not go through. */
-  readonly things: Solid[] = [];
+  /** All of it but the trees, with the height it stands at: what the camera must not go through. */
+  readonly things: { solid: Solid; z: number }[] = [];
   /** Set by the round that is being played. */
   wind: Wind = CALM;
   /** What the ball meets on the ground, wet grass is slower. */
@@ -188,10 +188,13 @@ export class HoleWorld {
       const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
       this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true });
     }
-    this.things.push(...this.walls.all, ...this.bridges.flatMap(railings));
-    this.solids.add(...this.things);
+    const rails = this.bridges.map((b) => ({ z: b.z, pair: railings(b) }));
+    this.solids.add(...this.walls.all, ...rails.flatMap((r) => r.pair));
+    this.things.push(...this.walls.all.map(this.standing), ...rails.flatMap(({ z, pair }) => pair.map((solid) => ({ solid, z }))));
     for (const t of [...this.trees, ...this.far]) if (this.inside(t.x, t.y)) this.solids.add(...treeSolids(t.look, t.x, t.y, t.s).filter((s) => s.from < HEADROOM));
   }
+
+  private readonly standing = (solid: Solid) => ({ solid, z: this.height(solid.x, solid.y) });
 
   /**
    * Puts the furniture into the way of cart and golfer and finds out where they can still go.
@@ -199,9 +202,9 @@ export class HoleWorld {
    */
   furnish(decor: Decor | null, ready?: WaysData): this {
     if (decor) {
-      const more = [...furniture(decor).map(({ kind, at }) => thingAt(kind, at)), ...decor.viaducts.map(viaductSolid)];
-      this.solids.add(...more);
-      this.things.push(...more);
+      const small = furniture(decor).map(({ kind, at }) => thingAt(kind, at));
+      this.solids.add(...small, ...decor.viaducts.map(viaductSolid));
+      this.things.push(...small.map(this.standing), ...decor.viaducts.map((v) => ({ solid: viaductSolid(v), z: v.z })));
     }
     const net = (this.net = new Ways(this, ready));
     if (ready) return this;

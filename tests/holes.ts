@@ -7,6 +7,8 @@ import { Surf } from "../src/game/surface.ts";
 import { cartSolid, endTrip, onCart, planArrival, planDeparture, planTrip, playTrip, stance, type CartState, type GolferState, type Trip } from "../src/game/trip.ts";
 import { CALM } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
+import { aimPose, Glide, newPose, tripPose } from "../src/scene/pose.ts";
+import { Sight } from "../src/scene/sight.ts";
 import { loadCourse, playHole } from "./helpers.ts";
 import { collisions, everything, trespassers } from "./overlap.ts";
 
@@ -27,6 +29,34 @@ const inside = (world: HoleWorld, [x, y]: Vec2, top: number) => {
   return { deep, what };
 };
 
+/** The camera follows a trip the way Director.tsx lets it. It must not get into anything, and never below the ground. */
+class Film {
+  private readonly glide = new Glide();
+  private readonly sight: Sight;
+  private readonly world: HoleWorld;
+  private readonly pose = newPose();
+  private readonly eye = { x: 0, y: 0, z: 0 };
+  private readonly size = { width: 390, height: 844 };
+
+  constructor(world: HoleWorld) {
+    this.world = world;
+    this.sight = new Sight(world);
+    if (world.hole.n % 2) this.size = { width: 1280, height: 720 };
+  }
+
+  look(part: Trip["parts"][number], golfer: GolferState, cart: CartState, cut: boolean, dt: number): void {
+    const { world, pose, size, eye } = this;
+    const z = world.topAt(golfer.x, golfer.y);
+    if (part.shot === "ball" && golfer.act !== "ride") aimPose(pose, { x: golfer.x, y: golfer.y, z }, golfer.face + Math.PI / 2, 120, size, 0, false);
+    else tripPose(pose, golfer, cart, z, size.width / size.height, cart.yaw - 0.85);
+    const p = cut ? this.glide.cut(pose) : this.glide.to(pose, golfer.act === "ride" ? 4.6 : 3, 2, dt);
+    this.sight.stand(eye, p, dt, cut);
+    const at = `camera at ${eye.x.toFixed(1)}, ${eye.y.toFixed(1)}, ${eye.z.toFixed(1)} while the golfer does ${golfer.act}`;
+    expect(eye.z - world.height(eye.x, eye.y), at).toBeGreaterThan(0.85);
+    expect(this.sight.room(eye, 1), at).toBeGreaterThan(0.15);
+  }
+}
+
 /** Plays a trip in small steps and checks that nobody jumps, swims, drives over a green or through anything that stands there. */
 export function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: CartState): void {
   playTrip(trip, 0, golfer, cart);
@@ -39,12 +69,15 @@ export function follow(world: HoleWorld, trip: Trip, golfer: GolferState, cart: 
   ends.push(inside(world, final, 1.8).deep);
   const close = Math.max(...ends);
   const sandy = [start, final].some((p) => world.distanceTo("bunker", ...p) < 0.5);
+  const film = new Film(world);
+  film.look(trip.parts[0], golfer, cart, true, 0);
   const last = { g: [golfer.x, golfer.y] as Vec2, c: [cart.x, cart.y] as Vec2, part: 0 };
   for (let t = 0.05; t <= trip.total + 0.05; t += 0.05) {
     const index = playTrip(trip, Math.min(t, trip.total), golfer, cart);
     const part = trip.parts[index];
     const g: Vec2 = [golfer.x, golfer.y];
     const c: Vec2 = [cart.x, cart.y];
+    film.look(part, golfer, cart, index !== last.part && !!part.cut, 0.05);
     if (index === last.part || !part.cut) {
       expect(dist(g, last.g), `golfer at ${t.toFixed(2)} s, ${golfer.act}`).toBeLessThan(1.3);
       expect(dist(c, last.c), `cart at ${t.toFixed(2)} s`).toBeLessThan(1.3);

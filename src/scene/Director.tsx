@@ -20,7 +20,7 @@ import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, tripPose, turned, turnTowards, type Pose } from "./pose";
-import { Sight } from "./sight";
+import { eyeOf, Sight } from "./sight";
 
 /** Balls in games fly a little faster than real ones. */
 const PACE = 1.25;
@@ -32,11 +32,11 @@ const CLOSE_UP = 0.95;
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
   owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
-  swung: 0, foot: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false, free: 1,
+  swung: 0, foot: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
   /** Where the camera would like to be, when the player aims, when everybody stays put, on foot and on the way. */
   want: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
   move: [0, 0] as Vec2, pivot: [0, 0] as Vec2, spot: [0, 0] as Vec2,
-  feet: { x: 0, y: 0, z: 0 }, eye: { x: 0, y: 0, z: 0 },
+  feet: { x: 0, y: 0, z: 0 },
 });
 
 /** Runs the ball, the golfer and the camera, once per frame and in that order. */
@@ -287,27 +287,15 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     r.act = act;
 
     const p = live.still ? cam.cut(live.still) : cut ? cam.cut(want, r.move) : cam.to(want, stiff, swivel || stiff, dt, r.move, pivot);
-    const flat = Math.cos(p.pitch) * p.dist;
-    const { eye } = r;
-    eye.x = p.x - Math.cos(p.yaw) * flat;
-    eye.y = p.y - Math.sin(p.yaw) * flat;
-    eye.z = Math.max(p.z + Math.sin(p.pitch) * p.dist, world.height(eye.x, eye.y) + 0.9);
-    // Comes closer when a wall or a roof would be in the way, quickly in and slowly out again.
-    const free = live.still ? 1 : sight.free(p, eye);
-    r.free = cut || live.still ? free : r.free + (free - r.free) * (1 - Math.exp((free < r.free ? -14 : -2.5) * dt));
-    const cx = lerp(p.x, eye.x, r.free);
-    const cy = lerp(p.y, eye.y, r.free);
-    const cz = Math.max(lerp(p.z, eye.z, r.free), world.height(cx, cy) + 0.9);
-    live.camera.x = cx;
-    live.camera.y = cy;
-    live.camera.z = cz;
+    const { x: cx, y: cy, z: cz } = live.still ? eyeOf(live.camera, live.still) : sight.stand(live.camera, p, dt, cut);
     const onGolfer = shot !== null || act === "holed" || act === "done" || act === "tap" || act === "swing" || isAiming(act);
     live.focus.x = onGolfer ? gx : ball.x;
     live.focus.y = onGolfer ? gy : ball.y;
     live.focus.z = onGolfer ? gz + 0.9 : ball.z;
     camera.position.set(cx, cz, -cy);
     camera.up.set(0, 1, 0);
-    camera.lookAt(target.current.set(p.x, p.z, -p.y));
+    const back = live.still ? 0 : sight.back(p, live.focus.x, live.focus.y);
+    camera.lookAt(target.current.set(p.x - Math.cos(p.yaw) * back, p.z, Math.sin(p.yaw) * back - p.y));
     const room = act === "holed" || act === "done" ? r.room : null;
     const g = cut ? 1 : 1 - Math.exp(-2.4 * dt);
     r.slideX += ((room ? room.x - size.width / 2 : 0) - r.slideX) * g;
