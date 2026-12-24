@@ -1,0 +1,38 @@
+{
+  "id": "zbraslav",
+  "name": "Prague City Golf Zbraslav",
+  "city": "Praha",
+  "country": "CZ",
+  "region": "Praha",
+  "bbox": [14.3476, 49.9609, 14.3757, 49.979],
+  "origin": [14.36165, 49.96995],
+  "osmCourse": "Zbraslav",
+  "layout": "estimated",
+  "relief": 1.6,
+  "decorTrees": 0.25,
+  "notes": "Osmnáctka po přestavbě z roku 2023, od zadních odpališť. Linie jsou z OSM, čára z odpaliště v ní ústí do hlavní. Jamky 15 a 16 vznikly rozdělením bývalé třináctky, kterou má OSM ještě vcelku, jejich linie a green patnáctky jsou obkreslené z ortofota ČÚZK. Zrušené jamky na severu areálu jsou jen v okolí.",
+  "greens": [
+    [-17, -226, 22, 12, 145]
+  ],
+  "bunkers": [],
+  "holes": [
+    { "par": 5, "osm": "way/1486365591" },
+    { "par": 4, "osm": ["way/931725360", "way/931725359"] },
+    { "par": 5, "osm": ["way/931729183", "way/931729182"] },
+    { "par": 4, "osm": ["way/931953452", "way/931953451"] },
+    { "par": 4, "osm": "way/932290519" },
+    { "par": 3, "osm": "way/931749356" },
+    { "par": 4, "osm": ["way/931675710", "way/931675709"] },
+    { "par": 4, "osm": "way/1486366239" },
+    { "par": 3, "osm": "way/1486368187" },
+    { "par": 5, "osm": "way/1486368672" },
+    { "par": 4, "osm": ["way/931685370", "way/931685369"] },
+    { "par": 3, "osm": ["way/931688295", "way/931688294"] },
+    { "par": 5, "osm": ["way/931703569", "way/931703510"] },
+    { "par": 4, "osm": ["way/931984636", "way/931984635"] },
+    { "par": 4, "line": [[-146, -24], [-98, -135], [-83, -188], [-25, -221]] },
+    { "par": 3, "line": [[-60, -292], [-250, -371]] },
+    { "par": 4, "osm": ["way/931708635", "way/931708634"] },
+    { "par": 4, "osm": "way/1486365592" }
+  ]
+}

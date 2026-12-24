@@ -4,28 +4,49 @@
 
 ![Deváté odpaliště v Hodkovičkách](public/img/hero.webp)
 
-Zatím je tu 18 hřišť. Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 42 až 188 kB.
+Zatím je tu 39 hřišť. Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 188 kB.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
+| Black Bridge Golf Resort | Praha | 18 | 72 | 6 251 m | vše z OSM |
 | Golf Hodkovičky | Praha | 9 | 36 | 2 824 m | vše z OSM, hraje se od bílých odpališť |
 | Golf Hostivař | Praha | 18 | 68 | 4 379 m | vše z OSM, hlavní dvanáctka a po ní šestka od žlutých odpališť |
+| Prague City Golf Zbraslav | Praha | 18 | 72 | 6 730 m | z OSM od zadních odpališť, jamky 15 a 16 částečně z ortofota |
 | Zámecký Resort Hluboká | Hluboká nad Vltavou, Jihočeský kraj | 18 | 72 | 5 275 m | tvary i linie z OSM, pořadí a pary podle skórkarty |
 | Zámecký Resort Hluboká, veřejné hřiště | Hluboká nad Vltavou, Jihočeský kraj | 9 | 29 | 1 413 m | z OSM, odhad je linie 2. jamky |
+| Austerlitz Golf Resort | Slavkov u Brna, Jihomoravský kraj | 18 | 72 | 6 180 m | vše z OSM |
 | Golf Resort Karlovy Vary | Karlovy Vary, Karlovarský kraj | 18 | 72 | 6 026 m | vše z OSM |
 | Golf Resort Kynžvart | Lázně Kynžvart, Karlovarský kraj | 18 | 72 | 5 832 m | okolí z OSM, jamky odhad |
+| Golf Sokolov | Sokolov, Karlovarský kraj | 18 | 72 | 6 329 m | tvary i linie z OSM, pary podle skórkarty |
 | Royal Golf Club Mariánské Lázně | Mariánské Lázně, Karlovarský kraj | 18 | 72 | 5 872 m | bunkry a pět greenů z OSM, zbytek odhad |
+| Golf Club Malevil | Jablonné v Podještědí, Liberecký kraj | 18 | 72 | 5 304 m | okolí z OSM, jamky z ortofota |
 | Ypsilon Golf | Liberec, Liberecký kraj | 18 | 72 | 5 745 m | okolí z OSM, jamky odhad |
+| Golf Ostravice | Ostravice, Moravskoslezský kraj | 18 | 72 | 6 305 m | okolí z OSM, jamky z ortofota |
 | Golf Resort Čeladná, New Course | Čeladná, Moravskoslezský kraj | 18 | 72 | 6 618 m | vše z OSM |
 | Golf Resort Čeladná, Old Course | Čeladná, Moravskoslezský kraj | 18 | 72 | 6 508 m | vše z OSM |
 | Golf Resort Lipiny | Karviná, Moravskoslezský kraj | 9 | 38 | 3 337 m | okolí z OSM, jamky odhad |
+| Park Golf Club Ostrava, Šilheřovice | Šilheřovice, Moravskoslezský kraj | 18 | 72 | 5 856 m | vše z OSM |
+| Ropice Golf Resort | Ropice, Moravskoslezský kraj | 18 | 72 | 6 037 m | bunkry a okolí z OSM, jamky z ortofota |
+| Ropice Golf Resort, Akademie | Ropice, Moravskoslezský kraj | 6 | 18 | 583 m | bunkry a okolí z OSM, jamky z ortofota |
+| Ropice Golf Resort, Ocelová devítka | Ropice, Moravskoslezský kraj | 9 | 36 | 2 795 m | bunkry a okolí z OSM, jamky z ortofota |
+| Rothschild Golf Club Šilheřovice | Šilheřovice, Moravskoslezský kraj | 9 | 27 | 773 m | vše z OSM |
 | Golf Resort Lázně Bohdaneč | Lázně Bohdaneč, Pardubický kraj | 18 | 72 | 5 588 m | okolí z OSM, jamky odhad |
 | Greensgate Golf Resort | Dýšina, Plzeňský kraj | 18 | 71 | 6 132 m | tvary i linie z OSM, pary podle skórkarty |
 | Greensgate Golf Resort, Akademie | Dýšina, Plzeňský kraj | 6 | 18 | 458 m | tvary i linie z OSM, pary podle délek |
 | Albatross Golf Resort | Vysoký Újezd, Středočeský kraj | 18 | 72 | 6 769 m | vše z OSM |
+| Beroun Golf Resort | Beroun, Středočeský kraj | 18 | 72 | 6 031 m | tvary i linie z OSM, pořadí a pary podle skórkarty, linie 7. a 10. jamky z ortofota |
+| Casa Serena Golf | Roztěž, Středočeský kraj | 18 | 71 | 6 362 m | okolí, část odpališť a pět greenů z OSM, zbytek z ortofota |
+| Golf & Country Club Mstětice | Zeleneč, Středočeský kraj | 18 | 72 | 6 208 m | okolí a první jamka zčásti z OSM, zbytek z ortofota |
+| Golf Club Beřovice | Beřovice, Středočeský kraj | 18 | 72 | 6 293 m | okolí z OSM, jamky z ortofota |
+| Golf Club Beřovice, akademie | Beřovice, Středočeský kraj | 9 | 27 | 719 m | okolí z OSM, jamky z ortofota |
 | Golf Resort Karlštejn | Karlštejn, Středočeský kraj | 18 | 72 | 6 311 m | tvary z OSM, linie a část greenů odhad |
+| Golf Resort Konopiště, d'Este | Benešov, Středočeský kraj | 18 | 72 | 5 998 m | okolí z OSM, jamky z ortofota |
+| Golf Resort Konopiště, Radecký | Benešov, Středočeský kraj | 18 | 72 | 6 437 m | okolí z OSM, jamky z ortofota |
+| Golf Resort Konopiště, veřejné hřiště | Benešov, Středočeský kraj | 9 | 28 | 1 136 m | okolí z OSM, jamky z ortofota |
 | Loreta Golf Club Pyšely | Pyšely, Středočeský kraj | 18 | 72 | 5 653 m | okolí z OSM, jamky odhad |
 | Panorama Golf Resort Kácov | Kácov, Středočeský kraj | 18 | 72 | 5 793 m | okolí z OSM, jamky odhad |
+| PGA National Czech Republic, Oaks Prague | Popovičky, Středočeský kraj | 18 | 72 | 6 830 m | linie, odpaliště a greeny z OSM, většina bunkrů z ortofota |
+| Golf Resort Ústí nad Labem | Ústí nad Labem, Ústecký kraj | 18 | 71 | 5 612 m | vše z OSM |
 
 Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou).
 
@@ -191,7 +212,7 @@ Jen za letícím míčkem se vzdálenost řídí jeho rychlostí a výškou.
 
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 
-Na všech 285 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+Na všech 615 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
 
 Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
 
@@ -205,28 +226,49 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
+| Black Bridge Golf Resort | −8,8 | −0,6 | +9,9 |
 | Golf Hodkovičky (9 jamek) | −5,4 | +0,8 | +4,4 |
 | Golf Hostivař | −14,3 | −6,0 | +1,1 |
+| Prague City Golf Zbraslav | −6,6 | +2,4 | +11,9 |
 | Zámecký Resort Hluboká | −13,1 | −4,4 | +3,6 |
 | Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,4 | −3,4 | 0,0 |
+| Austerlitz Golf Resort | −10,1 | −2,1 | +8,9 |
 | Golf Resort Karlovy Vary | −10,9 | −0,4 | +11,0 |
 | Golf Resort Kynžvart | −12,0 | −2,6 | +7,5 |
+| Golf Sokolov | −10,1 | −1,3 | +9,1 |
 | Royal Golf Club Mariánské Lázně | −11,5 | −3,8 | +6,9 |
+| Golf Club Malevil | −14,8 | −6,4 | +3,6 |
 | Ypsilon Golf | −13,3 | −4,4 | +5,1 |
+| Golf Ostravice | −8,3 | +0,5 | +8,2 |
 | Golf Resort Čeladná, New Course | −8,1 | +1,1 | +11,5 |
 | Golf Resort Čeladná, Old Course | −8,0 | +1,9 | +13,1 |
 | Golf Resort Lipiny (9 jamek) | −4,9 | −1,1 | +4,3 |
+| Park Golf Club Ostrava, Šilheřovice | −12,4 | −3,7 | +6,6 |
+| Ropice Golf Resort | −9,2 | +0,4 | +10,6 |
+| Ropice Golf Resort, Akademie (6 jamek) | −3,9 | −0,9 | +0,9 |
+| Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,4 | −2,1 | +2,0 |
+| Rothschild Golf Club Šilheřovice (9 jamek) | −6,9 | −3,0 | −0,3 |
 | Golf Resort Lázně Bohdaneč | −10,9 | −2,4 | +8,1 |
 | Greensgate Golf Resort | −6,6 | +2,4 | +16,7 |
 | Greensgate Golf Resort, Akademie (6 jamek) | −5,0 | −3,1 | −1,1 |
 | Albatross Golf Resort | −4,7 | +4,4 | +16,6 |
+| Beroun Golf Resort | −10,9 | −2,1 | +10,1 |
+| Casa Serena Golf | −9,1 | +0,5 | +10,2 |
+| Golf & Country Club Mstětice | −10,5 | −2,1 | +6,9 |
+| Golf Club Beřovice | −8,3 | −0,4 | +9,8 |
+| Golf Club Beřovice, akademie (9 jamek) | −7,9 | −4,6 | −1,1 |
 | Golf Resort Karlštejn | −8,8 | +0,2 | +9,9 |
+| Golf Resort Konopiště, d'Este | −9,6 | −2,1 | +9,9 |
+| Golf Resort Konopiště, Radecký | −9,3 | +1,2 | +14,2 |
+| Golf Resort Konopiště, veřejné hřiště (9 jamek) | −6,4 | −2,7 | +0,8 |
 | Loreta Golf Club Pyšely | −13,1 | −5,2 | +3,0 |
 | Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
+| PGA National Czech Republic, Oaks Prague | −6,2 | +2,1 | +11,6 |
+| Golf Resort Ústí nad Labem | −10,8 | −2,1 | +8,0 |
 
 ## Jak věrná hřiště jsou
 
-Stav OpenStreetMap k 23. prosinci 2026, u Hodkoviček a Hostivaře k červenci 2026. Čísla udávají počet zakreslených objektů v celém areálu, tedy i na cvičných plochách a na okruzích, které ve hře nejsou.
+Stav OpenStreetMap k 23. a 24. prosinci 2026, u Hodkoviček a Hostivaře k červenci 2026. Čísla udávají počet zakreslených objektů v celém areálu, tedy i na cvičných plochách a na okruzích, které ve hře nejsou.
 
 | Areál | Linie jamek | Odpaliště | Greeny | Ferveje | Bunkry | Ve hře |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -238,11 +280,46 @@ Stav OpenStreetMap k 23. prosinci 2026, u Hodkoviček a Hostivaře k červenci 2
 | Greensgate Dýšina | 25 | 67 | 32 | 28 | 39 | 18 jamek a šestijamková Akademie |
 | Hluboká | 26 | 25 | 30 | 32 | 66 | 18 jamek a veřejná devítka |
 | Karlštejn | 0 | 58 | 20 | 14 | 126 | 18 jamek |
+| Black Bridge | 19 | 90 | 28 | 49 | 69 | 18 jamek |
+| Zbraslav | 48 | 119 | 26 | 27 | 96 | 18 jamek, linie jsou zvlášť pro různá odpaliště |
+| Austerlitz | 18 | 78 | 18 | 20 | 142 | 18 jamek |
+| Sokolov | 70 | 141 | 19 | 21 | 54 | 18 jamek, linie jsou zvlášť pro každá odpaliště |
+| Ústí nad Labem | 18 | 26 | 18 | 17 | 34 | 18 jamek |
+| Šilheřovice | 35 | 28 | 27 | 30 | 27 | 18 jamek Park Golf Clubu Ostrava a devítka Rothschild Golf Clubu |
+| Beroun | 52 | 72 | 21 | 10 | 75 | 18 jamek |
+| Oaks Prague | 18 | 18 | 18 | 3 | 6 | 18 jamek |
 | Mariánské Lázně | 0 | 2 | 7 | 0 | 60 | 18 jamek |
+| Casa Serena | 0 | 23 | 5 | 0 | 0 | 18 jamek |
+| Ropice | 0 | 0 | 0 | 0 | 149 | 18 jamek, Ocelová devítka a šestijamková Akademie |
+| Mstětice | 0 | 2 | 1 | 1 | 4 | 18 jamek |
+| Konopiště | 0 | 0 | 0 | 0 | 0 | d'Este a Radecký, každé 18 jamek, a veřejná devítka |
+| Beřovice | 0 | 0 | 0 | 0 | 0 | 18 jamek a devět krátkých jamek akademie |
+| Malevil, Ostravice | 0 | 0 | 0 | 0 | 0 | po 18 jamkách |
 | Kynžvart, Bohdaneč, Kácov, Pyšely, Ypsilon | 0 | 0 | 0 | 0 | 0 | po 18 jamkách |
 | Lipiny | 0 | 0 | 0 | 0 | 0 | 9 jamek |
 
-Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude.
+Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude. Jen v Beřovicích, Mstěticích a na Casa Sereně chybělo pár jezírek a na Malevilu a Konopišti (Radecký) kousek obrysu, ty jsou obkreslené z ortofota.
+
+**Jamky obkreslené z ortofota**
+
+Co v OSM chybí, je u těchto hřišť obkreslené z [Ortofota ČR](https://ags.cuzk.gov.cz/opendata/) od ČÚZK. Na snímku jsou vidět jednotlivé greeny, bunkry i odpaliště, poloha proto sedí na pár metrů. Greeny a bunkry jsou zjednodušené na ovály. Fairwaye kreslí skript podél linie, takže směr a zhruba i délka odpovídají, okraje ne. Čísla jamek a pary na snímku nejsou, vycházejí ze skórkarty podle délek a toho, jak na sebe jamky navazují.
+
+| Hřiště | Jamky | Z ortofota | Odhad |
+| --- | --- | --- | --- |
+| Casa Serena Golf | 1–18 | linie, bunkry, greeny kromě 6, 9, 13, 14 a 18 | fairwaye, pořadí jamek |
+| Golf Resort Konopiště, d'Este a Radecký | po 1–18 | linie, greeny, bunkry | fairwaye, pořadí jamek |
+| Golf Resort Konopiště, veřejné hřiště | 1–9 | linie, greeny, bunkry | pořadí jamek a pary. Na snímku je jen osm greenů, místo devátého se stavělo, devátá jamka proto končí na greenu první |
+| Golf & Country Club Mstětice | 1–18 | linie, bunkry, greeny kromě prvního | fairwaye kromě první, pořadí jamek |
+| Golf Club Beřovice | 1–18 | linie, greeny, bunkry | fairwaye, pořadí jamek |
+| Golf Club Beřovice, akademie | 1–9 | linie, greeny, bunkry | pořadí jamek |
+| Golf Club Malevil | 1–18 | linie, greeny, bunkry | fairwaye, pořadí jamek, green 8 (na snímku je ve stínu) |
+| Golf Ostravice | 1–18 | linie, greeny, bunkry | fairwaye, pořadí jamek |
+| Ropice Golf Resort | 1–18 | linie, greeny | fairwaye, pořadí jamek |
+| Ropice Golf Resort, Ocelová devítka | 1–9 | linie, greeny | fairwaye, pořadí jamek. Čtvrtá a pátá jsou kratší než na skórkartě, jejich zadní odpaliště na snímku ještě nejsou |
+| Ropice Golf Resort, Akademie | 1–6 | linie, greeny | pořadí jamek |
+| Prague City Golf Zbraslav | 15, 16 | linie obou, green 15 | |
+| Beroun Golf Resort | 7, 10 | linie obou | fairwaye 1, 2, 7, 9, 10, 15 a 18 |
+| PGA National Czech Republic, Oaks Prague | 1–18 | většina bunkrů | fairwaye 4–7, 9, 10, 13–16 a 18 |
 
 **Odhadnuté jamky**
 
@@ -258,7 +335,7 @@ Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude.
 | Golf Resort Karlštejn | 1–18 | linie všech jamek (vedou mezi zmapovanými odpališti a greeny), greeny 2, 4, 5, 9 a 18, fairwaye 4, 5 a 15 |
 | Zámecký Resort Hluboká, veřejné hřiště | 2 | linie, green je z OSM |
 
-Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké u linií chybí čísla, pořadí je proto určené podle délek na skórkartě. Kromě Ypsilonu vychází odhad ze skórkarty a z družicových snímků Sentinel-2, na kterých jde poznat fairwaye, greeny a větší bunkry. Rozlišení snímků je 10 metrů, takže poloha sedí zhruba na tuto vzdálenost a tvary jsou zjednodušené. Seznam odhadnutých jamek nese i každý soubor v `public/courses` v poli `estimated`.
+Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké a v Berouně u linií chybí čísla, pořadí je proto určené podle délek na skórkartě. Odhad v této druhé tabulce vychází (kromě Ypsilonu) ze skórkarty a z družicových snímků Sentinel-2, na kterých jde poznat fairwaye, greeny a větší bunkry. Rozlišení snímků je 10 metrů, takže poloha sedí zhruba na tuto vzdálenost a tvary jsou zjednodušené. Seznam odhadnutých jamek nese i každý soubor v `public/courses` v poli `estimated`.
 
 **Co z areálů chybí**, protože to v OSM není zakreslené:
 
@@ -266,11 +343,14 @@ Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké u li
 - Karlštejn: třetí devítka, v mapě z ní je jen pár greenů a bunkrů.
 - Lipiny: veřejná devítka. Osmnáctka tu není, mistrovské hřiště má devět jamek.
 - Mariánské Lázně: hřiště pro chip a putt.
+- Zbraslav: šestijamková akademie. Zrušené jamky na severu areálu jsou jen v okolí.
+
+Na Malevilu ve hře nejsou dvě krátké jamky u ranče. Dřív patřily k osmnáctce, dnes jsou součástí veřejného hřiště.
 
 ## Data hřišť
 
 ```
-data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, odhadnuté linie a bunkry, zvlnění
+data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, linie, greeny, bunkry a voda, které v OSM chybí, zvlnění
 data/osm/<id>.geojson      stažené objekty z OpenStreetMap s původními tagy
 public/courses/<id>.json   hotové hřiště, které načítá hra (vytváří skript, needituj)
 ```
@@ -286,9 +366,9 @@ Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OV
 
 Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps a ostatní hřiště z hlavního API OpenStreetMap, protože Overpass byl při stahování přetížený.
 
-Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu nebo čísla objektu, třeba `"Dvanáctka (1Y)"` nebo `"way/581996535"`. Jinak platí čára z `data/config`. Dvě hřiště jednoho areálu sdílejí stažená data, druhé na ně odkazuje polem `"source"`.
+Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu nebo čísla objektu, třeba `"Dvanáctka (1Y)"` nebo `"way/581996535"`. Když čára z odpaliště v mapě ústí do hlavní, patří do něj obě za sebou, třeba `["way/931984636", "way/931984635"]`. Jinak platí čára z `data/config`. Dvě hřiště jednoho areálu sdílejí stažená data, druhé na ně odkazuje polem `"source"`.
 
-Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám.
+Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám. Obkreslené greeny jsou v poli `"greens"`, jezírka v `"water"` a části hřiště, které obrys v OSM vynechává, v `"outline"`.
 
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
@@ -338,4 +418,4 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 Zdroje a licence zvuků, písem a dat jsou v [CREDITS.md](CREDITS.md).
 
-Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Počasí: [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0. Odhadnuté jamky obsahují upravená data Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.
+Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Počasí: [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0. Jamky, bunkry a jezírka, které v OpenStreetMap chybí, jsou zčásti obkreslené z [Ortofota ČR](https://ags.cuzk.gov.cz/opendata/) © ČÚZK, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.cs), a zčásti vycházejí z upravených dat Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.

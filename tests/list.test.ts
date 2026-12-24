@@ -9,11 +9,11 @@ describe("the courses on the home page", () => {
     expect(found("Čeladná")).toEqual(["celadna", "celadna-new"]);
     expect(found("  celadna  OLD ")).toEqual(["celadna"]);
     expect(found("vysoky ujezd")).toEqual(["albatross"]);
-    expect(found("praha")).toEqual(["hodkovicky", "hostivar"]);
+    expect(found("praha")).toEqual(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]);
     expect(found("augusta")).toEqual([]);
     expect(found(" ")).toHaveLength(index.length);
     for (const country of ["česko", "Cesko", "czechia"]) expect(found(country)).toHaveLength(index.length);
-    expect(found("cesko praha")).toEqual(["hodkovicky", "hostivar"]);
+    expect(found("cesko praha")).toEqual(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]);
   });
 
   it("are filtered by country and region, together with the search", () => {
