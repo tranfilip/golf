@@ -192,6 +192,11 @@ describe("pole", () => {
     const slow = run([0, 299], roll(2.2));
     expect(slow.events.map((e) => e.type)).toContain("pole");
     expect(slow.captured).toBe(true);
+    // The first is hit high up. The second meets the foot and is heard on the bottom of the cup afterwards.
+    expect(fast.events.find((e) => e.type === "pole")).toMatchObject({ foot: false });
+    expect(slow.events.find((e) => e.type === "pole")).toMatchObject({ foot: true });
+    const types = slow.events.map((e) => e.type);
+    expect(types.indexOf("bottom")).toBeGreaterThan(types.indexOf("pole"));
   });
   it("is flown over by a high ball", () => {
     const { sim } = throwAt(0, 6, 20, 0);

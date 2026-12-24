@@ -32,6 +32,21 @@ describe("sounds", () => {
     expect(new Set(tail.map((t) => t.toFixed(4))).size).toBe(4);
   });
 
+  it("lets the pole tink briefly, lower at its foot and without a boom", () => {
+    /** How often the signal changes its sign tells how high it sounds. */
+    const pitch = (d: Float32Array) => d.subarray(0, 1323).reduce((n, v, i, a) => n + (i && v * a[i - 1] < 0 ? 1 : 0), 0) / 0.06;
+    for (let take = 0; take < 3; take++) {
+      const [high, foot] = (["pole", "poleFoot"] as const).map((n) => synth(n, 44100, take));
+      for (const d of [high, foot]) {
+        expect(d.length / 44100).toBeLessThanOrEqual(0.151);
+        // After 60 ms less than a thousandth is left of it.
+        expect(energy(d, 2646, d.length) / energy(d, 0, d.length)).toBeLessThan(0.001);
+      }
+      expect(pitch(high)).toBeGreaterThan(2500);
+      expect(pitch(foot)).toBeLessThan(pitch(high) * 0.6);
+    }
+  });
+
   it("finds every recording on the disk and every file in the list", () => {
     const listed = [...new Set(Object.values(RECORDINGS).flat())];
     for (const f of listed) expect(existsSync(new URL(`../public/sounds/${f}`, import.meta.url)), f).toBe(true);

@@ -84,7 +84,15 @@ export const sound = {
   rim: (speed: number) => play("rim", { gain: clamp(0.1 + speed * 0.28, 0, 0.7), top: 3500 + speed * 4500, rate: 1.16 }),
   rattle: (speed: number) => play("rattle", { gain: clamp(0.12 + speed * 0.32, 0, 0.75), top: 3500 + speed * 5000, rate: 0.96 + Math.random() * 0.12 }),
   bottom: (speed: number) => play("bottom", { gain: clamp(0.14 + speed * 0.34, 0, 0.95), top: 3200 + speed * 4200 }),
-  pole: (speed: number) => play("pole", { gain: clamp(0.15 + speed * 0.1, 0, 0.8), top: 3000 + speed * 2500 }),
+
+  /** Ball against the pole. A slow putt only taps it, a fast ball sounds louder, sharper and higher. At its `foot` the cup dulls it. */
+  pole(speed: number, foot: boolean) {
+    const hard = 1 - Math.exp(-speed / 6);
+    if (foot) play("poleFoot", { gain: 0.07 + 0.6 * hard, top: 1900 + 4500 * hard, rate: 0.92 + 0.2 * hard });
+    else play("pole", { gain: 0.06 + 0.72 * hard, top: 4000 + 14000 * hard, rate: 0.88 + 0.26 * hard });
+    // The shiver has to climb up to the cloth first.
+    play("flap", { gain: 0.015 + 0.12 * hard, at: 0.03, rate: 0.94 + 0.12 * hard });
+  },
 
   step: (pace: number) => play("step", { gain: pace > 3 ? 0.13 : 0.08 }),
 

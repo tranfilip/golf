@@ -21,6 +21,8 @@ const POLE_RADIUS = 0.022;
 export const POLE_HEIGHT = 4.3;
 /** Middle of the ball never gets closer to the middle of the pole. */
 const POLE_REACH = BALL_RADIUS + POLE_RADIUS;
+/** A ball that is lower than this above the green meets the foot of the pole. */
+const POLE_FOOT = 0.15;
 /** Steps in the ground higher than this are the sides of bridges and jetties. No slope is as steep. */
 const LEDGE = 0.25;
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
@@ -39,8 +41,8 @@ export type Launch = {
 export type BallEvent =
   | { type: "bounce"; surface: SurfId; speed: number }
   | { type: "tree" }
-  /** Bounced off the pole. */
-  | { type: "pole"; speed: number }
+  /** Bounced off the pole. `foot` is the end of it that stands in the cup. */
+  | { type: "pole"; speed: number; foot: boolean }
   /** Touched the rim and stayed out, or is still running around it. */
   | { type: "lip"; speed: number }
   /** Fell below the rim, there is no way back out. */
@@ -470,7 +472,7 @@ export class BallSim {
         y = uy * (CUP_RADIUS - BALL_RADIUS);
       }
 
-      if (this.obstacles) [x, y] = this.pole(x, y);
+      if (this.obstacles) [x, y] = this.pole(x, y, c - BALL_RADIUS);
 
       if (this.captured) {
         // Once below the rim the ball only settles.
@@ -528,9 +530,9 @@ export class BallSim {
 
   /**
    * The pole is solid. Whatever touches it, given relative to the hole, stays outside and bounces off, a slow ball so
-   * softly that it drops into the hole, a fast one well away from it.
+   * softly that it drops into the hole, a fast one well away from it. `up` is the height of the ball above the green.
    */
-  private pole(x: number, y: number): Vec2 {
+  private pole(x: number, y: number, up: number): Vec2 {
     const d = long(x, y);
     if (d >= POLE_REACH) return [x, y];
     const v = long(this.vx, this.vy) || 1;
@@ -541,7 +543,7 @@ export class BallSim {
       const back = Math.min(into * (0.2 + 0.018 * Math.min(into, 8)), 3 + into * 0.07);
       this.vx = (this.vx + ux * into) * 0.8 + ux * back;
       this.vy = (this.vy + uy * into) * 0.8 + uy * back;
-      if (into > 0.2) this.knock({ type: "pole", speed: into });
+      if (into > 0.2) this.knock({ type: "pole", speed: into, foot: up < POLE_FOOT });
     }
     return [ux * POLE_REACH, uy * POLE_REACH];
   }
@@ -561,9 +563,10 @@ export class BallSim {
       // Only a ball on its way towards the pole can hit it, one that has just bounced off is let go.
       const t = b >= 0 ? -1 : c <= 0 ? 0 : root >= 0 ? (-b - Math.sqrt(root)) / a : -1;
       const z = pz + (this.z - pz) * t;
-      if (t >= 0 && t <= 1 && z - this.world.height(hx, hy) < POLE_HEIGHT) {
+      const up = z - this.world.height(hx, hy);
+      if (t >= 0 && t <= 1 && up < POLE_HEIGHT) {
         // A hair inside, so that the contact is certain.
-        const [x, y] = this.pole((fx + dx * t) * 0.999, (fy + dy * t) * 0.999);
+        const [x, y] = this.pole((fx + dx * t) * 0.999, (fy + dy * t) * 0.999, up);
         this.x = hx + x;
         this.y = hy + y;
         this.z = z;
