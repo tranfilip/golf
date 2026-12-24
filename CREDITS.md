@@ -46,6 +46,21 @@ Shapes of the courses © [OpenStreetMap contributors](https://www.openstreetmap.
 
 Holes missing in OpenStreetMap were drawn by hand over satellite pictures and matched with the lengths on public scorecards: Kynžvart, Lázně Bohdaneč, Kácov, Pyšely, Lipiny and parts of Karlštejn, Mariánské Lázně and Hluboká. Contains modified [Copernicus Sentinel](https://sentinels.copernicus.eu) data 2022–2025. The pictures themselves are not included.
 
+Orthophoto of the Czech Republic (Ortofoto České republiky) © [ČÚZK](https://ags.cuzk.gov.cz/opendata/), the Czech Office for Surveying, Mapping and Cadastre, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ČÚZK publishes it as open data, checked on its open data page and in its [terms of use](https://geoportal.cuzk.gov.cz/Dokumenty/Podminky.pdf) on 24 December 2026. It was viewed through the public WMS. Changes: shapes missing in OpenStreetMap were traced from it by hand and simplified, the bunkers with the help of a script that looks for sand. The pictures themselves are not included.
+
+| Course | Traced from the orthophoto |
+| --- | --- |
+| Casa Serena, Mstětice | hole lines, greens and bunkers that OpenStreetMap lacks, one pond each |
+| Beřovice, both courses | hole lines, greens, bunkers, three ponds |
+| Konopiště, all three courses, Malevil | hole lines, greens, bunkers, a part of the boundary |
+| Ostravice | hole lines, greens, bunkers |
+| Ropice, all three courses | hole lines, greens |
+| Oaks Prague | bunkers |
+| Zbraslav | lines of holes 15 and 16, green of hole 15 |
+| Beroun | lines of holes 7 and 10 |
+
+The order and the pars of the traced holes were matched with the lengths on public scorecards.
+
 ## Weather
 
 Current weather by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The browser of the player asks for it, nothing of it is stored in this repository. Changes: the game turns it into one of six kinds of weather and limits the wind.

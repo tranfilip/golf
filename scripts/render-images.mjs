@@ -27,8 +27,12 @@ const SHOTS = [
   { file: "ypsilon", course: "ypsilon", hole: 17, w: 720, h: 440, at: [-120, 60, 0], yaw: -88, pitch: 20, dist: 120 },
   // The rest looks at a green from the side of the fairway.
   ...Object.entries({
-    albatross: 18, bohdanec: 18, celadna: 18, "celadna-new": 16, greensgate: 11, "greensgate-akademie": 4, hluboka: 8, "hluboka-9": 9,
-    "karlovy-vary": 13, karlstejn: 14, kynzvart: 14, lipiny: 7, loreta: 9, "marianske-lazne": 16, panorama: 18,
+    albatross: 18, austerlitz: 18, beroun: 7, berovice: 16, "berovice-9": 5, "black-bridge": 18, bohdanec: 18,
+    "casa-serena": 11, celadna: 18, "celadna-new": 16, greensgate: 11, "greensgate-akademie": 4, hluboka: 8,
+    "hluboka-9": 9, "karlovy-vary": 13, karlstejn: 14, konopiste: 9, "konopiste-9": 4, "konopiste-radecky": 6,
+    kynzvart: 14, lipiny: 7, loreta: 9, malevil: 12, "marianske-lazne": 16, mstetice: 3, oaks: 18, ostravice: 2,
+    panorama: 18, ropice: 17, "ropice-akademie": 5, "ropice-ocelova": 4, silherovice: 18, "silherovice-9": 9,
+    sokolov: 18, usti: 18, zbraslav: 16,
   }).map(([course, hole]) => ({ file: course, course, hole, w: 720, h: 440 })),
 ];
 const only = process.argv.slice(3);

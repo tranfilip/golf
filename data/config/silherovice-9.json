@@ -1,0 +1,26 @@
+{
+  "id": "silherovice-9",
+  "name": "Rothschild Golf Club Šilheřovice",
+  "city": "Šilheřovice",
+  "country": "CZ",
+  "region": "Moravskoslezský kraj",
+  "bbox": [18.273, 49.9193, 18.2889, 49.9285],
+  "origin": [18.28095, 49.9239],
+  "osmCourse": "Rothschild",
+  "source": "silherovice",
+  "layout": "osm",
+  "relief": 1.6,
+  "decorTrees": 0.4,
+  "notes": "Devět krátkých jamek kolem zámku, tvary i linie jsou z OSM. Pary v OSM nejsou, podle klubu mají všechny jamky par 3.",
+  "holes": [
+    { "par": 3, "osm": "way/1219652440" },
+    { "par": 3, "osm": "way/1219652442" },
+    { "par": 3, "osm": "way/1219652453" },
+    { "par": 3, "osm": "way/1219652452" },
+    { "par": 3, "osm": "way/1219652464" },
+    { "par": 3, "osm": "way/1219652467" },
+    { "par": 3, "osm": "way/1219652461" },
+    { "par": 3, "osm": "way/1219652457" },
+    { "par": 3, "osm": "way/1219652441" }
+  ]
+}

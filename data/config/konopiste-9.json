@@ -1,0 +1,34 @@
+{
+  "id": "konopiste-9",
+  "name": "Golf Resort Konopiště, veřejné hřiště",
+  "city": "Benešov",
+  "country": "CZ",
+  "region": "Středočeský kraj",
+  "bbox": [14.6186, 49.7422, 14.6445, 49.7592],
+  "origin": [14.63155, 49.7507],
+  "osmCourse": "Konopiště",
+  "source": "konopiste",
+  "layout": "estimated",
+  "relief": 2.4,
+  "decorTrees": 0.3,
+  "notes": "V OSM je z celého resortu jen obrys, lesy, voda a cesty. Jamky v něm nejsou. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Greenů je na snímku osm, místo devátého je stavba. Devítka proto končí na greenu první jamky. Pořadí je odvozené z návaznosti a z délek na starší skórkartě. Zdrojová data sdílí s d'Este.",
+  "greens": [
+    [-348, -489, 8.5, 7.5, 90], [-248, -525, 8.5, 8, 0], [-325, -571, 8, 7.5, 0], [-262, -681, 8.5, 8, 0], [-359, -803, 10, 7, 90],
+    [-229, -716, 9, 7.5, 60], [-185, -525, 8, 7.5, 90], [-286, -433, 8, 7.5, 0]
+  ],
+  "bunkers": [
+    [-265, -434, 6.4, 2.7, 93], [-358, -482, 5.9, 2.3, 56], [-183, -542, 5.3, 2.5, 77], [-255, -669, 4.7, 2.2, 147], [-235, -748, 3.6, 3.6, 129],
+    [-234, -737, 3.9, 3.3, 39], [-348, -798, 6.2, 2.2, 100]
+  ],
+  "holes": [
+    { "par": 3, "line": [[-342, -352], [-349, -491]] },
+    { "par": 3, "line": [[-364, -535], [-248, -525]] },
+    { "par": 3, "line": [[-250, -553], [-325, -571]] },
+    { "par": 3, "line": [[-358, -567], [-262, -680]] },
+    { "par": 3, "line": [[-313, -677], [-360, -803]] },
+    { "par": 3, "line": [[-327, -801], [-229, -717]] },
+    { "par": 4, "line": [[-230, -692], [-235, -600], [-185, -525]] },
+    { "par": 3, "line": [[-209, -487], [-286, -433]] },
+    { "par": 3, "line": [[-296, -396], [-346, -485]] }
+  ]
+}

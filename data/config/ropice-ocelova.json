@@ -1,0 +1,31 @@
+{
+  "id": "ropice-ocelova",
+  "name": "Ropice Golf Resort, Ocelová devítka",
+  "city": "Ropice",
+  "country": "CZ",
+  "region": "Moravskoslezský kraj",
+  "bbox": [18.5908, 49.6974, 18.6112, 49.7115],
+  "origin": [18.601, 49.70445],
+  "osmCourse": "Ropice",
+  "source": "ropice",
+  "layout": "estimated",
+  "relief": 3.0,
+  "decorTrees": 0.35,
+  "notes": "Třetí devítka resortu, otevřená v roce 2023. V OSM jsou z hřiště bunkry, cesty, voda a stromy, ale jamky ne. Linie a greeny jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností. Na snímku je čerstvě osetá, zadní odpaliště jamek 4 a 5 na něm nejsou vidět. Zdrojová data sdílí s hlavní osmnáctkou.",
+  "greens": [
+    [-460, 285.5, 14, 9, 118], [-299, 432, 16, 9, 80], [-142, 627, 16, 10, 10], [297, 462, 15, 9, 140], [530, 364, 14.5, 10, 0],
+    [272, 333, 15, 10, 0], [263, 423, 18, 9.5, 0], [-94, 685, 17, 12, 170], [-258, 139, 19, 8, 90]
+  ],
+  "bunkers": [],
+  "holes": [
+    { "par": 4, "line": [[-262, 47], [-325, 165], [-400, 245], [-463, 288]] },
+    { "par": 4, "line": [[-535, 307], [-400, 352], [-318, 375], [-298, 430]] },
+    { "par": 3, "line": [[-308, 513], [-142, 628]] },
+    { "par": 5, "line": [[-20, 738], [60, 690], [215, 575], [298, 468]] },
+    { "par": 4, "line": [[305, 517], [400, 455], [525, 365]] },
+    { "par": 4, "line": [[630, 283], [430, 290], [275, 333]] },
+    { "par": 3, "line": [[405, 375], [262, 425]] },
+    { "par": 5, "line": [[250, 397], [145, 480], [0, 630], [-93, 685]] },
+    { "par": 4, "line": [[-237, 475], [-262, 330], [-265, 200], [-258, 137]] }
+  ]
+}

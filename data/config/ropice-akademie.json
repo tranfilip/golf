@@ -1,0 +1,28 @@
+{
+  "id": "ropice-akademie",
+  "name": "Ropice Golf Resort, Akademie",
+  "city": "Ropice",
+  "country": "CZ",
+  "region": "Moravskoslezský kraj",
+  "bbox": [18.5908, 49.6974, 18.6112, 49.7115],
+  "origin": [18.601, 49.70445],
+  "osmCourse": "Ropice",
+  "source": "ropice",
+  "layout": "estimated",
+  "relief": 1.8,
+  "decorTrees": 0.2,
+  "notes": "Šest tříparových jamek vedle cvičné louky. V OSM jsou z hřiště bunkry, cesty, voda a stromy, ale jamky ne. Linie a greeny jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí je odvozené z délek na skórkartě, číslo žádné jamky se nedá ověřit. Zdrojová data sdílí s hlavní osmnáctkou.",
+  "greens": [
+    [-492, -10, 9.5, 7.5, 135], [-593, 28, 10, 8.5, 40], [-655, 59, 12, 6.5, 130], [-622, 135, 11, 7, 50], [-571, 97, 8.5, 7.5, 0],
+    [-532, -56, 13, 7.5, 0]
+  ],
+  "bunkers": [],
+  "holes": [
+    { "par": 3, "line": [[-400, -35], [-492, -10]] },
+    { "par": 3, "line": [[-505, 12], [-592, 28]] },
+    { "par": 3, "line": [[-582, 38], [-655, 60]] },
+    { "par": 3, "line": [[-670, 45], [-622, 135]] },
+    { "par": 3, "line": [[-650, 130], [-570, 97]] },
+    { "par": 3, "line": [[-560, 75], [-530, -55]] }
+  ]
+}

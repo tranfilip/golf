@@ -129,12 +129,13 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
   );
 }
 
-/** Where the shapes of the courses and the weather come from. Both licences ask for it wherever they are shown. */
+/** Where the shapes of the courses and the weather come from. All the licences ask for it wherever they are shown. */
 export function Credit({ className }: { className?: string }) {
   const { t } = useText();
   return (
     <p className={`credit ${className ?? ""}`}>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("credit")}</a>
+      <a href="https://ags.cuzk.gov.cz/opendata/" target="_blank" rel="noreferrer">{t("creditPhoto")}</a>
       <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("creditWeather")}</a>
     </p>
   );
