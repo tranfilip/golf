@@ -10,6 +10,8 @@ type Thing = { solid: Solid; /** Height of its lower and its upper end. */ low: 
 /** Metres to a wall: from `SOFT` on the camera begins to give way, `HARD` is as close as it gets. */
 const SOFT = 1.5;
 const HARD = 0.6;
+/** It moves smoothly and may come late, but it never gets as close as this. */
+const TOUCH = 0.35;
 /** Things up to this height are looked over, only for higher ones the camera comes closer. */
 const LOW = 3.2;
 /** Metres above the ground and above the things below the camera. */
@@ -54,10 +56,18 @@ export class Sight {
     eye.z = Math.max(eye.z, world.height(eye.x, eye.y) + ABOVE);
     const free = this.free(p, eye);
     this.share = cut ? free : this.share + (free - this.share) * (1 - Math.exp((free < this.share ? -14 : -2.5) * dt));
-    out.x = lerp(p.x, eye.x, this.share);
-    out.y = lerp(p.y, eye.y, this.share);
-    const closer = (1 - this.share) * long(eye.x - p.x, eye.y - p.y);
-    const z = Math.max(eye.z + closer * RISE, world.height(out.x, out.y) + ABOVE);
+    const flat = long(eye.x - p.x, eye.y - p.y);
+    const step = 0.15 / Math.max(NEAREST, flat);
+    // Between a house and somebody who passes close to it there is less room than usual, there it looks almost straight down.
+    const least = (0.4 * NEAREST) / Math.max(NEAREST, long(flat, eye.z - p.z));
+    let z = 0;
+    for (let i = 0; i < 40; i++) {
+      out.x = lerp(p.x, eye.x, this.share);
+      out.y = lerp(p.y, eye.y, this.share);
+      z = Math.max(eye.z + (1 - this.share) * flat * RISE, world.height(out.x, out.y) + ABOVE);
+      if (this.share <= least || !this.touches(out.x, out.y, z)) break;
+      this.share = Math.max(least, this.share - step);
+    }
     const lift = this.over(out.x, out.y, z) - z;
     this.lift = cut || lift > this.lift ? lift : this.lift + (lift - this.lift) * (1 - Math.exp(-3 * dt));
     out.z = z + this.lift;
@@ -74,6 +84,15 @@ export class Sight {
   /** Metres that the camera looks less far ahead of somebody, so that he stays in the picture when it is close to him. */
   back(p: Pose, x: number, y: number): number {
     return (1 - this.share) * clamp((p.x - x) * Math.cos(p.yaw) + (p.y - y) * Math.sin(p.yaw), 0, 6);
+  }
+
+  private touches(x: number, y: number, z: number): boolean {
+    for (let i = 0; i < this.tall.length; i++) {
+      const { solid: s } = this.tall[i];
+      const far = s.reach + TOUCH;
+      if ((s.x - x) ** 2 + (s.y - y) ** 2 < far * far && gap(this.tall[i], x, y, z) < TOUCH) return true;
+    }
+    return false;
   }
 
   /** Height that a camera at `z` has to climb to. It grows evenly on the way to a thing, like a tent over it. */

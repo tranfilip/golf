@@ -53,7 +53,7 @@ class Film {
     this.sight.stand(eye, p, dt, cut);
     const at = `camera at ${eye.x.toFixed(1)}, ${eye.y.toFixed(1)}, ${eye.z.toFixed(1)} while the golfer does ${golfer.act}`;
     expect(eye.z - world.height(eye.x, eye.y), at).toBeGreaterThan(0.85);
-    expect(this.sight.room(eye, 1), at).toBeGreaterThan(0.15);
+    expect(this.sight.room(eye, 1), at).toBeGreaterThan(0.2);
   }
 }
 
