@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { BODIES, change, DYES, HAIR_DYES, HAIRS, isOpen, sameOutfit, SKINS, WEAR, type DyeId, type Entry, type HairDyeId, type Outfit, type SkinId, type Slot, type Thing, type ThingId } from "@/game/outfit";
+import { BODIES, capOf, CAPPED, change, COATS, COVERS, DYES, HAIR_DYES, HAIRS, isOpen, sameOutfit, SKINS, WEAR, type Cap, type CappedClub, type CoatId, type DyeId, type Entry, type HairDyeId, type Outfit, type SkinId, type Slot, type Thing, type ThingId } from "@/game/outfit";
 import { useText, type Key } from "@/i18n";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
@@ -14,7 +14,7 @@ const Fitting = dynamic(() => import("@/scene/Fitting").then((m) => m.Fitting), 
 
 const TABS: { id: View; icon: IconName }[] = [
   { id: "body", icon: "person" }, { id: "hair", icon: "comb" }, { id: "head", icon: "cap" }, { id: "top", icon: "shirt" },
-  { id: "bottom", icon: "trousers" }, { id: "shoes", icon: "shoe" }, { id: "glove", icon: "glove" }, { id: "gear", icon: "cart" },
+  { id: "bottom", icon: "trousers" }, { id: "shoes", icon: "shoe" }, { id: "glove", icon: "glove" }, { id: "covers", icon: "headcover" }, { id: "gear", icon: "cart" },
 ];
 
 const keys = <K extends string>(all: Record<K, unknown>) => Object.keys(all) as K[];
@@ -38,7 +38,7 @@ function Things<K extends string>({ label, all, value, name, onChange }: { label
 }
 
 function Dyes<K extends string>({ label, ids, value, all, name, onChange }: {
-  label: string; ids: readonly K[]; value: K; all: Record<K, Entry & { base: string }>; name(id: K): string; onChange(id: K): void;
+  label: string; ids: readonly K[]; value: K; all: Record<K, Entry & { base: string; second?: string }>; name(id: K): string; onChange(id: K): void;
 }) {
   const earned = useWardrobe((s) => s.earned);
   return (
@@ -48,7 +48,7 @@ function Dyes<K extends string>({ label, ids, value, all, name, onChange }: {
         {ids.map((id) => (
           <button
             key={id} type="button" aria-pressed={id === value} aria-label={name(id)} title={name(id)} disabled={!isOpen(all[id], earned)}
-            style={{ "--dye": all[id].base } as CSSProperties} onClick={() => onChange(id)}
+            style={{ "--dye": all[id].base, "--dye2": all[id].second } as CSSProperties} className={all[id].second && "two"} onClick={() => onChange(id)}
           >
             {!isOpen(all[id], earned) && <Icon name="lock" size={16} />}
           </button>
@@ -58,12 +58,41 @@ function Dyes<K extends string>({ label, ids, value, all, name, onChange }: {
   );
 }
 
+/** A headcover for each of the long clubs, one after the other or the same for all of them at once. */
+function Covers({ covers, club, onClub, onChange }: { covers: Outfit["covers"]; club: CappedClub; onClub(club: CappedClub): void; onChange(covers: Outfit["covers"]): void }) {
+  const { t } = useText();
+  const earned = useWardrobe((s) => s.earned);
+  const cap = covers[club];
+  const put = (it: Cap) => onChange({ ...covers, [club]: it });
+  const same = CAPPED.every((c) => covers[c].id === cap.id && (cap.id === "none" || covers[c].coat === cap.coat));
+  return (
+    <div className="covers">
+      <fieldset className="choice">
+        <legend>{t("wardrobe.club")}</legend>
+        <div className="choice-row">
+          {CAPPED.map((c) => <button key={c} type="button" aria-pressed={c === club} onClick={() => onClub(c)}>{t(`club.${c}`)}</button>)}
+        </div>
+      </fieldset>
+      <Things label={t("wardrobe.cover")} all={COVERS} value={cap.id} name={(id) => t(`cover.${id}`)} onChange={(id) => put(capOf(id, cap.coat, earned))} />
+      <div className="covers-end">
+        {cap.id !== "none" && <Dyes<CoatId> label={t("wardrobe.coat")} ids={COVERS[cap.id].coats} all={COATS} value={cap.coat} name={(id) => t(`coat.${id}`)} onChange={(coat) => put({ ...cap, coat })} />}
+        <div className="choice choice-row">
+          <button type="button" disabled={same} onClick={() => onChange(Object.fromEntries(CAPPED.map((c) => [c, cap])) as Outfit["covers"])}>
+            {t(cap.id === "none" ? (same ? "wardrobe.allBare" : "wardrobe.noneForAll") : same ? "wardrobe.sameForAll" : "wardrobe.forAll")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Who plays and what he or she wears. Changes show on the golfer at once and count when they are saved. */
 export function Wardrobe({ onClose }: { onClose(): void }) {
   const { t } = useText();
   const { outfit, wear } = useWardrobe();
   const [now, setNow] = useState<Outfit>(outfit);
   const [tab, setTab] = useState<View>("body");
+  const [club, setClub] = useState<CappedClub>("driver");
   const [turned, setTurned] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
   const put = (patch: Partial<Outfit>) => setNow((o) => ({ ...o, ...patch }));
@@ -110,6 +139,7 @@ export function Wardrobe({ onClose }: { onClose(): void }) {
     bottom: <>{things("bottom", "wardrobe.bottom")}{colours("bottom")}</>,
     shoes: colours("shoes", "wardrobe.shoes"),
     glove: <>{things("glove", "wardrobe.glove")}{colours("glove")}</>,
+    covers: <Covers covers={now.covers} club={club} onClub={setClub} onChange={(covers) => put({ covers })} />,
     gear: <>{colours("bag", "wardrobe.bag")}{colours("cart", "wardrobe.cart")}</>,
   };
 
@@ -129,7 +159,7 @@ export function Wardrobe({ onClose }: { onClose(): void }) {
         shown: tab,
         aside: (
           <div className="fitting">
-            {hasWebGL() ? <Fitting outfit={now} view={tab} label={t("wardrobe.turn")} onTurn={() => setTurned(true)} /> : <p>{t("error.webgl")}</p>}
+            {hasWebGL() ? <Fitting outfit={now} view={tab} club={club} label={t(tab === "covers" ? "wardrobe.turnBag" : "wardrobe.turn")} onTurn={() => setTurned(true)} /> : <p>{t("error.webgl")}</p>}
             <span className={turned ? "fitting-hint gone" : "fitting-hint"} aria-hidden="true"><Icon name="turn" size={26} /></span>
           </div>
         ),

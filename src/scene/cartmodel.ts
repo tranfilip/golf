@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CLASSIC, DYES, type Dye, type Outfit } from "@/game/outfit";
 import { C, mix, rgb } from "@/game/palette";
-import { coverParts, headParts, hoselParts, type Head } from "./clubheads";
+import { bagParts, ironParts, stowed } from "./bag";
 import { fromShelf } from "./packed";
 import { blob, build, chunk, gather, keeper, madeOf, outlineOf, pillow, pipe, plate, tube, turned, type Part, type XYZ } from "./shapes";
 
@@ -13,8 +13,6 @@ export const WHEELS = [[0.84, 0.5], [0.84, -0.5], [-0.78, 0.5], [-0.78, -0.5]] a
 /** Middle of the steering wheel, its axis leans towards the driver. */
 export const HELM = { at: [0.1, 1.07, -0.27] as XYZ, lean: 0.9, r: 0.165 };
 const ARCH = 0.35;
-/** Middle of the bag: forwards, to the left. */
-const BAG_AT = [-1.24, 0.2] as const;
 const SEAT = "#dd8d4a";
 const SEAT_DARK = "#b96c36";
 /** Outline of a cushion of the bench, seen from above. */
@@ -58,66 +56,6 @@ function tail(): THREE.Shape {
   s.absarc(WHEELS[2][0], WHEEL, ARCH, Math.PI - a, a, true);
   s.lineTo(-0.04, 0.33);
   return s;
-}
-
-/** Bag with pockets and straps, bottom at the origin, a little inclined towards the cart. */
-function bagParts({ base, dark }: Dye): Part[] {
-  const light = base === C.white ? C.teal : C.white;
-  return madeOf("cloth", [
-    { geo: turned([[0, 0], [0.135, 0], [0.15, 0.03], [0.15, 0.1], [0.142, 0.14], [0.148, 0.5], [0.158, 0.86]], 20), color: base },
-    { geo: turned([[0.15, 0], [0.158, 0.02], [0.158, 0.09], [0.15, 0.11]], 20), color: C.ink, finish: "rubber" },
-    { geo: turned([[0.156, 0.8], [0.172, 0.82], [0.174, 0.89], [0.16, 0.905], [0.142, 0.9], [0.14, 0.86], [0, 0.86]], 20), color: light, finish: "leather" },
-    // Dividers of the collar.
-    { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, 0.03] },
-    { geo: chunk(0.29, 0.03, 0.022, 0.01), color: C.ink, at: [0, 0.885, -0.055] },
-    // Pockets with zips.
-    { geo: pillow(0.13, 0.34, 0.22, 0.58, 0.59, 16, 8), color: base, at: [-0.155, 0.3, 0] },
-    { geo: pipe([[-0.217, 0.38, -0.085], [-0.222, 0.4, 0], [-0.217, 0.38, 0.085]], 0.006, 8, 9), color: C.metal, finish: "metal" },
-    { geo: chunk(0.008, 0.034, 0.014, 0.004), color: C.metalDark, finish: "metal", at: [-0.226, 0.372, 0.074] },
-    { geo: pillow(0.09, 0.2, 0.18, 0.58, 0.59, 16, 8), color: dark, at: [-0.155, 0.6, 0] },
-    { geo: pipe([[-0.198, 0.645, -0.064], [-0.202, 0.652, 0], [-0.198, 0.645, 0.064]], 0.005, 6, 7), color: C.metal, finish: "metal" },
-    { geo: chunk(0.007, 0.03, 0.012, 0.003), color: C.metalDark, finish: "metal", at: [-0.205, 0.634, -0.054] },
-    { geo: pillow(0.2, 0.36, 0.09, 0.58, 0.59, 16, 8), color: dark, at: [-0.02, 0.4, -0.15] },
-    { geo: pipe([[-0.09, 0.49, -0.191], [-0.02, 0.5, -0.196], [0.05, 0.49, -0.191]], 0.005, 6, 7), color: C.metal, finish: "metal" },
-    // Printed on the large pocket: a ball in a ring.
-    { geo: turned([[0.046, 0], [0.044, 0.004], [0, 0.005]], 20), color: light, finish: "plastic", at: [-0.2175, 0.27, 0], turn: [0, 0, HALF] },
-    { geo: turned([[0.032, 0], [0.03, 0.004], [0, 0.005]], 18), color: base === C.red ? C.yellow : C.red, finish: "plastic", at: [-0.2205, 0.27, 0], turn: [0, 0, HALF] },
-    { geo: turned([[0.015, 0], [0.013, 0.004], [0, 0.005]], 12), color: C.white, finish: "plastic", at: [-0.2235, 0.27, 0], turn: [0, 0, HALF] },
-    // Straps around the body with a buckle.
-    { geo: turned([[0.1465, 0.68], [0.1585, 0.684], [0.1595, 0.706], [0.15, 0.71]], 20), color: C.ink },
-    { geo: chunk(0.012, 0.034, 0.04, 0.005), color: C.metal, finish: "metal", at: [0.09, 0.695, 0.132], turn: [0, -0.6, 0] },
-    { geo: pipe([[0.0, 0.78, 0.165], [-0.02, 0.62, 0.235], [-0.02, 0.4, 0.235], [0.0, 0.26, 0.15]], 0.014, 14, 9), color: C.ink },
-    { geo: turned([[0.1505, 0.47], [0.156, 0.475], [0.156, 0.5], [0.151, 0.505]], 20), color: base === C.yellow ? C.red : C.yellow },
-  ]);
-}
-
-/** The clubs in it. */
-function clubParts(): Part[] {
-  const parts: Part[] = [];
-  /** Heads stand up, so everything is turned upside down. */
-  const club = (head: Head | "cover", x: number, z: number, h: number, turn: number, color: string = C.teal, trim: string = C.white) => {
-    const lean: XYZ = [z * 0.5, turn, -x * 0.5];
-    const top: XYZ = [x * (1 + h * 0.5), 0.88 + h, z * (1 + h * 0.5)];
-    const m = new THREE.Matrix4().compose(new THREE.Vector3(...top), new THREE.Quaternion().setFromEuler(new THREE.Euler(...lean)), new THREE.Vector3(1.12, 1.12, 1.12));
-    parts.push({ geo: tube(0.0085, 0.0085, h + 0.06, 8), color: C.metal, at: [x * (1 + h * 0.25), 0.86 + h / 2, z * (1 + h * 0.25)], turn: [lean[0], 0, lean[2]] });
-    const pieces = head === "cover" ? coverParts(color, trim) : [...headParts[head](), ...hoselParts()];
-    for (const p of pieces) {
-      const own = new THREE.Matrix4().compose(
-        new THREE.Vector3(...(p.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.turn ?? [0, 0, 0]))),
-        typeof p.scale === "number" ? new THREE.Vector3().setScalar(p.scale) : new THREE.Vector3(...(p.scale ?? [1, 1, 1])),
-      );
-      if (head !== "cover") own.premultiply(new THREE.Matrix4().makeRotationX(Math.PI));
-      parts.push({ ...p, geo: p.geo, at: undefined, turn: undefined, scale: undefined, matrix: own.premultiply(m) });
-    }
-  };
-  club("cover", 0.06, 0.085, 0.27, 0.4, C.teal, C.white);
-  club("cover", -0.05, 0.095, 0.21, -0.3, C.yellow, C.ink);
-  club("iron", 0.075, -0.01, 0.2, 0.5);
-  club("iron", 0.0, 0.0, 0.17, 0.2);
-  club("iron", -0.075, -0.005, 0.13, -0.2);
-  club("wedge", 0.045, -0.095, 0.11, 0.7);
-  club("putter", -0.06, -0.09, 0.09, 0.1);
-  return parts;
 }
 
 /** Panels, roof and stripes, all that is painted. */
@@ -210,24 +148,12 @@ function frameParts(): Part[] {
   return parts;
 }
 
-/** Puts the bag where it belongs behind the seats. */
-function stowed(parts: Part[]): Part[] {
-  const lean = new THREE.Matrix4().makeRotationZ(-0.1).scale(new THREE.Vector3(0.9, 0.9, 0.9)).setPosition(BAG_AT[0] - 0.04, 0.58, -BAG_AT[1]);
-  return parts.map((p) => {
-    const own = p.matrix ?? new THREE.Matrix4().compose(
-      new THREE.Vector3(...(p.at ?? [0, 0, 0])), new THREE.Quaternion().setFromEuler(new THREE.Euler(...(p.turn ?? [0, 0, 0]))),
-      typeof p.scale === "number" ? new THREE.Vector3().setScalar(p.scale) : new THREE.Vector3(...(p.scale ?? [1, 1, 1])),
-    );
-    return { ...p, matrix: own.clone().premultiply(lean) };
-  });
-}
-
 /** What the player may paint is made on its own, the rest only once. */
 const kept = keeper();
 const cartBody = (bag: Dye, paint: Dye): THREE.BufferGeometry =>
   gather([
     kept("paint", paint, () => build(paintedParts(paint))),
-    kept("frame", 0, () => build([...frameParts(), ...stowed(clubParts())])),
+    kept("frame", 0, () => build([...frameParts(), ...stowed(ironParts())])),
     kept("bag", bag, () => build(stowed(bagParts(bag)))),
   ]);
 

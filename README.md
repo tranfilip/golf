@@ -79,7 +79,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, šatník, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -135,6 +135,7 @@ Ramínko na úvodní stránce otevře šatník. Postava stojí na podstavci, ta�
 | Hlava | bekovka, kšiltovka, klobouk, štítek, čelenka, nebo nic |
 | Horní díl | pruhovaný svetr, polo tričko, vesta s kosočtverci, mikina, větrovka |
 | Spodní díl | golfové pumpky, kalhoty, kraťasy, sukně |
+| Headcovery | pes, chlupatý pes, liška, tygr, koala, kachna, orel, žirafa, ježek, sova, každý ve dvou barvách, nebo bez headcoveru, zvlášť pro driver, 3-dřevo, 5-dřevo a hybrid |
 | Doplňky | golfové boty, rukavice, golfový bag a vozítko |
 
 Všechno je v seznamech v `src/game/outfit.ts`, každá věc má sedm nebo osm barev. Nová barva věci je jedno slovo v seznamu, nová věc potřebuje i tvar v `src/scene/golfer/clothes.ts` nebo `heads.ts` a název v `src/i18n`.
@@ -142,6 +143,16 @@ Všechno je v seznamech v `src/game/outfit.ts`, každá věc má sedm nebo osm b
 Zatím je všechno odemčené. Věc se zamkne tím, že její položka dostane `lock: { key: "…" }`: v šatníku pak má zámek a nejde vybrat, dokud její klíč není v sadě `earned` v `src/lib/wardrobe.ts`.
 
 Postava se skládá z částí a pokaždé se vyrobí znovu jen ta, která se změnila. Do scény jde jako jediný model na jedno vykreslení, ať má na sobě cokoliv.
+
+### Headcovery
+
+V záložce **Headcovery** stojí místo postavy bag se všemi holemi. Vybereš hůl, bag se natočí tak, aby bylo její zvíře vidět, a hůl se kousek povytáhne. „Stejný na všechny hole“ dá stejný headcover na všechny čtyři.
+
+Ve hře jsou headcovery na holích v bagu. Když golfista bere z bagu hůl s headcoverem, stáhne ho a nechá ho na okraji bagu, po ráně ho zase nasadí a hůl vrátí. Když hůl přepneš až u míčku, stáhne headcover na místě a hodí ho do bagu. Odpálit jde i dřív, než to dodělá. Přeskočení přesunu i „Automaticky přeskakovat přesuny“ platí i pro headcovery. Za jízdy se uši a srst houpou.
+
+Seznam zvířat a jejich barev je `COVERS` a `COATS` v `src/game/outfit.ts`. Nové zvíře potřebuje ještě tvar v `src/scene/covermodels.ts` a názvy `cover.*` a `coat.*` v `src/i18n`. Zamknout jde celé zvíře i jen jedna jeho barva, stejně jako oblečení.
+
+Každé zvíře má dva modely, zblízka a zdálky, ten druhý má asi třetinu trojúhelníků. Stejné headcovery se kreslí jedním voláním, čtyři různé tedy čtyřmi. O jejich místo, let do bagu a houpání se stará `src/scene/Headcovers.tsx`, pohyby golfisty jsou v `src/scene/golfer/pose.ts`.
 
 ## Počasí a denní doba
 
@@ -185,6 +196,7 @@ Věci kolem hřiště mají stejně tak každá svůj povrch. Kreslí ho shader 
 | Tašky | střechy | řady, které se překrývají |
 | Kov, lak, plast, sklo | lampy, autíčko, myčka míčků, okna | odlesk nebe a slunce, každý jinak silný |
 | Guma, plachta, kůže, látka, úplet, vlasy | autíčko, bag, oblečení | drážky, vazba, prošívání, očka, prameny |
+| Plyš | headcovery | jemné chomáčky, prosvětlený okraj, chlupatý obrys dělají trsy přímo v modelu |
 
 Druh povrchu a místo na něm si nese každý vrchol modelu (`src/scene/surface.ts`). Z čeho díl je, se většinou pozná podle barvy z palety, jinak to má u sebe napsané v poli `finish`. Vzory jsou v metrech, takže mají všude stejné měřítko, a z dálky přejdou do klidného tónu, aby neblikaly. Materiály jsou sdílené a modely sloučené, takže hra kreslí jen o jedno volání víc než bez nich, kvůli průhledným sklům luceren. Květiny, tráva a stín mezi koulemi listí mají barvy přímo ve vrcholech.
 

@@ -44,6 +44,6 @@ export function golferGeometry(o: Outfit = CLASSIC): THREE.BufferGeometry {
 
 /** The golfer in an outfit, ready to be drawn. */
 export const dressed = (o: Outfit): THREE.BufferGeometry => {
-  const { bag: _, cart: __, ...worn } = o;
+  const { bag: _, cart: __, covers: ___, ...worn } = o;
   return fromShelf("golfer", () => golferGeometry(o), JSON.stringify(worn));
 };

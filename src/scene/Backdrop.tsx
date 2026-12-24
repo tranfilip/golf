@@ -14,12 +14,11 @@ import { stance, type CartState, type GolferState } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
 import { calm } from "@/lib/motion";
 import { useWardrobe } from "@/lib/wardrobe";
-import { Cart } from "./Cart";
+import { Duo } from "./Duo";
 import { throwsTee } from "./divot";
 import { distanceFor, slide, type Room } from "./frame";
 import { Scenery, Stage, WarmUp } from "./GameCanvas";
 import { dyeBall, golfBall } from "./golfball";
-import { Golfer } from "./golfer/Golfer";
 import { strikeDelay } from "./golfer/pose";
 import { flyTee, teeHeight, teePeg } from "./lie";
 import { climb, copyView, dive, DOWN, face, glide, lifted, newView, skyPitch, UP } from "./overflight";
@@ -105,8 +104,7 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
   }, -1);
   return (
     <>
-      <Golfer state={crew.golfer} cart={crew.cart} floor={terrain.floorAt} outfit={outfit} />
-      <Cart state={crew.cart} floor={terrain.floorAt} outfit={outfit} />
+      <Duo golfer={crew.golfer} cart={crew.cart} floor={terrain.floorAt} outfit={outfit} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
       <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
     </>

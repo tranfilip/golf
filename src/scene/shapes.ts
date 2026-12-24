@@ -26,6 +26,8 @@ export type Part = {
   bone?: number;
   /** Several bones that share a corner, each with its weight. For cloth that hangs between them, it goes before `bone`. */
   bones?: (at: XYZ) => [bone: number, weight: number][];
+  /** How loosely a corner hangs, from 0 to 1, for buildLoose only. A geometry of loose triangles can bring its own numbers in `userData.loose`. */
+  loose?: (at: XYZ) => number;
 };
 
 /** Says what all those parts are made of that do not know it themselves. */
@@ -525,6 +527,19 @@ export function buildRig(parts: Part[], guess = false): THREE.BufferGeometry {
       }
       g.setAttribute("skinIndex", new THREE.BufferAttribute(index, 4));
       g.setAttribute("skinWeight", new THREE.BufferAttribute(weight, 4));
+      return g;
+    }),
+  );
+}
+
+/** Same, for soft things: every corner knows how far it swings when the thing is moved. */
+export function buildLoose(parts: Part[]): THREE.BufferGeometry {
+  return join(
+    parts.map((p) => {
+      const g = shape(p, false);
+      const at = g.getAttribute("position");
+      const own: ArrayLike<number> | undefined = p.geo.userData.loose;
+      g.setAttribute("loose", new THREE.BufferAttribute(Float32Array.from({ length: at.count }, (_, i) => p.loose?.([at.getX(i), at.getY(i), at.getZ(i)]) ?? own?.[i] ?? 0), 1));
       return g;
     }),
   );

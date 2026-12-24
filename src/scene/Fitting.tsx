@@ -4,16 +4,19 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import * as THREE from "three";
 import { clamp, smoothstep } from "@/game/geom";
-import type { Outfit } from "@/game/outfit";
+import { DYES, type CappedClub, type Outfit } from "@/game/outfit";
 import { C } from "@/game/palette";
 import type { CartState, GolferState } from "@/game/trip";
+import { bagParts, ironParts } from "./bag";
 import { Cart } from "./Cart";
+import { RIDE } from "./finish";
 import { golferGeometry } from "./golfer/body";
 import { Golfer } from "./golfer/Golfer";
-import { SUN } from "./shadow";
+import { Headcovers, newHold, type Hold } from "./Headcovers";
+import { pressAt, pressedShadow, SUN } from "./shadow";
 import { brightMaterial, build, turned } from "./shapes";
 
-export type View = "body" | "hair" | "head" | "top" | "bottom" | "shoes" | "glove" | "gear";
+export type View = "body" | "hair" | "head" | "top" | "bottom" | "shoes" | "glove" | "covers" | "gear";
 /** What each part of the wardrobe shows: which way the golfer is turned, the height in the middle of the picture and how much of it has to fit in. */
 const LOOK: Record<View, { yaw: number; y: number; high: number; wide: number }> = {
   body: { yaw: 0.35, y: 0.73, high: 2.4, wide: 1.76 },
@@ -23,8 +26,11 @@ const LOOK: Record<View, { yaw: number; y: number; high: number; wide: number }>
   bottom: { yaw: 0.35, y: 0.5, high: 1.5, wide: 1.2 },
   shoes: { yaw: 0.6, y: 0.24, high: 1.05, wide: 1 },
   glove: { yaw: -0.5, y: 0.86, high: 1.5, wide: 1.2 },
+  covers: { yaw: 0, y: 0.94, high: 1.9, wide: 1.15 },
   gear: { yaw: 0.5, y: 0.98, high: 3.5, wide: 4.3 },
 };
+/** Turn of the bag that makes the animal on a club look at the player. */
+const EYE_TO_EYE: Record<CappedClub, number> = { driver: 0.36, wood3: -0.36, wood5: 0.42, hybrid: -0.42 };
 /** How steeply the camera looks down, and its angle of view in degrees. */
 const PITCH = 0.13;
 const FOV = 24;
@@ -70,7 +76,29 @@ function stage() {
   return { root, disc, all: [frame, turf, wood, grass, all, veil.geometry] };
 }
 
-function Show({ outfit, view, spin }: { outfit: Outfit; view: View; spin: RefObject<Spin> }) {
+/** The bag on its own, with the clubs that never wear anything. Its pockets look to the front, and so do the animals. */
+function Stand({ dye, hold }: { dye: Outfit["bag"]["dye"]; hold: Hold }) {
+  const kit = useMemo(() => {
+    const geometry = build([...bagParts(DYES[dye]), ...ironParts()]);
+    const material = brightMaterial(0.12, false, RIDE);
+    const shadow = pressedShadow();
+    const flat = new THREE.Mesh(geometry, shadow.material);
+    flat.renderOrder = 2;
+    const root = new THREE.Group().add(new THREE.Mesh(geometry, material), flat);
+    root.rotation.y = Math.PI / 2;
+    return { geometry, material, shadow, root };
+  }, [dye]);
+  useEffect(() => () => [kit.geometry, kit.material, kit.shadow.material].forEach((it) => it.dispose()), [kit]);
+  useFrame(() => {
+    hold.bag = { body: kit.root, on: UPRIGHT, seen: 1 };
+    pressAt(kit.shadow, 0, 0, floor);
+  });
+  return <primitive object={kit.root} />;
+}
+const UPRIGHT = new THREE.Matrix4();
+
+type Shown = { outfit: Outfit; view: View; club?: CappedClub };
+function Show({ outfit, view, club, spin }: Shown & { spin: RefObject<Spin> }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const base = useMemo(stage, []);
@@ -78,9 +106,11 @@ function Show({ outfit, view, spin }: { outfit: Outfit; view: View; spin: RefObj
   const kit = useMemo(() => {
     const golfer: GolferState = { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0, armed: true };
     const cart: CartState = { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 };
-    return { golfer, cart, eye: null as { y: number; high: number; wide: number } | null, wide: 0 };
+    return { golfer, cart, eye: null as { y: number; high: number; wide: number } | null, wide: 0, bag: 0, onCart: newHold(), onStand: newHold() };
   }, []);
   const garage = useRef<THREE.Group>(null);
+  const player = useRef<THREE.Group>(null);
+  const stand = useRef<THREE.Group>(null);
   useEffect(() => {
     // The parts that stay the same are kept, so with all of them at hand the first change is as quick as the next ones.
     const later = setTimeout(() => golferGeometry(outfit), 250);
@@ -88,9 +118,10 @@ function Show({ outfit, view, spin }: { outfit: Outfit; view: View; spin: RefObj
   }, []);
   useEffect(() => {
     const s = spin.current;
+    const yaw = LOOK[view].yaw + (view === "covers" && club ? EYE_TO_EYE[club] : 0);
     // The shorter way round.
-    if (kit.eye) s.goal = s.at + Math.atan2(Math.sin(LOOK[view].yaw - s.at), Math.cos(LOOK[view].yaw - s.at));
-  }, [view, spin, kit]);
+    if (kit.eye) s.goal = s.at + Math.atan2(Math.sin(yaw - s.at), Math.cos(yaw - s.at));
+  }, [view, club, spin, kit]);
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05);
@@ -118,10 +149,15 @@ function Show({ outfit, view, spin }: { outfit: Outfit; view: View; spin: RefObj
     kit.cart.yaw = s.at;
     const radius = (SMALL + (LARGE - SMALL) * k) / SMALL;
     base.disc.scale.set(radius, 1, radius);
-    if (garage.current) {
-      garage.current.visible = k > 0.05;
-      garage.current.scale.setScalar(Math.max(0.01, k));
+    // The golfer makes room for his bag.
+    kit.bag = clamp(kit.bag + (view === "covers" ? dt : -dt) / 0.4, 0, 1);
+    const b = smoothstep(kit.bag);
+    for (const [group, share] of [[garage, k], [stand, b], [player, 1 - b]] as const) {
+      if (!group.current) continue;
+      group.current.visible = share > 0.05;
+      group.current.scale.setScalar(Math.max(0.01, share));
     }
+    if (stand.current) stand.current.rotation.y = s.at;
 
     const half = Math.tan((FOV * Math.PI) / 360);
     const far = Math.max(eye.high, (eye.wide * size.height) / size.width) / 2 / half;
@@ -134,16 +170,23 @@ function Show({ outfit, view, spin }: { outfit: Outfit; view: View; spin: RefObj
       <directionalLight position={SUN.clone().multiplyScalar(50)} color="#ffefca" intensity={2.45} />
       <hemisphereLight args={["#eaf8ff", "#f0e0b4", 1.58]} />
       <primitive object={base.root} />
-      <Golfer state={kit.golfer} cart={kit.cart} floor={floor} outfit={outfit} time={time} />
-      <group ref={garage} visible={false}>
-        <Cart state={kit.cart} floor={floor} outfit={outfit} />
+      <group ref={player}>
+        <Golfer state={kit.golfer} cart={kit.cart} floor={floor} outfit={outfit} time={time} hold={kit.onCart} />
       </group>
+      <group ref={garage} visible={false}>
+        <Cart state={kit.cart} floor={floor} outfit={outfit} hold={kit.onCart} />
+      </group>
+      <group ref={stand} visible={false}>
+        <Stand dye={outfit.bag.dye} hold={kit.onStand} />
+      </group>
+      <Headcovers hold={kit.onCart} state={kit.golfer} floor={floor} outfit={outfit} time={time} />
+      <Headcovers hold={kit.onStand} floor={floor} outfit={outfit} time={time} chosen={club} />
     </>
   );
 }
 
-/** The golfer in the wardrobe. A finger, the mouse or the arrow keys turn the stage. */
-export function Fitting({ outfit, view, label, onTurn }: { outfit: Outfit; view: View; label: string; onTurn(): void }) {
+/** The golfer in the wardrobe, or his bag. A finger, the mouse or the arrow keys turn the stage. `club` is the one a headcover is being chosen for. */
+export function Fitting({ outfit, view, club, label, onTurn }: Shown & { label: string; onTurn(): void }) {
   const spin = useRef<Spin>({ at: LOOK[view].yaw, speed: 0, goal: null, from: null });
   const last = useRef({ x: 0, t: 0 });
   const box = useRef<HTMLDivElement>(null);
@@ -194,7 +237,7 @@ export function Fitting({ outfit, view, label, onTurn }: { outfit: Outfit; view:
         dpr={[1, 2]} gl={{ antialias: true, alpha: true, stencil: true, powerPreference: "high-performance" }} camera={{ near: 0.3, far: 60, fov: FOV }}
         onCreated={({ gl }) => void (gl.toneMapping = THREE.NoToneMapping)}
       >
-        <Show outfit={outfit} view={view} spin={spin} />
+        <Show outfit={outfit} view={view} club={club} spin={spin} />
       </Canvas>
     </div>
   );

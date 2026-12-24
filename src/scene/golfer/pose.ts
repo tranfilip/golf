@@ -8,8 +8,9 @@
  */
 import * as THREE from "three";
 import { clamp, lerp, smoothstep } from "@/game/geom";
-import type { Body } from "@/game/outfit";
-import { boarding, DOOR, FLOOR, gripOf, SEAT, STANCE, type Boarding, type GolferState, type Grip } from "@/game/trip";
+import { isCapped, type Body, type CappedClub } from "@/game/outfit";
+import { boarding, DOOR, DRAW_CAPPED, FLOOR, gripOf, SEAT, STANCE, STOW_CAPPED, type Boarding, type GolferState, type Grip } from "@/game/trip";
+import { AT_BAG, REST, SLOTS } from "../bag";
 import { HELM } from "../cartmodel";
 import { HEADS, type Head } from "../clubheads";
 import { B, BONES, HIP_DROP, SIZES } from "./figure";
@@ -446,7 +447,137 @@ function bagPose(k: number, len: number, t: number): Pose {
   return p;
 }
 /** Clubs in the hand appear and disappear while the hand is inside the bag. */
-export const TAKEN = 0.3;
+const TAKEN = 0.3;
+
+// ---- headcovers --------------------------------------------------------------
+
+/** The same for a club under a cover, as a share of the whole move. */
+const LIFTED = 0.13;
+/** From the head of the club to the right hand, and how far a cover is pulled along the shaft to come off. */
+const BELOW = 0.3;
+const PULLED = 0.28;
+/** The club is held across the chest while the cover comes off. The animal looks the golfer in the face, and a little back to the camera. */
+const HOLD: V = [-0.17, 0.84, 0.34];
+const ACROSS = new THREE.Vector3(0.6, 0.76, 0.24).normalize();
+const FACING = new THREE.Vector3(-0.5, 0, -0.85);
+/** From the left hand to the cover it holds by the neck, against the way the cover stands. */
+const BY_NECK = { up: 0.1, side: 0.062 };
+const leftOf = (dir: THREE.Vector3) => v3(1, 0, 0).addScaledVector(dir, -dir.x).normalize();
+
+/** The clubs in the bag and the place for a cover without a club, as seen by the golfer who stands there. */
+const seenAtBag = (m: THREE.Matrix4) => {
+  const e = AT_BAG.clone().multiply(m).elements;
+  return { at: new THREE.Vector3(e[12], e[13], e[14]), up: new THREE.Vector3(e[4], e[5], e[6]).normalize() };
+};
+const SEEN = Object.fromEntries(Object.entries(SLOTS).map(([club, m]) => [club, seenAtBag(m)])) as Record<CappedClub, ReturnType<typeof seenAtBag>>;
+const EDGE_OF_BAG = seenAtBag(REST);
+
+/**
+ * How far a cover has come off. `out`: from the club in the bag to the club in the hands, `off`: metres along the shaft,
+ * `held`: from the club to the left hand, `laid`: from the hand to its place at the bag.
+ */
+export type Uncovering = { out: number; off: number; held: number; laid: number };
+const loose: Uncovering = { out: 0, off: 0, held: 0, laid: 0 };
+/** Runs from 0, the club stands in the bag, to 1, the golfer has it over his shoulder. Backwards when he puts it back. */
+const atBag = (g: GolferState) => clamp(g.act === "draw" ? g.t / (DRAW_CAPPED - 0.08) : 1 - g.t / (STOW_CAPPED - 0.08), 0, 1);
+const pulled = (k: number) => PULLED * smoothstep((k - 0.38) / 0.12);
+/** The cover of the club the golfer has to do with. Always written into the same place. */
+export function uncovering(g: GolferState): Uncovering {
+  if (g.act === "draw" || g.act === "stow") {
+    const k = atBag(g);
+    loose.out = smoothstep((k - LIFTED) / 0.23);
+    loose.off = pulled(k);
+    loose.held = smoothstep((k - 0.44) / 0.06);
+    loose.laid = smoothstep((k - 0.5) / 0.2);
+  } else {
+    const t = g.act === "unveil" ? g.t : 0;
+    loose.out = 1;
+    loose.off = PULLED * smoothstep((t - 0.24) / 0.14);
+    loose.held = smoothstep((t - 0.32) / 0.06);
+    loose.laid = 0;
+  }
+  return loose;
+}
+
+/** Whether the golfer has his club in his hands. If not it is in the bag. */
+export function inHand(g: GolferState): boolean {
+  if (g.armed === false) return false;
+  if (g.capped && (g.act === "draw" || g.act === "stow")) return atBag(g) > LIFTED;
+  return !(g.act === "draw" && g.t < TAKEN * 0.95) && !(g.act === "stow" && g.t > (1 - TAKEN) * 0.78);
+}
+
+/** The left hand has the cover by its neck. `tip` is the end of the shaft, `dir` leads there from the hands. */
+const byNeck = (tip: THREE.Vector3, dir: THREE.Vector3, off: number) => like(tip).addScaledVector(dir, off - BY_NECK.up).addScaledVector(leftOf(dir), BY_NECK.side);
+
+/** At the bag with a club under a cover: takes it out, pulls the cover off, leaves that at the edge of the bag and shoulders the club. */
+function cappedPose(k: number, len: number, club: CappedClub): Pose {
+  const p = upright(len);
+  const { at, up } = SEEN[club];
+  const reach = smoothstep(k / LIFTED);
+  const out = smoothstep((k - LIFTED) / 0.23);
+  const laid = smoothstep((k - 0.5) / 0.2);
+  const back = smoothstep((k - 0.7) / 0.16);
+  const over = smoothstep((k - 0.66) / 0.3);
+  // The right shoulder goes first to get the club, the left one to leave the cover.
+  const [right, left] = [reach * (1 - out), laid * (1 - back)];
+  set(p.hips, 0, 0.612 + 0.012 * (right + left), 0.05 * (right + left));
+  set(p.chest, 0.03 + 0.26 * (right + left), 0.34 * right - 0.34 * left, 0);
+  const across = smoothstep((k - 0.2) / 0.16) * (1 - smoothstep((k - 0.5) / 0.12));
+  set(p.head, 0.24 * across - 0.14 * (right + left), 0.12 * across - 0.1 * right + 0.06 * left, 0);
+  const hold = vec(HOLD).addScaledVector(ACROSS, BELOW);
+  const tip = like(at).lerp(hold, out);
+  tip.y += 0.16 * Math.sin(Math.PI * out);
+  const dir = like(up).lerp(ACROSS, out).normalize();
+  const free = vec(p.handR);
+  put(p.handR, like(tip).addScaledVector(dir, -BELOW));
+  mixed(p.handR, [free.x, free.y, free.z], p.handR, reach);
+  const end = carry(upright(len));
+  mixed(p.handR, p.handR, end.handR, over);
+  dir.lerp(vec(end.dir).normalize(), over).normalize();
+  put(p.dir, dir);
+  if (over > 0) put(p.grip, vec(p.handR).addScaledVector(dir, -lerp(len - BELOW, she ? HELD : 0, smoothstep((k - 0.62) / 0.34))));
+  else put(p.grip, like(tip).addScaledVector(dir, -len));
+  mixed(p.square, p.square, end.square, over);
+
+  const hand = vec(p.handL).lerp(byNeck(tip, over > 0 ? ACROSS : dir, pulled(k)), smoothstep((k - 0.22) / 0.15));
+  hand.lerp(byNeck(EDGE_OF_BAG.at, EDGE_OF_BAG.up, 0), laid);
+  hand.y += 0.07 * Math.sin(Math.PI * laid);
+  put(p.handL, hand.lerp(vec(p.handL), back));
+  set(p.brow, 0.4, 0.05);
+  set(p.mouth, 1, 0.25 * across, 0);
+  return p;
+}
+/** At the ball with a club that still has its cover on: pulls it off and tosses it over to the bag. `aside` is the way to the cart, to the left of where he looks. */
+function unveilPose(t: number, len: number, aside: number): Pose {
+  const p = upright(len);
+  const way = clamp(aside, -2.3, 2.3);
+  const [windup, toss] = [smoothstep((t - 0.34) / 0.12), smoothstep((t - 0.45) / 0.15)];
+  const turned = 0.3 * windup + 0.7 * toss;
+  set(p.hips, 0, 0.6 - 0.015 * windup + 0.02 * toss, 0);
+  set(p.hipYaw, way * 0.12 * turned);
+  set(p.chest, 0.06 - 0.04 * toss, clamp(way * 0.42, -0.85, 0.85) * turned, 0);
+  set(p.head, 0.26 * (1 - windup), 0.12 * (1 - windup) + clamp(way * 0.75, -1.3, 1.3) * windup, 0);
+  const tip = vec(HOLD).addScaledVector(ACROSS, BELOW);
+  same(p.handR, HOLD);
+  put(p.dir, ACROSS);
+  put(p.grip, like(tip).addScaledVector(ACROSS, -len));
+  const hand = vec(p.handL).lerp(byNeck(tip, ACROSS, PULLED * smoothstep((t - 0.24) / 0.14)), smoothstep((t - 0.03) / 0.17));
+  hand.lerp(v3(0.17 - Math.sin(way) * 0.1, 0.98, 0.3), windup);
+  hand.lerp(v3(0.12 + Math.sin(way) * 0.42, 1.36, 0.06 + Math.cos(way) * 0.42), toss);
+  put(p.handL, hand);
+  set(p.brow, 0.5, 0.08);
+  set(p.mouth, 0.8, 0.5 * toss, 0);
+  return p;
+}
+/** Where a cover is, as seen by the golfer: on the club, whose end is at `tip`, or in the left hand once it has come off. */
+export function coverAt(tip: THREE.Vector3, dir: THREE.Vector3, hand: THREE.Vector3, { off, held }: Uncovering, at: THREE.Vector3, turn: THREE.Quaternion): void {
+  vector.again();
+  quaternion.again();
+  ay.copy(dir).lerp(ACROSS, held).normalize();
+  az.copy(FACING).addScaledVector(ay, -ay.dot(FACING)).normalize();
+  turn.setFromRotationMatrix(basis.makeBasis(ax.crossVectors(ay, az), ay, az));
+  at.copy(tip).addScaledVector(ay, off).lerp(like(hand).addScaledVector(ay, BY_NECK.up).addScaledVector(leftOf(ay), -BY_NECK.side), held);
+}
 
 /** Joy after an ace or an eagle: two star jumps, a jump with a full turn, two fist pumps. Then all over again. */
 const JOY = { star: 0.72, turn: 0.95, pump: 0.95 };
@@ -577,7 +708,7 @@ function herTriumph(p: Pose, t: number): Pose {
 }
 
 /** The pose the golfer is heading for. The caller smooths the way there. */
-export function poseOf(g: GolferState, now: number, ride: { steer: number; push: number }, rise = 0, who: Body = "man"): Pose {
+export function poseOf(g: GolferState, now: number, ride: { steer: number; push: number; aside?: number }, rise = 0, who: Body = "man"): Pose {
   turnTo(who);
   vector.again();
   quaternion.again();
@@ -625,9 +756,11 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
     case "climb":
       return climbPose(g.board ?? 0, len);
     case "draw":
-      return bagPose(g.t / 0.95, len, g.t);
+      return g.capped && isCapped(g.club) ? cappedPose(atBag(g), len, g.club) : bagPose(g.t / 0.95, len, g.t);
     case "stow":
-      return bagPose(1 - g.t / 0.78, len, g.t);
+      return g.capped && isCapped(g.club) ? cappedPose(atBag(g), len, g.club) : bagPose(1 - g.t / 0.78, len, g.t);
+    case "unveil":
+      return unveilPose(g.t, len, ride.aside ?? 0);
     case "cheer": {
       const p = upright(len);
       if (she) return herJoy(p, g.t, g.mood === 2);
@@ -827,7 +960,8 @@ function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
 const euler = (p: V, order: THREE.EulerOrder) => quaternion().setFromEuler(bent.set(p[0], p[1], p[2], order));
 const MOUTHS = [{ n: "smile", y: 0.186, z: 0.245 }, { n: "laugh", y: 0.138, z: 0.238 }, { n: "frown", y: 0.09, z: 0.236 }] as const;
 
-export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number, who: Body = "man"): void {
+/** `bare` is how much of the club head has come out of its cover. */
+export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number, who: Body = "man", bare = 1): void {
   turnTo(who);
   vector.again();
   quaternion.again();
@@ -937,6 +1071,6 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
     const b = bone(n);
     b.position.copy(tip);
     b.quaternion.copy(level);
-    b.scale.setScalar(armed && n === head ? HEAD_SCALE : 0.0001);
+    b.scale.setScalar(armed && n === head ? HEAD_SCALE * Math.max(0.0001, bare) : 0.0001);
   }
 }

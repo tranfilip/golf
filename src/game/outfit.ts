@@ -2,6 +2,7 @@
  * Who plays and what he or she wears. This file is the whole wardrobe: every thing that can be chosen has an entry here,
  * `src/scene/golfer` knows how to make each of them. An outfit is plain data, so it can be saved and sent to a worker.
  */
+import type { ClubId } from "./clubs.ts";
 import { C, mix, rgb, type RGB } from "./palette.ts";
 
 /**
@@ -122,11 +123,76 @@ export const SLOTS = Object.keys(WEAR) as Slot[];
 export type ThingId<S extends Slot = Slot> = S extends Slot ? keyof (typeof WEAR)[S] & string : never;
 export type Worn<S extends Slot = Slot> = { id: ThingId<S>; dye: DyeId };
 
+// ---- headcovers -------------------------------------------------------------
+
+/** Clubs with a head that needs a cover. */
+export const CAPPED = ["driver", "wood3", "wood5", "hybrid"] as const satisfies readonly ClubId[];
+export type CappedClub = (typeof CAPPED)[number];
+export const isCapped = (club: ClubId): club is CappedClub => (CAPPED as readonly ClubId[]).includes(club);
+
+/** Colours of one animal: most of its fur, the rest of it, its markings, and the knitted cuff with its stripes. */
+export type Coat = Entry & { base: string; second: string; mark: string; cuff: string; trim: string };
+const coat = (base: string, second: string, mark: string, cuff: string, trim: string = C.white): Coat => ({ base, second, mark, cuff, trim });
+
+export const COATS = listOf<Coat>()({
+  ginger: coat(C.white, C.hair, C.shoe, C.red),
+  cocoa: coat(C.shirt, C.barkDark, C.soilDark, C.teal),
+  honey: coat(C.woodLight, C.wood, C.bark, C.trousers, C.yellow),
+  silver: coat(C.stone[2], C.stone[1], C.metalDark, C.red),
+  red: coat(C.maple[0], C.white, C.soilDark, C.trousers, C.maple[1]),
+  arctic: coat(C.white, C.stone[2], C.metalDark, C.glass),
+  orange: coat(C.orange, C.white, C.ink, C.ink, C.orange),
+  white: coat(C.white, C.shirt, C.metalDark, C.teal),
+  grey: coat(C.stone[0], C.stone[2], C.metalDark, C.leaf[0]),
+  bark: coat(C.bark, C.sand2, C.soilDark, C.yellow, C.shoe),
+  mallard: coat(C.spruce[0], C.shoe, C.yellow, C.shoe, C.sand2),
+  duckling: coat(C.yellow, C.maple[2], C.orange, C.teal),
+  bald: coat(C.white, C.soilDark, C.yellow, C.trousers),
+  golden: coat(C.wood, C.barkDark, C.yellow, C.ink, C.yellow),
+  savanna: coat(C.sand, C.soilLight, C.soilDark, C.maple[0], C.sand),
+  cream: coat(C.shirt, C.maple[0], C.shoe, C.leaf[0], C.shirt),
+  hazel: coat(C.sand2, C.barkDark, C.sand, C.red, C.sand),
+  frost: coat(C.white, C.metalDark, C.stone[2], C.petals[3]),
+  tawny: coat(C.wood, C.shirt, C.barkDark, C.teal, C.yellow),
+  snowy: coat(C.white, C.stone[2], C.metalDark, C.trousers),
+});
+export type CoatId = keyof typeof COATS;
+
+/** Something soft for the head of a club and the coats it comes in. The first one is the one it starts with. */
+export type Cover = Entry & { coats: readonly CoatId[] };
+const cover = (...coats: CoatId[]): Cover => ({ coats });
+export const COVERS = listOf<Cover>()({
+  dog: cover("ginger", "cocoa"),
+  shaggy: cover("honey", "silver"),
+  fox: cover("red", "arctic"),
+  tiger: cover("orange", "white"),
+  koala: cover("grey", "bark"),
+  duck: cover("mallard", "duckling"),
+  eagle: cover("bald", "golden"),
+  giraffe: cover("savanna", "cream"),
+  hedgehog: cover("hazel", "frost"),
+  owl: cover("tawny", "snowy"),
+  none: cover(),
+});
+export type CoverId = keyof typeof COVERS;
+/** What a single club wears. */
+export type Cap = { id: CoverId; coat: CoatId };
+
+/** A cover for a club. It keeps the coat if it comes in it. */
+export function capOf(id: CoverId, coat: CoatId, keys: Keys = NO_KEYS): Cap {
+  const { coats } = COVERS[id];
+  return { id, coat: !coats.length || coats.includes(coat) ? coat : (coats.find((c) => isOpen(COATS[c], keys)) ?? coats[0]) };
+}
+
+// ---- all of it --------------------------------------------------------------
+
 export type Outfit = {
   body: Body;
   skin: SkinId;
   /** Everybody keeps a hairstyle of his or her own. */
   hair: { man: HairOf<"man">; woman: HairOf<"woman">; dye: HairDyeId };
+  /** Every club has a headcover of its own. */
+  covers: Record<CappedClub, Cap>;
 } & { [S in Slot]: Worn<S> };
 
 /** What the golfer has always been wearing. */
@@ -134,6 +200,7 @@ export const CLASSIC: Outfit = {
   body: "man", skin: "light", hair: { man: "short", woman: "tail", dye: "ginger" },
   head: { id: "flatcap", dye: "yellow" }, top: { id: "sweater", dye: "teal" }, bottom: { id: "knickers", dye: "navy" },
   shoes: { id: "golf", dye: "brown" }, glove: { id: "glove", dye: "white" }, bag: { id: "bag", dye: "red" }, cart: { id: "cart", dye: "white" },
+  covers: { driver: { id: "dog", coat: "ginger" }, wood3: { id: "duck", coat: "mallard" }, wood5: { id: "none", coat: "red" }, hybrid: { id: "none", coat: "orange" } },
 };
 
 const own = <T extends object>(all: T, id: unknown): id is keyof T => typeof id === "string" && Object.hasOwn(all, id);
@@ -154,10 +221,17 @@ export function mend(saved: unknown, keys: Keys = NO_KEYS): Outfit {
     const now = pick(WEAR[slot] as Record<string, Thing>, id, CLASSIC[slot].id, keys) as ThingId;
     return [slot, change(slot, now as never, pick(DYES, dye, CLASSIC[slot].dye, keys))];
   });
+  const caps = (s.covers && typeof s.covers === "object" ? s.covers : {}) as Partial<Record<CappedClub, Partial<Cap> | null>>;
+  const covers = CAPPED.map((club) => {
+    const { id, coat } = caps[club] ?? {};
+    const classic = CLASSIC.covers[club];
+    return [club, capOf(pick(COVERS, id, classic.id, keys), pick(COATS, coat, classic.coat, keys), keys)];
+  });
   return {
     body: pick(BODIES, s.body, CLASSIC.body, keys),
     skin: pick(SKINS, s.skin, CLASSIC.skin, keys),
     hair: { man: pick(HAIRS.man, hair.man, CLASSIC.hair.man, keys), woman: pick(HAIRS.woman, hair.woman, CLASSIC.hair.woman, keys), dye: pick(HAIR_DYES, hair.dye, CLASSIC.hair.dye, keys) },
+    covers: Object.fromEntries(covers) as Outfit["covers"],
     ...(Object.fromEntries(slots) as { [S in Slot]: Worn<S> }),
   };
 }

@@ -9,24 +9,27 @@ import type { Outfit } from "@/game/outfit";
 import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { headOf } from "../clubheads";
 import { WEAR } from "../finish";
+import type { Hold } from "../Headcovers";
 import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { dressed } from "./body";
 import { BONES } from "./figure";
-import { A, applyPose, mix, newPose, poseOf, TAKEN, twirl, type Pose } from "./pose";
+import { A, applyPose, inHand, mix, newPose, poseOf, twirl, uncovering, type Pose } from "./pose";
 
 /** Seconds of the passage from one act to the next. */
-const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, address: 0.32, walk: 0.24, climb: 0.2, ride: 0.2, draw: 0.24, stow: 0.24 };
+const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, address: 0.32, walk: 0.24, climb: 0.2, ride: 0.2, draw: 0.24, stow: 0.24, unveil: 0.2 };
 const UP = new THREE.Vector3(0, 1, 0);
 
 type Props = {
   state: GolferState; cart: CartState; floor(x: number, y: number): number; outfit: Outfit;
   /** Seconds that pass for the golfer. Usually those of the game, which stand still while it is paused. */
   time?(): number;
+  /** Tells the headcovers where the hands and the club are. */
+  hold?: Hold;
 };
 
 /** The golfer. Reads his state every frame and glides from pose to pose. A new outfit makes a new model, the movement goes on. */
-export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props) {
+export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: Props) {
   const { body } = outfit;
   const rig = useMemo(() => {
     const geometry = ownCopy(dressed(outfit));
@@ -44,7 +47,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props)
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
-    return { geometry, outline, material, shadow, root, bones, skeleton, tilt, still: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0 } };
+    return { geometry, outline, material, shadow, root, bones, skeleton, tilt, still: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
   }, [outfit]);
   useEffect(
     () => () => {
@@ -72,6 +75,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props)
     const tilt = cart.tilt;
     rig.ride.steer = tilt?.steer ?? cart.steer;
     rig.ride.push = tilt?.dip ?? 0;
+    rig.ride.aside = Math.atan2(cos * (cart.y - g.y) - sin * (cart.x - g.x), cos * (cart.x - g.x) + sin * (cart.y - g.y));
     const goal = poseOf(g, now, rig.ride, stroke ? clamp(under(ahead, far) + (g.tee ?? 0) * 0.8, -0.3, 0.3) : 0, body);
 
     // Whatever he has been doing fades out while the next act already runs at its own pace.
@@ -87,7 +91,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props)
       rig.club = club;
     }
     const left = 1 - smoothstep((now - rig.since) / (PASSAGE[g.act] ?? 0.3));
-    const direct = g.act === "swing" || g.act === "walk" || g.act === "climb" || g.act === "draw" || g.act === "stow" || (g.act === "address" && g.back > 0);
+    const direct = g.act === "swing" || g.act === "walk" || g.act === "climb" || g.act === "draw" || g.act === "stow" || g.act === "unveil" || (g.act === "address" && g.back > 0);
     const rate = direct || moved ? 1 : 1 - Math.exp(-16 * dt);
     mix(shown, goal, 1, from, left);
     mix(pose, pose, 1 - rate, shown, rate);
@@ -106,8 +110,10 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds }: Props)
     }
     const wink = now % 3.7;
     const blink = wink < 0.13 ? Math.abs(wink / 0.065 - 1) : 1;
-    const armed = g.armed !== false && !(g.act === "draw" && g.t < TAKEN * 0.95) && !(g.act === "stow" && g.t > (1 - TAKEN) * 0.78);
-    applyPose(rig.bones, shown, headOf(g.club), armed, blink, body);
+    // Under its cover the head of a club takes no room.
+    const bare = g.capped ? smoothstep(uncovering(g).off / 0.2) : 1;
+    applyPose(rig.bones, shown, headOf(g.club), inHand(g), blink, body, bare);
+    if (hold) hold.golfer = rig;
 
     // In the cart he leans with it.
     let y = ground;
