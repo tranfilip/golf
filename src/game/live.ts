@@ -22,7 +22,9 @@ export const live = {
   power: 1,
   /** Place of the flag on the gauge: the power that stops the ball at the hole, beyond the end of the gauge when the club does not get there. The gauge gets to know it when the stroke begins. */
   mark: 1,
-  /** Metres to the point the putt is aimed at. `wish` is what the player has asked for, the point itself never leaves the green. */
+  /** How hard a putt at 100 % is, see `cupPutt`. */
+  load: 1,
+  /** Metres to the point that shows the direction of a putt. `wish` is what the player has asked for, the point itself never leaves the green. */
   aim: 1,
   wish: 1,
   /** The point itself, null with any other club. */

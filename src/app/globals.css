@@ -313,6 +313,8 @@ a { color: inherit; }
 }
 .counter strong { font-weight: 800; font-size: 28px; }
 .counter i { align-self: center; width: 5px; height: 5px; margin: 0 4px; border-radius: 50%; background: var(--yellow); }
+/* Temporary, see PuttDebug.tsx. */
+.putt-debug { position: absolute; z-index: 2; top: calc(var(--top) + 160px); left: var(--left); margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--white); font: 700 13px/1.4 monospace; pointer-events: none; }
 
 .toast {
   position: absolute; top: calc(var(--top) + 164px); left: 50%; transform: translateX(-50%);

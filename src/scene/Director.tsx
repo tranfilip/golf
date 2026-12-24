@@ -167,7 +167,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       golfer.act = "address";
       golfer.club = game.club;
       golfer.t = Math.max(0, now - live.since);
-      golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.aim) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
+      golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.load) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
       golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * ballSize(ball.x, ball.y, ball.z) : 0;
       // A club picked at the ball still has its headcover on.
       const off = live.unveilAt === null ? Infinity : now - live.unveilAt;

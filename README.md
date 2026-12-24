@@ -87,7 +87,7 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 
 ## Ovládání
 
-Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš cíl). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
+Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš zaměřovací kroužek). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
 2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Bílá čára mezi posledními dvěma je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Platí hodnota v okamžiku ťuknutí, ne až v dalším snímku. Přetažení až dvakrát zvětší chybu směru. Značka s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, značka na liště není a na jejím konci je napsáno „jamka mimo dosah“.
@@ -98,7 +98,9 @@ Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpališt
 | --- | --- | --- | --- | --- | --- | --- |
 | 0,85 s | 0,95 s | 1,05 s | 1,15 s | 1,3 s | 1,5 s | 1,9 s |
 
-Putterem se nemíří jen směrem, ale na bod na greenu, který ukazuje malý kroužek. Na začátku leží na jamce. Tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, třeba kvůli sklonu. Lišta síly se počítá podle vzdálenosti k tomuto bodu: 100 % na rovném greenu dokutálí míček přesně k němu, menší i větší síla úměrně blíž a dál. Mokrý green i delší tráva na cestě jsou v tom už započítané. Mimo green jde kroužek posunout jen tak daleko, kam se dá doputtovat. Sklon lišta nezná, ten musíš odhadnout.
+U putteru je 100 % vždy značka jamky. Hra si sílu najde stejnou simulací kutálení, jakou se pak pohybuje míček: zkouší paty od míčku k jamce, až najde ten, který by se zastavil 0,3 m za ní (`cupPutt` v `src/game/reach.ts`). Převýšení po cestě, mokrý green i delší tráva jsou v tom už započítané, půlka lišty je zhruba půlka cesty. Boční sklon ve značce není, zatočení musíš přečíst a vymířit. Směr ukazuje malý kroužek na greenu: tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, na sílu to vliv nemá. Kam se doputtovat nedá, tam je na konci lišty „jamka mimo dosah“.
+
+Dočasný ladicí režim: s `?debug` v adrese hry (třeba `/hra/hodkovicky?debug`) se po každém puttu ukáže zaznamenaná hodnota jezdce, cílová a skutečná vzdálenost.
 
 Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
 
@@ -120,7 +122,7 @@ Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a 
 
 Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Na greenu ukazuje jen to, co k jamce zbývá. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv. Kdo je nechce vidět vůbec, zapne v nastavení „Automaticky přeskakovat přesuny“: hra pak vynechá jízdu vozítkem, chůzi, přelet i odjezd na další odpaliště a kamera se k dalšímu úderu přesune do půl vteřiny.
 
-Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají cíl, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
+Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají kroužek, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
 Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
 

@@ -74,4 +74,4 @@ export function liePower(club: Club, lie: SurfId): number {
 /** Nobody aims a putt farther than this, in metres. */
 export const PUTT_MAX = 60;
 /** How far the golfer takes the putter back, 1 is the longest stroke. The speed of the ball grows with the root of its way, and so does this. */
-export const puttSwing = (power: number, aim: number) => Math.min(1.2, Math.sqrt((power * aim) / 20));
+export const puttSwing = (power: number, load: number) => Math.min(1.2, Math.sqrt((power * load) / 20));
