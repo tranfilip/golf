@@ -259,7 +259,21 @@ Rozehrané kolo, nejlepší skóre, nastavení a poslední počasí se ukládaj�
 
 ## Zvuky
 
-Nahrávky leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, déšť, listí, motor vozítka, signály i fanfára s potleskem po hole in one a eaglu.
+Zvuky jsou ve třech skupinách, každá má v nastavení vlastní posuvník a tlačítko, které ji úplně vypne. Nad nimi je hlavní hlasitost. Nastavení se ukládá v prohlížeči.
+
+| Skupina | Co do ní patří | Na začátku |
+| --- | --- | --- |
+| Hudba | tři klidné skladby, akustická kytara a klavír | 40 % |
+| Efekty | údery, dopady, jamka, kroky, vozítko, znělky | 80 % |
+| Prostředí | ptáci, poryvy větru, déšť | 30 % |
+
+Hudba začne po prvním ťuknutí nebo stisku klávesy, dřív to prohlížeče nedovolí. Skladby na sebe navazují a mezi obrazovkami hrají dál. Leží v `public/music`, jejich seznam `TRACKS` a návod, jak je vyměnit, je v `src/game/recordings.ts`.
+
+V prostředí nic nešumí pořád. Ptáci se ozývají jednotlivě, vítr jen v krátkých poryvech, když je silnější než 2,5 m/s, a déšť jen když prší.
+
+Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky znějí jinak na trávě a na cestě, při rozjezdu a zastavení cvakne relé (`src/game/cartsound.ts`). Skupiny a jejich hlasitost řídí `src/game/mixer.ts`.
+
+Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do praporku, dopady, šplouchnutí, déšť, vítr, listí, vozítko, signály i fanfára s potleskem po hole in one a eaglu.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { DAYTIMES } from "@/game/daylight";
 import { sound } from "@/game/sound";
 import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
 import { useSettings } from "@/lib/settings";
+import { CHANNELS, VOLUMES, type Channel } from "@/lib/storage";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 
@@ -27,6 +28,37 @@ function Choice<T extends string | boolean>({ label, note, value, options, onCha
   );
 }
 
+/** Slider of one group of sounds and the button that turns it off and back on. */
+function Volume({ channel }: { channel: Channel }) {
+  const { t } = useText();
+  const { volumes, set } = useSettings();
+  const { on, level } = volumes[channel];
+  const heard = on && level > 0;
+  const name = t(`settings.volume.${channel}`);
+  const change = (now: { on: boolean; level: number }) => set({ volumes: { ...volumes, [channel]: now } });
+  const preview = () => sound.preview(channel);
+  return (
+    <div className="volume">
+      <label htmlFor={`volume-${channel}`}>{name}</label>
+      <output htmlFor={`volume-${channel}`}>{heard ? `${level} %` : t("settings.muted")}</output>
+      <button
+        type="button" className="icon-btn" aria-label={t(heard ? "settings.mute" : "settings.unmute", { name })}
+        onClick={() => {
+          change({ on: !heard, level: level || VOLUMES[channel].level });
+          preview();
+        }}
+      >
+        <Icon name={heard ? "soundOn" : "soundOff"} />
+      </button>
+      <input
+        id={`volume-${channel}`} type="range" className={heard ? "slider" : "slider off"} min={0} max={100} step={5} value={level}
+        aria-valuetext={heard ? `${level} %` : t("settings.muted")} style={{ "--level": level / 100 } as CSSProperties}
+        onChange={(e) => change({ on: true, level: Number(e.target.value) })} onPointerUp={preview} onKeyUp={(e) => e.key !== "Tab" && preview()}
+      />
+    </div>
+  );
+}
+
 export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onRestart?(): void; onLeave?(): void }) {
   const { t } = useText();
   const s = useSettings();
@@ -41,14 +73,10 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
         label={t("settings.units")} value={s.units} onChange={(units) => s.set({ units })}
         options={[{ value: "m", text: t("settings.metres") }, { value: "yd", text: t("settings.yards") }]}
       />
-      <Choice
-        label={t("settings.sound")} value={s.sound}
-        onChange={(v) => {
-          s.set({ sound: v });
-          sound.tick();
-        }}
-        options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
-      />
+      <fieldset className="choice">
+        <legend>{t("settings.sound")}</legend>
+        {CHANNELS.map((c) => <Volume key={c} channel={c} />)}
+      </fieldset>
       <Choice
         label={t("settings.gimme")} note={t("settings.gimmeNote")} value={s.gimme} onChange={(gimme) => s.set({ gimme })}
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}

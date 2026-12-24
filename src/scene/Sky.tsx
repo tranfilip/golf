@@ -342,7 +342,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     const dt = Math.min(raw, 0.1);
     const { light, weather, overview } = useGame.getState();
     advance(light, weather, world, dt, kit.seen !== world);
-    sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)));
+    sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)), world.wind.speed);
 
     // --- sun, moon and shadows ------------------------------------------------
     turnLight(kit.sun, world.box);

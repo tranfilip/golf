@@ -10,7 +10,8 @@ export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole"
   | "turf" | "bunker" | "path" | "leaves" | "splash"
-  | "step" | "motor" | "birds" | "rain" | "tick" | "good" | "poor" | "triumph" | "applause";
+  | "step" | "relay" | "creak" | "tyreGrass" | "tyrePath"
+  | "bird" | "wind" | "rain" | "tick" | "good" | "poor" | "triumph" | "applause";
 
 /** Frequency in Hz, time to fall to a third in milliseconds, loudness. */
 type Mode = [hz: number, ms: number, gain: number];
@@ -102,7 +103,7 @@ class Tape {
     return data;
   }
 
-  /** Makes the end run into the beginning. */
+  /** Makes the end run into the beginning and brings it to the same level as everything else. */
   loop(seconds: number): Float32Array<ArrayBuffer> {
     const n = Math.round(seconds * this.rate);
     const keep = this.data.length - n;
@@ -110,7 +111,10 @@ class Tape {
       const s = i / n;
       this.data[i] = this.data[i] * Math.sqrt(s) + this.data[keep + i] * Math.sqrt(1 - s);
     }
-    return this.data.slice(0, keep);
+    const out = this.data.slice(0, keep);
+    let top = 1e-9;
+    for (const v of out) top = Math.max(top, Math.abs(v));
+    return out.map((v) => (v / top) * 0.9);
   }
 }
 
@@ -260,34 +264,62 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0.05, 0.02, 26, 900, 5200, 0.22, 420);
     return t.done();
   },
-  /** An electric cart: the whine of the motor over soft tyres. */
-  motor(tape) {
-    const t = tape(2.4);
-    t.ring([[96, 1e7, 0.5], [192, 1e7, 0.34], [288, 1e7, 0.16], [672, 1e7, 0.05], [1344, 1e7, 0.02]], 0, 1, 0.004);
-    t.hiss(0, 0.001, 1e7, 60, 420, 0.5);
-    t.hiss(0, 0.001, 1e7, 700, 2600, 0.05);
-    const out = t.loop(0.4);
-    let top = 0;
-    for (const v of out) top = Math.max(top, Math.abs(v));
-    return out.map((v) => (v / top) * 0.9);
+  /** The switch between battery and motor closes: a dry clack that bounces once. */
+  relay(tape, random) {
+    const t = tape(0.12);
+    const clack: Mode[] = [[340, 8, 0.45], [980, 6, 0.7], [2150, 4, 0.4], [3900, 2.5, 0.16]];
+    t.knock(0, 0.5, 0.6);
+    t.ring(clack);
+    t.ring(clack, 0.011 + random() * 0.004, 0.34);
+    return t.done(1.2);
   },
-  birds(tape, random) {
-    const t = tape(14);
-    t.hiss(0, 0.5, 1e7, 120, 900, 0.04);
-    for (let i = 0; i < 7; i++) {
-      const [at, f, g] = [1 + random() * 11, 2600 + random() * 2200, 0.1 + random() * 0.2];
-      for (let k = 0; k < 3 + random() * 5; k++) t.slide(at + k * 0.13, 22, f * (1 + random() * 0.2), f * (0.8 + random() * 0.4), g);
+  /** Somebody sits down on a seat of foam and vinyl: it sticks and slips, first faster and then slower. */
+  creak(tape, random) {
+    const t = tape(0.6);
+    t.ring([[84, 30, 0.5], [130, 22, 0.3]], 0.02);
+    t.hiss(0.02, 0.05, 70, 180, 900, 0.16);
+    const pitch = 0.92 + random() * 0.16;
+    for (let at = 0.05; at < 0.42; ) {
+      const s = (at - 0.05) / 0.37;
+      t.ring([[430 * pitch, 9, 0.6], [690 * pitch, 7, 0.8], [1180 * pitch, 4, 0.35]], at, 0.34 * Math.sin(Math.PI * s) ** 1.4 * (0.7 + random() * 0.6));
+      at += (1 / (58 + 62 * Math.sin(Math.PI * s))) * (0.9 + random() * 0.2);
     }
+    return t.done(1.1);
+  },
+  /** Blades of grass that brush along the tyres, one soft stroke after another. */
+  tyreGrass(tape, random) {
+    const t = tape(3.4);
+    for (let i = 0; i < 230; i++) t.hiss(random() * 3.2, 0.012 + random() * 0.012, 14 + random() * 22, 420 + random() * 500, 1500 + random() * 1300, 0.12 + 0.3 * random() ** 2);
+    return t.loop(0.4);
+  },
+  /** Tyres on a fine hard path: a low even roll and now and then a grain of sand. */
+  tyrePath(tape, random) {
+    const t = tape(3.4);
+    t.hiss(0, 0.001, 1e7, 110, 420, 0.4);
+    for (let i = 0; i < 120; i++) t.hiss(random() * 3.3, 0.0015, 2 + random() * 4, 900, 2600, 0.1 + 0.26 * random() ** 3);
+    return t.loop(0.4);
+  },
+  /** A few whistled notes. */
+  bird(tape, random) {
+    const t = tape(1.6);
+    const f = 2700 + random() * 1200;
+    for (let k = 0, at = 0.03; k < 4 + random() * 4; k++, at += 0.12 + random() * 0.07) t.slide(at, 22, f * (1 + random() * 0.2), f * (0.8 + random() * 0.4), 0.4 + random() * 0.6);
+    return t.done();
+  },
+  /** Air in the crowns of the trees. The game lets only single gusts of it through. */
+  wind(tape) {
+    const t = tape(8);
+    t.hiss(0, 0.4, 1e7, 90, 380, 0.5);
     return t.loop(1);
   },
-  /** Rain all around: an even rush far away and single drops on leaves close by. */
+  /** Soft rain: drops that fall on leaves and grass, near and far, over a hush so low that it never turns into a hiss. */
   rain(tape, random) {
-    const t = tape(7);
-    t.hiss(0, 0.4, 1e7, 500, 7500, 0.16);
-    t.hiss(0, 0.4, 1e7, 150, 900, 0.05);
-    for (let i = 0; i < 260; i++) {
-      const [at, f, g] = [random() * 6.9, 900 + random() * 2600, 0.03 + 0.12 * random() ** 3];
-      t.slide(at, 5 + random() * 6, f, f * (1.1 + random() * 0.5), g);
+    const t = tape(12);
+    t.hiss(0, 0.4, 1e7, 180, 900, 0.035);
+    for (let i = 0; i < 1500; i++) {
+      const near = random() ** 4;
+      const f = 520 + random() * 1500;
+      t.ring([[f, 3 + random() * 5, 1], [f * 1.9, 2, 0.25]], random() * 11.9, 0.05 + 0.42 * near, 0.02);
     }
     return t.loop(1);
   },
@@ -331,6 +363,8 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
 };
 
 export const SOUNDS = Object.keys(RECIPES) as SoundName[];
+/** Sounds without an end. There is one version of each. */
+export const LOOPS: SoundName[] = ["tyreGrass", "tyrePath", "wind", "rain"];
 
 /** The samples of one effect. Another take gives the same thing hit a little differently. */
 export function synth(name: SoundName, rate: number, take = 0): Float32Array<ArrayBuffer> {

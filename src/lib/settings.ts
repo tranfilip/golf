@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { loadSettings, saveSettings, type Settings } from "./storage";
+import { loadSettings, saveSettings, VOLUMES, type Settings } from "./storage";
 
 type Store = Settings & {
   ready: boolean;
@@ -10,7 +10,7 @@ type Store = Settings & {
 export const useSettings = create<Store>((set, get) => ({
   lang: "cs",
   units: "m",
-  sound: true,
+  volumes: VOLUMES,
   gimme: true,
   tracer: true,
   realWeather: true,
@@ -22,7 +22,7 @@ export const useSettings = create<Store>((set, get) => ({
   },
   set(patch) {
     set(patch);
-    const { lang, units, sound, gimme, tracer, realWeather, daytime, weather } = get();
-    saveSettings({ lang, units, sound, gimme, tracer, realWeather, daytime, weather });
+    const { lang, units, volumes, gimme, tracer, realWeather, daytime, weather } = get();
+    saveSettings({ lang, units, volumes, gimme, tracer, realWeather, daytime, weather });
   },
 }));

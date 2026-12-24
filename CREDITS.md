@@ -16,11 +16,22 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 | `putter-1.wav` to `putter-4.wav` | Putting a golf ball | 170129 | [Freesound 408260](https://freesound.org/people/170129/sounds/408260/) | mono, single hits cut out, low rumble removed, louder |
 | `cup-bottom-1.wav` to `cup-bottom-3.wav`, `cup-wall-1.wav` to `cup-wall-4.wav` | Golf ball going into a hole | Scottrex05 | [Freesound 593482](https://freesound.org/people/Scottrex05/sounds/593482/) | mono, single knocks cut out, low rumble removed, louder |
 | `step-1.mp3` to `step-4.mp3` | Boots on grass | Fission9 | [Freesound 521587](https://freesound.org/people/Fission9/sounds/521587/) | single steps cut out, low rumble removed |
-| `birds.mp3` | Forest with birds and wind | Nox_Sound | [Freesound 570492](https://freesound.org/people/Nox_Sound/sounds/570492/) | mono, wind lowered, looped over 22 seconds |
+| `bird-1.mp3` to `bird-4.mp3` | Robin song, good Quality, Forest south of France | Sacha.Julien | [Freesound 725331](https://freesound.org/people/Sacha.Julien/sounds/725331/) | mono, single phrases cut out, everything below 1.4 kHz and the hiss between the notes removed, louder |
+| `bird-5.mp3`, `bird-6.mp3` | Chaffinch (ziablik) | urupin | [Freesound 122618](https://freesound.org/people/urupin/sounds/122618/) | same as above |
 
-The strokes and the cup come from the previews on Freesound, the licence was checked on the page of each recording. The swing, the steps and the birds were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
+The strokes, the cup and the birds come from the previews on Freesound, the licence was checked on the page of each recording. The swing and the steps were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The stroke from sand, the pole, the landings, the splash, the rain, the leaves, the motor of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand, the pole, the landings, the splash, the rain, the wind, the leaves, the tyres, the relay and the seat of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. The motor of the cart is made by `src/game/cartsound.ts` while it drives. `src/game/recordings.ts` explains how to replace them with files.
+
+## Music
+
+The tracks are in `public/music`. All of them are published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), checked on the page of each one on 24 December 2026.
+
+| File | Title | Author | Source | Changes |
+| --- | --- | --- | --- | --- |
+| `balance.mp3` | Balance, from the album It's time for adventure vol 2 | Komiku (Loyalty Freak Music) | [OpenGameArt](https://opengameart.org/content/balance-0) | loud and quiet parts brought closer together, silence at both ends cut, 24 kHz, 72 kbit/s |
+| `bluebonnet.mp3` | Bluebonnet in B Major | Kistol | [OpenGameArt](https://opengameart.org/content/bluebonnet) | silence at both ends cut, 24 kHz, 72 kbit/s |
+| `forget-me-not.mp3` | Forget Me Not in F Major | Kistol | [OpenGameArt](https://opengameart.org/content/forget-me-not) | same as above, a little louder |
 
 ## Fonts
 

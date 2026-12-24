@@ -1,13 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { RECORDINGS } from "../src/game/recordings.ts";
-import { synth, type SoundName } from "../src/game/synth.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { motorAt } from "../src/game/cartsound.ts";
+import { gainOf } from "../src/game/mixer.ts";
+import { RECORDINGS, TRACKS } from "../src/game/recordings.ts";
+import { LOOPS, SOUNDS, synth } from "../src/game/synth.ts";
+import { CHANNELS, loadSettings, VOLUMES } from "../src/lib/storage.ts";
 
 describe("sounds", () => {
-  const names: SoundName[] = ["swing", "driver", "iron", "wedge", "putter", "sand", "rim", "rattle", "bottom", "pole", "turf", "bunker", "path", "leaves", "splash", "step", "motor", "birds", "rain", "tick", "good", "poor", "triumph", "applause"];
   const energy = (d: Float32Array, from: number, to: number) => d.subarray(from, to).reduce((s, v) => s + v * v, 0);
 
-  it.each(names)("%s can be computed", (name) => {
+  it.each(SOUNDS)("%s can be computed", (name) => {
     const d = synth(name, 44100);
     let top = 0;
     for (const v of d) {
@@ -36,6 +38,28 @@ describe("sounds", () => {
     expect(readdirSync(new URL("../public/sounds", import.meta.url)).sort()).toEqual([...listed].sort());
   });
 
+  it("finds the music on the disk", () => {
+    expect(readdirSync(new URL("../public/music", import.meta.url)).sort()).toEqual([...TRACKS].sort());
+  });
+
+  it("runs every loop into its beginning without a jump", () => {
+    for (const name of LOOPS) {
+      const d = synth(name, 44100);
+      let step = 0;
+      for (let i = 1; i < d.length; i++) step = Math.max(step, Math.abs(d[i] - d[i - 1]));
+      expect(Math.abs(d[0] - d[d.length - 1]), name).toBeLessThanOrEqual(step);
+    }
+  });
+
+  it("lets the motor of the cart climb with the speed and keeps it silent while it stands", () => {
+    const tones = [0.2, 2, 4, 6, 8, 10].map((v) => motorAt(v));
+    for (let i = 1; i < tones.length; i++) {
+      expect(tones[i].hz).toBeGreaterThan(tones[i - 1].hz);
+      expect(tones[i].loud).toBeGreaterThan(tones[i - 1].loud);
+    }
+    expect(motorAt(0).loud).toBe(0);
+  });
+
   it("starts every recorded knock at once, so it meets the picture", () => {
     for (const f of Object.values(RECORDINGS).flat().filter((n) => n.endsWith(".wav"))) {
       const b = readFileSync(new URL(`../public/sounds/${f}`, import.meta.url));
@@ -46,5 +70,34 @@ describe("sounds", () => {
       expect(Math.abs(data[peak]) / 32768, f).toBeGreaterThan(0.85);
       expect(Math.abs(data[data.length - 1]) / 32768, f).toBeLessThan(0.01);
     }
+  });
+});
+
+describe("volumes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const load = (saved?: object) => {
+    vi.stubGlobal("window", { localStorage: { getItem: (k: string) => (saved && k === "golfingers.settings" ? JSON.stringify(saved) : null) } });
+    return loadSettings().volumes;
+  };
+
+  it("starts with music at 40, effects at 80 and surroundings at 30 percent", () => {
+    expect(load()).toEqual(VOLUMES);
+    expect(CHANNELS.map((c) => VOLUMES[c].level)).toEqual([100, 40, 80, 30]);
+  });
+
+  it("silences only the group that is turned off", () => {
+    for (const off of CHANNELS)
+      for (const how of [{ on: false, level: 50 }, { on: true, level: 0 }]) {
+        const now = { ...VOLUMES, [off]: how };
+        for (const c of CHANNELS) expect(gainOf(c, now), c).toBe(c === off ? 0 : gainOf(c, VOLUMES));
+      }
+  });
+
+  it("keeps what was saved, takes over the old switch and mends what makes no sense", () => {
+    const mine = { ...VOLUMES, music: { on: false, level: 65 } };
+    expect(load({ volumes: mine })).toEqual(mine);
+    expect(load({ sound: false })).toEqual({ ...VOLUMES, master: { on: false, level: 100 } });
+    expect(load({ sound: true })).toEqual(VOLUMES);
+    expect(load({ volumes: { music: { on: true, level: 900 }, effects: { on: true, level: "x" } } })).toEqual({ ...VOLUMES, music: { on: true, level: 100 } });
   });
 });
