@@ -10,8 +10,11 @@ import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { outline } from "./shapes";
+import { sky } from "./skylight";
 
 const MARKS = 200;
+const MARK = new THREE.Color("#74b545");
+const NIGHT_MARK = new THREE.Color("#a6e06c");
 type Mark = { x: number; y: number; z: number; yaw: number; steep: number; at: number };
 
 /**
@@ -22,7 +25,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
   const mesh = useMemo(() => {
     // The arrowhead lies flat and points along +x.
     const geo = new THREE.ShapeGeometry(outline([[0.62, 0], [-0.42, 0.44], [-0.16, 0], [-0.42, -0.44]], 0.17), 5).rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ color: "#74b545", side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+    const mat = new THREE.MeshBasicMaterial({ color: MARK, fog: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const m = new THREE.InstancedMesh(geo, mat, MARKS);
     m.frustumCulled = false;
     m.visible = false;
@@ -43,6 +46,8 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const { phase, club } = useGame.getState();
     mesh.visible = club === "putter" && isAiming(phase) && !live.still;
     if (!mesh.visible) return;
+    // Darker than a sunny green, brighter than one at night or under snow clouds.
+    mesh.material.color.copy(MARK).lerp(NIGHT_MARK, sky.lamps);
     const { x, y } = live.ball;
     const key = `${world.hole.n} ${x.toFixed(2)} ${y.toFixed(2)}`;
     if (marks.current.key !== key) marks.current = { key, list: lay(world, terrain, x, y) };

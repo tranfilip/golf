@@ -80,6 +80,7 @@ export function golfBall(): { geometry: THREE.BufferGeometry; material: THREE.Me
     material: new THREE.MeshPhongMaterial({
       map: maps.color, normalMap: maps.normal, normalMapType: THREE.ObjectSpaceNormalMap,
       specular: "#5a5f5c", shininess: 42, emissive: "#ffffff", emissiveMap: maps.color, emissiveIntensity: 0.26,
+      fog: false,
     }),
   };
 }

@@ -6,11 +6,13 @@ import * as THREE from "three";
 import { clamp, long } from "@/game/geom";
 import { live } from "@/game/live";
 import type { CartState } from "@/game/trip";
-import { cartBody, cartGlass, cartWheel, HELM, steeringWheel, WHEEL, WHEELS } from "./cartmodel";
+import { cartBody, cartGlass, cartLights, cartWheel, HELM, steeringWheel, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
 import { brightMaterial, outlineOf } from "./shapes";
 import { pressAt, pressedShadow } from "./shadow";
+import { shared, sky } from "./skylight";
 
+const GLASS = new THREE.Color(C.glass);
 const BASE = WHEELS[0][0] - WHEELS[2][0];
 const TRACK = WHEELS[0][1] - WHEELS[1][1];
 
@@ -22,7 +24,7 @@ const TRACK = WHEELS[0][1] - WHEELS[1][1];
  */
 export function Cart({ state, floor, watched }: { state: CartState; floor(x: number, y: number): number; watched?(): { x: number; y: number } | null }) {
   const kit = useMemo(() => {
-    const geos = { body: cartBody(), wheel: cartWheel(), helm: steeringWheel(), glass: cartGlass() };
+    const geos = { body: cartBody(), wheel: cartWheel(), helm: steeringWheel(), glass: cartGlass(), lights: cartLights() };
     const material = brightMaterial(0.12);
     const glassMaterial = new THREE.MeshBasicMaterial({ color: C.glass, transparent: true, opacity: 0.26, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
     const shadow = pressedShadow();
@@ -35,7 +37,9 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     helm.rotation.set(-HELM.lean, -Math.PI / 2, 0);
     const glass = new THREE.Mesh(geos.glass, glassMaterial);
     glass.renderOrder = 4;
-    body.add(helm, glass);
+    const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const lights = new THREE.Mesh(geos.lights, lightMaterial);
+    body.add(helm, glass, lights);
     // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
     const wheelMaterial = brightMaterial(0.12);
     const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
@@ -47,7 +51,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     const flat = new THREE.Mesh(outline, shadow.material);
     flat.renderOrder = 2;
     root.add(body, wheels, flat);
-    return { geos, outline, material, wheelMaterial, glassMaterial, shadow, root, body, helm, wheels, wheel, last: 0, size: 1, spin: 0, roll: 0, x: NaN, y: NaN };
+    return { geos, outline, material, wheelMaterial, glassMaterial, lights, lightMaterial, shadow, root, body, helm, wheels, wheel, last: 0, size: 1, spin: 0, roll: 0, x: NaN, y: NaN };
   }, []);
   useEffect(
     () => () => {
@@ -56,6 +60,7 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
       kit.material.dispose();
       kit.wheelMaterial.dispose();
       kit.glassMaterial.dispose();
+      kit.lightMaterial.dispose();
       kit.shadow.material.dispose();
     },
     [kit],
@@ -91,6 +96,11 @@ export function Cart({ state, floor, watched }: { state: CartState; floor(x: num
     kit.size += ((hides(c, tilt.y, watched?.()) ? 0 : 1) - kit.size) * (1 - Math.exp(-13 * dt));
     kit.root.scale.setScalar(Math.max(0.001, kit.size));
     kit.root.visible = kit.size > 0.03;
+
+    // Its lamps go on as soon as it gets dark, see `lamplight` in skylight.ts.
+    kit.lights.visible = sky.lamps > 0.15;
+    kit.glassMaterial.color.copy(GLASS).multiply(sky.flat);
+    shared.uBeam.value.set(c.x, c.y, c.yaw, kit.size);
 
     const shake = Math.min(1, c.speed / 7);
     kit.body.position.y = Math.sin(clock.elapsedTime * 23) * 0.006 * shake;

@@ -2,7 +2,7 @@
 import { CLUBS, isPutter, type Club } from "./clubs.ts";
 import { clamp, hash2, type Vec2 } from "./geom.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
-import { CALM, windShare, windVector } from "./weather.ts";
+import { CALM, windShare, windVector, type Grounds } from "./weather.ts";
 import type { HoleWorld, Tree } from "./world.ts";
 
 const G = 9.81;
@@ -129,6 +129,8 @@ export class BallSim {
 
   private spin = 0;
   private readonly wind: Vec2;
+  /** The ground as the weather has left it. */
+  private readonly ground: Grounds;
   private bounces = 0;
   private slow = 0;
   private dry: Vec2;
@@ -148,6 +150,7 @@ export class BallSim {
     this.world = world;
     this.obstacles = obstacles;
     this.wind = windVector(wind);
+    this.ground = world.ground;
     [this.x, this.y] = start;
     this.z = world.topAt(start[0], start[1]);
     this.dry = [start[0], start[1]];
@@ -211,7 +214,7 @@ export class BallSim {
     const n = 1 / Math.hypot(sx, sy, 1);
     const [nx, ny, nz] = [-sx * n, -sy * n, n];
     const into = this.vx * nx + this.vy * ny + this.vz * nz;
-    const p = SURFACES[surface];
+    const p = this.ground[surface];
     this.events.push({ type: "bounce", surface, speed: -into });
     const grip = p.grip * (this.bounces === 0 ? 1 - 0.75 * this.spin : 1 - 0.3 * this.spin);
     const up = Math.max(0, -into) * p.bounce;
@@ -267,7 +270,7 @@ export class BallSim {
     this.dry = [this.x, this.y];
     const [sx, sy] = w.topSlope(this.x, this.y);
     const v = Math.hypot(this.vx, this.vy);
-    const p = SURFACES[surface];
+    const p = this.ground[surface];
     // 5/7 is the share of gravity that speeds up a rolling ball.
     const ax = (-G * sx * 5) / 7;
     const ay = (-G * sy * 5) / 7;
@@ -330,7 +333,7 @@ export class BallSim {
     const [hx, hy] = w.hole.pin;
     const dt = STEP / CUP_PARTS;
     const [sx, sy] = w.slope(this.x, this.y);
-    const { roll } = SURFACES[w.surfaceAt(this.x, this.y)];
+    const { roll } = this.ground[w.surfaceAt(this.x, this.y)];
     const ax = (-G * sx * 5) / 7;
     const ay = (-G * sy * 5) / 7;
     let x = this.x - hx;

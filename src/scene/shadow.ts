@@ -3,18 +3,30 @@ import * as THREE from "three";
 import { C } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 
-/** Direction towards the sun, shared with the light of the scene. */
+/** Direction towards the sun or the moon, shared with the light of the scene. It moves with the time of the day, see `advance` in skylight.ts. */
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
 // Three turns the few samples of each pixel at random, which leaves a pattern of dots on flat colours. The same ones for all give a clean soft edge.
 THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy ) * PI2", "0.6");
 
+/** All materials that stand for a shadow, with their strength in full sunlight. */
+const shadows = new Map<THREE.Material, number>();
+/** Makes a shadow as weak as the light that throws it. */
+export function fadesWithSun<T extends THREE.Material>(material: T): T {
+  shadows.set(material, material.opacity);
+  material.addEventListener("dispose", () => shadows.delete(material));
+  return material;
+}
+export function fadeShadows(strength: number): void {
+  for (const [material, full] of shadows) material.opacity = full * strength;
+}
+
 export const shadowMaterial = () =>
-  new THREE.MeshBasicMaterial({
+  fadesWithSun(new THREE.MeshBasicMaterial({
     color: C.ink, transparent: true, opacity: 0.27, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
-  });
+  }));
 
 /**
  * Shadow of something that never moves, laid over the ground once and for all. Small things look as if they floated

@@ -5,20 +5,22 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Decor, Spot } from "@/game/decor";
-import { hash2, lerp, ringCentroid } from "@/game/geom";
+import { hash2, lerp, long, ringCentroid } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
 import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import { CUP_DEPTH, CUP_RADIUS } from "@/game/physics";
 import { CUP_CORNERS, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { at, houseAt } from "./lamps";
 import * as M from "./models";
-import { blob, brightMaterial, build, flatMaterial } from "./shapes";
-import { laidShadow, shadowMaterial } from "./shadow";
+import { brightMaterial, build } from "./shapes";
+import { fadesWithSun, laidShadow, shadowMaterial, SUN } from "./shadow";
 import { signFace } from "./signface";
+import { shared, sky } from "./skylight";
 
 /** Rows of windows, drawn on walls by the shader. A wall knows its own length and height. */
 function houseMaterial(): THREE.MeshLambertMaterial {
-  const mat = brightMaterial(0.12);
+  const mat = brightMaterial(0.12, true);
   // Without a name of its own it would share the program of the plain material and lose its windows.
   mat.customProgramCacheKey = () => "house";
   const glow = mat.onBeforeCompile;
@@ -27,6 +29,7 @@ function houseMaterial(): THREE.MeshLambertMaterial {
     s.uniforms.uFoot = { value: new THREE.Color(C.stone[1]) };
     s.uniforms.uGlass = { value: new THREE.Color("#63b7c6") };
     s.uniforms.uFrame = { value: new THREE.Color(C.white) };
+    s.uniforms.uLamps = shared.uLamps;
     s.vertexShader = s.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec4 wall;\nvarying vec4 vWall;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWall = wall;");
@@ -37,7 +40,9 @@ function houseMaterial(): THREE.MeshLambertMaterial {
         uniform vec3 uGlass;
         uniform vec3 uFrame;
         uniform vec3 uFoot;
+        uniform float uLamps;
         varying vec4 vWall;
+        float shining;
         // Inside of a rectangle whose corners are round by r.
         float pane(vec2 p, vec2 half_, float r, float soft) {
           vec2 q = abs(p) - half_ + r;
@@ -47,6 +52,7 @@ function houseMaterial(): THREE.MeshLambertMaterial {
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
+        shining = 0.0;
         if (vWall.z > 0.0) diffuseColor.rgb = mix(uFoot, diffuseColor.rgb, smoothstep(-0.01, 0.01, vWall.y - 0.45));
         if (vWall.z > 3.0) {
           float columns = max(1.0, floor((vWall.z - 0.8) / 3.1));
@@ -60,8 +66,12 @@ function houseMaterial(): THREE.MeshLambertMaterial {
           diffuseColor.rgb = mix(diffuseColor.rgb, uFrame, pane(p, vec2(0.74, 0.82), 0.26, soft) * inside);
           float glass = pane(p, vec2(0.6, 0.68), 0.17, soft) * (1.0 - pane(p, vec2(0.04, 1.0), 0.0, soft));
           diffuseColor.rgb = mix(diffuseColor.rgb, uGlass * (p.y > p.x * 0.7 ? 1.12 : 1.0), glass * inside);
+          // Somebody is at home behind every other window.
+          float home = fract(sin(dot(floor(q) + floor(vWall.zw * 7.0), vec2(12.99, 78.23))) * 43758.55);
+          shining = glass * inside * step(0.45, home) * uLamps;
         }`,
-      );
+      )
+      .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight, vec3(1.0, 0.7, 0.32), shining);\n#include <opaque_fragment>");
   };
   return mat;
 }
@@ -195,9 +205,6 @@ function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null
   return g;
 }
 
-const at = (x: number, y: number, z: number, turn: number, s = 1) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(s, s, s));
-
 /** Merges things by place, in squares of 90 metres, so that whatever is out of the picture is not drawn. */
 const SQUARE = 150;
 function byPlace(pieces: readonly THREE.BufferGeometry[]): THREE.BufferGeometry[] {
@@ -227,7 +234,7 @@ const DEEP_REACH = 110;
 
 /** Everything that stands around the hole and does not move, merged into a few draw calls. */
 export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
-  const mats = useMemo(() => ({ mat: brightMaterial(0.08), bright: brightMaterial(0.2), brick: houseMaterial(), shadow: shadowMaterial() }), []);
+  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true), bright: brightMaterial(0.2, true), brick: houseMaterial(), shadow: shadowMaterial() }), []);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   const objects = useMemo(() => {
     const { mat, bright, brick, shadow } = mats;
@@ -315,29 +322,27 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
     }
     for (const g of byPlace(deep)) fade(add(g, mat, false), DEEP_REACH);
     if (foam.length) add(mergeGeometries(foam)!, bright, false);
+    /** Shadows that lie on the ground for as long as the sun stays where it is. */
+    const laid: { mesh: THREE.Mesh; of: THREE.BufferGeometry }[] = [];
     for (const g of byPlace(small)) {
       fade(add(g, mat, false), SMALL_REACH);
       const flat = laidShadow(g, terrain, shadow);
       list.push(flat);
+      laid.push({ mesh: flat, of: g });
       fade(flat, SMALL_REACH);
     }
     for (const g of [...pieces, ...small, ...deep, ...foam]) g.dispose();
 
     const town = houses(world, terrain);
     if (town) add(town, brick);
-    const h = world.house;
-    if (h && h.x > world.view[0] && h.x < world.view[2] && h.y > world.view[1] && h.y < world.view[3]) {
-      let low = Infinity;
-      for (const [dx, dy] of [[0, 0], [9, 7], [-9, 7], [9, -7], [-9, -7]]) low = Math.min(low, terrain.heightAt(h.x + dx, h.y + dy));
-      // The terrace of the model looks towards +z.
-      add(model("clubhouse", M.clubhouse).clone().applyMatrix4(at(h.x, h.y, low + 0.05, h.yaw + Math.PI / 2)), bright);
-    }
+    const house = houseAt(world, terrain);
+    if (house) add(model("clubhouse", M.clubhouse).clone().applyMatrix4(house), bright);
     const face = board && signFace(world);
     if (face) {
       face.mesh.geometry.applyMatrix4(at(board.x, board.y, terrain.heightAt(board.x, board.y), board.turn, board.s));
       list.push(face.mesh);
     }
-    return { list, face, faint };
+    return { list, face, faint, laid, drawn: sky.drawn };
   }, [world, terrain, decor, mats]);
 
   useEffect(
@@ -348,6 +353,17 @@ export function Props({ world, terrain, decor }: { world: HoleWorld; terrain: Te
     [objects],
   );
   useFrame(({ camera }) => {
+    if (objects.drawn !== sky.drawn) {
+      objects.drawn = sky.drawn;
+      for (const { mesh, of } of objects.laid) {
+        const fresh = laidShadow(of, terrain, mats.shadow).geometry;
+        fresh.computeBoundingSphere();
+        const faint = objects.faint.find((f) => f.mesh === mesh);
+        if (faint) faint.at = fresh.boundingSphere!;
+        mesh.geometry.dispose();
+        mesh.geometry = fresh;
+      }
+    }
     for (const { mesh, at, reach } of objects.faint) mesh.visible = at.center.distanceToSquared(camera.position) < (reach + at.radius) ** 2;
   });
 
@@ -364,6 +380,13 @@ const FLAG_SEGMENTS = 22;
 /** Half the height of the cloth along its length: a pennant with a round tip. */
 const clothAt = (t: number) => 0.52 * (1 - 0.86 * t) * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.88) / 0.12) ** 2));
 const CLOTH = rgb(C.red);
+const BRIGHT = new THREE.Color(1, 1, 1);
+/** Plain colour that gets darker with the light, although no light ever falls on it. */
+const flatColor = (color: string, rest: THREE.MeshBasicMaterialParameters) => {
+  const m = new THREE.MeshBasicMaterial({ color, ...rest });
+  m.userData.day = m.color.clone();
+  return m;
+};
 
 /** Pin with a cloth that moves in the breeze and shivers when the ball drops, and a cup that is really hollow. */
 export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
@@ -394,32 +417,42 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     const wall = (top: number, deep: number) =>
       new THREE.CylinderGeometry(CUP_RADIUS, CUP_RADIUS, deep, CUP_CORNERS, 1, true).translate(0, top - deep / 2, 0);
     return {
-      pole: build([...bands, knob]), flag, mat: flatMaterial(),
-      clothMat: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+      pole: build([...bands, knob]), flag, mat: Object.assign(brightMaterial(0), { fog: false }),
+      // Fog may hide the green, but never the way to it.
+      clothMat: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false }),
       shade: new THREE.PlaneGeometry(3.9, 0.06).rotateX(-Math.PI / 2).translate(2.2, 0, 0),
-      shadeMat: new THREE.MeshBasicMaterial({
+      shadeMat: fadesWithSun(new THREE.MeshBasicMaterial({
         color: C.ink, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
-      }),
+      })),
       // Soil first, then the white liner, as on a real green.
       soil: wall(0.01, 0.05),
       liner: wall(-0.04, CUP_DEPTH - 0.04),
       floor: new THREE.CircleGeometry(CUP_RADIUS, CUP_CORNERS).rotateX(-Math.PI / 2).translate(0, -CUP_DEPTH, 0),
-      soilMat: new THREE.MeshBasicMaterial({ color: "#5d8a3a", side: THREE.BackSide }),
+      soilMat: flatColor("#5d8a3a", { side: THREE.BackSide }),
       linerMat: new THREE.MeshLambertMaterial({ color: "#e9efea", side: THREE.BackSide, emissive: "#8fa39b", emissiveIntensity: 0.35 }),
-      floorMat: new THREE.MeshBasicMaterial({ color: "#5f7570" }),
+      floorMat: flatColor("#5f7570", {}),
       rim: new THREE.RingGeometry(CUP_RADIUS * 0.985, CUP_RADIUS * 1.1, CUP_CORNERS).rotateX(-Math.PI / 2),
-      rimMat: new THREE.MeshBasicMaterial({ color: C.white, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+      rimMat: flatColor(C.white, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
       // From far away the hole would be a single pixel, a dark disc helps to find it.
       dot: new THREE.CircleGeometry(CUP_RADIUS, CUP_CORNERS).rotateX(-Math.PI / 2),
       dotMat: new THREE.MeshBasicMaterial({ color: C.ink, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     };
   }, []);
+  const shade = useRef<THREE.Mesh>(null);
   const dot = useRef<THREE.Mesh>(null);
   const inside = useRef<THREE.Group>(null);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
 
   useFrame(({ clock }, dt) => {
     if (!cloth.current || !pole.current) return;
+    // The flag is lit a little better than the rest of the night.
+    kit.clothMat.color.copy(sky.flat).lerp(BRIGHT, sky.lamps * 0.55);
+    for (const m of [kit.soilMat, kit.floorMat, kit.rimMat]) m.color.copy(m.userData.day).multiply(sky.flat);
+    if (shade.current) {
+      const flat = long(SUN.x, SUN.z);
+      shade.current.rotation.y = Math.atan2(SUN.z, -SUN.x);
+      shade.current.scale.x = Math.min(2.4, flat / SUN.y / 0.964);
+    }
     const t = clock.elapsedTime;
     const age = nowSeconds() - live.knock.at;
     const shiver = age < 2.2 ? live.knock.power * Math.exp(-2.6 * age) : 0;
@@ -462,52 +495,11 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
         <mesh geometry={kit.floor} material={kit.floorMat} />
       </group>
       <mesh ref={dot} geometry={kit.dot} material={kit.dotMat} position-y={0.026} />
-      <mesh geometry={kit.shade} material={kit.shadeMat} position-y={0.03} rotation-y={0.724} />
+      <mesh ref={shade} geometry={kit.shade} material={kit.shadeMat} position-y={0.03} />
       <group ref={pole}>
         <mesh geometry={kit.pole} material={kit.mat} />
         <mesh ref={cloth} geometry={kit.flag} material={kit.clothMat} frustumCulled={false} position-y={3.68} scale={[1.45, 1.2, 1]} />
       </group>
-    </group>
-  );
-}
-
-const CLOUDS = 9;
-/** A few clouds that drift slowly above the horizon. */
-export function Clouds({ world }: { world: HoleWorld }) {
-  const ref = useRef<THREE.Group>(null);
-  const mesh = useMemo(() => {
-    const puff = (r: number, at: [number, number, number]) => ({ geo: blob(3), color: C.cloud, at, scale: [1.3 * r, 0.62 * r, r] as [number, number, number] });
-    const geo = build([puff(12, [0, 0, 0]), puff(9, [13, -1, 3]), puff(8, [-12, -1.5, -2]), puff(6.5, [4, 4, -3])]);
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color("#e4f4fa"), emissiveIntensity: 0.5, color: "#d6dde0" });
-    const mesh = new THREE.InstancedMesh(geo, mat, CLOUDS);
-    const o = new THREE.Object3D();
-    for (let i = 0; i < CLOUDS; i++) {
-      const a = (i / CLOUDS) * Math.PI * 2 + hash2(i, 3) * 0.5;
-      const r = 520 + hash2(i, 5) * 220;
-      o.position.set(Math.cos(a) * r, 150 + hash2(i, 9) * 70, Math.sin(a) * r);
-      o.rotation.y = a * 2;
-      o.scale.setScalar(1.6 + hash2(i, 7) * 1.6);
-      o.updateMatrix();
-      mesh.setMatrixAt(i, o.matrix);
-    }
-    mesh.frustumCulled = false;
-    return mesh;
-  }, []);
-  useEffect(
-    () => () => {
-      mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
-      mesh.dispose();
-    },
-    [mesh],
-  );
-  useFrame((_, dt) => {
-    if (ref.current) ref.current.rotation.y += dt * 0.0025;
-  });
-  const [x0, y0, x1, y1] = world.view;
-  return (
-    <group ref={ref} position={[(x0 + x1) / 2, 0, -(y0 + y1) / 2]}>
-      <primitive object={mesh} />
     </group>
   );
 }

@@ -17,10 +17,10 @@ const PUTT = { share: 0.38, min: 0.8, max: 3 };
 export function Guide({ terrain }: { terrain: Terrain }) {
   const ring = useRef<THREE.Group>(null);
   const kit = useMemo(() => {
-    const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true });
+    const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false });
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
     dots.frustumCulled = false;
-    const over = { depthTest: false, transparent: true } as const;
+    const over = { depthTest: false, transparent: true, fog: false } as const;
     return {
       dots, dotMat,
       ring: new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2),

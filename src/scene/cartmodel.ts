@@ -215,3 +215,10 @@ export function steeringWheel(): THREE.BufferGeometry {
     { geo: turned([[0.042, 0], [0.032, 0.02], [0, 0.024]], 14), color: C.red, turn: [HALF, 0, 0] },
   ]);
 }
+
+/** Lamps in front and behind when they are on, a little larger than the glass they cover. */
+export const cartLights = (): THREE.BufferGeometry =>
+  build([1, -1].flatMap((s): Part[] => [
+    { geo: turned([[0.074, 0.004], [0.054, 0.028], [0, 0.036]], 16), color: "#fff0c0", at: [1.357, 0.665, s * 0.36], turn: [0, 0, -HALF + 0.36] },
+    { geo: chunk(0.024, 0.096, 0.056, 0.01), color: "#ff4a30", at: [-1.453, 0.475, s * 0.46] },
+  ]));

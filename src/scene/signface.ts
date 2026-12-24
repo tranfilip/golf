@@ -7,6 +7,7 @@ import type { HoleWorld } from "@/game/world";
 import { formatDistance } from "@/i18n";
 import { useSettings } from "@/lib/settings";
 import { SIGN } from "./models";
+import { shared } from "./skylight";
 
 const H = 640;
 const W = Math.round((H * SIGN.w) / SIGN.h);
@@ -151,6 +152,8 @@ export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void 
   const geometry = new THREE.PlaneGeometry(SIGN.w, SIGN.h).translate(0, SIGN.y, SIGN.z);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
+  // The face can be read at night, it only stops glowing white.
+  mesh.onBeforeRender = () => void material.emissive.copy(shared.uOwn.value);
   mesh.matrixAutoUpdate = false;
   return {
     mesh,

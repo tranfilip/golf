@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { mix, rgb, type RGB } from "@/game/palette";
+import { litByLamps, snowedIn } from "./skylight";
 
 export type XYZ = [number, number, number];
 export type Part = {
@@ -434,17 +435,22 @@ export function lumpy(geo: THREE.BufferGeometry, amount: number, seed: number): 
   return ready(soften(geo.index ? geo.toNonIndexed() : geo, 3));
 }
 
-export const flatMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+const flatMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
 
-/** Flat colour that keeps a little light of its own, so that shaded sides stay cheerful. */
-export function brightMaterial(own = 0.2): THREE.MeshLambertMaterial {
+/**
+ * Flat colour that keeps a little light of its own, so that shaded sides stay cheerful. At night the lamps shine on it.
+ * @param snow  whether snow stays lying on it, as on anything that nobody moves
+ */
+export function brightMaterial(own = 0.2, snow = false): THREE.MeshLambertMaterial {
   const mat = flatMaterial();
   mat.onBeforeCompile = (shader) => {
+    litByLamps(shader);
+    if (snow) snowedIn(shader, "smoothstep(0.55, 0.9, objectNormal.y) * 0.85");
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <emissivemap_fragment>",
-      `totalEmissiveRadiance += vColor.rgb * ${own.toFixed(2)};`,
+      `totalEmissiveRadiance += vColor.rgb * (uOwn * ${own.toFixed(2)} + vLamp);`,
     );
   };
-  mat.customProgramCacheKey = () => `bright${own}`;
+  mat.customProgramCacheKey = () => `bright${own}${snow}`;
   return mat;
 }

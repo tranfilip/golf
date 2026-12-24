@@ -12,6 +12,7 @@ import type { HoleWorld } from "@/game/world";
 import { golfBall } from "./golfball";
 import { ballSize, blades, bladesOf, crater, flyTee, onTee, sinkOf, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
+import { sky } from "./skylight";
 
 const TRAIL = 46;
 /** Backspin in the air, in radians a second. Slower than a real one, that would only flicker. */
@@ -36,7 +37,7 @@ export function Ball({ world }: { world: HoleWorld }) {
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
       trail,
-      trailMat: new THREE.MeshBasicMaterial({ color: C.white, transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
+      trailMat: new THREE.MeshBasicMaterial({ color: C.white, transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, fog: false }),
     };
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
@@ -53,6 +54,8 @@ export function Ball({ world }: { world: HoleWorld }) {
     const { phase, outcome, club } = useGame.getState();
     const r = ballSize(x, y, live.ball.z);
     const wet = phase === "pause" && outcome === "water";
+    // At night the ball glows a little, nobody would find it otherwise.
+    kit.ballMat.emissiveIntensity = 0.26 + 0.42 * sky.lamps;
 
     // Settles as it comes to rest and is out of its bed at once when it gets hit.
     const b = bed.current;

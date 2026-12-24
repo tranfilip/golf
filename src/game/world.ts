@@ -9,8 +9,8 @@ import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, 
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import { jetties, type Pier } from "./jetty.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
-import { Surf, type SurfId } from "./surface.ts";
-import { CALM, type Wind } from "./weather.ts";
+import { Surf, SURFACES, type SurfId } from "./surface.ts";
+import { CALM, type Grounds, type Wind } from "./weather.ts";
 
 /** Playable margin around the hole line. Anything beyond is out of bounds. */
 export const PLAY_MARGIN = 85;
@@ -77,6 +77,8 @@ export class HoleWorld {
   readonly parking: { tee: Vec2; green: Vec2 };
   /** Set by the round that is being played. */
   wind: Wind = CALM;
+  /** What the ball meets on the ground, wet grass is slower. */
+  ground: Grounds = SURFACES;
 
   private readonly w: number;
   private readonly h: number;

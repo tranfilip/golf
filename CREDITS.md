@@ -20,7 +20,7 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 
 The strokes and the cup come from the previews on Freesound, the licence was checked on the page of each recording. The swing, the steps and the birds were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The stroke from sand, the pole, the landings, the splash, the leaves, the motor of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand, the pole, the landings, the splash, the rain, the leaves, the motor of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. `src/game/recordings.ts` explains how to replace them with files.
 
 ## Fonts
 
@@ -34,6 +34,10 @@ The stroke from sand, the pole, the landings, the splash, the leaves, the motor 
 Shapes of the courses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License 1.0. Ypsilon was taken over through [Overture Maps](https://overturemaps.org).
 
 Holes missing in OpenStreetMap were drawn by hand over satellite pictures and matched with the lengths on public scorecards: Kynžvart, Lázně Bohdaneč, Kácov, Pyšely, Lipiny and parts of Karlštejn, Mariánské Lázně and Hluboká. Contains modified [Copernicus Sentinel](https://sentinels.copernicus.eu) data 2022–2025. The pictures themselves are not included.
+
+## Weather
+
+Current weather by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The browser of the player asks for it, nothing of it is stored in this repository. Changes: the game turns it into one of six kinds of weather and limits the wind.
 
 ## Models and pictures
 

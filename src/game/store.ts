@@ -3,6 +3,8 @@ import { useSettings } from "@/lib/settings";
 import { clearRound, isStarted, loadRound, recordBest, saveRound } from "@/lib/storage";
 import { clubById, clubChoice, isPutter, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
+import { DAYLIGHT, DAYTIMES, lightAt, lightOf, type Light } from "./daylight";
+import { knownWeather, weatherAt } from "./forecast";
 import { dist, type Vec2 } from "./geom";
 import { live, nowSeconds } from "./live";
 import type { Decor } from "./decor";
@@ -15,6 +17,8 @@ import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
 import { endTrip, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
+import { CALM, greenDrag, groundIn, PRESETS, type Weather, type Wind } from "./weather";
+import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
 
 /**
@@ -54,6 +58,11 @@ type Game = {
   decor: Decor | null;
   banks: Uint8Array | null;
   round: Round | null;
+  /** Light and weather over the course. The scene runs softly from one to the next. */
+  light: Light;
+  weather: Weather;
+  /** Wind on this hole, the real one or the one the game has made up. */
+  wind: Wind;
   lie: SurfId;
   club: ClubId;
   /** Club that fits the distance. */
@@ -107,6 +116,10 @@ type Game = {
 };
 
 let request = 0;
+/** What the weather service has said about the open course. The last answer holds until there is a newer one. */
+let real: Weather | null = null;
+let clock: ReturnType<typeof setInterval> | undefined;
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The hole that is being played or prepared. */
 let ahead: { courseId: string; n: number; place: Promise<Place> } | null = null;
@@ -148,16 +161,57 @@ export const useGame = create<Game>((set, get) => {
     const from = ballPos();
     const c = clubById(club);
     const goal: Vec2 = [from[0] + Math.cos(yaw) * range, from[1] + Math.sin(yaw) * range];
-    const mark = targetPower(from, lie, c, goal, world.hole.pin);
+    const mark = targetPower(from, lie, c, goal, world.hole.pin, greenDrag(world.ground));
     const guide = plan(mark, 0)!;
     live.landing = isPutter(c) ? null : guide.land;
     set({ mark, guide });
+  };
+
+  /** Lets the weather act on the hole. Never while a stroke is on its way, the ball must meet what the player has seen. */
+  const settleWeather = () => {
+    const { world, round, weather } = get();
+    if (!world || !round) return;
+    world.ground = groundIn(weather.kind);
+    world.wind = weather.wind ?? roundWind(round);
+    set({ wind: world.wind });
+  };
+
+  /** Sky as it is over the course right now or as it was picked in the settings. */
+  const setSky = () => {
+    const { course, phase, light: old, weather: was } = get();
+    if (!course) return;
+    const { realWeather, daytime, weather: picked } = useSettings.getState();
+    const [lon, lat] = course.origin;
+    // Without an answer from the service it is a clear day, whatever the clock says.
+    const light = !realWeather ? lightOf(daytime) : real ? lightAt(new Date(), lat, lon) : DAYLIGHT;
+    const weather = realWeather ? (real ?? PRESETS.clear) : PRESETS[picked];
+    if (DAYTIMES.some((t) => Math.abs(light[t] - old[t]) > 1e-4)) set({ light });
+    if (weather === was) return;
+    set({ weather });
+    if (phase !== "intro" && phase !== "travel" && phase !== "aim") return;
+    settleWeather();
+    refresh();
+  };
+
+  /** Looks up the weather when it is wanted and not known well enough. */
+  const askSky = async (course: CourseData) => {
+    if (!useSettings.getState().realWeather) return setSky();
+    const known = knownWeather(course.id);
+    if (known) {
+      if (JSON.stringify(known) !== JSON.stringify(real)) real = known;
+      return setSky();
+    }
+    const found = await weatherAt(course.id, course.origin);
+    if (get().course !== course) return;
+    if (found) real = found;
+    setSky();
   };
 
   /** Gets everything ready for the next stroke. */
   const address = () => {
     const { world } = get();
     if (!world) return;
+    settleWeather();
     const from = ballPos();
     const lie = world.surfaceAt(from[0], from[1]);
     const a = advise(world, from, lie);
@@ -186,7 +240,6 @@ export const useGame = create<Game>((set, get) => {
     // Course data may have been regenerated since the round was saved.
     const b = round.ball;
     if (b && (world.isOut(b[0], b[1]) || world.surfaceAt(b[0], b[1]) === Surf.Water)) round = { ...round, ball: null };
-    world.wind = roundWind(round);
     set({ world, terrain, decor, banks, round, outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
@@ -210,13 +263,21 @@ export const useGame = create<Game>((set, get) => {
     if (!course) return;
     const ticket = request;
     set({ curtain: true });
-    void Promise.all([ready(course, round.scores.length), new Promise((r) => setTimeout(r, CURTAIN))]).then(([place]) => {
+    void Promise.all([ready(course, round.scores.length), wait(CURTAIN)]).then(([place]) => {
       if (ticket !== request) return;
       loadHole(place, round, origin);
+      void askSky(course);
       // Two frames later the new hole has been drawn at least once.
       requestAnimationFrame(() => requestAnimationFrame(() => set({ curtain: false })));
     }).catch(() => ticket === request && set({ curtain: false, error: true }));
   };
+
+  useSettings.subscribe((s, old) => {
+    const { course } = get();
+    if (!course || (s.realWeather === old.realWeather && s.daytime === old.daytime && s.weather === old.weather)) return;
+    setSky();
+    if (s.realWeather && !old.realWeather) void askSky(course);
+  });
 
   return {
     phase: "loading",
@@ -227,6 +288,9 @@ export const useGame = create<Game>((set, get) => {
     decor: null,
     banks: null,
     round: null,
+    light: DAYLIGHT,
+    weather: PRESETS.clear,
+    wind: CALM,
     lie: Surf.Tee,
     club: "driver",
     tip: "driver",
@@ -250,13 +314,17 @@ export const useGame = create<Game>((set, get) => {
         if (!res.ok) throw new Error(String(res.status));
         const course = (await res.json()) as CourseData;
         if (ticket !== request) return;
+        real = null;
         set({ course });
+        const sky = askSky(course);
+        clearInterval(clock);
+        clock = setInterval(setSky, CLOCK_SECONDS * 1000);
         const saved = loadRound(courseId, course.holes.length);
         const round = saved ?? newRound(courseId);
         // Let the loading screen paint first, the hole may have to be made right here.
-        await new Promise((r) => setTimeout(r, 30));
+        await wait(30);
         if (ticket !== request) return;
-        const place = await ready(course, round.scores.length);
+        const [place] = await Promise.all([ready(course, round.scores.length), Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)])]);
         if (ticket !== request) return;
         loadHole(place, round, round.scores.length ? course.holes[round.scores.length - 1].pin : null);
       } catch {
@@ -267,8 +335,10 @@ export const useGame = create<Game>((set, get) => {
     close() {
       request++;
       ahead = null;
+      real = null;
+      clearInterval(clock);
       live.sim = live.trip = live.pending = live.fate = null;
-      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, guide: null });
+      set({ phase: "loading", curtain: false, course: null, world: null, terrain: null, decor: null, banks: null, round: null, guide: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
     },
 
     skip() {

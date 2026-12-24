@@ -5,8 +5,9 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
+import { sky } from "./skylight";
 
-type Kind = "grass" | "sand" | "water" | "leaf" | "party";
+type Kind = "grass" | "sand" | "water" | "splash" | "leaf" | "party";
 type Bit = { light: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; full: number; size: number; spin: number; color: string };
 
 const POOL = 220;
@@ -14,6 +15,8 @@ const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: numb
   grass: { colors: [C.rough, C.fairway, C.semi], up: 4.5, out: 2.6, size: 0.2, life: 0.7 },
   sand: { colors: [C.sand, C.sand2, C.white], up: 5.5, out: 2.8, size: 0.22, life: 0.7 },
   water: { colors: [C.foam, C.water, C.white], up: 8.5, out: 2.4, size: 0.34, life: 0.95 },
+  // Rain that jumps out of the grass where a ball comes down.
+  splash: { colors: [C.foam, C.sky, C.white], up: 4.4, out: 2.6, size: 0.17, life: 0.6 },
   leaf: { colors: [...C.leaf], up: 1.5, out: 3.2, size: 0.3, life: 1 },
   party: { colors: [C.yellow, C.red, C.white, C.water, C.fairway], up: 3.6, out: 1.5, size: 0.055, life: 2.4 },
 };
@@ -67,6 +70,8 @@ export function Effects() {
       }
     }
     if (!mesh.visible && !bits.some((b) => b.life > 0)) return;
+    // Confetti and drops can still be told apart at night.
+    mesh.material.emissiveIntensity = 0.12 * (1 - 0.4 * sky.lamps);
     // Only those in the air are drawn, one after the other from the start of the list.
     let n = 0;
     for (const b of bits) {

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clubById, clubChoice, isPutter, liePower, putterRange, reachOf } from "@/game/clubs";
+import { timeOf } from "@/game/daylight";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
 import { formatToPar, isFeat, scoreKey, toPar } from "@/game/rules";
@@ -20,11 +21,12 @@ import { push } from "./Press";
 import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
+import { SkyIcon } from "./SkyIcon";
 
 const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.GameCanvas), { ssr: false });
 
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
-  Object.assign(window, { golfingers: { game: useGame, live } });
+  Object.assign(window, { golfingers: { game: useGame, settings: useSettings, live } });
 
 type Panel = "card" | "settings" | null;
 
@@ -195,6 +197,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const toggle = useGame((s) => s.toggleOverview);
   const auto = useGame((s) => s.auto);
   const skip = useGame((s) => s.skip);
+  const windSpeed = useGame((s) => s.wind.speed);
   if (!course || !world || !round) return null;
   const { hole } = world;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
@@ -228,7 +231,8 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
           <button type="button" className="icon-btn" onClick={() => onPanel("settings")} aria-label={t("hud.settings")}>
             <Icon name="gear" />
           </button>
-          <WindSock speed={world.wind.speed} />
+          <SkyNow />
+          <WindSock speed={windSpeed} />
         </nav>
       </div>
       <Counter />
@@ -244,6 +248,21 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
       {canSkip(phase) && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
       {controls && <Controls />}
       <Credit className="on-map" />
+    </div>
+  );
+}
+
+/** Light and weather of the hole. Whoever cannot see the picture gets it in words. */
+function SkyNow() {
+  const { t, lang } = useText();
+  const time = useGame((s) => timeOf(s.light));
+  const kind = useGame((s) => s.weather.kind);
+  const temperature = useGame((s) => s.weather.temperature);
+  const degrees = temperature === null ? "" : `, ${Math.round(temperature).toLocaleString(lang)} °C`;
+  const text = `${t(`daytime.${time}`)}, ${t(`weather.${kind}`).toLocaleLowerCase(lang)}${degrees}`;
+  return (
+    <div className="wind sky-now" role="img" aria-label={text} title={text}>
+      <SkyIcon time={time} kind={kind} />
     </div>
   );
 }
