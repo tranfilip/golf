@@ -70,7 +70,7 @@ Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně
 
 Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlutou, zkažený úder červenou. Kreslí jen let vzduchem a končí v místě prvního dopadu, odskoky a kutálení do ní nepatří. Po dopadu se během 1,8 sekundy smaže od odpaliště směrem k míčku, jako v televizi. Na obrazovce je všude stejně široká. Vypíná ji „Zobrazit stopu letu“ v nastavení.
 
-Míček má skutečnou velikost, 4,3 cm v průměru, a s dálkou se nezvětšuje. Když je na obrazovce moc malý, ukazuje ho tenký bílý kroužek, který zblízka zmizí. Jamka je naopak schválně větší než opravdová, aby se na telefonu dalo puttovat.
+Míček i jamka jsou schválně větší než opravdové, aby se na telefonu dalo puttovat. S dálkou se míček kreslí větší, takže je vidět i na konci dlouhé rány.
 
 Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
 

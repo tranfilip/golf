@@ -19,7 +19,7 @@ import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
-import { BALL, onTee, teeHeight } from "./lie";
+import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
 import { TRACE_SECONDS } from "./trace";
@@ -155,7 +155,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       golfer.club = game.club;
       golfer.t = Math.max(0, now - live.since);
       golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.aim) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
-      golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * BALL : 0;
+      golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * ballSize(ball.x, ball.y, ball.z) : 0;
     } else if (act === "swing" || act === "flight" || (act === "pause" && golfer.act === "swing")) {
       const t = Math.max(0, now - live.swungAt);
       const hold = strikeDelay(golfer.club, golfer.back) + (isPutter(clubById(golfer.club)) ? 0.9 : 1.25);

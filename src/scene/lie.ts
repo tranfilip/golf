@@ -2,13 +2,16 @@
 import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
 import { hash2 } from "@/game/geom";
+import { live } from "@/game/live";
 import { C } from "@/game/palette";
+import { BALL_RADIUS } from "@/game/physics";
 import { Surf, type SurfId } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
 import { blob, build, leaf, turned, type Part } from "./shapes";
 
-/** Radius the ball is drawn with, that of a real one in metres. It is the same from everywhere, far away a ring shows where the ball is. */
-export const BALL = 0.0215;
+/** Never smaller than a few pixels, whatever the distance to the camera. */
+export const ballSize = (x: number, y: number, z: number): number =>
+  Math.max(BALL_RADIUS, Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z) * 0.0062);
 
 /** Every hole starts with the ball on a tee. */
 export const onTee = (world: HoleWorld, x: number, y: number): boolean => {

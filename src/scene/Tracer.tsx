@@ -10,7 +10,7 @@ import { zoneOf, type Zone } from "@/game/stroke";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
-import { BALL } from "./lie";
+import { ballSize } from "./lie";
 import { POINTS, ribbon, Trace } from "./trace";
 
 const COLOR: Record<Zone, string> = { perfect: C.trail, hook: C.yellow, slice: C.yellow, wildLeft: C.red, wildRight: C.red };
@@ -51,8 +51,12 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const time = nowSeconds();
     if (sim && trace.landed === null) {
       const { ball } = live;
-      if (sim.landed) trace.land(sim.landed[0], sim.landed[1], terrain.topAt(sim.landed[0], sim.landed[1]) + BALL, time);
-      else if (live.sim) trace.follow(ball.x, ball.y, ball.z + BALL);
+      // Through the middle of the ball as it is drawn.
+      if (sim.landed) {
+        const [x, y] = sim.landed;
+        const z = terrain.topAt(x, y);
+        trace.land(x, y, z + ballSize(x, y, z), time);
+      } else if (live.sim) trace.follow(ball.x, ball.y, ball.z + ballSize(ball.x, ball.y, ball.z));
     }
     const start = trace.start(time);
     m.visible = trace.n > 1 && start < trace.n - 1 && useSettings.getState().tracer && !live.still;

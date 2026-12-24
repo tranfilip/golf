@@ -58,7 +58,7 @@ const a = new THREE.Vector3();
 const b = new THREE.Vector3();
 
 /** Metres that one pixel of the page covers at a distance of one metre in front of the camera. */
-export const perPixel = (camera: THREE.PerspectiveCamera, height: number): number => (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+const perPixel = (camera: THREE.PerspectiveCamera, height: number): number => (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
 
 /**
  * Lays a ribbon along the line. It is worked out in the frame of the camera: both edges are moved to the side on the
