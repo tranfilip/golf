@@ -64,16 +64,20 @@ function Pacer({ onChange }: { onChange(sharpness: number): void }) {
 
 const pause = () => new Promise<void>((done) => setTimeout(done));
 
-/** Has all shaders made, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
+/** Programs that stay when the materials of a hole are gone. The next hole needs the very same ones. */
 const kept = new WeakSet<object>();
+
+/** Has all shaders made and all textures sent, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
 async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }, gone: () => boolean): Promise<void> {
   const known = new Set<string>();
   const first: THREE.Object3D[] = [];
+  const textures = new Set<THREE.Texture>();
   scene.traverse((o) => {
     const { material, instanceColor } = o as THREE.InstancedMesh;
     if (!material) return;
     const kind = `${(material as THREE.Material).uuid} ${o.type} ${o instanceof THREE.InstancedMesh} ${!!instanceColor} ${o.receiveShadow}`;
     if (!known.has(kind)) first.push(o);
+    for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value);
     known.add(kind);
   });
   let since = performance.now();
@@ -85,6 +89,11 @@ async function compile({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: 
   for (const o of first) {
     if (gone()) return;
     gl.compile(o, camera, scene);
+    await breathe();
+  }
+  for (const texture of textures) {
+    if (gone()) return;
+    gl.initTexture(texture);
     await breathe();
   }
   const programs = () => (gl.info.programs ?? []) as unknown as { isReady(): boolean; getUniforms(): unknown; usedTimes: number }[];

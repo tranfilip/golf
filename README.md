@@ -37,7 +37,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, přesuny, počasí a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, překryvy, přesuny, kamera, počasí a zvuky
 npm run typecheck
 ```
 
@@ -45,7 +45,7 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 
 ## Ovládání
 
-Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
+Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru. Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč uhne a zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 70 až 100 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
 2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní. Přetažení přidá délku, ale až dvakrát zvětší chybu směru.
@@ -116,30 +116,42 @@ V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělaj�
 
 Délky platí pro rovnou fairway bez větru. Wedge mají zpětnou rotaci a na greenu se míč může i vrátit. Výška letu, rozptyl a zatáčení jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
 
+## Překážky a přesuny
+
+Každá věc na jamce má svůj půdorys a výšku: stromy v `src/game/woods.ts`, ostatní v `src/game/footprints.ts`. Podle nich se dekorace rozmisťují (`planting.ts`, `decor.ts`), takže nic nestojí na cestě, odpališti, greenu, fairwayi, v bunkru ani v jiné věci. Stejné půdorysy používá hledání cest v `ways.ts`: vozítko jede po cestách a po trávě a překážky, vodu, bunkry, greeny i odpaliště objíždí, golfista je obchází. Když míček zastaví tam, kde by se golfista k němu nevešel, třeba mezi kmeny nebo na lávce, položí ho hra zdarma na nejbližší volné místo, nikdy blíž k jamce.
+
+Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
+
+Na všech 285 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+
+## Plynulost
+
+Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Shadery se přeloží, než se zvedne opona. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
+
 ## Obtížnost
 
 `node tests/stats.ts [hřiště] [počet kol]` nechá hřiště odehrát tři hráče, kteří se liší přesností klepnutí a čtením větru a sklonu. Krátké paty dohrává hra sama. Při 14 kolech vychází v průměru k paru:
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Golf Hodkovičky (9 jamek) | −1,9 | +4,9 | +15,1 |
-| Golf Hostivař | −11,1 | +1,0 | +15,1 |
-| Zámecký Resort Hluboká | −7,0 | +5,7 | +20,6 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,0 | +1,2 | +4,8 |
-| Golf Resort Karlovy Vary | −4,4 | +11,1 | +33,0 |
-| Golf Resort Kynžvart | −6,3 | +7,9 | +25,6 |
-| Royal Golf Club Mariánské Lázně | −5,1 | +6,9 | +25,4 |
-| Ypsilon Golf | −7,6 | +4,4 | +19,6 |
-| Golf Resort Čeladná, New Course | −3,1 | +14,2 | +31,7 |
-| Golf Resort Čeladná, Old Course | −1,3 | +16,3 | +35,9 |
-| Golf Resort Lipiny (9 jamek) | −2,8 | +4,1 | +12,8 |
-| Golf Resort Lázně Bohdaneč | −5,9 | +7,3 | +25,2 |
-| Greensgate Golf Resort | +1,4 | +17,6 | +39,2 |
+| Golf Hodkovičky (9 jamek) | −2,3 | +4,3 | +14,9 |
+| Golf Hostivař | −10,9 | +1,1 | +14,4 |
+| Zámecký Resort Hluboká | −6,9 | +4,8 | +20,9 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −5,0 | 0,0 | +4,1 |
+| Golf Resort Karlovy Vary | −4,6 | +11,1 | +33,9 |
+| Golf Resort Kynžvart | −6,5 | +8,2 | +25,3 |
+| Royal Golf Club Mariánské Lázně | −5,5 | +6,5 | +25,2 |
+| Ypsilon Golf | −8,4 | +4,1 | +19,5 |
+| Golf Resort Čeladná, New Course | −3,4 | +13,1 | +31,6 |
+| Golf Resort Čeladná, Old Course | −0,7 | +14,6 | +35,6 |
+| Golf Resort Lipiny (9 jamek) | −2,9 | +3,9 | +12,4 |
+| Golf Resort Lázně Bohdaneč | −6,2 | +6,6 | +27,5 |
+| Greensgate Golf Resort | +1,7 | +15,7 | +39,1 |
 | Greensgate Golf Resort, Akademie (6 jamek) | −3,9 | −1,4 | +1,9 |
-| Albatross Golf Resort | +1,9 | +15,2 | +32,1 |
-| Golf Resort Karlštejn | −2,9 | +11,6 | +29,1 |
-| Loreta Golf Club Pyšely | −8,1 | +5,7 | +19,4 |
-| Panorama Golf Resort Kácov | −5,1 | +10,1 | +29,0 |
+| Albatross Golf Resort | +2,0 | +16,8 | +30,9 |
+| Golf Resort Karlštejn | −3,0 | +9,7 | +27,9 |
+| Loreta Golf Club Pyšely | −7,1 | +6,3 | +18,9 |
+| Panorama Golf Resort Kácov | −5,7 | +9,6 | +25,5 |
 
 ## Jak věrná hřiště jsou
 
