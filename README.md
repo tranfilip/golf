@@ -57,7 +57,7 @@ Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrn�
 | Hřiště | Par | Délka | Jak vypadá | Co je jinak |
 | --- | --- | --- | --- | --- |
 | Skalní město | 35 | 2 637 m | fairwaye mezi pískovcovými věžemi, borovice | skály blokují výhled a míč se od nich odráží |
-| Rybníky | 35 | 2 485 m | greeny na ostrůvcích, dřevěné lávky, rybáři na hrázích | na green se hraje přes vodu |
+| Rybníky | 35 | 2 485 m | sedm z devíti greenů na ostrůvcích, dřevěné lávky, rybáři na hrázích | na ostrůvky se hraje přes vodu |
 | Vinice | 35 | 2 712 m | svahy s řádky révy, sklípky u greenů | suchá půda je rychlá a míč se kutálí z kopce, réva ho zpomalí |
 | Krkonoše v zimě | 35 | 2 547 m | sníh, smrky, roubenky, zamrzlé rybníky | po ledu míč klouže, zledovatělé greeny jsou o třetinu rychlejší, ve sněhu míč skoro zapadne |
 | Halda | 35 | 2 778 m | zelená halda s břízami a výhledem na těžní věže, bunkry z černé strusky | odpaliště jsou nahoře, greeny dole a nahoře fouká třikrát víc než u paty |
