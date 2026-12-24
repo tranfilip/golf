@@ -1,5 +1,5 @@
 /** Ball flight, bounce and roll. Deterministic: randomness is added to the launch only. */
-import { CLUBS, isPutter, type Club } from "./clubs.ts";
+import { isPutter, type Club } from "./clubs.ts";
 import { clamp, hash2, long, type Vec2 } from "./geom.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import { CALM, windShare, windVector, type Grounds } from "./weather.ts";
@@ -52,65 +52,98 @@ export type BallEvent =
   | { type: "holed" }
   | { type: "rest"; out: boolean };
 
-/** Launch speed for a carry on flat ground, found numerically once per club. */
-const fullSpeed = new Map<string, number>();
-for (const c of CLUBS) if (!isPutter(c)) fullSpeed.set(c.id, solveSpeed(c));
+/** Everything the ball asks the ground it flies over. A hole knows it all, a level stretch of grass is enough to measure a club. */
+export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "inside" | "isOut" | "treesNear"> & { hole: { pin: Vec2 } };
 
-function flatCarry(speed: number, loft: number): number {
-  const a = (loft * Math.PI) / 180;
-  let vx = speed * Math.cos(a);
-  let vz = speed * Math.sin(a);
-  let x = 0;
-  let z = 0;
-  do {
-    const k = DRAG * long(vx, vz);
-    vx -= vx * k * STEP;
-    vz -= (G + vz * k) * STEP;
-    x += vx * STEP;
-    z += vz * STEP;
-  } while (z > 0);
-  return x;
+/** Level ground in still air without trees and without a cup. Only what grows on it and how wet it is can differ. */
+export const levelField = (ground: Grounds, surfaceAt: Field["surfaceAt"] = () => Surf.Fairway, inside: Field["inside"] = () => true): Field => ({
+  ground, surfaceAt, inside, wind: CALM, hole: { pin: [Infinity, Infinity] },
+  height: () => 0, topAt: () => 0, slope: () => [0, 0], topSlope: () => [0, 0], isOut: () => false, treesNear: () => [],
+});
+
+/** Metres from the ball to where it stops after a full shot from a good lie: through the air, the bounces and the roll on a level, dry fairway. */
+export const fullLength = (club: Club): number => club.carry + club.run;
+
+/** A struck ball. `share` is the part of the full length the stroke is meant for: a soft swing hardly spins the ball. */
+export function struck(club: Club, yaw: number, speed: number, share: number, curve = 0): Launch {
+  const a = (club.loft * Math.PI) / 180;
+  return {
+    vx: Math.cos(yaw) * Math.cos(a) * speed,
+    vy: Math.sin(yaw) * Math.cos(a) * speed,
+    vz: Math.sin(a) * speed,
+    spin: club.spin * (0.4 + 0.6 * Math.min(1, share)),
+    curve,
+    rolling: false,
+  };
 }
 
-function solveSpeed(c: Club, carry = c.carry): number {
-  let lo = 1;
-  let hi = 140;
-  for (let i = 0; i < 26; i++) {
-    const mid = (lo + hi) / 2;
-    if (flatCarry(mid, c.loft) < carry) lo = mid;
-    else hi = mid;
+/** Way of such a ball on a level fairway until it stops, in metres. */
+function rollOut(club: Club, speed: number, share: number, ground: Grounds): number {
+  const sim = new BallSim(levelField(ground), [0, 0], struck(club, 0, speed, share), { obstacles: false });
+  while (!sim.done) sim.step();
+  return sim.x;
+}
+
+/** Speed of a full stroke, found once for each club and kind of ground. */
+const fullSpeeds = new WeakMap<Grounds, Map<Club, number>>();
+function fullSpeed(club: Club, ground: Grounds): number {
+  let known = fullSpeeds.get(ground);
+  if (!known) fullSpeeds.set(ground, (known = new Map()));
+  let v = known.get(club);
+  // Without any air the ball would need as much as the root says.
+  if (v === undefined) known.set(club, (v = solveSpeed(club, fullLength(club), ground, Math.sqrt((fullLength(club) * G) / Math.sin((club.loft * Math.PI) / 90)))));
+  return v;
+}
+
+/** Speed that brings the ball this many metres far on a level fairway, the run after the landing included. Good to a centimetre. */
+function solveSpeed(club: Club, metres: number, ground: Grounds, guess = fullSpeed(club, ground) * (metres / fullLength(club)) ** 0.55): number {
+  const share = metres / fullLength(club);
+  const miss = (v: number) => rollOut(club, v, share, ground) - metres;
+  let [lo, hi] = [guess, guess];
+  let low = miss(guess);
+  let high = low;
+  while (high < 0) {
+    [lo, low] = [hi, high];
+    high = miss((hi *= 1.03));
   }
-  return (lo + hi) / 2;
+  while (low >= 0) {
+    [hi, high] = [lo, low];
+    low = miss((lo *= 0.97));
+  }
+  for (let i = 0; i < 40 && Math.min(-low, high) > 0.01; i++) {
+    // Along the line between both ends, now and then in the middle: one more bounce makes the length jump.
+    const mid = i % 3 === 2 ? (lo + hi) / 2 : hi - (high * (hi - lo)) / (high - low);
+    const m = miss(mid);
+    if (m < 0) [lo, low] = [mid, m];
+    else [hi, high] = [mid, m];
+  }
+  return -low < high ? lo : hi;
 }
 
 /** The last answer. A player who turns a shot asks for the same one in every picture. */
-const asked = { club: null as Club | null, reach: 0, speed: 0 };
-function speedFor(club: Club, reach: number): number {
-  if (asked.club !== club || asked.reach !== reach) Object.assign(asked, { club, reach, speed: solveSpeed(club, Math.max(1, club.carry * reach)) });
+const asked = { club: null as Club | null, metres: 0, ground: null as Grounds | null, speed: 0 };
+export function speedFor(club: Club, metres: number, ground: Grounds): number {
+  if (asked.club !== club || asked.metres !== metres || asked.ground !== ground)
+    Object.assign(asked, { club, metres, ground, speed: solveSpeed(club, metres, ground) });
   return asked.speed;
 }
 
+/** What is left on a wet fairway of a stroke that makes `metres` on a dry one. */
+export const lengthOn = (club: Club, metres: number, ground: Grounds): number =>
+  rollOut(club, solveSpeed(club, metres, SURFACES), metres / fullLength(club), ground);
+
 /**
  * @param yaw    direction in radians, 0 is east, counter-clockwise
- * @param reach  share of the club's full distance (power × lie), or metres for the putter
+ * @param reach  share of the club's full length the ball covers on a level fairway until it stops, or metres on a dry green for the putter
  * @param curve  sidespin, see Launch
+ * @param ground what the fairway is like in this weather
  */
-export function launch(club: Club, yaw: number, reach: number, curve = 0): Launch {
+export function launch(club: Club, yaw: number, reach: number, curve = 0, ground: Grounds = SURFACES): Launch {
   if (isPutter(club)) {
     const v = Math.sqrt(2 * SURFACES[Surf.Green].roll * Math.max(0.02, reach));
     return { vx: Math.cos(yaw) * v, vy: Math.sin(yaw) * v, vz: 0, spin: 0, curve: 0, rolling: true };
   }
-  const v = reach === 1 ? fullSpeed.get(club.id)! : speedFor(club, reach);
-  const a = (club.loft * Math.PI) / 180;
-  return {
-    vx: Math.cos(yaw) * Math.cos(a) * v,
-    vy: Math.sin(yaw) * Math.cos(a) * v,
-    vz: Math.sin(a) * v,
-    // A soft swing hardly spins the ball.
-    spin: club.spin * (0.4 + 0.6 * Math.min(1, reach)),
-    curve,
-    rolling: false,
-  };
+  return struck(club, yaw, speedFor(club, Math.max(0.5, reach * fullLength(club)), ground), reach, curve);
 }
 
 const CROWN = [
@@ -155,11 +188,11 @@ export class BallSim {
   /** Speed the ball rolled with when it fell in. */
   private turn: Vec2 = [0, 0];
 
-  private readonly world: HoleWorld;
+  private readonly world: Field;
   private readonly obstacles: boolean;
 
   /** `obstacles` are the trees and the pole. */
-  constructor(world: HoleWorld, start: Vec2, l: Launch, { obstacles = true, wind = world.wind } = {}) {
+  constructor(world: Field, start: Vec2, l: Launch, { obstacles = true, wind = world.wind } = {}) {
     this.world = world;
     this.obstacles = obstacles;
     this.wind = windVector(wind);

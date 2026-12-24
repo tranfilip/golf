@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
-import { live, nowSeconds, powerNow, swayNow } from "@/game/live";
+import { live, momentOf, nowSeconds, powerNow, swayNow } from "@/game/live";
 import { useGame } from "@/game/store";
-import { WIDE, zoneOf, type Zone } from "@/game/stroke";
+import { powerAt, WIDE, zoneOf, type Zone } from "@/game/stroke";
 import { POWER_LIGHT, POWER_MAX, WIDE_WIDTH } from "@/game/strokeconfig";
 import { useText, type Key } from "@/i18n";
 import { Icon } from "./Icon";
@@ -83,16 +83,16 @@ const Burst = () => <>{[-70, -42, -14, 14, 42, 70].map((a) => <i key={a} style={
 
 const share = (power: number) => `${(power / POWER_MAX) * 100}%`;
 
-/** Second tap: power, with bands for an easy swing, the full one and an overswing. */
+/** Second tap: power, with bands for an easy swing, the full one and an overswing. The line between the last two is 100 %, the length shown next to the club. */
 export function PowerGauge() {
   const { t } = useText();
   const running = useGame((s) => s.phase === "power");
   const mark = useGame((s) => s.mark);
-  const putt = useGame((s) => s.club === "putter");
   const needle = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
   useNeedle(running, () => {
-    const at = share(running ? powerNow() : reading.power);
+    // Asks the game itself: a picture between the tap and the next render must already show the power that was stopped.
+    const at = share(useGame.getState().phase === "power" ? powerNow() : reading.power);
     if (needle.current) needle.current.style.left = at;
     if (fill.current) fill.current.style.width = at;
   });
@@ -104,14 +104,15 @@ export function PowerGauge() {
         <i className="over" style={{ left: share(1), right: 0 }} />
         <div className="gauge-fill" ref={fill} />
         <b style={{ left: share(POWER_LIGHT / 2) }}>{t("hud.light")}</b>
-        <b style={{ left: share((POWER_LIGHT + 1) / 2) }}>100 %</b>
+        <i className="line" style={{ left: share(1) }} />
+        <b className="hundred" style={{ left: share(1) }}>100 %</b>
         <b style={{ left: share((1 + POWER_MAX) / 2) }}>{t("hud.over")}</b>
       </div>
       <div className="gauge-rail">
-        {putt ? (
-          // Where the target lies far in front of the hole, no power on the gauge gets there.
-          mark <= POWER_MAX && <div className="gauge-mark cup" style={{ left: share(mark), "--at": `${(-mark / POWER_MAX) * 100}%` } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
-        ) : <div className="gauge-mark" style={{ left: share(mark) }}><Icon name="flag" size={16} /></div>}
+        {mark <= POWER_MAX
+          ? <div className="gauge-mark" style={{ left: share(mark), "--at": `${(-mark / POWER_MAX) * 100}%` } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
+          // No power on the gauge gets to the hole. The end of the bar only says so, there is no mark to stop at.
+          : <div className="gauge-mark far"><span><Icon name="flag" size={16} />{t("hud.cupFar")}</span></div>}
         <div className="gauge-needle" ref={needle} />
       </div>
     </div>
@@ -119,12 +120,16 @@ export function PowerGauge() {
 }
 
 /** A tap in the very first moment is almost always the finger still leaving the button. */
-const tooSoon = () => nowSeconds() - live.strokeStart < 0.12;
+const tooSoon = (seconds: number) => seconds < 0.12;
 
-/** The one tap that means "now": locks the direction first, then the power. */
-export function strokeTap(): void {
+/**
+ * The one tap that means "now": locks the direction first, then the power.
+ * `stamp` is the time of the event. The power is the one at that very moment, not the one of the picture that comes next.
+ */
+export function strokeTap(stamp: number): void {
   const { phase, lockDirection, hit } = useGame.getState();
-  if ((phase !== "line" && phase !== "power") || tooSoon()) return;
-  if (phase === "line") lockDirection(swayNow());
-  else hit((reading.power = powerNow()));
+  if (phase === "line" && !tooSoon(nowSeconds() - live.strokeStart)) lockDirection(swayNow());
+  if (phase !== "power") return;
+  const seconds = momentOf(stamp) - live.strokeStart;
+  if (!tooSoon(seconds)) hit((reading.power = powerAt(seconds, live.rhythm)));
 }

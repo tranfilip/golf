@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CourseData } from "../src/game/course/types.ts";
-import { PUTT_MAX, puttReach } from "../src/game/clubs.ts";
+import { PUTT_MAX } from "../src/game/clubs.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
-import { BallSim } from "../src/game/physics.ts";
+import { BallSim, CUP_RADIUS } from "../src/game/physics.ts";
 import { cupPower, moveAim, NO_LUCK, onGreen, puttAim, strike } from "../src/game/rules.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import { Surf } from "../src/game/surface.ts";
@@ -49,22 +49,20 @@ describe("a putt on a level green", () => {
     // It falls in at the first try, it does not have to come back from the pole or from behind.
     expect(sim.events.map((e) => e.type)).not.toContain("lip");
   });
-  it.each(LENGTHS)("hit with 100 %% at a point %i m away stops 0.3 to 0.4 m behind it", (d) => {
-    const past = putt(beside(d), { aim: d }).y;
-    expect(past).toBeGreaterThan(0.3);
-    expect(past).toBeLessThan(0.4);
+  it.each(LENGTHS)("hit with 100 %% at a point %i m away stops there", (d) => {
+    expect(Math.abs(putt(beside(d), { aim: d }).y)).toBeLessThan(0.05);
   });
   it.each(LENGTHS)("comes from %i m to the hole at a speed that lets it drop", (d) => {
     const from = beside(d);
     const sim = new BallSim(flat, from, strike(flat, from, Surf.Green, "putter", NORTH, 1, 0, NO_LUCK, d));
-    while (sim.y < 0) sim.step();
-    expect(sim.speed).toBeGreaterThan(0.5);
+    while (sim.y < -CUP_RADIUS) sim.step();
+    expect(sim.speed).toBeGreaterThan(0.3);
     expect(sim.speed).toBeLessThan(0.9);
   });
   it.each(LENGTHS)("rolls as far as the gauge says when aimed %i m away", (d) => {
     for (const power of [0.25, 0.5, 0.8, 1.1, POWER_MAX]) {
       const rolled = putt(beside(d), { aim: d, power }).y + d;
-      expect(Math.abs(rolled - power * puttReach(d)), `at ${power}`).toBeLessThan(0.05);
+      expect(Math.abs(rolled - power * d), `at ${power}`).toBeLessThan(0.05);
     }
   });
   it.each(LENGTHS)("gets exactly to the hole from %i m at its mark on the gauge, wherever it is aimed", (d) => {
@@ -77,21 +75,37 @@ describe("a putt on a level green", () => {
   });
 });
 
-describe("slope and rain", () => {
-  it("change the way of the ball but not the gauge", () => {
+describe("slope", () => {
+  it("changes the way of the ball but not the gauge", () => {
     const from = beside(10);
     const level = putt(from, { aim: 10 });
     const uphill = plane([0, 0.02]);
     const downhill = plane([0, -0.02]);
     const across = plane([0.02, 0]);
-    const wet = plane();
-    wet.ground = groundIn("rain");
     expect(putt(from, { aim: 10, world: uphill }).y).toBeLessThan(level.y - 1);
     expect(putt(from, { aim: 10, world: downhill }).y).toBeGreaterThan(level.y + 1);
-    expect(putt(from, { aim: 10, world: wet }).y).toBeLessThan(level.y - 1);
     expect(putt(from, { aim: 10, world: across }).x).toBeLessThan(level.x - 0.5);
     const speed = (world: HoleWorld) => strike(world, from, Surf.Green, "putter", NORTH, 1, 0, NO_LUCK, 10).vy;
-    for (const world of [uphill, downhill, across, wet]) expect(speed(world)).toBe(speed(flat));
+    for (const world of [uphill, downhill, across]) expect(speed(world)).toBe(speed(flat));
+  });
+});
+
+describe("rain and longer grass", () => {
+  it.each(["rain", "snow"] as const)("are in the gauge: 100 %% on a green in the %s still ends at the point", (kind) => {
+    const wet = plane();
+    wet.ground = groundIn(kind);
+    for (const d of LENGTHS) for (const power of [0.5, 1, POWER_MAX]) expect(Math.abs(putt(beside(d), { aim: d, power, world: wet }).y + d - power * d)).toBeLessThan(0.05);
+  });
+  it("are in the gauge of a putt from off the green, up to where a putt gets at all", () => {
+    // The green ends 30 m from the hole, before it there is rough.
+    const from: Vec2 = [8, -33];
+    expect(flat.surfaceAt(...from)).toBe(Surf.Rough);
+    expect(onGreen(flat, from, NORTH, 20)).toBe(20);
+    expect(Math.abs(putt(from, { aim: 20 }).y + 13)).toBeLessThan(0.2);
+    const far: Vec2 = [8, -60];
+    const most = onGreen(flat, far, NORTH, PUTT_MAX);
+    expect(most).toBeLessThan(15);
+    expect(Math.abs(putt(far, { aim: most }).y + 60 - most)).toBeLessThan(0.2);
   });
 });
 

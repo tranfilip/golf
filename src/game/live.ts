@@ -16,9 +16,9 @@ export const live = {
   swungAt: 0,
   /** Direction the player aims to. It changes with every move of the finger, so nothing of it goes through React. */
   yaw: 0,
-  /** Power that takes the ball to where the player aims. */
+  /** Power that takes the ball to where the player aims, at most 1. */
   power: 1,
-  /** Place of the flag on the gauge: the same power, with the putter the one that reaches the hole. The gauge gets to know it when the stroke begins. */
+  /** Place of the flag on the gauge: the power that stops the ball at the hole, beyond the end of the gauge when the club does not get there. The gauge gets to know it when the stroke begins. */
   mark: 1,
   /** Metres to the point the putt is aimed at. `wish` is what the player has asked for, the point itself never leaves the green. */
   aim: 1,
@@ -77,6 +77,12 @@ export function nowSeconds(): number {
   if (held !== null) return held;
   const t = pictureTime() - lost;
   return (latest = t < latest - 1 ? t : Math.max(latest, t));
+}
+
+/** Time on the clock of the game at which a tap or a key was really pressed, from the `timeStamp` of its event. That is a little before the game hears of it. */
+export function momentOf(stamp: number): number {
+  const now = performance.now();
+  return held ?? (stamp > 0 && stamp <= now ? stamp : now) / 1000 - lost;
 }
 
 const holders = new Set<string>();

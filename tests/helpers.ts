@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import type { CourseData } from "../src/game/course/types.ts";
-import { clubById, isPutter, PUTT_PAST, type ClubId } from "../src/game/clubs.ts";
+import { clubById, isPutter, type ClubId } from "../src/game/clubs.ts";
 import { dist, rng, type Vec2 } from "../src/game/geom.ts";
 import { BallSim } from "../src/game/physics.ts";
-import { advise, isGimme, puttAim, rollLuck, settle, strike, targetPower, type Luck } from "../src/game/rules.ts";
+import { advise, isGimme, NO_LUCK, puttAim, rollLuck, settle, strike, targetPower, type Luck } from "../src/game/rules.ts";
 import { rhythmOf } from "../src/game/stroke.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import type { SurfId } from "../src/game/surface.ts";
@@ -26,12 +26,15 @@ export const PERFECT: Skill = { timing: 0, reading: 0 };
 /** `aim` is how far away the point of a putt is, other clubs do not use it. */
 export type Plan = { club: ClubId; yaw: number; power: number; aim: number };
 
+/** A putt that would only just get there never drops with the smallest error, so everybody aims this many metres past the hole. */
+const PAST = 0.35;
+
 /** Direction and power that bring the ball to the target in this wind and on this slope. A putt is hit with 100 % at a point that lies closer or farther. */
 function solve(world: HoleWorld, ball: Vec2, lie: SurfId, plan: Plan, target: Vec2): Plan {
   const { club } = plan;
   let { yaw, power, aim } = plan;
   const putt = isPutter(clubById(club));
-  const want = dist(ball, target) + (putt ? PUTT_PAST : 0);
+  const want = dist(ball, target) + (putt ? PAST : 0);
   for (let i = 0; i < 4; i++) {
     const sim = new BallSim(world, ball, strike(world, ball, lie, club, yaw, power, 0, undefined, aim), { obstacles: false });
     while (!sim.done) sim.step();
@@ -40,7 +43,7 @@ function solve(world: HoleWorld, ball: Vec2, lie: SurfId, plan: Plan, target: Ve
     const miss = Math.atan2(sim.y - ball[1], sim.x - ball[0]) - plan.yaw;
     yaw -= Math.atan2(Math.sin(miss), Math.cos(miss)) * 0.9;
     const more = 1 + (want / got - 1) * 0.8;
-    if (putt) aim = Math.max(0.1, (aim + PUTT_PAST) * more - PUTT_PAST);
+    if (putt) aim = Math.max(0.1, aim * more);
     else power = Math.min(1, Math.max(0.03, power * more));
   }
   return { club, yaw, power, aim };
@@ -53,7 +56,7 @@ export function playStroke(world: HoleWorld, ball: Vec2, lie: SurfId, skill: Ski
   /** Roughly a bell curve with a spread of 1. */
   const noise = () => (random() + random() + random() + random() - 2) * 1.73;
   const a = advise(world, ball, lie);
-  const plain: Plan = { club: a.club, yaw: a.yaw, power: targetPower(ball, lie, clubById(a.club), a.target), aim: puttAim(ball, world.hole.pin) };
+  const plain: Plan = { club: a.club, yaw: a.yaw, power: targetPower(world, ball, lie, clubById(a.club), dist(ball, a.target)), aim: puttAim(ball, world.hole.pin) + PAST };
   const right = solve(world, ball, lie, plain, a.target);
   const [e1, e2] = [1 - skill.reading * noise(), 1 - skill.reading * noise()];
   const r = rhythmOf(a.club, lie, random());
@@ -63,7 +66,7 @@ export function playStroke(world: HoleWorld, ball: Vec2, lie: SurfId, skill: Ski
   const power = plain.power + (right.power - plain.power) * e2 + (tap() * POWER_MAX) / r.cross;
   return {
     club: a.club, yaw: plain.yaw + (right.yaw - plain.yaw) * e1, power: Math.min(POWER_MAX, Math.max(0.03, power)), aim: plain.aim + (right.aim - plain.aim) * e2,
-    sway, luck: skill.timing ? rollLuck(random) : { side: 0, length: 0, kick: 0 },
+    sway, luck: skill.timing ? rollLuck(random) : NO_LUCK,
   };
 }
 

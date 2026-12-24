@@ -37,7 +37,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -48,7 +48,7 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš cíl). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
-2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Značka s praporkem ukazuje sílu, která míč dostane k jamce, nebo co nejblíž k ní. Přetažení přidá délku, ale až dvakrát zvětší chybu směru.
+2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Bílá čára mezi posledními dvěma je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Platí hodnota v okamžiku ťuknutí, ne až v dalším snímku. Přetažení až dvakrát zvětší chybu směru. Značka s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, značka na liště není a na jejím konci je napsáno „jamka mimo dosah“.
 
 Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpaliště a z fairwaye:
 
@@ -56,9 +56,9 @@ Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpališt
 | --- | --- | --- | --- | --- | --- | --- |
 | 0,85 s | 0,95 s | 1,05 s | 1,15 s | 1,3 s | 1,5 s | 1,9 s |
 
-Putterem se nemíří jen směrem, ale na bod na greenu, který ukazuje malý kroužek. Na začátku leží na jamce. Tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, třeba kvůli sklonu. Lišta síly se počítá podle vzdálenosti k tomuto bodu: 100 % na rovném a suchém greenu zastaví míček 35 cm za ním, menší i větší síla úměrně blíž a dál. Značka „jamka“ ukazuje sílu, která by míček po rovině dostala přesně k jamce. Když je kroužek tak blízko, že by na jamku nestačilo ani plné přetažení, značka na liště není. Sklon a mokrý green lišta nezná, ty musíš odhadnout.
+Putterem se nemíří jen směrem, ale na bod na greenu, který ukazuje malý kroužek. Na začátku leží na jamce. Tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, třeba kvůli sklonu. Lišta síly se počítá podle vzdálenosti k tomuto bodu: 100 % na rovném greenu dokutálí míček přesně k němu, menší i větší síla úměrně blíž a dál. Mokrý green i delší tráva na cestě jsou v tom už započítané. Mimo green jde kroužek posunout jen tak daleko, kam se dá doputtovat. Sklon lišta nezná, ten musíš odhadnout.
 
-Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
+Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
 
 Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně stočí doprava. Hook letí zrcadlově. Dělá to boční rotace, která míč tlačí do strany po celý let, takže čím je pomalejší, tím víc zatáčí. Po dopadu odskočí ještě dál na stejnou stranu. Vítr se k oblouku přičítá. Na rovné fairwayi bez větru skončí rána stranou o tolik:
 
@@ -94,7 +94,7 @@ Východ a západ slunce počítá hra sama ze souřadnic hřiště a z pražské
 | Déšť | brzdí 1,25× víc | brzdí 1,15× víc | o 12 % nižší |
 | Sníh | brzdí 1,4× víc | brzdí 1,1× víc | o 20 % nižší |
 
-Ukazatel síly s pomalejším greenem nepočítá, na mokru je třeba patovat silněji. Skutečný vítr hra omezuje na 8 m/s. Všechny tyto hodnoty jsou spolu s délkou svítání, platností předpovědi a počtem kapek a vloček v `src/game/weatherconfig.ts`.
+Délky u holí i lišta síly s mokrým povrchem už počítají. Skutečný vítr hra omezuje na 8 m/s. Všechny tyto hodnoty jsou spolu s délkou svítání, platností předpovědi a počtem kapek a vloček v `src/game/weatherconfig.ts`.
 
 V nastavení jde „Skutečné počasí“ vypnout a vybrat si denní dobu (východ, den, západ, noc) a počasí (jasno, zataženo, déšť, mlha, sníh) ručně.
 
@@ -140,7 +140,7 @@ V dešti k tomu létají kapky vody, písek je tmavší, těžší a skoro nepr�
 | Železo 6 | 126 m | 11 m | | Putter | | podle vzdálenosti |
 | Železo 7 | 116 m | 9 m | | | | |
 
-Délky platí pro rovnou fairway bez větru. Wedge mají zpětnou rotaci a na greenu se míč může i vrátit. Výška letu, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
+Délky platí pro 100 % síly na rovné suché fairwayi bez větru. Let a kutálení jsou přibližné, jejich součet je přesný: tolik ukazuje hra u hole a tam míč zastaví. Na greenu se kutálí dál, v roughu míň. Z délek vychází `src/game/reach.ts`. Wedge mají zpětnou rotaci a na greenu se míč může i vrátit. Výška letu, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
 
 ## Překážky a přesuny
 
@@ -170,24 +170,24 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Golf Hodkovičky (9 jamek) | −5,2 | +0,1 | +3,9 |
-| Golf Hostivař | −14,7 | −5,6 | +0,9 |
-| Zámecký Resort Hluboká | −11,9 | −3,4 | +5,3 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −6,8 | −3,2 | +0,6 |
-| Golf Resort Karlovy Vary | −9,9 | −1,4 | +10,1 |
-| Golf Resort Kynžvart | −11,8 | −2,8 | +6,1 |
-| Royal Golf Club Mariánské Lázně | −9,8 | −2,1 | +5,9 |
-| Ypsilon Golf | −12,1 | −3,9 | +5,9 |
-| Golf Resort Čeladná, New Course | −7,0 | +1,3 | +12,9 |
-| Golf Resort Čeladná, Old Course | −7,0 | +2,6 | +12,1 |
-| Golf Resort Lipiny (9 jamek) | −4,9 | −0,9 | +3,5 |
-| Golf Resort Lázně Bohdaneč | −10,7 | −1,5 | +9,6 |
-| Greensgate Golf Resort | −6,2 | +4,6 | +16,9 |
-| Greensgate Golf Resort, Akademie (6 jamek) | −5,1 | −2,6 | −0,9 |
-| Albatross Golf Resort | −3,4 | +5,7 | +18,6 |
-| Golf Resort Karlštejn | −8,7 | +0,3 | +8,9 |
-| Loreta Golf Club Pyšely | −11,4 | −4,2 | +5,5 |
-| Panorama Golf Resort Kácov | −10,3 | −1,1 | +7,4 |
+| Golf Hodkovičky (9 jamek) | −5,4 | +0,8 | +4,4 |
+| Golf Hostivař | −14,3 | −6,0 | +1,1 |
+| Zámecký Resort Hluboká | −13,1 | −4,4 | +3,6 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,4 | −3,4 | 0,0 |
+| Golf Resort Karlovy Vary | −10,9 | −0,4 | +11,0 |
+| Golf Resort Kynžvart | −12,0 | −2,6 | +7,5 |
+| Royal Golf Club Mariánské Lázně | −11,5 | −3,8 | +6,9 |
+| Ypsilon Golf | −13,3 | −4,4 | +5,1 |
+| Golf Resort Čeladná, New Course | −8,1 | +1,1 | +11,5 |
+| Golf Resort Čeladná, Old Course | −8,0 | +1,9 | +13,1 |
+| Golf Resort Lipiny (9 jamek) | −4,9 | −1,1 | +4,3 |
+| Golf Resort Lázně Bohdaneč | −10,9 | −2,4 | +8,1 |
+| Greensgate Golf Resort | −6,6 | +2,4 | +16,7 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −5,0 | −3,1 | −1,1 |
+| Albatross Golf Resort | −4,7 | +4,4 | +16,6 |
+| Golf Resort Karlštejn | −8,8 | +0,2 | +9,9 |
+| Loreta Golf Club Pyšely | −13,1 | −5,2 | +3,0 |
+| Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
 
 ## Jak věrná hřiště jsou
 
