@@ -19,10 +19,10 @@ import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
-import { ballSize, onTee, teeHeight } from "./lie";
-import { aimPose, BESIDE, between, copyPose, cupPose, facePose, flightPose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
+import { BALL, onTee, teeHeight } from "./lie";
+import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
-import { TRACE_SECONDS } from "./Tracer";
+import { TRACE_SECONDS } from "./trace";
 
 /** Balls in games fly a little faster than real ones. */
 const PACE = 1.25;
@@ -30,8 +30,6 @@ const PACE = 1.25;
 const SLOW = 0.42;
 /** Seconds before the ball reaches the cup when the camera starts to move in. */
 const CLOSE_UP = 0.95;
-/** Seconds the camera takes to get to a ball that has come down. */
-const MOVE_IN = 2.6;
 
 /** Metres before the ball where the camera begins to move in on the golfer and where it is as close to him as for aiming. */
 const MOVE_UP = [16, 6] as const;
@@ -157,7 +155,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       golfer.club = game.club;
       golfer.t = Math.max(0, now - live.since);
       golfer.back = act === "power" ? (putting ? puttSwing(powerNow(), live.aim) : powerNow()) : act === "tap" ? 0.12 * smoothstep((now - live.since - TAP_SECONDS + 0.3) / 0.3) : 0;
-      golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * ballSize(ball.x, ball.y, ball.z) : 0;
+      golfer.tee = onTee(world, ball.x, ball.y) ? teeHeight(game.club) * BALL : 0;
     } else if (act === "swing" || act === "flight" || (act === "pause" && golfer.act === "swing")) {
       const t = Math.max(0, now - live.swungAt);
       const hold = strikeDelay(golfer.club, golfer.back) + (isPutter(clubById(golfer.club)) ? 0.9 : 1.25);
@@ -233,6 +231,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       copyPose(want, above(world, aspect));
     } else if (act === "flight" || act === "pause") {
       const s = live.sim ?? sim;
+      const v = s ? long(s.vx, s.vy) : 0;
       const done = act === "pause" && game.outcome === "holed" && !game.auto;
       if (game.auto && r.stayed) copyPose(want, r.stay);
       else if (atCup || done) {
@@ -256,9 +255,13 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         aimPose(want, ball, live.heading, Math.max(2.5, toPin), size, 0, true).yaw = cam.at?.yaw ?? live.heading;
         stiff = 2;
       } else {
-        flightPose(want, ball, r.from, live.heading, aspect, r.landed ? smoothstep((now - r.landed) / MOVE_IN) : 0);
+        const high = ball.z - ball.ground;
+        setPose(
+          want, ball.x + Math.cos(live.heading) * v * 0.14, ball.y + Math.sin(live.heading) * v * 0.14, ball.ground + high * 0.75,
+          live.heading, (aspect < 1 ? 31 : 27) * (Math.PI / 180), clamp(12 + v * 0.8 + high * 0.7, 12, 70),
+        );
         // First a moment with the golfer, then after the ball.
-        const go = smoothstep((now - live.swungAt - 0.45) / 0.8);
+        const go = smoothstep((now - live.swungAt - 0.55) / 1.1);
         stiff = lerp(0.5, 4.6, go);
         if (s) {
           r.move[0] = s.vx * PACE * go;

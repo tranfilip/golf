@@ -6,7 +6,6 @@ import * as THREE from "three";
 import type { CourseData } from "@/game/course/types";
 import { clamp } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
-import { BALL_RADIUS } from "@/game/physics";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
 import { courseUrl, prepare, stockUp, type Place } from "@/game/prepare";
@@ -15,7 +14,7 @@ import { Cart } from "./Cart";
 import { distanceFor, findRoom, slide, type Room } from "./frame";
 import { Scenery, Stage, WarmUp } from "./GameCanvas";
 import { golfBall } from "./golfball";
-import { flyTee, teeHeight, teePeg } from "./lie";
+import { BALL, flyTee, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
 import { Golfer } from "./golfer/Golfer";
 import { strikeDelay } from "./golfer/pose";
@@ -49,7 +48,7 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
   const kit = useMemo(() => {
     const at = world.hole.line[0];
     const { yaw, club } = advise(world, at, Surf.Tee);
-    const golfer: GolferState = { ...stance(at, yaw, club), act: "address", t: 0, club, speed: 0, mood: 1, back: 0, armed: true, tee: teeHeight(club) * BALL_RADIUS };
+    const golfer: GolferState = { ...stance(at, yaw, club), act: "address", t: 0, club, speed: 0, mood: 1, back: 0, armed: true, tee: teeHeight(club) * BALL };
     const view = golfer.face + Math.PI + PLACE.yaw;
     // The cart waits behind the golfer: metres into the picture, metres to the left, turn.
     const [deep, left, turn] = window.innerWidth > window.innerHeight * 1.1 ? [4.4, 3.4, 2.3] : [6.4, 2.7, 2.4];
@@ -82,24 +81,24 @@ function Scene({ onReady, ...place }: Place & { onReady(): void }) {
     // Out of sight long before it lands, so a plain parabola will do.
     const fly = k - BEAT.top - delay;
     const ground = terrain.heightAt(at[0], at[1]);
-    const up = teeHeight(kit.club) * BALL_RADIUS;
+    const up = teeHeight(kit.club) * BALL;
     if (ball.current) {
       const s = Math.max(0, fly);
       ball.current.visible = fly < 3.2 || k > BEAT.end - 0.8;
       const gone = k > BEAT.end - 0.8 ? 0 : s;
       ball.current.position.set(
         at[0] + Math.cos(yaw) * 46 * gone,
-        ground + up + BALL_RADIUS + 17 * gone - 4.9 * gone * gone,
+        ground + up + BALL + 17 * gone - 4.9 * gone * gone,
         -(at[1] + Math.sin(yaw) * 46 * gone),
       );
-      ball.current.scale.setScalar(BALL_RADIUS);
+      ball.current.scale.setScalar(BALL);
     }
     if (peg.current) {
-      peg.current.scale.setScalar(BALL_RADIUS);
+      peg.current.scale.setScalar(BALL);
       const base = { x: at[0], y: at[1], z: ground + up, ground };
       const away = fly > 0 && k < BEAT.end - 0.8;
       peg.current.position.set(base.x, base.z, -base.y);
-      if (away) flyTee(peg.current, base, yaw, BALL_RADIUS, fly, kit.club === "driver");
+      if (away) flyTee(peg.current, base, yaw, BALL, fly, kit.club === "driver");
       else peg.current.quaternion.identity();
     }
 

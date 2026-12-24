@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { HoleWorld } from "../src/game/world.ts";
-import { aimPose, BESIDE, CART, cupPose, facePose, flightPose, followPose, fovFor, GOLFER, newPose, SHARE, shareFor, type Pose } from "../src/scene/pose.ts";
+import { aimPose, BESIDE, CART, cupPose, facePose, followPose, fovFor, GOLFER, newPose, SHARE, shareFor, type Pose } from "../src/scene/pose.ts";
 import { eyeOf } from "../src/scene/sight.ts";
 
 const SCREENS = [
@@ -84,11 +84,5 @@ describe.each(SCREENS)("on $name", ({ width, height, aim: [least, most] }) => {
     expect(middle).toBeLessThan(0.62);
     expect((p.pitch * 180) / Math.PI).toBeGreaterThan(35);
     expect((p.pitch * 180) / Math.PI).toBeLessThan(45);
-  });
-  it("the camera falls back from a struck ball, it does not come closer", () => {
-    const over = eyeOf({ x: 0, y: 0, z: 0 }, aimPose(newPose(), FEET, YAW, 200, size, 0, false));
-    const after = eyeOf({ x: 0, y: 0, z: 0 }, flightPose(newPose(), { ...FEET, ground: FEET.z }, [FEET.x, FEET.y], YAW, aspect, 0));
-    const far = (e: { x: number; y: number; z: number }) => Math.hypot(e.x - FEET.x, e.y - FEET.y, e.z - FEET.z);
-    expect(far(after)).toBeGreaterThan(far(over));
   });
 });

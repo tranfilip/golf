@@ -8,8 +8,6 @@ import { PERFECT, sidespin, WIDE } from "../src/game/stroke.ts";
 import { Surf } from "../src/game/surface.ts";
 import { CALM, type Wind } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
-import { fovFor, flightPose, newPose } from "../src/scene/pose.ts";
-import { eyeOf } from "../src/scene/sight.ts";
 
 const NORTH = Math.PI / 2;
 const field = [-300, -60, 300, -60, 300, 500, -300, 500];
@@ -118,31 +116,5 @@ describe("a hook or a slice", () => {
       const { way, carry } = shot(id, -1, CALM, 1.2);
       expect(carry, id).toBeGreaterThan(Math.max(...way.map((p) => p.y)) * 0.9);
     }
-  });
-});
-
-describe("the camera behind a flying ball", () => {
-  it.each([["a phone", 390 / 844], ["a wide screen", 16 / 9]])("keeps it in the picture of %s and shows the bend", (_, aspect) => {
-    const half = Math.tan((fovFor(aspect) * Math.PI) / 360);
-    for (const club of ["driver", "iron7", "pw"] as const)
-      for (const sway of [-1, -WIDE, 0, WIDE, 1]) {
-        const { way, land } = shot(club, sway);
-        for (const p of way.slice(way.length >> 2)) {
-          const pose = flightPose(newPose(), { ...p, ground: 0 }, [0, 0], NORTH, aspect, 0);
-          const eye = eyeOf({ x: 0, y: 0, z: 0 }, pose);
-          // From above and from behind.
-          expect(eye.z).toBeGreaterThan(p.z * 0.5);
-          expect(eye.y).toBeLessThan(p.y);
-          const [dy, dz] = [p.y - eye.y, p.z - eye.z];
-          const deep = dy * Math.cos(pose.pitch) - dz * Math.sin(pose.pitch);
-          const [right, up] = [(p.x - eye.x) / deep / half / aspect, (dy * Math.sin(pose.pitch) + dz * Math.cos(pose.pitch)) / deep / half];
-          expect(Math.abs(right)).toBeLessThan(0.7);
-          expect(up).toBeGreaterThan(0);
-          expect(up).toBeLessThan(0.6);
-        }
-        const pose = flightPose(newPose(), { ...way[way.length - 1], ground: 0 }, [0, 0], NORTH, aspect, 0);
-        // The camera goes along to the side only half of the way.
-        if (Math.abs(sway) === WIDE) expect(Math.abs(land - pose.x)).toBeGreaterThan(Math.abs(land) * 0.3);
-      }
   });
 });
