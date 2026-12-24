@@ -3,16 +3,18 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import type { Plant } from "@/game/decor";
+import { TUFT, type Plant } from "@/game/decor";
+import { hash2 } from "@/game/geom";
 import { live } from "@/game/live";
 import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
-import type { HoleWorld } from "@/game/world";
-import { floraMaterial } from "./wind";
+import { floraMaterial, tuftMaterial } from "./wind";
 
 const PATCH = 44;
 const NEAR = 52;
 const FAR = 84;
+/** The same for clumps of grass: there are many of them, but nobody can tell them from the ground far away. */
+const TUFTS = { patch: 26, near: 40, far: 66 };
 
 const GRASS = [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)];
 const TIP = rgb("#a8df66");
@@ -195,8 +197,108 @@ function grow(bed: Bed, p: Plant): void {
   }
 }
 
+/** One clump of grass: broad blades that bend outwards, dark at the foot and light at the tips. */
+function clump(): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const index: number[] = [];
+  const [foot, middle, tip] = [shade(GRASS[2], 0.62), shade(GRASS[0], 0.96), mix(GRASS[1], TIP, 0.85)];
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const [a, b] = [hash2(i, 1, 71), hash2(i, 2, 71)];
+    const way = ((i + a * 0.7) / N) * Math.PI * 2;
+    const [c, s] = [Math.cos(way), Math.sin(way)];
+    const [high, lean, wide, out] = [0.34 + 0.26 * b, 0.12 + 0.22 * a, 0.042, 0.05 + 0.08 * b];
+    const at = pos.length / 3;
+    // Two corners at the foot, two where the blade begins to bend, one at the tip.
+    for (const [r, y, w, tone] of [[out, 0, wide, foot], [out + lean * 0.35, high * 0.6, wide * 0.8, middle], [out + lean, high, 0, tip]] as const)
+      for (const side of w ? [1, -1] : [0]) {
+        pos.push(c * r - s * w * side, y, s * r + c * w * side);
+        col.push(...tone);
+      }
+    index.push(at, at + 1, at + 2, at + 2, at + 1, at + 3, at + 2, at + 3, at + 4);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(index);
+  return g;
+}
+
+/** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
+function Tufts({ terrain, tufts }: { terrain: Terrain; tufts: Float32Array }) {
+  const kit = useMemo(() => {
+    const clear = { value: new THREE.Vector2() };
+    return { clear, model: clump(), mat: tuftMaterial(TUFTS.near, TUFTS.far, clear) };
+  }, []);
+  useEffect(
+    () => () => {
+      kit.model.dispose();
+      kit.mat.dispose();
+    },
+    [kit],
+  );
+  const patches = useMemo(() => {
+    const lists = new Map<string, number[]>();
+    for (let i = 0; i < tufts.length; i += TUFT) {
+      const key = `${Math.floor(tufts[i] / TUFTS.patch)}:${Math.floor(tufts[i + 1] / TUFTS.patch)}`;
+      const list = lists.get(key);
+      if (list) list.push(i);
+      else lists.set(key, [i]);
+    }
+    return [...lists.values()].map((list) => {
+      const foot = new Float32Array(list.length * 4);
+      const look = new Float32Array(list.length * 2);
+      const box = new THREE.Box3();
+      list.forEach((i, n) => {
+        const [x, y, size, turn, tone] = tufts.subarray(i, i + TUFT);
+        const z = terrain.heightAt(x, y) - 0.02;
+        foot.set([x, z, -y, size], n * 4);
+        look.set([turn, tone], n * 2);
+        box.expandByPoint(CORNER.set(x, z, -y));
+      });
+      const g = new THREE.InstancedBufferGeometry();
+      for (const name of ["position", "normal", "color"]) g.setAttribute(name, kit.model.getAttribute(name));
+      g.setIndex(kit.model.index);
+      g.setAttribute("foot", new THREE.InstancedBufferAttribute(foot, 4));
+      g.setAttribute("look", new THREE.InstancedBufferAttribute(look, 2));
+      g.instanceCount = list.length;
+      g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      g.boundingSphere.radius += 1;
+      const mesh = new THREE.Mesh(g, kit.mat);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      return mesh;
+    });
+  }, [tufts, terrain, kit]);
+  useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
+  useFrame(() => {
+    kit.clear.value.set(live.ball.x, -live.ball.y);
+    hideFar(patches, TUFTS.far);
+  });
+  return (
+    <group>
+      {patches.map((p) => (
+        <primitive key={p.uuid} object={p} />
+      ))}
+    </group>
+  );
+}
+const CORNER = new THREE.Vector3();
+
+/** Skips the patches whose plants are too far away to be seen at all. */
+function hideFar(patches: THREE.Mesh[], far: number): void {
+  const cam = live.camera;
+  for (const p of patches) {
+    const { center, radius } = p.geometry.boundingSphere!;
+    const [x, y, z] = [center.x - cam.x, center.z + cam.y, center.y - cam.z];
+    p.visible = x * x + y * y + z * z < (far + radius) ** 2;
+  }
+}
+
 /** Grass, flowers, reeds and lilies. Patches further away than the plants can be seen are skipped entirely. */
-export function Flora({ world, terrain, plants }: { world: HoleWorld; terrain: Terrain; plants: Plant[] }) {
+export function Flora({ terrain, plants, tufts }: { terrain: Terrain; plants: Plant[]; tufts: Float32Array }) {
   const mat = useMemo(() => floraMaterial(NEAR, FAR), []);
   useEffect(() => () => mat.dispose(), [mat]);
   const patches = useMemo(() => {
@@ -219,21 +321,14 @@ export function Flora({ world, terrain, plants }: { world: HoleWorld; terrain: T
       return mesh;
     });
   }, [plants, terrain, mat]);
-  void world;
   useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
-  useFrame(() => {
-    const cam = live.camera;
-    for (const p of patches) {
-      const { center, radius } = p.geometry.boundingSphere!;
-      const [x, y, z] = [center.x - cam.x, center.z + cam.y, center.y - cam.z];
-      p.visible = x * x + y * y + z * z < (FAR + radius) ** 2;
-    }
-  });
+  useFrame(() => hideFar(patches, FAR));
   return (
     <group>
       {patches.map((p) => (
         <primitive key={p.uuid} object={p} />
       ))}
+      <Tufts terrain={terrain} tufts={tufts} />
     </group>
   );
 }

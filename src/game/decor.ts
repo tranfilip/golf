@@ -30,10 +30,15 @@ export type Decor = {
   /** What can be seen on the bottom of the water. */
   sunken: (Spot & { kind: 0 | 1 | 2 | 3 })[];
   plants: Plant[];
+  /** Clumps of long grass in the rough, `TUFT` numbers for each: x, y, size, turn and tone. */
+  tufts: Float32Array;
   ponds: Pond[];
   /** Flower beds that butterflies like. */
   beds: Vec2[];
 };
+
+/** Numbers for each clump of grass. */
+export const TUFT = 5;
 
 const spot = (p: Vec2, turn = 0, s = 1): Spot => ({ x: p[0], y: p[1], turn, s });
 
@@ -178,6 +183,7 @@ export function planDecor(world: HoleWorld): Decor {
     crates, lanterns, piers, boats, viaducts: viaducts(world),
     ...plants,
     ...floor,
+    tufts: tufts(world, seed, taken),
     ponds: ponds(world, seed, piers),
   };
 }
@@ -345,6 +351,32 @@ function meadow(world: HoleWorld, seed: number, furniture: Vec2[], piers: Pier[]
       else if (h > 0.93 && wet < 3 && wet > 0) rocks.push({ x, y, turn: h * 700, s: 0.35 + hash2(i, j, 17) * 0.8, kind: 1 });
     }
   return { plants, rocks: rocks.slice(0, 180), beds: beds.sort((a, b) => world.lineDistance(...a) - world.lineDistance(...b)).slice(0, 14) };
+}
+
+/** Long grass in groups. Next to a fairway there is none of it, with every metre from there it gets more and taller. */
+function tufts(world: HoleWorld, seed: number, furniture: Vec2[]): Float32Array {
+  const out: number[] = [];
+  const STEP = 1.15;
+  const [x0, y0, x1, y1] = world.box;
+  for (let i = Math.floor(x0 / STEP); i < x1 / STEP; i++)
+    for (let j = Math.floor(y0 / STEP); j < y1 / STEP; j++) {
+      const h = hash2(i, j, seed + 61);
+      if (h > 0.62) continue;
+      const x = (i + hash2(i, j, seed + 62)) * STEP;
+      const y = (j + hash2(i, j, seed + 63)) * STEP;
+      const off = world.lineDistance(x, y);
+      if (off > 72 || !world.inside(x, y)) continue;
+      const k = world.surfaceAt(x, y);
+      if (k !== Surf.Rough && k !== Surf.Field && k !== Surf.Wetland && k !== Surf.Forest) continue;
+      const mown = Math.min(world.distanceTo("fairway", x, y) - 3, world.distanceTo("green", x, y) - 3, world.distanceTo("tee", x, y) - 1.5, world.distanceTo("bunker", x, y) - 0.7);
+      const wild = smoothstep(mown / 8);
+      const group = noise2(x / 5.5, y / 5.5, seed + 64) * 0.6 + noise2(x / 17, y / 17, seed + 65) * 0.5;
+      const chance = wild * smoothstep((group + 0.46) / 0.7) * (k === Surf.Forest ? 0.35 : 1) * (1 - 0.6 * smoothstep((off - 45) / 27));
+      if (h > 0.62 * chance) continue;
+      if (world.pathDistance(x, y) < 0.45 || world.waterDistance(x, y) < 0.9 || furniture.some((f) => Math.hypot(f[0] - x, f[1] - y) < 1.1)) continue;
+      out.push(x, y, (0.6 + 0.45 * hash2(i, j, seed + 66)) * (0.75 + 0.35 * wild), hash2(i, j, seed + 67) * 6.283, hash2(i, j, seed + 68));
+    }
+  return Float32Array.from(out);
 }
 
 /** Round pieces of open water where ducks can swim without touching the bank. */

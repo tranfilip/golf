@@ -81,7 +81,7 @@ export function Scenery({ world, terrain, decor, banks }: Place) {
       <Sky world={world} terrain={terrain} decor={decor} />
       <Ground world={world} terrain={terrain} banks={banks} />
       <Trees world={world} terrain={terrain} />
-      <Flora world={world} terrain={terrain} plants={decor.plants} />
+      <Flora terrain={terrain} plants={decor.plants} tufts={decor.tufts} />
       <Props world={world} terrain={terrain} decor={decor} />
       <Flag world={world} terrain={terrain} />
       <Life world={world} terrain={terrain} decor={decor} />

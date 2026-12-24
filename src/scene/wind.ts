@@ -40,6 +40,38 @@ export function treeMaterial(): THREE.MeshLambertMaterial {
   return mat;
 }
 
+/**
+ * Clumps of grass that all share one model. `foot` is where a clump stands and how large it is, `look` its turn and its
+ * tone. Around the ball in `clear` they bend away, so that nothing hides it.
+ */
+export function tuftMaterial(near: number, far: number, clear: { value: THREE.Vector2 }): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = breeze;
+    s.uniforms.uClear = clear;
+    s.vertexShader = s.vertexShader
+      .replace("#include <common>", `#include <common>\nattribute vec4 foot;\nattribute vec2 look;\nuniform vec2 uClear;\n${SWAY}`)
+      // Some are fresh and dark, others have dried in the sun. At the bottom they all look like the ground.
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= mix(vec3(0.84, 0.95, 0.94), vec3(1.2, 1.06, 0.82), look.y);")
+      .replace(
+        "#include <begin_vertex>",
+        `float away = distance(cameraPosition, foot.xyz);
+        float size = foot.w * (1.0 - smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, away)) * smoothstep(0.35, 1.5, distance(foot.xz, uClear));
+        vec2 turn = vec2(cos(look.x), sin(look.x));
+        vec3 transformed = vec3(position.x * turn.x - position.z * turn.y, position.y, position.x * turn.y + position.z * turn.x) * size;
+        transformed.xz += breeze(foot.xz * 2.2) * transformed.y * 0.16;
+        float bend = transformed.y;
+        transformed += foot.xyz;`,
+      );
+    litByLamps(s);
+    snowedIn(s, "0.25 + bend * 0.9");
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * vLamp;")
+      .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
+  };
+  return mat;
+}
+
 /** Grass baked into patches: `root` is the foot of each plant, `bend` how far its vertices follow the wind. */
 export function floraMaterial(near: number, far: number): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });

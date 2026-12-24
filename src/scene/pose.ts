@@ -35,7 +35,7 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
   const at = -clamp(1 - (2 * controls) / size.height, 0.02, 0.44);
   const long = smoothstep((reach - 15) / 135);
   const above = (putting ? 39 : lerp(39, 31, long)) * RAD;
-  const away = (putting ? 5.8 + 0.12 * reach : lerp(6.1, 7.1, long)) + (tall ? 0.35 : 0);
+  const away = (putting ? 6.67 + 0.138 * reach : lerp(7, 8.17, long)) + (tall ? 0.4 : 0);
   const [height, back] = [Math.sin(above) * away, Math.cos(above) * away];
   const low = behind(ball, yaw, height, back, at, aspect);
   if (lift <= 0) return low;
@@ -55,9 +55,13 @@ export function aimPose(ball: Spot, yaw: number, reach: number, size: { width: n
   return between(low, over, smoothstep(lift));
 }
 
-/** How the camera follows somebody: metres away and the height above him as an angle. */
-export const WALK = { pitch: 47 * RAD, dist: 5.3 };
-export const RIDE = { pitch: 42 * RAD, dist: 6.9 };
+/**
+ * How the camera follows somebody: metres away and the height above him as an angle. On foot it looks from as far above
+ * as in `aimPose`, on the last way to the ball it even takes the very pose for aiming.
+ */
+export const WALK = { pitch: 36 * RAD, dist: 6.1 };
+export const CLIMB = { pitch: 40 * RAD, dist: 7 };
+export const RIDE = { pitch: 42 * RAD, dist: 7.93 };
 /** To the left behind the cart, where the driver gets in and where his bag is. */
 export const BESIDE = -0.85;
 

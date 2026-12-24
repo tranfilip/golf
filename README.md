@@ -86,6 +86,21 @@ V nastavení jde „Skutečné počasí“ vypnout a vybrat si denní dobu (výc
 
 Kapky, vločky a kroužky na zemi se kreslí každé jedním voláním. Na dotykových zařízeních a na slabších procesorech jich je méně, a když se obraz zpomalí, ubere se jich ještě. Lampy nejsou skutečná světla: jejich svit je předem spočítaný v mapě o jednom bodu na metr.
 
+## Povrchy
+
+Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkových textur. Nepravidelnost bere z jediné mapy šumu 256 × 256 bodů, kterou si hra při startu spočítá sama (`src/scene/grain.ts`).
+
+| Povrch | Jak vypadá |
+| --- | --- |
+| Green | krátká rovná tráva, velmi jemný šum, bez pruhů |
+| Fairway | světlé a tmavé pruhy po délce jamky, stáčejí se s ní i v ohybu |
+| Odpaliště | pruhy napříč, krátká tráva |
+| Rough | tmavší, skvrnitý, trsů trávy přibývá se vzdáleností od fairwaye |
+| Bunkr | zrnitý písek s vlnkami, u kraje tmavší |
+| Cesty | drobné zrno a mírně nerovné okraje |
+
+V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělají se v nich kroužky od kapek. O déšť, sníh a kaluže se stará `src/scene/skylight.ts`. Trsy jsou instancované a kreslí se jen ty poblíž kamery.
+
 ## Hole
 
 | Hůl | Let | Kutálení | | Hůl | Let | Kutálení |
