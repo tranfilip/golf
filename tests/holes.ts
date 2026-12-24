@@ -7,7 +7,7 @@ import { Surf } from "../src/game/surface.ts";
 import { cartSolid, endTrip, onCart, planArrival, planDeparture, planTrip, playTrip, stance, type CartState, type GolferState, type Trip } from "../src/game/trip.ts";
 import { CALM } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
-import { aimPose, Glide, newPose, tripPose } from "../src/scene/pose.ts";
+import { aimPose, BESIDE, between, followPose, Glide, newPose, tripPose } from "../src/scene/pose.ts";
 import { Sight } from "../src/scene/sight.ts";
 import { loadCourse, playHole } from "./helpers.ts";
 import { collisions, everything, trespassers } from "./overlap.ts";
@@ -35,6 +35,7 @@ class Film {
   private readonly sight: Sight;
   private readonly world: HoleWorld;
   private readonly pose = newPose();
+  private readonly aim = newPose();
   private readonly eye = { x: 0, y: 0, z: 0 };
   private readonly size = { width: 390, height: 844 };
 
@@ -47,8 +48,13 @@ class Film {
   look(part: Trip["parts"][number], golfer: GolferState, cart: CartState, cut: boolean, dt: number): void {
     const { world, pose, size, eye } = this;
     const z = world.topAt(golfer.x, golfer.y);
-    if (part.shot === "ball" && golfer.act !== "ride") aimPose(pose, { x: golfer.x, y: golfer.y, z }, golfer.face + Math.PI / 2, 120, size, 0, false);
-    else tripPose(pose, golfer, cart, z, size.width / size.height, cart.yaw - 0.85);
+    const aspect = size.width / size.height;
+    if (part.shot === "ball" && golfer.act !== "ride") {
+      // From the view of a walk to the one for aiming, the whole range of it.
+      const yaw = golfer.face + Math.PI / 2;
+      aimPose(this.aim, { x: golfer.x, y: golfer.y, z }, yaw, 120, size, 0, false);
+      between(pose, followPose(pose, golfer.x, golfer.y, z, yaw, aspect), this.aim, Math.min(1, golfer.t / 12));
+    } else tripPose(pose, golfer, cart, z, aspect, cart.yaw + BESIDE);
     const p = cut ? this.glide.cut(pose) : this.glide.to(pose, golfer.act === "ride" ? 4.6 : 3, 2, dt);
     this.sight.stand(eye, p, dt, cut);
     const at = `camera at ${eye.x.toFixed(1)}, ${eye.y.toFixed(1)}, ${eye.z.toFixed(1)} while the golfer does ${golfer.act}`;
