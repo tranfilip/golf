@@ -48,8 +48,10 @@ function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, largest: n
   const v = new THREE.Vector3();
   let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity];
   const pad = 48;
+  // Shadows of rocks and walls are longer than those of trees.
+  const tall = world.marks.some((m) => m.at.k === "rock" || m.at.k === "tower") ? 24 : 14;
   for (const [x, y] of world.hole.line)
-    for (const [dx, dy, h] of [[-pad, 0, 0], [pad, 0, 0], [0, -pad, 0], [0, pad, 0], [0, 0, 14]]) {
+    for (const [dx, dy, h] of [[-pad, 0, 0], [pad, 0, 0], [0, -pad, 0], [0, pad, 0], [0, 0, tall]]) {
       v.set(x + dx, h, -(y + dy)).applyMatrix4(view);
       l = Math.min(l, v.x);
       r = Math.max(r, v.x);

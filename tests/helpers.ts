@@ -7,6 +7,7 @@ import { advise, isGimme, NO_LUCK, puttAim, rollLuck, settle, strike, targetPowe
 import { rhythmOf } from "../src/game/stroke.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import type { SurfId } from "../src/game/surface.ts";
+import { windOver } from "../src/game/themes.ts";
 import { windFor } from "../src/game/weather.ts";
 import type { HoleWorld } from "../src/game/world.ts";
 
@@ -72,7 +73,7 @@ export function playStroke(world: HoleWorld, ball: Vec2, lie: SurfId, skill: Ski
 
 export function playHole(world: HoleWorld, seed: number, skill: Skill = AVERAGE): { strokes: number; putts: number; first: Vec2; log: string[] } {
   const random = rng(seed * 7919 + world.hole.n);
-  world.wind = windFor(seed, world.hole.n);
+  world.wind = windOver(world.rules, windFor(seed, world.hole.n));
   let ball: Vec2 = world.hole.line[0];
   let first = ball;
   let strokes = 0;

@@ -32,6 +32,14 @@ export function groundShade(world: HoleWorld, decor: Decor, { w, h, x: x0, y: y0
     const at = (f: number, s: number): Vec2 => [x + Math.cos(yaw) * f - Math.sin(yaw) * s, y + Math.sin(yaw) * f + Math.cos(yaw) * s];
     walls([at(-7, -4), at(7, -4), at(7, 4), at(-7, 4)].flat(), 2.4, 0.5);
   }
+  for (const { at, solids } of world.marks) {
+    if (at.k === "angler") continue;
+    for (const s of solids) {
+      if (s.from > 0) continue;
+      if (s.core.length === 2) round(s.x, s.y, s.r + 3, 0.6);
+      else walls(Array.from(s.core), s.r + (at.k === "vines" ? 0.9 : 3), at.k === "vines" ? 0.4 : 0.6);
+    }
+  }
   for (const s of [...decor.benches, ...decor.bins, ...(decor.washer ? [decor.washer] : []), ...(decor.sign ? [decor.sign] : []), ...decor.crates, ...decor.lanterns])
     round(s.x, s.y, 1.5, 0.34);
   for (const s of decor.rocks) round(s.x, s.y, 0.7 + s.s, 0.4);

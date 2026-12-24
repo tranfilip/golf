@@ -28,6 +28,7 @@ export class Planter {
     this.world = world;
     for (const b of world.course.buildings) if (boxesTouch(ringBox(b.r), world.view)) this.solids.add(buildingSolid(b));
     if (world.house) this.solids.add(houseSolid(world.house));
+    this.solids.add(...world.marks.flatMap((m) => m.solids));
     this.solids.add(...world.bridges.map(bridgeSolid), ...(world.piers ?? []).map(pierSolid), ...clear);
   }
 

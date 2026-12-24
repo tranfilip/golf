@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import index from "../src/game/course/index.json" with { type: "json" };
-import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf } from "../src/lib/courses.ts";
+import json from "../src/game/course/index.json" with { type: "json" };
+import type { CourseSummary } from "../src/game/course/types.ts";
+import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf } from "../src/lib/courses.ts";
+
+const index = json as CourseSummary[];
+const real = index.filter((c) => !c.series);
 
 const found = (query: string) => findCourses(index, { ...NO_FILTER, query }).map((c) => c.id).sort();
 
@@ -18,12 +22,24 @@ describe("the courses on the home page", () => {
 
   it("are filtered by country and region, together with the search", () => {
     const cz = findCourses(index, { ...NO_FILTER, country: "CZ" });
-    expect(cz).toHaveLength(index.length);
+    expect(cz).toEqual(real);
     const regions = regionsOf(index, "CZ");
     expect(regions[0]).toBe("Praha");
-    expect(regions.flatMap((region) => findCourses(index, { query: "", country: "CZ", region }))).toEqual(cz);
-    expect(findCourses(index, { query: "hostivar", country: "CZ", region: "Praha" }).map((c) => c.id)).toEqual(["hostivar"]);
-    expect(findCourses(index, { query: "hostivar", country: "CZ", region: "Jihočeský kraj" })).toEqual([]);
+    expect(regions.flatMap((region) => findCourses(index, { ...NO_FILTER, country: "CZ", region }))).toEqual(cz);
+    expect(findCourses(index, { ...NO_FILTER, query: "hostivar", country: "CZ", region: "Praha" }).map((c) => c.id)).toEqual(["hostivar"]);
+    expect(findCourses(index, { ...NO_FILTER, query: "hostivar", country: "CZ", region: "Jihočeský kraj" })).toEqual([]);
+  });
+
+  it("of the series that the game has made up have a filter of their own", () => {
+    expect(seriesOf(index)).toEqual(["originals"]);
+    const originals = findCourses(index, { ...NO_FILTER, series: "originals" });
+    expect(originals.map((c) => c.id)).toEqual(["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop"]);
+    expect(originals.every((c) => c.holes === 9)).toBe(true);
+    expect(findCourses(index, { ...NO_FILTER, series: "originals", query: "halda" }).map((c) => c.id)).toEqual(["halda"]);
+    // They are found by their names among all the others, but they do not lie in any region.
+    expect(found("vinice")).toContain("vinice");
+    expect(regionsOf(index, "CZ")).not.toContain("Golfingers Originals");
+    expect(regionsOf(index, "CZ")).toEqual([...new Set(real.map((c) => c.region))]);
   });
 
   it("may lie in any country without anything being written down for it", () => {

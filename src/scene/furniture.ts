@@ -9,6 +9,7 @@ import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { kindOf } from "./finish";
 import { at, houseAt } from "./lamps";
+import { landmarkModel } from "./landmarkmodels";
 import * as M from "./models";
 
 /** Place on the outline of a house with the way it looks, and how far around the house the colour of the wall has changed. */
@@ -178,8 +179,33 @@ function model(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeome
   return geo;
 }
 
+/** Rocks, walls and vines of a course that the game has made up. The further away from the hole, the simpler. */
+function landmarks(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  const lean = new THREE.Matrix4();
+  for (const { at: m } of world.marks) {
+    const off = world.lineDistance(m.x, m.y);
+    const vine = m.k === "vines";
+    // There are hundreds of vines and dozens of walls, so only those next to the ball show every leaf and every stone.
+    const [near, middle, far] = vine ? [35, 56, 190] : m.k === "wall" || m.k === "tower" ? [32, 150, 900] : [90, 230, 900];
+    if (off > far) continue;
+    const { geo, scale } = landmarkModel(m, off < near ? 2 : off < middle ? 1 : 0);
+    const place = at(m.x, m.y, terrain.heightAt(m.x, m.y), m.turn);
+    if (vine || m.k === "wall") {
+      // Rows and walls run up and down with the ground.
+      const [f, s] = [(Math.cos(m.turn) * m.l) / 2, (Math.sin(m.turn) * m.l) / 2];
+      const [a, b] = [terrain.heightAt(m.x - f, m.y - s), terrain.heightAt(m.x + f, m.y + s)];
+      const e = lean.identity().elements;
+      e[1] = (b - a) / m.l;
+      place.multiply(lean).elements[13] = (a + b) / 2;
+    }
+    out.push(geo.clone().applyMatrix4(place.scale(new THREE.Vector3(...scale))));
+  }
+  return out;
+}
+
 /** `small` things get a shadow of their own, `deep` ones lie under water, `foam` surrounds whatever stands in it. */
-export type Furniture = Record<"large" | "small" | "deep" | "bright" | "houses", THREE.BufferGeometry[]>;
+export type Furniture = Record<"large" | "small" | "deep" | "bright" | "houses" | "marks", THREE.BufferGeometry[]>;
 
 export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): Furniture {
   const pieces: THREE.BufferGeometry[] = [];
@@ -235,6 +261,8 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
       }
   }
   for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
+  // Nothing foams around what is frozen in.
+  if (world.frozen) foam.length = 0;
   const deep: THREE.BufferGeometry[] = [];
   for (const kind of [0, 1, 2, 3] as const) {
     const geo = model(`sunken${kind}`, () => M.sunken(kind));
@@ -251,6 +279,6 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   return {
     large: byPlace(pieces), small: byPlace(small), deep: byPlace(deep),
     bright: [...(foam.length ? [mergeGeometries(foam)!] : []), ...(house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [])],
-    houses: town ? [town] : [],
+    houses: town ? [town] : [], marks: byPlace(landmarks(world, terrain)),
   };
 }

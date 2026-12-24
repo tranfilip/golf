@@ -162,7 +162,7 @@ function walkAround(world: HoleWorld): void {
     expect(world.topAt(...p)).toBeGreaterThan(world.height(...p));
     const dry = world.relief(p);
     expect(dist(dry, p)).toBeGreaterThan(1);
-    expect(world.waterDistance(...dry)).toBeGreaterThan(1.3);
+    expect(world.openWater(...dry)).toBeGreaterThan(1.3);
     expect(world.relief(dry)).toEqual(dry);
     follow(world, planTrip({ world, golfer, cart, ball: dry, yaw, club: "iron7", mood: 0 }), golfer, cart);
   }
@@ -173,7 +173,8 @@ function walkAround(world: HoleWorld): void {
 
 /** The things that stand around. */
 function lookAround(world: HoleWorld, decor: Decor, again: Decor): void {
-  expect(decor.plants.length).toBeGreaterThan(1500);
+  // Most of them lie under the snow in winter.
+  expect(decor.plants.length).toBeGreaterThan(world.frozen ? 150 : 1500);
   for (const s of [decor.sign, decor.washer, ...decor.benches, ...decor.bins, ...decor.rakes])
     if (s) expect([Surf.Green, Surf.Water, Surf.Tee, Surf.Bunker] as number[]).not.toContain(world.surfaceAt(s.x, s.y));
   expect(again.plants).toEqual(decor.plants);

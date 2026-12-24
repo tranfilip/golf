@@ -4,18 +4,21 @@
  *
  * Frame: x east, y north, z up, all in metres.
  */
-import type { Area, CourseData, CourseLine, HoleData, TreeKind } from "./course/types.ts";
+import type { Area, CourseData, CourseLine, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
 import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
 import { bridgeSolid, buildingSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
+import { hillAt, spanOf } from "./hills.ts";
 import { jetties, type Pier } from "./jetty.ts";
+import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { Memo } from "./memo.ts";
-import { BRIDGE_RAMP, gapBetween, slab, Solids, type Solid } from "./solids.ts";
+import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
-import { CALM, type Grounds, type Wind } from "./weather.ts";
+import { rulesOf, windUp, type ThemeRules } from "./themes.ts";
+import { CALM, groundIn, type Grounds, type Wind } from "./weather.ts";
 import { Ways, type WaysData } from "./ways.ts";
 import { horizon, lookOf, TREE_SIZE, treeSolids, type LookName } from "./woods.ts";
 
@@ -35,6 +38,12 @@ export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number; look: LookName };
 /** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
 export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
+/** A rock, a wall or a row of vine and the height of the ground it stands on. */
+export type Mark = { at: Landmark; z: number; solids: Solid[]; stuff: Stuff | null };
+/** Part of it that a ball can run into. */
+export type Barrier = { solid: Solid; z: number; stuff: Stuff };
+/** Landmarks that belong to the view from every hole. */
+const FAMOUS = new Set<LandmarkKind>(["headframe", "wall", "tower", "gate", "palace"]);
 /** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only. */
 type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean };
 /** Part of a shape next to a tile. No edges means that the whole tile lies inside. */
@@ -89,6 +98,12 @@ export class HoleWorld {
   readonly bridges: Bridge[] = [];
   readonly piers: Pier[];
   readonly house: House | null;
+  /** Rocks, walls and vines of a course that the game has made up. */
+  readonly marks: Mark[];
+  /** What the course does differently from all others, null for a real one. */
+  readonly rules: ThemeRules | null;
+  /** Ponds are covered with ice that carries a ball and a golfer, though no cart. */
+  readonly frozen: boolean;
   /** Where the cart waits next to the tee and next to the green. */
   parking: { tee: Vec2; green: Vec2 };
   /** Walls, before anything else has been planned. */
@@ -110,6 +125,9 @@ export class HoleWorld {
   private readonly seed: number;
   private readonly treeGrid = new Map<number, Tree[]>();
   private readonly decks: Deck[] = [];
+  /** Whatever stops a ball besides trees. */
+  private readonly hard = new Solids(8);
+  private readonly barriers = new Map<Solid, Barrier>();
   private net: Ways | null = null;
   /** Ways and places that have been looked for on this hole, some of them by a worker. */
   readonly memo = new Memo();
@@ -128,6 +146,9 @@ export class HoleWorld {
     this.view = [line[0] - VIEW_MARGIN, line[1] - VIEW_MARGIN, line[2] + VIEW_MARGIN, line[3] + VIEW_MARGIN];
     this.seed = stringSeed(course.id) % 10007;
     this.outline = course.outline;
+    this.rules = rulesOf(course);
+    this.frozen = !!this.rules?.winter;
+    if (course.theme) this.ground = groundIn("clear", course.theme);
 
     this.shapes = course.areas
       .filter((a) => a.k !== "parking")
@@ -145,6 +166,11 @@ export class HoleWorld {
     this.house = clubhouseOf(course);
     for (const b of course.buildings) if (boxesTouch(ringBox(b.r), this.view)) this.walls.add(buildingSolid(b));
     if (this.house) this.walls.add(houseSolid(this.house));
+    this.marks = landmarksOf(course)
+      .map((at): Mark => ({ at, z: 0, solids: landmarkSolids(at), stuff: stuffOf(at) }))
+      // The towers of a mine and a castle can be seen from far away.
+      .filter(({ at, solids }) => FAMOUS.has(at.k) || solids.some((s) => boxesTouch([s.x - s.reach, s.y - s.reach, s.x + s.reach, s.y + s.reach], this.view)));
+    this.walls.add(...this.marks.flatMap((m) => m.solids));
     this.trees = [];
     if (ready) {
       this.heights = ready.heights;
@@ -182,6 +208,11 @@ export class HoleWorld {
       ]);
       this.far = horizon(this);
     }
+    for (const m of this.marks) {
+      m.z = this.height(m.at.x, m.at.y);
+      if (m.stuff) for (const solid of m.solids) this.barriers.set(solid, { solid, z: m.z, stuff: m.stuff });
+    }
+    this.hard.add(...this.barriers.keys());
     // From here on whatever comes down on a deck stays on it.
     for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false });
     for (const p of this.piers) {
@@ -292,6 +323,7 @@ export class HoleWorld {
     const walls = c.buildings.map((b) => ringBox(b.r)).filter((b) => boxesTouch(b, this.view));
     const lines = c.holes.map((h) => ({ line: h.line, box: ringBox(h.line.flat()) }));
     const spruces = c.trees.filter((_, i) => i % 4 === 2).filter((k) => k === 0).length / Math.max(1, c.trees.length / 4);
+    const { groves = 1, wood } = this.rules ?? {};
     const suits = (x: number, y: number, lane: number) =>
       this.exactSurface(x, y) === Surf.Rough &&
       !lines.some((l) => x > l.box[0] - lane && x < l.box[2] + lane && y > l.box[1] - lane && y < l.box[3] + lane && distToLine([x, y], l.line) < lane) &&
@@ -300,6 +332,7 @@ export class HoleWorld {
       !(["fairway", "green", "tee", "bunker"] as const).some((k) => this.distanceTo(k, x, y) < 5);
     const kindAt = (x: number, y: number, h: number): TreeKind => {
       const pick = 0.5 + 0.5 * noise2(x / 70, y / 70, this.seed + 26) + 0.35 * (h - 0.5);
+      if (wood) return pick < wood[0] ? 0 : pick < wood[0] + wood[1] ? 1 : 2;
       return pick < 0.12 + spruces * 0.7 ? 0 : pick > 0.72 ? 2 : 1;
     };
     const cells = (step: number) => this.view.map((v) => Math.floor(v / step));
@@ -311,7 +344,7 @@ export class HoleWorld {
         const x = (i + 0.1 + 0.8 * hash2(i, j, this.seed + 22)) * PLANT_STEP;
         const y = (j + 0.1 + 0.8 * hash2(i, j, this.seed + 23)) * PLANT_STEP;
         const grove = noise2(x / 46, y / 46, this.seed + 24);
-        if (h > 0.06 + 0.8 * smoothstep((grove - 0.02) / 0.5)) continue;
+        if (h > (0.06 + 0.8 * smoothstep((grove - 0.02) / 0.5)) * groves) continue;
         if (taken.has(cell(x, y)) || !suits(x, y, PLAY_LANE + 5 * hash2(i, j, this.seed + 25))) continue;
         fresh.push(...this.seedling(x, y, hash2(i, j, this.seed + 28) < 0.2 ? 3 : kindAt(x, y, hash2(i, j, this.seed + 27)), 0.72 + 0.5 * hash2(i, j, this.seed + 29)));
         taken.add(cell(x, y));
@@ -324,14 +357,14 @@ export class HoleWorld {
         const h = hash2(i, j, this.seed + 31);
         const x = (i + 0.2 + 0.6 * hash2(i, j, this.seed + 32)) * LONE_STEP;
         const y = (j + 0.2 + 0.6 * hash2(i, j, this.seed + 33)) * LONE_STEP;
-        if (h > 0.82) continue;
+        if (h > 0.82 * groves) continue;
         let crowd = false;
         for (let a = -2; a <= 2 && !crowd; a++) for (let b = -2; b <= 2 && !crowd; b++) crowd = taken.has(cell(x + a * 5, y + b * 5));
         if (crowd) continue;
-        if (h < 0.5 && suits(x, y, PLAY_LANE - 3)) fresh.push(...this.seedling(x, y, kindAt(x, y, hash2(i, j, this.seed + 34)), 0.8 + 0.6 * hash2(i, j, this.seed + 35)));
+        if (h < 0.5 * groves && suits(x, y, PLAY_LANE - 3)) fresh.push(...this.seedling(x, y, kindAt(x, y, hash2(i, j, this.seed + 34)), 0.8 + 0.6 * hash2(i, j, this.seed + 35)));
         for (let k = 0; k < 2 + Math.floor(hash2(i, j, this.seed + 36) * 3); k++) {
           const t = hash2(i * 5 + k, j, this.seed + 37) * 6.28;
-          const r = (h < 0.5 ? 2.6 : 0.6) + hash2(i * 5 + k, j, this.seed + 38) * 2.2;
+          const r = (h < 0.5 * groves ? 2.6 : 0.6) + hash2(i * 5 + k, j, this.seed + 38) * 2.2;
           const [bx, by] = [x + Math.cos(t) * r, y + Math.sin(t) * r];
           if (suits(bx, by, BUSH_LANE)) fresh.push(...this.seedling(bx, by, 3, 0.55 + 0.6 * hash2(i * 5 + k, j, this.seed + 39)));
         }
@@ -346,7 +379,7 @@ export class HoleWorld {
     if (this.decks.some((d) => Math.abs((x - d.x) * d.cos + (y - d.y) * d.sin) < d.half + 5 && Math.abs(-(x - d.x) * d.sin + (y - d.y) * d.cos) < d.side + 1.6)) return false;
     if (this.net) return !this.softGround(x, y, 1.9) && this.distanceTo("green", x, y) > 3.4 && this.net.parkable(p, region);
     const k = this.surfaceAt(x, y);
-    if (!this.inside(x, y) || k === Surf.Water || k === Surf.Wetland || this.softGround(x, y, 1.9)) return false;
+    if (!this.inside(x, y) || k === Surf.Water || k === Surf.Ice || k === Surf.Wetland || this.softGround(x, y, 1.9)) return false;
     return this.distanceTo("green", x, y) > 3.4 && this.walls.distance(x, y, 3.5) >= 3.5 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2));
   }
 
@@ -384,7 +417,7 @@ export class HoleWorld {
   private price(x: number, y: number): number {
     const k = this.surfaceAt(x, y);
     if (k === Surf.Path) return 1;
-    if (k === Surf.Water) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
+    if (k === Surf.Water || k === Surf.Ice) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
     if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
     if (this.distanceTo("green", x, y) < 3 || this.waterDistance(x, y) < 1.2) return BLOCKED * 0.4;
     // Corners of the path are cut a little afterwards.
@@ -608,7 +641,24 @@ export class HoleWorld {
   /** What a ball lies on. Planks count as a path, whatever is under them. */
   surfaceAt(x: number, y: number): SurfId {
     const k = this.groundAt(x, y);
-    return k === Surf.Water && this.deckNear(x, y) ? Surf.Path : k;
+    return (k === Surf.Water || k === Surf.Ice) && this.deckNear(x, y) ? Surf.Path : k;
+  }
+
+  /** The rock, the wall or the vine that somebody at this place and height would be in, null in the open. */
+  barrier(x: number, y: number, z: number, room: number): Barrier | null {
+    if (!this.barriers.size) return null;
+    for (const s of this.hard.around(x, y, room)) {
+      const b = this.barriers.get(s)!;
+      if (z < b.z + s.to && z > b.z + s.from && gapTo(s, x, y) < room) return b;
+    }
+    return null;
+  }
+
+  /** Share of the wind of this hole that blows at some height above the sea. Only on a heap it is not the same everywhere. */
+  gust(z: number): number {
+    if (!this.rules?.wind || !this.course.hills) return 1;
+    const [low, high] = spanOf(this.course.hills);
+    return windUp(this.rules, z - low, high - low);
   }
 
   private groundAt(x: number, y: number): SurfId {
@@ -658,7 +708,7 @@ export class HoleWorld {
 
   /** Whether the golfer can stand next to a ball here, whichever way he wants to play it: on dry ground and in nobody's branches. */
   private playable(x: number, y: number): boolean {
-    return this.waterDistance(x, y) >= 1.35 && !this.onDeck(x, y, -1.4) && this.solids.distance(x, y, 1.5) >= 1.5;
+    return this.openWater(x, y) >= 1.35 && !this.onDeck(x, y, -1.4) && this.solids.distance(x, y, 1.5) >= 1.5;
   }
 
   /**
@@ -763,6 +813,11 @@ export class HoleWorld {
     return d;
   }
 
+  /** Same for water that nobody can stand on. */
+  openWater(x: number, y: number): number {
+    return this.frozen ? this.lineSide(this.tile(x, y).streams, x, y) : this.waterDistance(x, y);
+  }
+
   /** Same for ponds and rivers only, without the streams. */
   waterAreaDistance(x: number, y: number): number {
     return this.distanceTo("water", x, y);
@@ -803,7 +858,7 @@ export class HoleWorld {
       if (k === "fairway") fairway = Math.min(fairway, this.signed(p, x, y, SEMI));
       else if (k === "green") green = Math.min(green, this.signed(p, x, y, FRINGE));
       else if (this.contains(p, x, y)) {
-        if (k === "water") return Surf.Water;
+        if (k === "water") return this.frozen ? Surf.Ice : Surf.Water;
         if (k === "bunker") best = Surf.Bunker;
         else if (k === "tee") tee = true;
         else if (best === Surf.Rough)
@@ -822,8 +877,8 @@ export class HoleWorld {
 
   /** Undulation without any golf features. */
   base(x: number, y: number): number {
-    const r = this.course.relief;
-    return r * (0.78 * noise2(x / 150, y / 150, this.seed) + 0.22 * noise2(x / 58, y / 58, this.seed + 1));
+    const { relief: r, hills } = this.course;
+    return (hills ? hillAt(hills, x, y) : 0) + r * (0.78 * noise2(x / 150, y / 150, this.seed) + 0.22 * noise2(x / 58, y / 58, this.seed + 1));
   }
 
   exactHeight(x: number, y: number): number {

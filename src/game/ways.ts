@@ -466,7 +466,7 @@ export class Ways {
     for (const p of [from, to]) for (const s of [...world.solids.around(p[0], p[1], BODY), ...others]) near.set(s, Math.min(near.get(s) ?? BODY, gapTo(s, p[0], p[1]) - 0.01));
     const room = (s: Solid) => near.get(s) ?? BODY;
     const sandy = (p: Vec2) => world.distanceTo("bunker", p[0], p[1]) < 0.25;
-    const dry = (x: number, y: number) => world.waterDistance(x, y) >= SHORE || world.onDeck(x, y, 0.35);
+    const dry = (x: number, y: number) => world.openWater(x, y) >= SHORE || world.onDeck(x, y, 0.35);
     // A ball at the very edge of a pond is played with one foot in the water, nobody has to swim to get there.
     const wet = !dry(...from) || !dry(...to);
     const open = (a: Vec2, b: Vec2) => {
@@ -500,7 +500,7 @@ export class Ways {
         const stands = (s: Solid) => gapTo(s, x, y) < room(s);
         const near = (s: Solid) => gapTo(s, x, y) < room(s) + beside;
         const about = world.solids.around(x, y, BODY + beside);
-        narrow[k] = others.some(near) || about.some(near) || world.distanceTo("bunker", x, y) < 0.25 + beside || world.waterDistance(x, y) < SHORE + beside ? 1 : 0;
+        narrow[k] = others.some(near) || about.some(near) || world.distanceTo("bunker", x, y) < 0.25 + beside || world.openWater(x, y) < SHORE + beside ? 1 : 0;
         return (ground[k] = narrow[k] && (others.some(stands) || about.some(stands)) ? Infinity : price(x, y));
       };
       /** Between two places that are free there may still be a corner of something. */

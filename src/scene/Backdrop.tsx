@@ -18,7 +18,7 @@ import { Cart } from "./Cart";
 import { throwsTee } from "./divot";
 import { distanceFor, slide, type Room } from "./frame";
 import { Scenery, Stage, WarmUp } from "./GameCanvas";
-import { golfBall } from "./golfball";
+import { dyeBall, golfBall } from "./golfball";
 import { Golfer } from "./golfer/Golfer";
 import { strikeDelay } from "./golfer/pose";
 import { flyTee, teeHeight, teePeg } from "./lie";
@@ -62,7 +62,7 @@ function crewOf(world: HoleWorld, start: boolean) {
 }
 type Crew = ReturnType<typeof crewOf>;
 
-function Practice({ crew, terrain }: { crew: Crew; terrain: Place["terrain"] }) {
+function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terrain"]; winter: boolean }) {
   const outfit = useWardrobe((s) => s.outfit);
   const ball = useRef<THREE.Mesh>(null);
   const peg = useRef<THREE.Mesh>(null);
@@ -73,6 +73,7 @@ function Practice({ crew, terrain }: { crew: Crew; terrain: Place["terrain"] }) 
     },
     [kit],
   );
+  useEffect(() => dyeBall(kit.ball.material, winter), [kit, winter]);
   const began = useRef<number | null>(null);
   useFrame(() => {
     // The first frame is the picture the visitor has been looking at until now.
@@ -303,7 +304,7 @@ function Scene({ onReady, ...shown }: Shown & { wish: RefObject<Wish>; onSwap():
   return (
     <>
       <Scenery {...place} />
-      <Practice crew={crew} terrain={place.terrain} />
+      <Practice crew={crew} terrain={place.terrain} winter={place.world.frozen} />
       <Flight {...shown} crew={crew} onReady={onReady} />
     </>
   );

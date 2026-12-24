@@ -1120,5 +1120,143 @@
       5,
       4
     ]
+  },
+  {
+    "id": "skalni-mesto",
+    "name": "Skalní město",
+    "city": "Pískovcové skály",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2637,
+    "pars": [
+      4,
+      3,
+      4,
+      5,
+      3,
+      4,
+      4,
+      3,
+      5
+    ]
+  },
+  {
+    "id": "rybniky",
+    "name": "Rybníky",
+    "city": "Jižní Čechy",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2485,
+    "pars": [
+      4,
+      3,
+      4,
+      5,
+      4,
+      3,
+      4,
+      3,
+      5
+    ]
+  },
+  {
+    "id": "vinice",
+    "name": "Vinice",
+    "city": "Jižní Morava",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2712,
+    "pars": [
+      4,
+      3,
+      4,
+      4,
+      5,
+      3,
+      4,
+      4,
+      4
+    ]
+  },
+  {
+    "id": "krkonose-v-zime",
+    "name": "Krkonoše v zimě",
+    "city": "Krkonoše",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2547,
+    "pars": [
+      4,
+      4,
+      3,
+      5,
+      4,
+      3,
+      4,
+      3,
+      5
+    ]
+  },
+  {
+    "id": "halda",
+    "name": "Halda",
+    "city": "Ostravsko",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2778,
+    "pars": [
+      4,
+      3,
+      5,
+      4,
+      3,
+      4,
+      4,
+      3,
+      5
+    ]
+  },
+  {
+    "id": "hradni-prikop",
+    "name": "Hradní příkop",
+    "city": "Hradní zřícenina",
+    "country": "CZ",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 34,
+    "length": 2563,
+    "pars": [
+      4,
+      3,
+      4,
+      3,
+      4,
+      5,
+      3,
+      4,
+      4
+    ]
   }
 ]

@@ -74,10 +74,13 @@ export const sound = {
     if (wetness() > 0.2 && speed > 2.5) play("splash", { gain: gain * 0.3, rate: 1.5 });
     if (surface === Surf.Bunker) play("bunker", { gain });
     else if (surface === Surf.Path) play("path", { gain: gain * 0.8 });
+    else if (surface === Surf.Ice) play("path", { gain: gain * 0.8, rate: 1.35 });
     else play("turf", { gain, top: surface === Surf.Green || surface === Surf.Fringe ? 2600 : 6000 });
   },
 
   tree: () => play("leaves", { gain: 0.5 }),
+  /** Ball against a rock or a wall: the knock of a path, harder and duller. */
+  rock: (speed: number) => play("path", { gain: clamp(0.12 + speed * 0.03, 0, 0.9), top: 2200 + speed * 260, rate: 0.78 }),
   splash: () => play("splash", { gain: 0.65 }),
 
   // The cup. A slow ball knocks softly and dully, a fast one bright and loud.

@@ -2,7 +2,8 @@
 import type { CourseData } from "./course/types.ts";
 import { houseSolid } from "./footprints.ts";
 import { distToLine, distToPath, inRing, ringBox, type Vec2 } from "./geom.ts";
-import { gapTo, gapToLine } from "./solids.ts";
+import { landmarksOf, landmarkSolids } from "./landmarks.ts";
+import { gapBetween, gapTo, gapToLine } from "./solids.ts";
 
 export type House = { x: number; y: number; yaw: number };
 
@@ -23,6 +24,7 @@ function search(course: CourseData): House | null {
   const areas = course.areas.filter((a) => a.k !== "field" && a.k !== "scrub").map((a) => ({ r: a.r[0], b: ringBox(a.r[0]) }));
   const walls = course.buildings.map((b) => ({ r: b.r, b: ringBox(b.r) }));
   const lines = course.lines.map((l) => ({ l, b: ringBox(l.p) }));
+  const marks = landmarksOf(course).flatMap(landmarkSolids);
   const near = (b: number[], x: number, y: number, d: number) => x > b[0] - d && x < b[2] + d && y > b[1] - d && y < b[3] + d;
   let best: House | null = null;
   let price = Infinity;
@@ -41,6 +43,7 @@ function search(course: CourseData): House | null {
       // The terrace looks at the first tee.
       const house: House = { x: p[0], y: p[1], yaw: a + Math.PI };
       const solid = houseSolid(house);
+      if (marks.some((s) => Math.hypot(s.x - p[0], s.y - p[1]) < s.reach + 18 && gapBetween(s, solid) < 4)) continue;
       const reaches = (q: number[], room: number, closed: boolean) => {
         for (let i = closed ? 0 : 2, j = closed ? q.length - 2 : 0; i < q.length; j = i, i += 2) if (gapToLine(solid, q[j], q[j + 1], q[i], q[i + 1]) < room) return true;
         return q.length === 2 && gapTo(solid, q[0], q[1]) < room;

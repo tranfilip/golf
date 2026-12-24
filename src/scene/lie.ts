@@ -28,6 +28,7 @@ export function sinkOf(lie: SurfId): number {
     case Surf.Semi: return 0.5;
     case Surf.Bunker: return 0.75;
     case Surf.Fairway: return 0.22;
+    case Surf.Ice: return 0;
     default: return 0.06;
   }
 }

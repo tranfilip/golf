@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import type { Theme } from "@/game/course/types";
 import { live } from "@/game/live";
 import { clump, type Clumps } from "./meadow";
 import { modelOut, type Model } from "./packed";
@@ -14,11 +15,11 @@ const FAR = 84;
 const TUFTS = { near: 40, far: 66 };
 
 /** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
-function Tufts({ tufts }: { tufts: Clumps[] }) {
+function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
   const kit = useMemo(() => {
     const clear = { value: new THREE.Vector2() };
-    return { clear, model: clump(), mat: tuftMaterial(TUFTS.near, TUFTS.far, clear) };
-  }, []);
+    return { clear, model: clump(theme), mat: tuftMaterial(TUFTS.near, TUFTS.far, clear) };
+  }, [theme]);
   useEffect(
     () => () => {
       kit.model.dispose();
@@ -69,7 +70,7 @@ function hideFar(patches: THREE.Mesh[], far: number): void {
 }
 
 /** Grass, flowers, reeds and lilies. Patches further away than the plants can be seen are skipped entirely. */
-export function Flora({ plants, tufts }: { plants: Model[]; tufts: Clumps[] }) {
+export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps[]; theme?: Theme }) {
   const mat = useMemo(() => floraMaterial(NEAR, FAR), []);
   useEffect(() => () => mat.dispose(), [mat]);
   const patches = useMemo(
@@ -89,7 +90,7 @@ export function Flora({ plants, tufts }: { plants: Model[]; tufts: Clumps[] }) {
       {patches.map((p) => (
         <primitive key={p.uuid} object={p} />
       ))}
-      <Tufts tufts={tufts} />
+      <Tufts tufts={tufts} theme={theme} />
     </group>
   );
 }

@@ -14,6 +14,7 @@
     "test": "vitest run",
     "courses:fetch": "node scripts/fetch-osm.ts",
     "courses:build": "node scripts/build-courses.ts",
+    "courses:originals": "node scripts/build-originals.ts",
     "courses": "npm run courses:fetch && npm run courses:build"
   },
   "dependencies": {

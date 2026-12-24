@@ -29,6 +29,8 @@ export function jetties(world: HoleWorld): Pier[] {
       for (let d = -2; d < out; d += 1.5) if (world.playDistance(...at(d), 2.6) < 2.6) return;
       if (world.treesNear(p[0], p[1]).some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 4)) return;
       if ([0, 3, 6, 9].some((d) => world.deckAt(...at(d)) !== null || world.bridges.some((q) => Math.hypot(q.x - at(d)[0], q.y - at(d)[1]) < q.len / 2 + 6))) return;
+      // An angler wants to be alone.
+      if (world.marks.some((m) => Math.hypot(m.at.x - at(3)[0], m.at.y - at(3)[1]) < 9 + m.at.l / 2)) return;
       const foot = at(-1.3);
       found.push({ x: foot[0], y: foot[1], z: s.level + 0.52, yaw: Math.atan2(n[1], n[0]), len: out + 1.3, w: 2.1, cost: off });
     });

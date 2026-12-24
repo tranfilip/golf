@@ -13,6 +13,8 @@ export const Surf = {
   Wetland: 9,
   Path: 10,
   Field: 11,
+  /** A frozen pond. The ball does not sink, it slides. */
+  Ice: 12,
 } as const;
 export type SurfId = (typeof Surf)[keyof typeof Surf];
 
@@ -42,6 +44,7 @@ export const SURFACES: Record<SurfId, SurfaceProps> = {
   [Surf.Wetland]: { roll: 9, bounce: 0.08, grip: 0.35, power: 0.66, spray: 2.3 },
   [Surf.Path]: { roll: 2, bounce: 0.5, grip: 0.7, power: 0.95, spray: 1.4 },
   [Surf.Field]: { roll: 5.6, bounce: 0.22, grip: 0.4, power: 0.82, spray: 1.9 },
+  [Surf.Ice]: { roll: 0.42, bounce: 0.42, grip: 0.86, power: 0.88, spray: 1.7 },
 };
 
 /** Keys of the surface names in the translation files. */
@@ -58,4 +61,5 @@ export const SURFACE_KEYS: Record<SurfId, string> = {
   [Surf.Wetland]: "wetland",
   [Surf.Path]: "path",
   [Surf.Field]: "rough",
+  [Surf.Ice]: "ice",
 };

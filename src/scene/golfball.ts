@@ -79,6 +79,13 @@ function textures(): { normal: THREE.DataTexture; color: THREE.DataTexture } {
 
 let maps: ReturnType<typeof textures> | null = null;
 
+/** Nobody would find a white ball in the snow, so it is orange there. */
+const WINTER = "#ff7a1f";
+export function dyeBall(material: THREE.MeshPhongMaterial, winter: boolean): void {
+  material.color.set(winter ? WINTER : "#ffffff");
+  material.emissive.copy(material.color);
+}
+
 /** Shape and material of a ball with a radius of 1. The textures are shared and stay for the whole visit. */
 export function golfBall(): { geometry: THREE.BufferGeometry; material: THREE.MeshPhongMaterial } {
   maps ??= textures();

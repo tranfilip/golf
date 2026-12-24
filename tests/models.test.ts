@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import type { LandmarkKind } from "../src/game/course/types.ts";
 import type { Plant } from "../src/game/decor.ts";
 import { bridgeSolid, buildingSolid, clumpAt, houseSolid, pierSolid, plantAt, PLANTS, railings, thingAt, THINGS, viaductSolid, type Thing } from "../src/game/footprints.ts";
+import { GATE, landmarkSolids, landmarksOf } from "../src/game/landmarks.ts";
 import { gapTo, type Solid } from "../src/game/solids.ts";
 import { buildTerrain } from "../src/game/terrain.ts";
 import { cartSolid } from "../src/game/trip.ts";
@@ -9,6 +11,7 @@ import { treeSolids, TREE_SIZE, type LookName } from "../src/game/woods.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { cartModels, WHEELS } from "../src/scene/cartmodel.ts";
 import { houses } from "../src/scene/furniture.ts";
+import { landmarkModel } from "../src/scene/landmarkmodels.ts";
 import { Bed, clump, grow } from "../src/scene/meadow.ts";
 import * as M from "../src/scene/models.ts";
 import { LEVELS, modelOf } from "../src/scene/treemodels.ts";
@@ -29,6 +32,8 @@ function corners(geo: THREE.BufferGeometry, moved = new THREE.Matrix4()): Corner
     return { x: v.x, y: -v.z, z: v.y };
   });
 }
+
+const ORIGINALS = ["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop"];
 
 const BIT = 0.012;
 /** The corner that is furthest outside of all the shapes, in metres. */
@@ -108,6 +113,37 @@ describe("models stay inside the room that is kept free for them", () => {
         expect(outside(corners(M.pier(len, w, 0.6)), pierSolid(p)), `jetty ${len} × ${w}`).toBeLessThan(BIT);
         expect(outside(corners(M.viaduct(len, w)), viaductSolid(p)), `viaduct ${len} × ${w}`).toBeLessThan(BIT);
       }
+  });
+
+  it.each(["rock", "wall", "tower", "gate", "palace", "vines", "cellar", "angler", "headframe", "hut"] as LandmarkKind[])("landmark: %s", (kind) => {
+    const found = ORIGINALS.flatMap((id) => landmarksOf(loadCourse(id)).filter((m) => m.k === kind));
+    // Every ninth of the rocks and vines will do, there are too many of them.
+    const some = found.filter((_, i) => i % Math.ceil(found.length / 40) === 0);
+    expect(some.length).toBeGreaterThan(0);
+    for (const m of some)
+      for (const detail of [0, 1, 2] as const) {
+        const { geo, scale } = landmarkModel(m, detail);
+        const list = corners(geo, new THREE.Matrix4().makeRotationY(m.turn).multiply(new THREE.Matrix4().makeScale(...scale)));
+        const solids = landmarkSolids({ ...m, x: 0, y: 0 });
+        // What reaches into the ground is not in the way of anything.
+        const seen = list.filter((c) => c.z > 0);
+        const say = `${JSON.stringify(m)}, detail ${detail}`;
+        // The leaves of one vine reach into the next one.
+        expect(outside(seen, ...solids), say).toBeLessThan(kind === "vines" ? 0.45 : 0.2);
+        // Small pines on the top of a rock are not in the way of a ball.
+        expect(top(list), say).toBeLessThan(Math.max(...solids.map((s) => s.to)) + (kind === "rock" ? 6.5 : 0.35));
+        // They stand on the ground. Leaves of the vines far away begin a little above it.
+        expect(Math.min(...list.map((c) => c.z)), say).toBeLessThan(0.3);
+      }
+  });
+
+  it("nothing hangs into the passage of a gate", () => {
+    const gate = landmarksOf(loadCourse("hradni-prikop")).find((m) => m.k === "gate")!;
+    for (const detail of [0, 1, 2] as const) {
+      const { geo, scale } = landmarkModel(gate, detail);
+      const list = corners(geo, new THREE.Matrix4().makeScale(...scale));
+      expect(list.filter((c) => Math.abs(c.x) < GATE.wide / 2 - 0.3 && c.z > 0 && c.z < GATE.high - 0.5).slice(0, 3)).toEqual([]);
+    }
   });
 
   it("clubhouse", () => {

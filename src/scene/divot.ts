@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { clubById, type ClubId } from "@/game/clubs";
 import { clamp, hash2, smoothstep } from "@/game/geom";
+import type { Theme } from "@/game/course/types";
+import { tonesOf } from "@/game/look";
 import { C, rgb } from "@/game/palette";
 import { Surf, type SurfId } from "@/game/surface";
 import { blob, build, leaf, lumpy, outline, plate, type Part, type XYZ } from "./shapes";
@@ -77,6 +79,8 @@ export function sprayOf({ lie, club, power, wet, teed }: Blow, share: number): S
   if (lie === Surf.Bunker)
     // Wet sand comes out in fewer and heavier lumps and hardly any of it turns to dust.
     return { ...none, sand: count("sand", (0.55 + 0.45 * hard) * (1 - 0.25 * wet)), dust: count("dust", (0.6 + 0.4 * hard) * (1 - 0.8 * wet)), drops, mark: "dent", long: 0.56 + 0.24 * hard };
+  // The club only scratches the ice.
+  if (lie === Surf.Ice) return { ...none, drops: count("drops", 0.4 + 0.6 * hard) };
   if (lie === Surf.Path) return { ...none, sand: count("sand", 0.12), dust: count("dust", 0.35 * (1 - wet)) };
   const bite = BITE[lie];
   if (!bite) return none;
@@ -118,7 +122,14 @@ export const TURF: Partial<Record<SurfId, readonly string[]>> = {
   [Surf.Wetland]: [C.wetland, C.reed, C.rough3],
   [Surf.Forest]: [C.forest, C.rough3, C.outer2],
 };
-export const turfOf = (lie: SurfId): readonly string[] => TURF[lie] ?? GRASS;
+/** On a course in winter it is snow that flies up. */
+export const SNOW = ["#ffffff", "#e6f0f7", "#f4f9fd", "#cfdfea"] as const;
+export const turfOf = (lie: SurfId, winter = false): readonly string[] => (winter ? SNOW : (TURF[lie] ?? GRASS));
+/** What comes out of a bunker, some heaps are made of black slag. */
+export const sandOf = (theme: Theme | undefined): readonly string[] => {
+  const { sand, sand2, sandShade } = tonesOf(theme);
+  return theme === "heap" ? [sand, sand2, sandShade] : SAND;
+};
 
 // ---- models ------------------------------------------------------------------------
 

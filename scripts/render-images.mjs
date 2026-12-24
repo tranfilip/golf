@@ -33,6 +33,7 @@ const SHOTS = [
     kynzvart: 14, lipiny: 7, loreta: 9, malevil: 12, "marianske-lazne": 16, mstetice: 3, oaks: 18, ostravice: 2,
     panorama: 18, ropice: 17, "ropice-akademie": 5, "ropice-ocelova": 4, silherovice: 18, "silherovice-9": 9,
     sokolov: 18, usti: 18, zbraslav: 16,
+    "skalni-mesto": 2, rybniky: 3, vinice: 3, "krkonose-v-zime": 1, halda: 3, "hradni-prikop": 4,
   }).map(([course, hole]) => ({ file: course, course, hole, w: 720, h: 440 })),
 ];
 const only = process.argv.slice(3);

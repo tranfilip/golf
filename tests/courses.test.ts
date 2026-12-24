@@ -1,8 +1,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import index from "../src/game/course/index.json" with { type: "json" };
+import json from "../src/game/course/index.json" with { type: "json" };
+import type { CourseSummary } from "../src/game/course/types.ts";
 import { loadCourse } from "./helpers.ts";
 
+const index = json as CourseSummary[];
 const names = (dir: string, ext: string) =>
   readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => f.replace(ext, "")).sort();
 
@@ -14,11 +16,12 @@ describe.each(index)("$name", (summary) => {
     expect(course.holes.map((h) => h.n)).toEqual(course.holes.map((_, i) => i + 1));
     expect(summary.pars).toHaveLength(summary.holes);
     expect(summary.pars.reduce((s, p) => s + p, 0)).toBe(summary.par);
-    expect(course.attribution).toContain("OpenStreetMap");
+    // Nobody else has drawn what the game has made up.
+    expect(course.attribution.includes("OpenStreetMap")).toBe(!summary.series);
   });
 
   it("says which holes are estimated", () => {
-    expect(course.layout).toBe(course.estimated.length ? "estimated" : "osm");
+    expect(course.layout).toBe(summary.series ? "fiction" : course.estimated.length ? "estimated" : "osm");
     expect(course.estimated.every((n) => n >= 1 && n <= course.holes.length)).toBe(true);
   });
 
@@ -31,7 +34,7 @@ describe("the list of courses", () => {
   it("holds every config and nothing else", () => {
     const ids = index.map((c) => c.id).sort();
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(names("../data/config", ".json"));
+    expect(index.filter((c) => !c.series).map((c) => c.id).sort()).toEqual(names("../data/config", ".json"));
     expect(ids).toEqual(names("../public/courses", ".json"));
   });
 

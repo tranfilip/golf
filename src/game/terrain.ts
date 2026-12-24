@@ -12,6 +12,8 @@
  */
 import Delaunator from "delaunator";
 import { boxesTouch, distToPath, distToSegment, hash2, inArea, noise2, resample, ringBox, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
+import type { Theme } from "./course/types.ts";
+import { tonesOf, type Tone } from "./look.ts";
 import { C, mix, rgb, shade, type RGB } from "./palette.ts";
 import { CUP_RADIUS } from "./physics.ts";
 import { Surf, type SurfId } from "./surface.ts";
@@ -63,25 +65,25 @@ export const SHORE_SCALE = 25;
 /** Bytes of the turf map hold signed metres from an edge, 128 lies right on it and less is inside. */
 export const TURF_SCALE = 20;
 
-const GRASS = [rgb(C.rough), rgb(C.rough2), rgb(C.rough3)];
 /** What lies under the mown grass and the sand, which the shader paints on top. */
-const TONES: Partial<Record<SurfId, RGB[]>> = {
-  [Surf.Forest]: [rgb(C.forest), rgb(C.forest2)],
-  [Surf.Wetland]: [rgb(C.wetland)],
-  [Surf.Field]: [rgb(C.field)],
-};
+function paints(theme: Theme | undefined) {
+  const t = tonesOf(theme);
+  const row = (...keys: Tone[]) => keys.map((k) => rgb(t[k]));
+  const special: Partial<Record<SurfId, RGB[]>> = { [Surf.Forest]: row("forest", "forest2"), [Surf.Wetland]: row("wetland"), [Surf.Field]: row("field") };
+  return {
+    special, grass: row("rough", "rough2", "rough3"), outer: row("outer", "outer2"), hill: row("hill", "hill2"),
+    /** Bottom of the water: sand near the bank, then slabs of stone and dark weed. */
+    bed: row("bed", "bed2", "bed3"),
+    ribbon: { path: rgb(t.path), road: rgb(t.road), rail: rgb(t.rail), stream: rgb(t.water) },
+    edge: { path: rgb(t.pathEdge), road: rgb(t.roadEdge), rail: rgb(t.rail), stream: rgb(t.water) },
+  };
+}
 const MOWN: ReadonlySet<SurfId> = new Set([Surf.Semi, Surf.Fairway, Surf.Fringe, Surf.Green, Surf.Tee, Surf.Bunker]);
 /** How far from a sharp corner of a lawn, a bunker or a path its rounding begins, in metres. Only the paint is round, the rules keep the corner. */
 const ROUND = { fairway: 3, green: 2.5, bunker: 2, tee: 1.8, path: 4.5 } as const;
 /** Paths are bent even where they turn by only ten degrees, their light border shows every kink. */
 const GENTLE = 0.985;
 const TURF = ["fairway", "green", "bunker", "tee"] as const;
-const OUTER = [rgb(C.outer), rgb(C.outer2)];
-const HILL = [rgb(C.hill), rgb(C.hill2)];
-/** Bottom of the water: sand near the bank, then slabs of stone and dark weed. */
-const BED = [rgb(C.bed), rgb(C.bed2), rgb(C.bed3)];
-const RIBBON = { path: rgb(C.path), road: rgb(C.road), rail: rgb(C.rail), stream: rgb(C.water) };
-const EDGE = { path: rgb(C.pathEdge), road: rgb(C.roadEdge), rail: rgb(C.rail), stream: rgb(C.water) };
 const STEEL = rgb(C.metalDark);
 /** Strips are this much wider than they should be, in metres. The shader takes the rest away again and leaves an uneven edge. */
 export const FRAY = 0.12;
@@ -352,6 +354,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
   }
 
   const [land, bed, water] = [new Layer(n), new Layer(n), new Layer(n)];
+  const paint = paints(world.course.theme);
   const [hx, hy] = world.hole.pin;
   /** Faces next to the hole, those of the hills behind it are never asked for a height. */
   const near: number[] = [];
@@ -369,15 +372,15 @@ export function planTerrain(world: HoleWorld): TerrainData {
     let light = 1;
     let haze = 0;
     if (far > 40) {
-      color = toneAt(HILL, noise2(mx / 120, my / 120, 33) + 0.5);
+      color = toneAt(paint.hill, noise2(mx / 120, my / 120, 33) + 0.5);
       light = 0.95 + h * 0.1;
       haze = smoothstep(far / 700) * 0.72;
     } else {
       surf = world.exactSurface(mx, my);
       // Slivers that cut across a bend of the bank belong to the land.
-      if (surf === Surf.Water && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
-      let tones = TONES[surf] ?? GRASS;
-      if (tones === GRASS && !world.outline.some((r) => inArea(mx, my, [r]))) tones = OUTER;
+      if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
+      let tones = paint.special[surf] ?? paint.grass;
+      if (tones === paint.grass && !world.outline.some((r) => inArea(mx, my, [r]))) tones = paint.outer;
       // Meadows change their tone in wide patches.
       color = toneAt(tones, noise2(mx / 26, my / 26, 31) * 0.8 + 0.5 + (h - 0.5) * 0.3);
       if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.03 : 0.1);
@@ -385,10 +388,10 @@ export function planTerrain(world: HoleWorld): TerrainData {
       haze = smoothstep((world.lineDistance(mx, my) - 110) / 260) * 0.38;
     }
     // Delaunator's order looked at in the x/-y plane has to be flipped to face up.
-    if (surf === Surf.Water) {
+    if (surf === Surf.Water || surf === Surf.Ice) {
       const deep = (depth[a] + depth[b] + depth[c]) / 3;
       const weed = smoothstep((noise2(mx / 9, my / 9, 35) + 0.15) / 0.5);
-      const floor = mix(BED[0], mix(BED[1], BED[2], weed), smoothstep((deep - 0.4) / 0.8));
+      const floor = mix(paint.bed[0], mix(paint.bed[1], paint.bed[2], weed), smoothstep((deep - 0.4) / 0.8));
       water.add([a, c, b], area, [1, 1, 1]);
       bed.add([a, c, b], area, shade(floor, 0.92 + h * 0.16));
       // Faces inside the edge of the cup are left out, the hole is a real hole.
@@ -500,8 +503,8 @@ export function terrainOf(world: HoleWorld, data: TerrainData): Terrain {
   };
   const floorAt = (x: number, y: number): number => {
     const top = topAt(x, y);
-    // Whoever has to step into the water stands on the bottom of the shallows.
-    return world.waterDistance(x, y) < 0 && top - heightAt(x, y) < 0.05 ? top - Math.min(0.3, depthOn(x, y)) : top;
+    // Whoever has to step into the water stands on the bottom of the shallows. Ice carries everybody.
+    return world.openWater(x, y) < 0 && top - heightAt(x, y) < 0.05 ? top - Math.min(0.3, depthOn(x, y)) : top;
   };
   return { ...data, heightAt, topAt, floorAt, bedAt };
 }
@@ -533,7 +536,8 @@ function shoreMap(world: HoleWorld): ShoreMap {
     if (near < 2) return false;
     for (let k = 0; k < 20; k++) {
       const a = (k / 20) * Math.PI * 2;
-      if (world.exactSurface(px + Math.cos(a) * reach, py + Math.sin(a) * reach) !== Surf.Water) return false;
+      const there = world.exactSurface(px + Math.cos(a) * reach, py + Math.sin(a) * reach);
+      if (there !== Surf.Water && there !== Surf.Ice) return false;
     }
     return true;
   };
@@ -601,6 +605,7 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
   const edge: number[] = [];
   const index: number[] = [];
   const [x0, y0, x1, y1] = world.view;
+  const paint = paints(world.course.theme);
   const rails = world.course.lines.filter((l) => l.k === "rail");
   const lines = [...world.paths.map((p) => p.line), ...rails].map((l, rank) => ({ l, rank })).filter(({ l }) => {
     const b = ringBox(l.p);
@@ -621,8 +626,8 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     const uneven = UNEVEN[l.k];
     /** Bands along the line, each with places across it and one colour. */
     const bands = rail
-      ? ([[-half, -0.82, EDGE.rail], [-0.82, -0.62, STEEL], [-0.62, 0.62, RIBBON.rail], [0.62, 0.82, STEEL], [0.82, half, EDGE.rail]] as const).map(([a, b, tone]) => ({ cuts: [a, b], tone, up: lift }))
-      : [{ cuts: [-half - FRAY, 0, half + FRAY], tone: EDGE[l.k], up: lift - BORDER_DROP }, { cuts: [-inner - FRAY, 0, inner + FRAY], tone: RIBBON[l.k], up: lift }];
+      ? ([[-half, -0.82, paint.edge.rail], [-0.82, -0.62, STEEL], [-0.62, 0.62, paint.ribbon.rail], [0.62, 0.82, STEEL], [0.82, half, paint.edge.rail]] as const).map(([a, b, tone]) => ({ cuts: [a, b], tone, up: lift }))
+      : [{ cuts: [-half - FRAY, 0, half + FRAY], tone: paint.edge[l.k], up: lift - BORDER_DROP }, { cuts: [-inner - FRAY, 0, inner + FRAY], tone: paint.ribbon[l.k], up: lift }];
     /** Metres to the edge of a band. Those of the railway have none that would have to be found. */
     const inside = (cuts: readonly number[], c: number) => (rail ? 9 : cuts[cuts.length - 1] - Math.abs(c));
     /** Half a disc that closes an open end; `way` leads out of the path. */

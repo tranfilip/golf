@@ -88,6 +88,7 @@ class Layout {
     }
     const walls = world.course.buildings.filter((b) => boxesTouch(ringBox(b.r), world.view)).map(buildingSolid);
     if (world.house) walls.push(houseSolid(world.house));
+    walls.push(...world.marks.flatMap((m) => m.solids));
     this.taken.add(...walls, ...world.bridges.map(bridgeSolid), ...world.piers.map(pierSolid), ...viaducts.map(viaductSolid));
     this.low.add(...walls);
   }
@@ -280,7 +281,7 @@ export function planDecor(world: HoleWorld): Decor {
     light([at(-1.6, -p.w / 2 - 1.3), at(-1.6, p.w / 2 + 1.3), at(-2.4, p.w / 2 + 1.6)].map((q) => spot(q, p.yaw)));
     for (const [f, k] of [[2.4, 1], [2.4, -1], [3.6, 1], [3.6, -1]] as const) {
       const b = spot(at(p.len - f, (p.w / 2 + 1.12) * k), p.yaw + 0.05 * k);
-      if (boats.length > i || world.waterAreaDistance(b.x, b.y) > -1.5 || !layout.float("boat", b)) continue;
+      if (world.frozen || boats.length > i || world.waterAreaDistance(b.x, b.y) > -1.5 || !layout.float("boat", b)) continue;
       boats.push(b);
     }
   }
@@ -375,6 +376,7 @@ function bottom(world: HoleWorld, seed: number, layout: Layout): Pick<Decor, "sl
 /** Flowers along the foot of the sign and beside the bench, somebody takes care of the tee. */
 function planted(world: HoleWorld, layout: Layout, sign: Solid | null, bench: Solid | null, seed: number): Plant[] {
   const list: Plant[] = [];
+  if (world.frozen) return list;
   const bed = (around: Solid, count: number, near: number, far: number) => {
     for (let i = 0; i < count; i++) {
       const t = (i / count) * 6.283 + hash2(i, 1, seed) * 0.3;
@@ -413,7 +415,8 @@ function stakes(world: HoleWorld, layout: Layout): Decor["stakes"] {
     });
   }
   for (const s of world.shapes) {
-    if (s.area.k !== "water") continue;
+    // Ice costs no stroke, so nothing marks it.
+    if (s.area.k !== "water" || world.frozen) continue;
     for (const p of resample(s.area.r[0], 17, true)) {
       if (!world.inside(p[0], p[1]) || world.lineDistance(p[0], p[1]) > 70) continue;
       const [dx, dy] = [p[0] - s.cx, p[1] - s.cy];
@@ -429,8 +432,11 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
   const wanted: Plant[] = [];
   const rocks: Decor["rocks"] = [];
   const blooms: Vec2[] = [];
-  const add = (kind: Plant["kind"], x: number, y: number, s: number, tone: number, turn = hash2(Math.round(x * 9), Math.round(y * 9), 5) * 6.28) =>
-    void wanted.push({ kind, x, y, s, tone, turn });
+  const add = (kind: Plant["kind"], x: number, y: number, s: number, tone: number, turn = hash2(Math.round(x * 9), Math.round(y * 9), 5) * 6.28) => {
+    // Only dry grass and reeds look out of the snow, and not many of them.
+    if (world.frozen && (kind === "flower" || kind === "fern" || kind === "shroom" || kind === "lily" || (kind === "tuft" && hash2(Math.round(x * 7), Math.round(y * 7), 6) > 0.3))) return;
+    wanted.push({ kind, x, y, s, tone, turn });
+  };
   const stone = (x: number, y: number, turn: number, s: number, kind: 0 | 1) => {
     if (rocks.length < 180 && layout.put(`stone${kind}`, [{ x, y, turn, s }])) rocks.push({ x, y, turn, s, kind });
   };
@@ -468,7 +474,7 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
         // One bed, one colour, with a few strangers among them.
         const tone = Math.floor(hash2(Math.floor(x / 15), Math.floor(y / 15), seed + 7) * 5);
         add("flower", x, y, 0.75 + hash2(i, j, 9) * 0.6, hash2(i, j, 10) < 0.8 ? tone : (tone + 1) % 5);
-        if (bloom > 0.62) blooms.push([x, y]);
+        if (bloom > 0.62 && !world.frozen) blooms.push([x, y]);
         continue;
       }
       const tall = noise2(x / 21, y / 21, seed + 8);
@@ -515,7 +521,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
       const wild = smoothstep(mown / 8);
       const group = noise2(x / 5.5, y / 5.5, seed + 64) * 0.6 + noise2(x / 17, y / 17, seed + 65) * 0.5;
       const chance = wild * smoothstep((group + 0.46) / 0.7) * (k === Surf.Forest ? 0.35 : 1) * (1 - 0.6 * smoothstep((off - 45) / 27));
-      if (h > 0.62 * chance || world.waterDistance(x, y) < 0.9) continue;
+      if (h > (world.frozen ? 0.16 : 0.62) * chance || world.waterDistance(x, y) < 0.9) continue;
       const s = layout.sow((size) => clumpAt(x, y, size), (0.6 + 0.45 * hash2(i, j, seed + 66)) * (0.75 + 0.35 * wild));
       if (s) out.push(x, y, s, hash2(i, j, seed + 67) * 6.283, hash2(i, j, seed + 68));
     }
@@ -525,6 +531,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
 /** Round pieces of open water where ducks can swim without touching anything. Neither lilies nor reeds grow there. */
 function ponds(world: HoleWorld, seed: number, layout: Layout): Pond[] {
   const list: Pond[] = [];
+  if (world.frozen) return list;
   const STEP = 7;
   const [x0, y0, x1, y1] = world.box;
   const found: { x: number; y: number; r: number; d: number }[] = [];
