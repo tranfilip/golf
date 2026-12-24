@@ -21,27 +21,30 @@ export type Club = {
   spin: number;
   /** Largest error of the direction that comes on its own, in degrees. A perfect stroke has none. */
   spread: number;
-  /** With the aiming line stopped at its very end the ball starts this many degrees off … */
+  /**
+   * With the aiming line stopped at its very end the ball starts this many degrees off to that side. Below zero it is the
+   * other one: a slice sets off a little to the left before it turns right. A putt cannot turn, it only goes astray.
+   */
   push: number;
-  /** … and keeps turning by this many radians a second. Long clubs bend the most. */
+  /** Sidespin of such a stroke: how fast the ball begins to turn, in radians a second. Long clubs bend the most. */
   curve: number;
 };
 
 export const CLUBS: readonly Club[] = [
-  { id: "driver", kind: "wood", short: "DR", carry: 192, run: 21, loft: 18, spin: 0, spread: 1.7, push: 17.7, curve: 0.203 },
-  { id: "wood3", kind: "wood", short: "3W", carry: 177, run: 19, loft: 20, spin: 0.06, spread: 1.56, push: 17.7, curve: 0.195 },
-  { id: "wood5", kind: "wood", short: "5W", carry: 165, run: 17, loft: 22, spin: 0.1, spread: 1.44, push: 17.7, curve: 0.187 },
-  { id: "hybrid", kind: "wood", short: "HY", carry: 154, run: 15, loft: 24, spin: 0.15, spread: 1.33, push: 17.7, curve: 0.182 },
-  { id: "iron4", kind: "iron", short: "4i", carry: 144, run: 14, loft: 26, spin: 0.2, spread: 1.19, push: 18.7, curve: 0.179 },
-  { id: "iron5", kind: "iron", short: "5i", carry: 135, run: 12, loft: 28, spin: 0.24, spread: 1.12, push: 18.7, curve: 0.177 },
-  { id: "iron6", kind: "iron", short: "6i", carry: 126, run: 11, loft: 30.5, spin: 0.29, spread: 1.05, push: 18.7, curve: 0.174 },
-  { id: "iron7", kind: "iron", short: "7i", carry: 116, run: 9, loft: 33.5, spin: 0.34, spread: 0.99, push: 18.7, curve: 0.172 },
-  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, spin: 0.4, spread: 0.92, push: 18.7, curve: 0.169 },
-  { id: "iron9", kind: "iron", short: "9i", carry: 96, run: 5, loft: 40.5, spin: 0.47, spread: 0.85, push: 18.7, curve: 0.166 },
-  { id: "pw", kind: "wedge", short: "PW", carry: 84, run: 3, loft: 45, spin: 0.64, spread: 0.78, push: 21.1, curve: 0.156 },
-  { id: "gw", kind: "wedge", short: "GW", carry: 71, run: 2, loft: 50, spin: 0.74, spread: 0.75, push: 21.8, curve: 0.146 },
-  { id: "sw", kind: "wedge", short: "SW", carry: 57, run: 1, loft: 55, spin: 0.84, spread: 0.71, push: 22.4, curve: 0.135 },
-  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, spin: 0.94, spread: 0.71, push: 22.4, curve: 0.125 },
+  { id: "driver", kind: "wood", short: "DR", carry: 192, run: 21, loft: 18, spin: 0, spread: 1.7, push: -6.5, curve: 0.128 },
+  { id: "wood3", kind: "wood", short: "3W", carry: 177, run: 19, loft: 20, spin: 0.06, spread: 1.56, push: -6.4, curve: 0.131 },
+  { id: "wood5", kind: "wood", short: "5W", carry: 165, run: 17, loft: 22, spin: 0.1, spread: 1.44, push: -6.3, curve: 0.129 },
+  { id: "hybrid", kind: "wood", short: "HY", carry: 154, run: 15, loft: 24, spin: 0.15, spread: 1.33, push: -6, curve: 0.124 },
+  { id: "iron4", kind: "iron", short: "4i", carry: 144, run: 14, loft: 26, spin: 0.2, spread: 1.19, push: -5.6, curve: 0.118 },
+  { id: "iron5", kind: "iron", short: "5i", carry: 135, run: 12, loft: 28, spin: 0.24, spread: 1.12, push: -5.4, curve: 0.114 },
+  { id: "iron6", kind: "iron", short: "6i", carry: 126, run: 11, loft: 30.5, spin: 0.29, spread: 1.05, push: -5.2, curve: 0.109 },
+  { id: "iron7", kind: "iron", short: "7i", carry: 116, run: 9, loft: 33.5, spin: 0.34, spread: 0.99, push: -5, curve: 0.104 },
+  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, spin: 0.4, spread: 0.92, push: -4.7, curve: 0.097 },
+  { id: "iron9", kind: "iron", short: "9i", carry: 96, run: 5, loft: 40.5, spin: 0.47, spread: 0.85, push: -4.4, curve: 0.089 },
+  { id: "pw", kind: "wedge", short: "PW", carry: 84, run: 3, loft: 45, spin: 0.64, spread: 0.78, push: -3.8, curve: 0.071 },
+  { id: "gw", kind: "wedge", short: "GW", carry: 71, run: 2, loft: 50, spin: 0.74, spread: 0.75, push: -3.6, curve: 0.078 },
+  { id: "sw", kind: "wedge", short: "SW", carry: 57, run: 1, loft: 55, spin: 0.84, spread: 0.71, push: -3.4, curve: 0.092 },
+  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, spin: 0.94, spread: 0.71, push: -3.2, curve: 0.11 },
   { id: "putter", kind: "putter", short: "PT", carry: 0, run: 0, loft: 0, spin: 0, spread: 0.2, push: 32.6, curve: 0 },
 ];
 

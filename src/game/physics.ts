@@ -7,6 +7,10 @@ import type { HoleWorld, Tree } from "./world.ts";
 
 const G = 9.81;
 const DRAG = 0.0046;
+/** What the first bounce adds to the side, as a share of the speed the ball comes down with, for each unit of sidespin. */
+const SIDE_KICK = 0.7;
+/** Share of the sidespin that a bounce leaves. */
+const SPIN_KEPT = 0.35;
 export const STEP = 1 / 120;
 /** Larger than the real 5.4 cm, so that putting on a phone stays fair. The ball grows by the same share. */
 export const CUP_RADIUS = 0.13;
@@ -28,7 +32,7 @@ export type Launch = {
   vz: number;
   /** Backspin, 0 to 1. */
   spin: number;
-  /** Sidespin: how fast the flight turns to the left, in radians a second. */
+  /** Sidespin: how fast the flight turns to the left when it leaves the club, in radians a second. */
   curve: number;
   rolling: boolean;
 };
@@ -135,6 +139,8 @@ export class BallSim {
   readonly events: BallEvent[] = [];
 
   private spin = 0;
+  /** Speed over the ground the ball left the club with. */
+  private readonly struck: number;
   private readonly wind: Vec2;
   /** The ground as the weather has left it. */
   private readonly ground: Grounds;
@@ -167,6 +173,7 @@ export class BallSim {
     this.spin = l.spin;
     this.curve = l.curve;
     this.rolling = l.rolling;
+    this.struck = long(l.vx, l.vy);
   }
 
   get speed(): number {
@@ -188,19 +195,16 @@ export class BallSim {
     const px = this.x;
     const py = this.y;
     const pz = this.z;
-    if (this.curve) {
-      const turn = this.curve * STEP;
-      const { vx } = this;
-      this.vx -= this.vy * turn;
-      this.vy += vx * turn;
-    }
     // The air holds the ball back and takes it along where it moves itself.
     const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) : 0;
     const ax = this.vx - this.wind[0] * share;
     const ay = this.vy - this.wind[1] * share;
     const k = DRAG * long(long(ax, ay), this.vz);
-    this.vx -= ax * k * STEP;
-    this.vy -= ay * k * STEP;
+    // Magnus force: sidespin pushes the ball across its way through the air for as long as it flies. The spin outlasts the
+    // speed, so the slower the ball gets, the more it turns, most of all on its way down.
+    const turn = this.curve ? (this.curve * this.struck) / Math.max(1, long(ax, ay)) : 0;
+    this.vx -= (ax * k + ay * turn) * STEP;
+    this.vy -= (ay * k - ax * turn) * STEP;
     this.vz -= (G + this.vz * k) * STEP;
     this.x += this.vx * STEP;
     this.y += this.vy * STEP;
@@ -236,6 +240,14 @@ export class BallSim {
     this.vy = (this.vy - into * ny) * grip + ny * up;
     this.vz = (this.vz - into * nz) * grip + nz * up;
     this.bite(surface);
+    if (this.curve) {
+      // What is left of the sidespin throws the ball on to the side it has been turning to.
+      const v = long(ax, ay) || 1;
+      const kick = this.curve * SIDE_KICK * Math.min(-into, 14) * p.grip;
+      this.vx -= (ay / v) * kick;
+      this.vy += (ax / v) * kick;
+      this.curve *= SPIN_KEPT;
+    }
     if (surface === Surf.Path) {
       // Gravel and roots throw the ball anywhere. The place decides, so the same shot always ends the same way.
       const at = [Math.round(this.x * 40), Math.round(this.y * 40)] as const;
@@ -246,7 +258,6 @@ export class BallSim {
       this.vy = vx * Math.sin(a) + vy * Math.cos(a);
       this.vz *= 0.7 + 0.9 * hash2(at[0], at[1], 72);
     }
-    this.curve = 0;
     this.bounces++;
     if (up < 0.9 || this.bounces > 8) this.rolling = true;
   }

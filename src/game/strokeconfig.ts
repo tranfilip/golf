@@ -52,6 +52,8 @@ export const PERFECT_WIDTH = 0.03;
 export const SPREAD_FULL_AT = 0.15;
 /** Width of each of the two red bands at the ends, as a share of the whole direction bar. */
 export const WIDE_WIDTH = 0.17;
+/** In the red bands the sidespin grows faster than before them. At the very end of the bar there is this much more of it. */
+export const WIDE_EXTRA = 0.3;
 
 /** The stopped needle stays on the screen for this long, so that everybody sees where it ended. */
 export const LOCK_HOLD = 1.15;

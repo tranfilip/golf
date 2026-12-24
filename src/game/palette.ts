@@ -58,6 +58,8 @@ export const C = {
   stone: ["#93a8a5", "#b2c5be", "#d3e0d6"],
   petals: ["#ffffff", "#ffd23e", "#ff7f9f", "#a678e2", "#ff5a43"],
   white: "#ffffff",
+  /** Ribbon behind a ball that flies straight. */
+  trail: "#fffbe8",
   ink: "#0b3b47",
   red: "#ea4f35",
   yellow: "#ffc425",

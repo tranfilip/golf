@@ -22,6 +22,7 @@ import { Flag, Props } from "./Props";
 import { slowDown } from "./skylight";
 import { Sky } from "./Sky";
 import { Slopes } from "./Slopes";
+import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
 
 /** Pixels of the picture for one pixel of the page, at most. Remembered for the whole visit: a slow phone stays slow. */
@@ -222,6 +223,7 @@ function Hole(place: Place) {
       <Guide terrain={terrain} />
       <Slopes world={world} terrain={terrain} />
       <Ball world={world} />
+      <Tracer world={world} />
       <Effects />
       <Director world={world} terrain={terrain} />
       <WarmUp world={world} onShown={shown} />

@@ -21,6 +21,8 @@ export type Settings = {
   sound: boolean;
   /** A ball that stops right next to the hole is tapped in without asking. */
   gimme: boolean;
+  /** Ribbon along the way of a flying ball. */
+  tracer: boolean;
   /** Weather and light as they are at the course right now. Without it the two below hold. */
   realWeather: boolean;
   daytime: Daytime;
@@ -55,6 +57,7 @@ export function loadSettings(): Settings {
     units: saved.units === "yd" ? "yd" : "m",
     sound: saved.sound !== false,
     gimme: saved.gimme !== false,
+    tracer: saved.tracer !== false,
     realWeather: saved.realWeather !== false,
     daytime: DAYTIMES.find((t) => t === saved.daytime) ?? "day",
     weather: WEATHER_CHOICE.find((w) => w === saved.weather) ?? "clear",

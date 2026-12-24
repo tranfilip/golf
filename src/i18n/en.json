@@ -140,6 +140,7 @@
   "settings.off": "Off",
   "settings.gimme": "Tap in short putts automatically",
   "settings.gimmeNote": "The golfer taps in any ball within 2 m of the hole and adds a stroke.",
+  "settings.tracer": "Show ball flight trail",
   "settings.realWeather": "Real weather",
   "settings.realWeatherNote": "Weather and light as they are at the course right now. The sun shines when you are offline.",
   "settings.weatherOn": "On",
