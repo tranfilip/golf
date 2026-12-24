@@ -17,10 +17,10 @@ import { playTrip, stance, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
-import { distanceFor, findRoom, slide, type Room } from "./frame";
+import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
-import { aimPose, BESIDE, between, copyPose, cupPose, flightPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, tripPose, turned, turnTowards, type Pose } from "./pose";
+import { aimPose, BESIDE, between, copyPose, cupPose, facePose, flightPose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
 import { TRACE_SECONDS } from "./Tracer";
 
@@ -32,6 +32,9 @@ const SLOW = 0.42;
 const CLOSE_UP = 0.95;
 /** Seconds the camera takes to get to a ball that has come down. */
 const MOVE_IN = 2.6;
+
+/** Metres before the ball where the camera begins to move in on the golfer and where it is as close to him as for aiming. */
+const MOVE_UP = [16, 6] as const;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
@@ -240,11 +243,14 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
           r.close = true;
         }
         const down = done || sim?.captured ? 1 : 0;
-        cupPose(want, world, r.cupYaw, aspect, down);
+        cupPose(want, world, golfer, r.cupYaw, aspect, down);
         stiff = down ? 8 : 6;
+      } else if (putting && act === "flight" && r.stayed && long(px - r.from[0], py - r.from[1]) < TOGETHER) {
+        // Golfer and hole are both in the picture already, there is nothing to go after.
+        copyPose(want, r.stay);
       } else if (putting && act === "pause" && game.outcome === "rest") {
         // Back to the golfer before he sets off, otherwise the camera would start right above his head.
-        onFoot(want, cam.at?.yaw ?? live.heading);
+        onFoot(want, cam.at?.yaw ?? live.heading, long(ball.x - gx, ball.y - gy));
       } else if (putting) {
         // Stay put and pan gently, so that the line of the putt remains readable.
         aimPose(want, ball, live.heading, Math.max(2.5, toPin), size, 0, true).yaw = cam.at?.yaw ?? live.heading;
@@ -269,12 +275,13 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const feat = golfer.act === "triumph";
       if (r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) {
         r.looked = now;
-        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : feat ? 150 : 70, over ? 0.42 : 0.36);
+        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : feat ? 150 : 70, shareFor(SHARE.hole, aspect));
       }
       const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
       // The panel needs a moment before its size is known.
       cut = !over && (r.act !== act || inPhase < 0.15);
-      setPose(want, gx, gy, gz + 0.85, yaw, over ? 0.26 : 0.36, distanceFor(r.room!, size, camera.fov));
+      // Where a panel leaves only a little room he is smaller, but never a dwarf.
+      facePose(want, gx, gy, gz, yaw, over ? 0.26 : 0.36, Math.max(0.12, r.room!.tall / size.height), aspect);
       if (now - r.party > (feat ? 0.4 : over ? 0.9 : 1.5) && golfer.mood > 0 && (over || inPhase < (feat ? 9 : 5))) {
         r.party = now;
         burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, feat ? 16 : over ? 12 : 9);
@@ -326,21 +333,24 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     }
 
     /**
-     * On the way to the ball the picture is the one for aiming, only around the golfer instead of the ball. So neither the
-     * angle nor the distance changes until he stands there.
+     * On a long way to the ball he is followed like the cart is, over the last metres the camera moves in. From then on, and
+     * on short ways from the start, the picture is the one for aiming, only around the golfer instead of the ball. So neither
+     * the angle nor the distance changes any more until he stands there. `left` are the metres he still has to go.
      */
-    function onFoot(out: Pose, yaw: number): Pose {
-      const end = trip?.end.golfer;
-      const left = end ? long(end.x - gx, end.y - gy) : Infinity;
+    function onFoot(out: Pose, yaw: number, left: number): Pose {
       r.feet.x = gx;
       r.feet.y = gy;
       r.feet.z = gz;
-      return between(out, aimPose(r.foothold, r.feet, yaw, reach, size, 0, putting), aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
+      const near = aimPose(r.foothold, r.feet, yaw, reach, size, 0, putting);
+      const far = followPose(out, gx, gy, gz, yaw, aspect);
+      between(near, near, far, smoothstep((left - MOVE_UP[1]) / (MOVE_UP[0] - MOVE_UP[1])));
+      return between(out, near, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
     }
 
     function onTheWay(out: Pose, kind: Shot): Pose {
       const face = golfer.act === "cheer" || golfer.act === "sad" || golfer.act === "watch";
-      return kind === "ball" && !face && golfer.act !== "ride" ? onFoot(out, live.heading) : tripPose(out, golfer, cart, gz, aspect, (trip as Trip).cart ? cart.yaw + BESIDE : live.heading);
+      const end = (trip as Trip).end.golfer;
+      return kind === "ball" && !face && golfer.act !== "ride" ? onFoot(out, live.heading, long(end.x - gx, end.y - gy)) : tripPose(out, golfer, cart, gz, aspect, (trip as Trip).cart ? cart.yaw + BESIDE : live.heading);
     }
   }, -1);
 

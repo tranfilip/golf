@@ -132,6 +132,14 @@ Délky platí pro rovnou fairway bez větru. Wedge mají zpětnou rotaci a na gr
 
 Každá věc na jamce má svůj půdorys a výšku: stromy v `src/game/woods.ts`, ostatní v `src/game/footprints.ts`. Podle nich se dekorace rozmisťují (`planting.ts`, `decor.ts`), takže nic nestojí na cestě, odpališti, greenu, fairwayi, v bunkru ani v jiné věci. Stejné půdorysy používá hledání cest v `ways.ts`: vozítko jede po cestách a po trávě a překážky, vodu, bunkry, greeny i odpaliště objíždí, golfista je obchází. Když míček zastaví tam, kde by se golfista k němu nevešel, třeba mezi kmeny nebo na lávce, položí ho hra zdarma na nejbližší volné místo, nikdy blíž k jamce.
 
+Vzdálenost kamery se nezadává v metrech, ale jako podíl výšky obrazovky, který má postavička nebo vozítko zabírat (`SHARE` v `src/scene/pose.ts`). Metry se z něj dopočítají podle zorného úhlu a poměru stran:
+
+| Záběr | Mobil na výšku | Na šířku a desktop |
+| --- | --- | --- |
+| Míření a odpal, postavička | 13,5–14,5 % | 19–20 % |
+| Chůze k vozítku a jízda, vozítko | 13,5 % | 13,5 % |
+| U jamky a oslava, postavička | 20 % | 20 % |
+
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 
 Na všech 285 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
