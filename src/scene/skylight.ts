@@ -7,7 +7,6 @@ import { DAYTIMES, DAYLIGHT, timeOf, type Daytime, type Light } from "@/game/day
 import { clamp, smoothstep } from "@/game/geom";
 import { C } from "@/game/palette";
 import type { Weather } from "@/game/weather";
-import { FEWER } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
 import { grain } from "./grain";
 import { fadeShadows, SUN } from "./shadow";
@@ -90,6 +89,9 @@ export const shared = {
   uBeam: { value: new THREE.Vector4() },
   /** Soft light around whoever is playing: place and strength. */
   uPool: { value: new THREE.Vector3() },
+  /** Share of all patterns and of what water mirrors, see quality.ts. */
+  uPattern: { value: 1 },
+  uGloss: { value: 1 },
 };
 
 const LAMPLIGHT = /* glsl */ `
@@ -159,7 +161,7 @@ export function groundWeather(s: Shader): void {
     "#include <common>",
     `#include <common>
     ${LAMPLIGHT}
-    uniform float uWet, uSnow, uTime;
+    uniform float uWet, uSnow, uTime, uPattern, uGloss;
     uniform vec3 uMirror, uMirrorTop;
     uniform sampler2D uGrain;
     /** Share of a puddle at this pixel and what lies under its water. */
@@ -205,7 +207,7 @@ export function groundWeather(s: Shader): void {
     vec3 mirrored(vec3 way) {
       float up = max(way.y, 0.0);
       vec3 c = mix(uMirror, uMirrorTop, smoothstep(0.1, 0.8, up));
-      float cloud = cloudy(way.xz / (up + 0.3) + uTime * 0.027, 9.0, 0.1);
+      float cloud = uGloss > 0.75 ? cloudy(way.xz / (up + 0.3) + uTime * 0.027, 9.0, 0.1) : 0.0;
       float light = dot(c, vec3(0.3, 0.5, 0.2));
       return mix(c, light * vec3(0.46, 1.06, 1.36), 0.5) * (0.98 + cloud * 1.5);
     }
@@ -225,7 +227,7 @@ export function groundWeather(s: Shader): void {
         vec3 up = eye * mat3(viewMatrix);
         float close = 1.0 - smoothstep(0.03, 0.2, pixel);
         vec3 drop = vec3(0.0);
-        if (close > 0.0) drop = (rings(p * 1.7, 1.1) + rings(p * 1.15 + 7.3, 0.8)) * close;
+        if (close > 0.0 && uGloss > 0.25) drop = (rings(p * 1.7, 1.1) + rings(p * 1.15 + 7.3, 0.8)) * close;
         // The breeze hardly moves it.
         float lap = cloudy(p + uTime * 0.06, 3.0, pixel) * 0.12;
         vec3 face = normalize(vec3(drop.x * 0.42 + lap, 1.0, lap - drop.y * 0.42));
@@ -368,16 +370,3 @@ const GREY = new THREE.Color();
 const WHITE = new THREE.Color(1, 1, 1);
 /** Fog at night. */
 const MOONLIT = new THREE.Color("#8093b8");
-
-// ---- how much a device can bear ----------------------------------------------------
-
-let slow = false;
-/** Called once the picture has turned out to be too slow. */
-export const slowDown = () => void (slow = true);
-/** Share of drops and flakes this device gets. */
-export function plenty(): number {
-  if (typeof window === "undefined") return 1;
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  const weak = (navigator.hardwareConcurrency ?? 8) <= 4;
-  return (touch ? FEWER.touch : 1) * (weak ? FEWER.weak : 1) * (slow ? FEWER.slow : 1);
-}

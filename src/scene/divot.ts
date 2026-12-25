@@ -13,7 +13,7 @@ import { blob, build, leaf, lumpy, outline, plate, type Part, type XYZ } from ".
 
 // ---- how much of everything -------------------------------------------------------
 
-/** Pieces a fast computer throws up with one full stroke. Slower devices get their share of them, see `plenty`. */
+/** Pieces a fast computer throws up with one full stroke. Lower levels of detail have a share of them, see quality.ts. */
 const FULL = { sand: 150, dust: 16, soil: 28, blades: 24, drops: 16 } as const;
 /** With less than this a stroke would look like a mistake, so no device gets fewer. */
 const LEAST = { sand: 56, dust: 8, soil: 11, blades: 11, drops: 7 } as const;

@@ -30,12 +30,19 @@ export function inArea(x: number, y: number, rings: readonly FlatRing[]): boolea
   return true;
 }
 
-export function distToSegment(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+/** Square of the distance to a segment. Whoever looks for the nearest of many takes the root only once, at the end. */
+export function squareToSegment(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax;
   const dy = by - ay;
   const len2 = dx * dx + dy * dy;
   const t = len2 > 0 ? clamp(((x - ax) * dx + (y - ay) * dy) / len2, 0, 1) : 0;
-  return long(x - ax - t * dx, y - ay - t * dy);
+  const u = x - ax - t * dx;
+  const v = y - ay - t * dy;
+  return u * u + v * v;
+}
+
+export function distToSegment(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+  return Math.sqrt(squareToSegment(x, y, ax, ay, bx, by));
 }
 
 /** Distance to a flat polyline, closed when `closed` is set. */
@@ -44,17 +51,17 @@ export function distToPath(x: number, y: number, r: FlatRing, closed: boolean): 
   const n = r.length;
   for (let i = closed ? 0 : 2; i < n; i += 2) {
     const j = i === 0 ? n - 2 : i - 2;
-    const d = distToSegment(x, y, r[j], r[j + 1], r[i], r[i + 1]);
+    const d = squareToSegment(x, y, r[j], r[j + 1], r[i], r[i + 1]);
     if (d < best) best = d;
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 export function distToLine(p: Vec2, line: readonly Vec2[]): number {
   let best = Infinity;
   for (let i = 1; i < line.length; i++)
-    best = Math.min(best, distToSegment(p[0], p[1], line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]));
-  return best;
+    best = Math.min(best, squareToSegment(p[0], p[1], line[i - 1][0], line[i - 1][1], line[i][0], line[i][1]));
+  return Math.sqrt(best);
 }
 
 export function lineLength(line: readonly Vec2[]): number {

@@ -543,6 +543,10 @@ a { color: inherit; }
 .choice-row button[aria-pressed="true"] { --edge: #0a1d19; background: var(--ink); color: var(--white); }
 .choice-row.many { flex-wrap: wrap; }
 .choice-row.many button { flex: 1 0 30%; }
+@media (max-width: 520px) {
+  .choice-row.pairs { flex-wrap: wrap; }
+  .choice-row.pairs button { flex-basis: calc(50% - 4px); }
+}
 .choice .note { margin-top: 5px; }
 @media (hover: hover) {
   .choice-row button:hover { background: #dcebe0; }

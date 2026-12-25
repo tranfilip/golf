@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
-import { clearRound, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
+import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
@@ -98,6 +98,8 @@ type Game = {
   curtain: boolean;
   /** Whether there has been a picture of this hole yet. Until then the clock stands still. */
   drawn: boolean;
+  /** One of the first rounds of this player, in which the hints next to the controls are shown. */
+  learning: boolean;
 
   open(courseId: string): Promise<void>;
   close(): void;
@@ -327,7 +329,7 @@ export const useGame = create<Game>((set, get) => {
     holdClock(true, "hole");
     const ticket = request;
     setTimeout(() => ticket === request && get().place === place && get().show(), DRAWN_BY);
-    set({ place, world, terrain, drawn: false, round, outcome: null, shot: null, auto: false });
+    set({ place, world, terrain, drawn: false, round, learning: isLearning(round), outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
     const { club } = get();
@@ -397,6 +399,7 @@ export const useGame = create<Game>((set, get) => {
     auto: false,
     curtain: false,
     drawn: false,
+    learning: false,
 
     async open(courseId) {
       const ticket = ++request;
@@ -599,6 +602,7 @@ export const useGame = create<Game>((set, get) => {
       const strokes = round.strokes + r.strokes;
       live.sim = null;
       set({ shot: { length: dist(from, [sim.x, sim.y]), left: r.outcome === "holed" ? 0 : dist(r.ball, world.hole.pin) } });
+      if (!kept && !isStarted(round)) countRound();
       if (r.outcome === "holed") {
         const scores = [...round.scores, strokes];
         const next: Round = { ...round, scores, strokes: 0, ball: null };

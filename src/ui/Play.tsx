@@ -450,6 +450,8 @@ function Controls() {
   /** Courses with a trick of their own explain it before the first stroke. */
   const theme = useGame((s) => (s.course?.series ? (s.course.theme as MadeTheme) : undefined));
   const guided = useTutorial((s) => s.step !== null);
+  /** How the controls work is explained in the first rounds only. */
+  const learning = useGame((s) => s.learning);
   const { startStroke, cancelStroke } = useGame.getState();
   /** Stops the needle like the area around it, and as directly. */
   const button = useRef<HTMLButtonElement>(null);
@@ -473,10 +475,12 @@ function Controls() {
   const held = locked || phase === "swing";
   const choosing = phase === "line" || locked;
   const hint: Key | null = guided || round.scores.length > 0 ? null
+    : aiming && !putt && !round.strokes && theme ? `hint.${theme}`
+    : !learning ? null
     : aiming && putt ? "hud.hintPutt"
     : round.strokes > 1 ? null
     : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")
-    : aiming ? (round.strokes ? "hud.hintWind" : theme ? `hint.${theme}` : "hud.hintAim") : null;
+    : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
   return (
     <div className={`controls ${aiming || running || locked ? "" : "idle"}`}>
       {hint && <p className="hint">{t(hint)}</p>}

@@ -4,7 +4,7 @@
  */
 import type { Decor } from "../src/game/decor.ts";
 import { bridgeSolid, buildingSolid, clumpAt, furniture, houseSolid, pierSolid, plantAt, thingAt, viaductSolid } from "../src/game/footprints.ts";
-import { boxesTouch, dist, distToPath, inArea, ringBox, type Box, type Vec2 } from "../src/game/geom.ts";
+import { boxesTouch, dist, distToSegment, inArea, ringBox, type Box, type Vec2 } from "../src/game/geom.ts";
 import { landmarkSolids } from "../src/game/landmarks.ts";
 import { gapBetween, passes, Solids, type Solid } from "../src/game/solids.ts";
 import { treeSolids } from "../src/game/woods.ts";
@@ -81,10 +81,46 @@ function cover({ x, y, core, r }: Solid): Vec2[] {
   return out;
 }
 
+const SQUARE = 24;
+/** The stretches of all paths, sorted into squares of the map. A path is long, but what stands next to it only needs the few metres there. */
+function stretches(world: HoleWorld): (box: Box) => Map<number, number[]> {
+  const squares = new Map<string, [path: number, at: number][]>();
+  world.paths.forEach(({ line: { p, w } }, path) => {
+    for (let i = 2; i < p.length; i += 2) {
+      const [x0, x1] = [Math.min(p[i - 2], p[i]) - w / 2, Math.max(p[i - 2], p[i]) + w / 2].map((v) => Math.floor(v / SQUARE));
+      const [y0, y1] = [Math.min(p[i - 1], p[i + 1]) - w / 2, Math.max(p[i - 1], p[i + 1]) + w / 2].map((v) => Math.floor(v / SQUARE));
+      for (let x = x0; x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          const key = `${x} ${y}`;
+          if (!squares.has(key)) squares.set(key, []);
+          squares.get(key)!.push([path, i]);
+        }
+    }
+  });
+  return (box) => {
+    const found = new Map<number, number[]>();
+    const [x0, y0, x1, y1] = box.map((v) => Math.floor(v / SQUARE));
+    for (let x = x0; x <= x1; x++)
+      for (let y = y0; y <= y1; y++)
+        for (const [path, at] of squares.get(`${x} ${y}`) ?? []) {
+          const list = found.get(path);
+          if (!list) found.set(path, [at]);
+          else if (!list.includes(at)) list.push(at);
+        }
+    return found;
+  };
+}
+
 /** Things that reach into a path, a tee, a fairway, a green or a bunker. Only the markers belong on their tee. */
 export function trespassers(world: HoleWorld, items: Item[]): string[] {
   const found: string[] = [];
   const areas = world.shapes.filter((s) => (PLAYED as readonly string[]).includes(s.area.k));
+  const tees = areas.filter((s) => s.area.k === "tee");
+  const pathsIn = stretches(world);
+  const onPath = (x: number, y: number, path: number, parts: number[], more = 0) => {
+    const { p, w } = world.paths[path].line;
+    return parts.some((i) => distToSegment(x, y, p[i - 2], p[i - 1], p[i], p[i + 1]) < w / 2 + more);
+  };
   for (const item of items) {
     const { solid, name } = item;
     // Bridges carry a path, railways and houses are where the map has them.
@@ -92,13 +128,13 @@ export function trespassers(world: HoleWorld, items: Item[]): string[] {
     // The cart drives through under the arch of a gate.
     if (solid.from > 3) continue;
     const box = [solid.x - solid.reach, solid.y - solid.reach, solid.x + solid.reach, solid.y + solid.reach] as Box;
-    const onTee = areas.some((s) => s.area.k === "tee" && inArea(solid.x, solid.y, s.area.r));
+    const onTee = name === "marker" && tees.some((s) => inArea(solid.x, solid.y, s.area.r));
     const near = areas.filter((s) => boxesTouch(s.box, box) && !(name === "marker" && (onTee || s.area.k === "tee")));
-    const paths = world.paths.filter(({ line, box: b }) => boxesTouch(b, [box[0] - 5, box[1] - 5, box[2] + 5, box[3] + 5]) && distToPath(solid.x, solid.y, line.p, false) < solid.reach + line.w / 2);
+    const paths = [...pathsIn(box)].filter(([path, parts]) => onPath(solid.x, solid.y, path, parts, solid.reach));
     if (!near.length && !paths.length) continue;
     const points = cover(solid);
     for (const s of near) if (points.some(([x, y]) => inArea(x, y, s.area.r))) found.push(`${at(item)} on a ${s.area.k}`);
-    for (const { line } of paths) if (points.some(([x, y]) => distToPath(x, y, line.p, false) < line.w / 2)) found.push(`${at(item)} on a path`);
+    for (const [path, parts] of paths) if (points.some(([x, y]) => onPath(x, y, path, parts))) found.push(`${at(item)} on a path`);
   }
   return found;
 }

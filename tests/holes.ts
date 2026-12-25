@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import index from "../src/game/course/index.json" with { type: "json" };
 import { planDecor, type Decor } from "../src/game/decor.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
@@ -11,6 +11,7 @@ import { aimPose, BESIDE, between, followPose, Glide, newPose, tripPose } from "
 import { Sight } from "../src/scene/sight.ts";
 import { loadCourse, playHole } from "./helpers.ts";
 import { collisions, everything, trespassers } from "./overlap.ts";
+import { sampleOf } from "./sample.ts";
 
 const WET = new Set<number>([Surf.Water]);
 const golferAt = (): GolferState => ({ x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 });
@@ -121,7 +122,9 @@ function play(world: HoleWorld): void {
   const rounds = (from: number, to: number) =>
     Array.from({ length: to - from }, (_, k) => playHole(world, (from + k + 1) * 31 + hole.n));
   const mean = () => runs.reduce((s, r) => s + r.strokes, 0) / runs.length;
-  const runs = rounds(0, 12);
+  // A hole on which six rounds end far below the limit needs no more of them.
+  const runs = rounds(0, 6);
+  if (mean() >= hole.par + 0.8) runs.push(...rounds(6, 12));
   // One round lost in a forest spoils a small sample, so a high average is checked on a larger one.
   if (mean() >= hole.par + 2) runs.push(...rounds(12, 72));
   if (mean() >= hole.par + 2.1) runs.push(...rounds(72, 300));
@@ -172,33 +175,39 @@ function walkAround(world: HoleWorld): void {
 }
 
 /** The things that stand around. */
-function lookAround(world: HoleWorld, decor: Decor, again: Decor): void {
+function lookAround(world: HoleWorld, decor: Decor): void {
   // Most of them lie under the snow in winter.
   expect(decor.plants.length).toBeGreaterThan(world.frozen ? 150 : 1500);
   for (const s of [decor.sign, ...decor.benches, ...decor.bins, ...decor.rakes])
     if (s) expect([Surf.Green, Surf.Water, Surf.Tee, Surf.Bunker] as number[]).not.toContain(world.surfaceAt(s.x, s.y));
-  expect(again.plants).toEqual(decor.plants);
 }
 
-/** Every hole of every course. The files holes-1 to holes-4 take a quarter each and run side by side. */
-export function testHoles(part: number, parts = 4): void {
-  describe.each(index.filter((_, i) => i % parts === part - 1))("$name", ({ id }) => {
+/** Files that the courses are dealt out to. They run side by side, as many at once as the computer has processors for. */
+const FILES = 6;
+
+/** The holes of every course that `sampleOf` picks, or all of them. The files holes-1 to holes-6 take a sixth of the courses each. */
+export function testHoles(file: number): void {
+  describe.each(index.filter((_, i) => i % FILES === file - 1))("$name", ({ id }) => {
     const course = loadCourse(id);
-    describe.each(course.holes.map((h) => [h.n, h] as const))("hole %i", (_, hole) => {
-      let ready: { world: HoleWorld; decor: Decor; again: Decor } | null = null;
+    describe.each(sampleOf(course).map((h, i) => [h.n, h, i] as const))("hole %i", (_, hole, i) => {
+      let ready: { world: HoleWorld; decor: Decor } | null = null;
       const place = () => {
         if (ready) return ready;
         const world = new HoleWorld(course, hole);
-        const [decor, again] = [planDecor(world), planDecor(world)];
+        const decor = planDecor(world);
+        // Every player has to find the same things on a hole. One hole tells that for the whole course.
+        if (!i) expect(planDecor(world).plants).toEqual(decor.plants);
         world.furnish(decor);
-        return (ready = { world, decor, again });
+        return (ready = { world, decor });
       };
+      // All worlds of a file would be too much to keep in memory.
+      afterAll(() => void (ready = null));
       it("has nothing standing in anything else, nor on ground that is played or driven on", () => {
-        const { world, decor, again } = place();
+        const { world, decor } = place();
         const items = everything(world, decor);
         expect(collisions(items)).toEqual([]);
         expect(trespassers(world, items)).toEqual([]);
-        lookAround(world, decor, again);
+        lookAround(world, decor);
       }, 30_000);
       it("can be played", () => play(place().world), 30_000);
       it("can be walked and driven around without touching anything", () => {

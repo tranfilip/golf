@@ -8,18 +8,17 @@ import { live } from "@/game/live";
 import type { Terrain } from "@/game/terrain";
 import { TREE_SIZE, type LookName } from "@/game/woods";
 import type { HoleWorld } from "@/game/world";
+import { DETAIL, detail, type Detail } from "./quality";
 import { LEVELS, modelOf, type Level } from "./treemodels";
 import { treeMaterial } from "./wind";
 import { drawAlways } from "./shapes";
 
 const NAMES = Object.keys(TREE_SIZE) as LookName[];
 
-/** Trees closer to the hole than this throw a shadow. */
-const CASTING = 62;
+/** Trees closer to the hole than this throw a shadow. On lower levels of detail it is less, see quality.ts. */
+const CASTING = DETAIL.high.shadow.trees;
 const MAX_CASTING = 420;
 const MAX_TREES = 1500;
-/** How far from the camera each level of detail reaches, in metres. The last one goes on to the horizon. */
-const REACH = [46, 120, 240] as const;
 /** What is left of a tree that stands in the way. Right in front of the lens there is nothing left of it. */
 const GLASS = 0.17;
 /** Trees of one model that can be glass at the same time. */
@@ -49,6 +48,11 @@ class Woods {
   private readonly kind: Uint8Array;
   private readonly bush: Uint8Array;
   private readonly inPlay: Uint8Array;
+  /** Share of the woods from which on a tree is there, 0 for all that somebody could play from or hit. */
+  private readonly from: Float32Array;
+  /** How far each caster of `casters` stands from the line of the hole, the closest first. */
+  private readonly thrown: Float32Array[] = [];
+  private detail = DETAIL.high;
   private readonly show: Float32Array;
   private readonly level: Uint8Array;
   /** Position in its mesh, −1 for trees out of the picture. */
@@ -74,6 +78,7 @@ class Woods {
     this.kind = new Uint8Array(n);
     this.bush = new Uint8Array(n);
     this.inPlay = new Uint8Array(n);
+    this.from = new Float32Array(n);
     this.level = new Uint8Array(n).fill(9);
     this.slot = new Int32Array(n).fill(-1);
     this.seen = new Int32Array(n);
@@ -92,6 +97,7 @@ class Woods {
       this.bush[i] = tree.kind === 3 ? 1 : 0;
       // Woods beyond the course are never in the way of anything.
       this.inPlay[i] = i < casting || world.inside(tree.x, tree.y) ? 1 : 0;
+      if (!this.inPlay[i]) this.from[i] = hash2(Math.round(tree.x * 2), Math.round(tree.y * 2), 9);
       count[this.kind[i]]++;
       if (i < casting) throwing[this.kind[i]]++;
     });
@@ -133,9 +139,15 @@ class Woods {
       if (!throwing[kind]) continue;
       const caster = add(kind, 1, throwing[kind], unseen);
       caster.castShadow = true;
+      const thrown = new Float32Array(throwing[kind]);
       let at = 0;
-      for (let i = 0; i < casting; i++) if (this.kind[i] === kind) this.write(caster, at++, i, 1);
+      for (let i = 0; i < casting; i++) {
+        if (this.kind[i] !== kind) continue;
+        thrown[at] = ranked[i].d;
+        this.write(caster, at++, i, 1);
+      }
       this.casters.push(caster);
+      this.thrown.push(thrown);
     }
   }
 
@@ -189,9 +201,15 @@ class Woods {
     // Taken from the lens itself, the picture may be slid aside to make room for a panel.
     EDGES.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const zoom = Math.tan((camera.fov * Math.PI) / 360) / 0.466;
+    const { reach, woods } = this.detail;
     this.fill.fill(0);
     this.seenCount = 0;
     for (let i = 0; i < this.n; i++) {
+      if (this.from[i] > woods) {
+        this.slot[i] = -1;
+        this.level[i] = 9;
+        continue;
+      }
       const s = this.size[i];
       const r = (this.bush[i] ? 2 : WIDE + 1) * s + STEP;
       const px = this.place[i * 3];
@@ -213,10 +231,10 @@ class Woods {
         continue;
       }
       const d = Math.sqrt(x * x + y * y + z * z) * zoom;
-      let level = d < REACH[0] ? 0 : d < REACH[1] ? 1 : d < REACH[2] ? 2 : 3;
+      let level = d < reach[0] ? 0 : d < reach[1] ? 1 : d < reach[2] ? 2 : 3;
       // A tree near the border keeps the model it has.
       const was = this.level[i];
-      if (was !== 9 && Math.abs(was - level) === 1 && Math.abs(d - REACH[Math.min(was, level)]) < REACH[Math.min(was, level)] * 0.07) level = was;
+      if (was !== 9 && Math.abs(was - level) === 1 && Math.abs(d - reach[Math.min(was, level)]) < reach[Math.min(was, level)] * 0.07) level = was;
       const fresh = this.slot[i] < 0;
       this.level[i] = level;
       if (this.inPlay[i] && fresh) this.show[i] = this.goalOf(i);
@@ -246,8 +264,18 @@ class Woods {
     });
   }
 
-  update(camera: THREE.PerspectiveCamera, dt: number, shadows: boolean): void {
-    for (const mesh of this.casters) mesh.visible = shadows;
+  update(camera: THREE.PerspectiveCamera, dt: number, shadows: boolean, now: Detail): void {
+    if (now !== this.detail) {
+      this.detail = now;
+      this.level.fill(9);
+      this.eye.x = Infinity;
+    }
+    this.casters.forEach((mesh, k) => {
+      mesh.visible = shadows;
+      if (!shadows) return;
+      const first = this.thrown[k].findIndex((d) => d >= now.shadow.trees);
+      mesh.count = first < 0 ? this.thrown[k].length : first;
+    });
     camera.updateMatrixWorld();
     camera.getWorldDirection(DIRECTION);
     if (this.eye.distanceToSquared(camera.position) > STEP * STEP || DIRECTION.dot(this.look) < Math.cos(SWING) || Math.abs(this.lens - lensOf(camera)) > 0.02)
@@ -336,7 +364,7 @@ export function Trees({ world, terrain }: { world: HoleWorld; terrain: Terrain }
   useEffect(() => () => woods.dispose(), [woods]);
 
   // After the camera has been moved, see `Director`.
-  useFrame(({ camera }, dt) => woods.update(camera as THREE.PerspectiveCamera, dt, gl.shadowMap.needsUpdate));
+  useFrame(({ camera }, dt) => woods.update(camera as THREE.PerspectiveCamera, dt, gl.shadowMap.needsUpdate, detail()));
 
   return (
     <group>

@@ -12,8 +12,9 @@ import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
 import { blade, crumb, dent, DROPS, flyTo, GRAVEL, KEPT, landing, ROOM, sandOf, scar, SCRAPS, SNOW, SOIL, sprayOf, turfOf, turfRoots, turfTop, WET_SAND, type Blow, type Flight } from "./divot";
 import { burst } from "./Effects";
+import { detail } from "./quality";
 import { brightMaterial, drawAlways, type XYZ } from "./shapes";
-import { plenty, shared, sky } from "./skylight";
+import { shared, sky } from "./skylight";
 
 /** A blow, where it hits, which way it goes and the moment of the contact. That one lies between two pictures. */
 type Hit = Omit<Blow, "wet"> & { x: number; y: number; yaw: number; at: number };
@@ -285,7 +286,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     /** Lets everything go at once. */
     function throwUp(h: Hit): void {
       const wet = shared.uWet.value;
-      const bear = plenty();
+      const bear = detail().bits;
       const { x, y, yaw, power, lie, at: born } = h;
       const spray = sprayOf({ ...h, wet }, bear);
       const ground = floor(x, y);

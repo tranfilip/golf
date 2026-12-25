@@ -43,6 +43,9 @@ export const CENTRED: ReadonlySet<Finish> = new Set(["end", "tiles", "glass", "n
 
 // ---- the patterns ---------------------------------------------------------------
 
+/** Mean tones of the patterns of everything that grows, for whoever does without them. Without it one would see a tree change. */
+export const MEAN: Partial<Record<Finish, readonly [number, number, number]>> = { leaf: [0.98, 1.02, 0.89], needle: [0.97, 0.98, 0.93], bark: [0.9, 0.89, 0.89], birch: [0.96, 0.95, 0.92] };
+
 /** What they all make use of. `p` is the place on the surface, across the grain and along it, `d` the size of a pixel there. */
 const KIT = /* glsl */ `
   uniform sampler2D uGrain;
@@ -282,8 +285,8 @@ type Shader = Parameters<THREE.Material["onBeforeCompile"]>[0];
  */
 export function finished(s: Shader, kinds: readonly Finish[]): void {
   if (!kinds.length) return;
-  const { uWet, uMirror, uMirrorTop } = shared;
-  Object.assign(s.uniforms, { uWet, uMirror, uMirrorTop, uGrain: { value: grain() }, uLamps: shared.uLamps });
+  const { uWet, uMirror, uMirrorTop, uPattern } = shared;
+  Object.assign(s.uniforms, { uWet, uMirror, uMirrorTop, uPattern, uGrain: { value: grain() }, uLamps: shared.uLamps });
   const leafy = kinds.includes("leaf");
   const has = (...list: Finish[]) => list.some((k) => kinds.includes(k));
   s.vertexShader = s.vertexShader
@@ -296,16 +299,20 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
       ${leafy ? `vTop = vec3(position.xz / ${AROUND.leaf!.unit.toFixed(1)}, smoothstep(0.55, 0.85, normal.y));` : ""}`,
     );
   const chain = kinds.map((k) => `if (kind == ${kindOf[k]}) {${PATTERNS[k]}\n}`).join(" else ");
+  // Trees fill the picture, on a slow device they get by with one tone. Everything else keeps its pattern.
+  const even = kinds !== GROWN ? "" : `if (uPattern < 0.25) return c * ${kinds.reduceRight((rest, k) => `(kind == ${kindOf[k]} ? vec3(${MEAN[k]!.map((v) => v.toFixed(2))}) : ${rest})`, "vec3(1.0)")};`;
   const dry = kinds.filter((k) => DRY.has(k)).map((k) => `kind == ${kindOf[k]}`);
   s.fragmentShader = s.fragmentShader
     .replace("#include <common>", `#include <common>
       ${s.fragmentShader.includes("uniform float uLamps") ? "" : "uniform float uLamps;"}
+      uniform float uPattern;
       ${KIT}
       ${has("plush") ? "float velvet = 0.0;" : ""}
       ${leafy ? "varying vec3 vTop;" : ""}
       ${has("wood", "painted") ? GRAIN : ""}
       ${has("tiles") ? TILES : ""}
       vec3 dressed(vec3 c, int kind, vec2 p, vec2 d, vec2 dTop) {
+        ${even}
         ${chain}
         return c;
       }`)

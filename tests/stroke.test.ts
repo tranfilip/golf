@@ -7,10 +7,9 @@ import { crossingOf, drift, overswing, PERFECT, powerAt, rhythmOf, swayAt, WIDE,
 import { LOCK_HOLD, PERFECT_WIDTH, POWER_MAX } from "../src/game/strokeconfig.ts";
 import { Surf, type SurfId } from "../src/game/surface.ts";
 import { windFor } from "../src/game/weather.ts";
-import { HoleWorld } from "../src/game/world.ts";
 import cs from "../src/i18n/cs.json" with { type: "json" };
 import en from "../src/i18n/en.json" with { type: "json" };
-import { AVERAGE, EXPERT, NOVICE, loadCourse, playHole, playStroke } from "./helpers.ts";
+import { AVERAGE, EXPERT, NOVICE, loadCourse, playHole, playStroke, worldOf } from "./helpers.ts";
 
 const LUCK = 0.3;
 const NORTH = Math.PI / 2;
@@ -74,7 +73,7 @@ describe("a stopped line", () => {
 
 describe("a stroke off the line", () => {
   const course = loadCourse("hodkovicky");
-  const world = new HoleWorld(course, course.holes[0]);
+  const world = worldOf(course.id, 1);
   const hit = (sway: number, side = 0) => strike(world, [0, 0], Surf.Rough, "iron5", NORTH, 1, sway, { side, kick: 0 });
   it("starts exactly where it was aimed when it is perfect, whatever the luck", () => {
     for (const s of [0, PERFECT, -PERFECT]) for (const luck of [-1, 0, 1]) expect(hit(s, luck)).toEqual(hit(0));
@@ -95,13 +94,13 @@ describe("a stroke off the line", () => {
 describe("a tap-in", () => {
   const course = loadCourse("hodkovicky");
   it("is given up to two metres from the hole", () => {
-    const world = new HoleWorld(course, course.holes[0]);
+    const world = worldOf(course.id, 1);
     const [x, y] = world.hole.pin;
     expect(isGimme(world, [x + GIMME - 0.01, y])).toBe(true);
     expect(isGimme(world, [x, y - GIMME - 0.01])).toBe(false);
   });
   it.each(course.holes.map((h) => [h.n, h] as const))("drops from all sides of hole %i", (_, hole) => {
-    const world = new HoleWorld(course, hole);
+    const world = worldOf(course.id, hole.n);
     for (let i = 0; i < 24; i++) {
       const [a, d] = [i * 0.77, 0.25 + ((i * 7) % 24) * (1.74 / 23)];
       const ball: Vec2 = [hole.pin[0] + Math.cos(a) * d, hole.pin[1] + Math.sin(a) * d];
@@ -141,7 +140,7 @@ describe("difficulty", () => {
     let birdies = 0;
     const rounds = 6;
     for (const hole of course.holes) {
-      const world = new HoleWorld(course, hole);
+      const world = worldOf(course.id, hole.n);
       for (let i = 0; i < rounds; i++) {
         const average = playHole(world, i, AVERAGE).strokes;
         if (average < hole.par) birdies++;
@@ -168,7 +167,7 @@ describe("difficulty", () => {
     let aces = 0;
     let close = 0;
     for (const hole of course.holes.filter((h) => h.par === 3)) {
-      const world = new HoleWorld(course, hole);
+      const world = worldOf(course.id, hole.n);
       const [tee] = hole.line;
       const lie = world.surfaceAt(...tee);
       for (let i = 0; i < 120; i++) {

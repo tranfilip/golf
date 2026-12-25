@@ -7,18 +7,19 @@ import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
 import { askInstall, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
-import { CHANNELS, VOLUMES, type Channel } from "@/lib/storage";
+import { CHANNELS, QUALITIES, VOLUMES, type Channel } from "@/lib/storage";
 import { Icon } from "./Icon";
 import { Install } from "./Install";
 import { Sheet } from "./Sheet";
 
-function Choice<T extends string | boolean>({ label, note, value, options, onChange }: {
-  label: string; note?: string; value: T; options: { value: T; text: string }[]; onChange(v: T): void;
+/** @param wide long names, on a phone they stand in two rows */
+function Choice<T extends string | boolean>({ label, note, value, options, wide, onChange }: {
+  label: string; note?: string; wide?: boolean; value: T; options: { value: T; text: string }[]; onChange(v: T): void;
 }) {
   return (
     <fieldset className="choice">
       <legend>{label}</legend>
-      <div className={options.length > 4 ? "choice-row many" : "choice-row"}>
+      <div className={options.length > 4 ? "choice-row many" : wide ? "choice-row pairs" : "choice-row"}>
         {options.map((o) => (
           <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
             {o.text}
@@ -79,6 +80,10 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
       <Choice
         label={t("settings.units")} value={s.units} onChange={(units) => s.set({ units })}
         options={[{ value: "m", text: t("settings.metres") }, { value: "yd", text: t("settings.yards") }]}
+      />
+      <Choice
+        wide label={t("settings.quality")} note={t("settings.qualityNote")} value={s.quality} onChange={(quality) => s.set({ quality })}
+        options={QUALITIES.map((value) => ({ value, text: t(`quality.${value}`) }))}
       />
       <fieldset className="choice">
         <legend>{t("settings.sound")}</legend>

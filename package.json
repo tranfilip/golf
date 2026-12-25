@@ -12,6 +12,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:all": "ALL=1 vitest run",
     "courses:fetch": "node scripts/fetch-osm.ts",
     "courses:heights": "node scripts/fetch-dem.ts",
     "courses:around": "node scripts/fetch-around.ts",

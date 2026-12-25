@@ -17,6 +17,7 @@ import { HOUSE, YARD } from "./finish";
 import { CLOTH_HIGH, CLOTH_TOP, clothGeometry, clothIn, clothMaterial, FLAG_GROWS, flagWind, pinShadow } from "./flagcloth";
 import { at } from "./lamps";
 import { modelOut, type Model } from "./packed";
+import { detail } from "./quality";
 import { shadowsOf, type SceneModels } from "./scenemodels";
 import { brightMaterial, build, turned } from "./shapes";
 import { shadowMaterial, SUN } from "./shadow";
@@ -176,9 +177,10 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
         });
       });
     }
+    const { small } = detail();
     for (const { mesh, reach } of objects.faint) {
       const { center, radius } = mesh.geometry.boundingSphere!;
-      mesh.visible = center.distanceToSquared(camera.position) < (reach + radius) ** 2;
+      mesh.visible = center.distanceToSquared(camera.position) < (reach * small + radius) ** 2;
     }
   });
 

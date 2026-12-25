@@ -8,11 +8,26 @@ import { rhythmOf } from "../src/game/stroke.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import type { SurfId } from "../src/game/surface.ts";
 import { windOver } from "../src/game/themes.ts";
-import { windFor } from "../src/game/weather.ts";
-import type { HoleWorld } from "../src/game/world.ts";
+import { CALM, windFor } from "../src/game/weather.ts";
+import { HoleWorld } from "../src/game/world.ts";
 
-export const loadCourse = (id: string): CourseData =>
-  JSON.parse(readFileSync(new URL(`../public/courses/${id}.json`, import.meta.url), "utf8"));
+const courses = new Map<string, CourseData>();
+/** A course as the game gets it. All tests of a file share it, so nobody may change it. */
+export function loadCourse(id: string): CourseData {
+  let course = courses.get(id);
+  if (!course) courses.set(id, (course = JSON.parse(readFileSync(new URL(`../public/courses/${id}.json`, import.meta.url), "utf8")) as CourseData));
+  return course;
+}
+
+const worlds = new Map<string, HoleWorld>();
+/** A finished hole, built once for all tests of a file. It is calm there whenever somebody asks for it. */
+export function worldOf(id: string, n: number): HoleWorld {
+  const key = `${id} ${n}`;
+  let world = worlds.get(key);
+  if (!world) worlds.set(key, (world = new HoleWorld(loadCourse(id), loadCourse(id).holes[n - 1])));
+  world.wind = CALM;
+  return world;
+}
 
 /**
  * What tells one player from another.

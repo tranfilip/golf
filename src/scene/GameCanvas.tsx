@@ -11,6 +11,7 @@ import type { Place } from "@/game/prepare";
 import { sound } from "@/game/sound";
 import { isAiming, useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
+import { useSettings } from "@/lib/settings";
 import { useWardrobe } from "@/lib/wardrobe";
 import { Ball } from "./Ball";
 import { Duo } from "./Duo";
@@ -21,7 +22,7 @@ import { Ground } from "./Ground";
 import { Guide } from "./Guide";
 import { Life } from "./Life";
 import { Flag, Props } from "./Props";
-import { slowDown } from "./skylight";
+import { DETAIL, Judge, levelNow, sharpnessOf, useLevel, useQuality } from "./quality";
 import { Sky } from "./Sky";
 import { Slopes } from "./Slopes";
 import { Strike } from "./Strike";
@@ -29,40 +30,22 @@ import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
 import "./quiet";
 
-/** Pixels of the picture for one pixel of the page, at most. Remembered for the whole visit: a slow phone stays slow. */
-let sharpness = 2;
-/** Slower than this many frames a second is too slow. */
-const TOO_SLOW = 50;
-const WINDOW = 45;
-
 /**
- * Lowers the resolution when the phone cannot keep up, never raises it back mid-game. Should that not help,
- * the drawing was not what took so long (some phones simply show 30 frames to save power) and it stays sharp.
+ * Listens to how fast the pictures come. In the first seconds of the game it finds the right level of detail for this
+ * device, later it only ever lowers it. On the home page nothing is tried out. See `Judge`.
  */
-function Pacer({ onChange }: { onChange(sharpness: number): void }) {
-  const stats = useRef({ n: 0, skip: 40, times: new Float32Array(WINDOW), before: 0, from: 0, over: false });
-  useFrame((state, dt) => {
-    const s = stats.current;
-    if (s.over || s.skip-- > 0 || dt > 0.4) return;
-    s.times[s.n++] = dt;
-    if (s.n < WINDOW) return;
-    s.n = 0;
-    // The middle one of all times: a single hiccup says nothing about the resolution.
-    const typical = s.times.sort()[WINDOW >> 1];
-    if (s.before && typical > s.before * 0.93) {
-      s.over = true;
-      return onChange((sharpness = s.from));
-    }
-    s.before = 0;
-    const now = state.viewport.dpr;
-    if (typical < 1 / TOO_SLOW) return;
-    slowDown();
-    if (now <= 1) return;
-    s.before = typical;
-    s.from = now;
-    s.skip = 12;
-    // The time goes with the number of pixels, so a very slow phone gets there in one step.
-    onChange((sharpness = Math.max(1, now * Math.min(0.85, Math.max(0.6, Math.sqrt(1 / 60 / typical))))));
+function Pacer({ measure }: { measure: boolean }) {
+  const auto = useSettings((s) => s.quality === "auto");
+  const judge = useRef<Judge | null>(null);
+  useEffect(() => void (judge.current = null), [auto, measure]);
+  useFrame((_, dt) => {
+    if (!auto) return;
+    const { measured, found } = useQuality.getState();
+    const now = levelNow();
+    const j = (judge.current ??= new Judge(now, measure && !measured));
+    const level = j.look(dt);
+    const done = measure && !measured && j.settled;
+    if (level !== now || done) found(level, done);
   });
   return null;
 }
@@ -158,7 +141,7 @@ export function Scenery({ world, terrain, decor, banks, models }: Place) {
   return (
     <>
       <Sky world={world} terrain={terrain} decor={decor} />
-      <Ground world={world} terrain={terrain} banks={banks} />
+      <Ground world={world} terrain={terrain} banks={banks} coarse={models.ground} />
       <Trees world={world} terrain={terrain} />
       <Flora plants={models.plants} tufts={models.tufts} theme={world.course.theme} />
       <Props world={world} terrain={terrain} decor={decor} models={models} />
@@ -168,19 +151,25 @@ export function Scenery({ world, terrain, decor, banks, models }: Place) {
   );
 }
 
-/** A resting scene is drawn once more when the screen is turned, otherwise the picture would be gone. */
-function Repaint({ paused }: { paused: boolean }) {
+/** A resting scene is drawn once more when the screen is turned or another level of detail is picked, otherwise the picture would be gone or an old one. */
+function Repaint({ paused, onArea }: { paused: boolean; onArea(area: number): void }) {
   const size = useThree((s) => s.size);
+  const sharp = useThree((s) => s.viewport.dpr);
   const advance = useThree((s) => s.advance);
   const get = useThree((s) => s.get);
+  const level = useLevel();
+  useEffect(() => onArea(size.width * size.height), [size, onArea]);
   useEffect(() => {
     if (paused) advance(get().clock.elapsedTime);
-  }, [paused, size, advance, get]);
+  }, [paused, size, sharp, level, advance, get]);
   return null;
 }
 
-/** Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still. */
-export function Stage({ paused, children }: { paused: boolean; children: ReactNode }) {
+/**
+ * Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still.
+ * @param measure whether this is the game itself, where the right level of detail is found out
+ */
+export function Stage({ paused, measure = false, children }: { paused: boolean; measure?: boolean; children: ReactNode }) {
   useEffect(() => {
     const hold = () => holdClock(paused || document.hidden);
     hold();
@@ -191,14 +180,16 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       holdClock(false);
     };
   }, [paused]);
-  const [sharp, setSharp] = useState(sharpness);
+  const level = useLevel();
+  /** Size of the picture on the page. */
+  const [area, setArea] = useState(0);
   /** Nothing is drawn before all shaders are there, the first picture would have to wait for each of them. */
   const [warm, setWarm] = useState(false);
   const warmed = useCallback(() => setWarm(true), []);
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
-      dpr={[1, sharp]}
+      dpr={sharpnessOf(DETAIL[level], area, typeof window === "undefined" ? 1 : window.devicePixelRatio)}
       frameloop={paused || !warm ? "never" : "always"}
       gl={{ antialias: true, powerPreference: "high-performance", stencil: true }}
       camera={{ near: 0.4, far: 11000, fov: 50 }}
@@ -212,8 +203,8 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       }}
     >
       <Warm value={warmed}>{children}</Warm>
-      <Pacer onChange={setSharp} />
-      <Repaint paused={paused && warm} />
+      <Pacer measure={measure} />
+      <Repaint paused={paused && warm} onArea={setArea} />
     </Canvas>
   );
 }
@@ -226,7 +217,7 @@ const watched = () => {
 
 export function GameCanvas({ paused }: { paused: boolean }) {
   const place = useGame((s) => s.place);
-  return <Stage paused={paused}>{place && <Hole {...place} />}</Stage>;
+  return <Stage paused={paused} measure>{place && <Hole {...place} />}</Stage>;
 }
 
 const shown = () => useGame.getState().show();
