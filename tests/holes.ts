@@ -175,7 +175,7 @@ function walkAround(world: HoleWorld): void {
 function lookAround(world: HoleWorld, decor: Decor, again: Decor): void {
   // Most of them lie under the snow in winter.
   expect(decor.plants.length).toBeGreaterThan(world.frozen ? 150 : 1500);
-  for (const s of [decor.sign, decor.washer, ...decor.benches, ...decor.bins, ...decor.rakes])
+  for (const s of [decor.sign, ...decor.benches, ...decor.bins, ...decor.rakes])
     if (s) expect([Surf.Green, Surf.Water, Surf.Tee, Surf.Bunker] as number[]).not.toContain(world.surfaceAt(s.x, s.y));
   expect(again.plants).toEqual(decor.plants);
 }

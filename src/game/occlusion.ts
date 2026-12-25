@@ -40,7 +40,7 @@ export function groundShade(world: HoleWorld, decor: Decor, { w, h, x: x0, y: y0
       else walls(Array.from(s.core), s.r + (at.k === "vines" ? 0.9 : 3), at.k === "vines" ? 0.4 : 0.6);
     }
   }
-  for (const s of [...decor.benches, ...decor.bins, ...(decor.washer ? [decor.washer] : []), ...(decor.sign ? [decor.sign] : []), ...decor.crates, ...decor.lanterns])
+  for (const s of [...decor.benches, ...decor.bins, ...(decor.sign ? [decor.sign] : []), ...decor.crates, ...decor.lanterns])
     round(s.x, s.y, 1.5, 0.34);
   for (const s of decor.rocks) round(s.x, s.y, 0.7 + s.s, 0.4);
   return Uint8Array.from(open, (v) => Math.round(255 * Math.max(0.3, v)));

@@ -18,7 +18,6 @@ export type Pond = { x: number; y: number; r: number; count: number; seed: numbe
 export type Decor = {
   teeMarkers: Spot[];
   sign: Spot | null;
-  washer: Spot | null;
   benches: Spot[];
   bins: Spot[];
   posts: (Spot & { metres: number })[];
@@ -184,7 +183,6 @@ export function planDecor(world: HoleWorld): Decor {
   const nextTo = (p: Vec2, d: number): Vec2[] => [[p[0] - u[0] * d, p[1] - u[1] * d], [p[0] + u[0] * d, p[1] + u[1] * d], ...near(-2.5, 6.2)];
   const place = (s: Spot): Vec2 => [s.x, s.y];
   const bin = layout.put("bin", facing(bench ? nextTo(place(bench), 2.6) : near(-3, 6.4), () => yaw));
-  const washer = layout.put("washer", facing(sign ? nextTo(place(sign), 2.5) : near(2.4, 5.2), () => yaw - Math.PI / 2));
   const benches: Spot[] = bench ? [bench] : [];
   const bins: Spot[] = bin ? [bin] : [];
 
@@ -295,7 +293,7 @@ export function planDecor(world: HoleWorld): Decor {
   const water = ponds(world, seed, layout);
   const grown = meadow(world, seed, layout, () => planted(world, layout, sign && thingAt("sign", signTurn(sign)), bench && thingAt("bench", bench), seed + world.hole.n * 31));
   return {
-    teeMarkers, sign, washer, benches, bins, posts, rakes,
+    teeMarkers, sign, benches, bins, posts, rakes,
     stakes: posted,
     crates, lanterns, piers, boats, viaducts: crossings,
     ...grown,
