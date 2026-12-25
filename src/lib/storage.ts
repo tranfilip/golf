@@ -12,6 +12,7 @@ const KEY = {
   best: "best",
   outfit: "outfit",
   last: "last",
+  tutorial: "tutorial",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -76,14 +77,16 @@ function loadVolumes(saved: Partial<Settings> & { sound?: boolean }): Volumes {
 }
 
 export function loadSettings(): Settings {
-  const saved = read<Partial<Settings>>(KEY.settings) ?? {};
+  const own = read<Partial<Settings>>(KEY.settings);
+  const saved = own ?? {};
   const browser: Lang = navigator.language.toLowerCase().match(/^(cs|sk)/) ? "cs" : "en";
   return {
     lang: saved.lang === "cs" || saved.lang === "en" ? saved.lang : browser,
     units: saved.units === "yd" ? "yd" : "m",
     volumes: loadVolumes(saved),
     gimme: saved.gimme !== false,
-    skipMoves: saved.skipMoves === true,
+    // It used to be off unless somebody turned it on. Whoever has saved settings from then keeps it that way.
+    skipMoves: own ? own.skipMoves === true : true,
     tracer: saved.tracer !== false,
     realWeather: saved.realWeather !== false,
     daytime: DAYTIMES.find((t) => t === saved.daytime) ?? "day",
@@ -125,6 +128,20 @@ export const clearRound = (courseId: string) => write(KEY.round(courseId), null)
 /** Course that was opened last, the home page begins with it. */
 export const loadLast = (): string | null => read<string>(KEY.last);
 export const saveLast = (courseId: string) => write(KEY.last, courseId);
+/** Whether nothing says that somebody has ever played here, and the tutorial has not been seen either. */
+export function isNewPlayer(): boolean {
+  try {
+    const names = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? "");
+    const traces = [KEY.best, KEY.last, KEY.tutorial, KEY.round("")];
+    return !names.some((name) => [PREFIX, OLD_PREFIX].some((p) => traces.some((t) => name.startsWith(p + t))));
+  } catch {
+    // Where nothing can be remembered, the tutorial would come back every time.
+    return false;
+  }
+}
+/** The tutorial has been shown, it does not come again by itself. */
+export const saveTutorial = () => write(KEY.tutorial, true);
+
 /** A round counts as started after the first stroke. */
 export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
 

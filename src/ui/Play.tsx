@@ -15,9 +15,11 @@ import { canSkip, isAiming, useGame } from "@/game/store";
 import { zoneOf } from "@/game/stroke";
 import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
+import { nextStep, offerTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { titleOf } from "@/lib/courses";
+import { keepCourse } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
@@ -30,6 +32,7 @@ import { Scorecard } from "./Scorecard";
 import { Credit, Settings } from "./Settings";
 import { Sheet } from "./Sheet";
 import { SkyIcon } from "./SkyIcon";
+import { Tutorial } from "./Tutorial";
 
 const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.GameCanvas), { ssr: false });
 
@@ -59,12 +62,17 @@ export function Play({ courseId }: { courseId: string }) {
     init();
     dress();
     setWebgl(hasWebGL());
+    offerTutorial();
     void open(courseId);
     return close;
   }, [courseId, init, dress, open, close]);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  const loaded = course?.id;
+  useEffect(() => {
+    if (loaded) keepCourse(loaded);
+  }, [loaded]);
 
   const leave = () => router.push("/");
   if (!webgl) return <Notice text={t("error.webgl")} action={t("done.home")} onAction={leave} />;
@@ -78,7 +86,12 @@ export function Play({ courseId }: { courseId: string }) {
       <div className={curtain ? "curtain closed" : "curtain"} />
       <Touch />
       <Labels />
-      {phase === "loading" || (!drawn && !curtain) ? <Loading /> : <Hud onPanel={setPanel} />}
+      {phase === "loading" || (!drawn && !curtain) ? <Loading /> : (
+        <>
+          <Hud onPanel={setPanel} />
+          <Tutorial opened={panel !== null} />
+        </>
+      )}
       <PuttDebug />
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
@@ -94,6 +107,10 @@ export function Play({ courseId }: { courseId: string }) {
           onRestart={() => {
             setPanel(null);
             restart();
+          }}
+          onTutorial={() => {
+            setPanel(null);
+            startTutorial();
           }}
         />
       )}
@@ -196,6 +213,8 @@ function Touch() {
       else if (e.key === " ") {
         e.preventDefault();
         if (e.repeat) return;
+        const { step } = useTutorial.getState();
+        if (step && !strikes(step)) return nextStep();
         push(document.querySelector<HTMLElement>(".swing, .skip, .result .btn"));
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
@@ -430,6 +449,7 @@ function Controls() {
   const round = useGame((s) => s.round)!;
   /** Courses with a trick of their own explain it before the first stroke. */
   const theme = useGame((s) => (s.course?.series ? (s.course.theme as MadeTheme) : undefined));
+  const guided = useTutorial((s) => s.step !== null);
   const { startStroke, cancelStroke } = useGame.getState();
   /** Stops the needle like the area around it, and as directly. */
   const button = useRef<HTMLButtonElement>(null);
@@ -452,7 +472,7 @@ function Controls() {
   /** The button has done its work and stays pushed in, until the gauge or the ball takes over. */
   const held = locked || phase === "swing";
   const choosing = phase === "line" || locked;
-  const hint: Key | null = round.scores.length > 0 ? null
+  const hint: Key | null = guided || round.scores.length > 0 ? null
     : aiming && putt ? "hud.hintPutt"
     : round.strokes > 1 ? null
     : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")

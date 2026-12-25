@@ -26,6 +26,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* An installed game has the whole screen, but iOS leaves the clock out of 100 % and a gap would stay at the bottom. */
+@media (display-mode: standalone) {
+  html { height: 100vh; }
+}
 body {
   background: var(--sky);
   color: var(--ink);
@@ -122,6 +126,8 @@ a { color: inherit; }
 .home-name { flex: 0 1 560px; min-width: 0; padding-top: 6px; }
 .home-name svg { display: block; width: 100%; height: auto; }
 .home-name p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
+.pill.fresh { margin-top: 12px; }
+.pill.fresh svg { width: 18px; height: 18px; flex: none; }
 .home-tools { display: flex; flex-direction: column; gap: 12px; }
 .home-credit { align-self: center; justify-content: center; margin: 0 var(--right) 0 var(--left); padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
 
@@ -474,6 +480,40 @@ a { color: inherit; }
   .best-line { margin: 8px 0 10px; padding: 6px 12px; }
 }
 
+/* ---- tutorial --------------------------------------------------------------- */
+
+/* Everything is dark but the thing the card talks about. The dark part catches all touches. */
+.tour, .tour-veil { position: absolute; inset: 0; pointer-events: none; }
+.tour-veil { width: 100%; height: 100%; }
+.tour-veil path { fill: rgb(23 50 44 / 0.62); pointer-events: fill; }
+.tour-veil .ring { fill: none; stroke: var(--yellow); stroke-width: 4; pointer-events: none; }
+.play:has(.tour.low) .controls { visibility: hidden; }
+.tour-card {
+  position: absolute; left: 50%; top: calc(var(--top) + 112px); transform: translateX(-50%); width: min(520px, calc(100% - var(--left) - var(--right)));
+  padding: 14px 16px 16px; border-radius: var(--r-panel); background: var(--white); box-shadow: 0 4px 0 var(--line); pointer-events: auto;
+}
+.tour.low .tour-card { top: auto; bottom: calc(var(--bottom) + 6px); }
+.tour-card header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tour-card h2 { font-size: 26px; }
+.tour-card header span { padding: 4px 9px 5px; border-radius: 8px; background: var(--ink); color: var(--white); font: 700 15px/1 var(--head); white-space: nowrap; }
+.tour-card p { margin-top: 7px; line-height: 1.32; }
+.tour-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 10px; }
+.tour-card .btn { min-width: 116px; min-height: 44px; margin-bottom: 4px; }
+.tour-card .btn:disabled { --face: var(--mist); --edge: var(--line); color: #9db1a7; cursor: default; }
+.tour-skip { padding: 12px 4px; font-weight: 700; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 3px; touch-action: manipulation; pointer-events: auto; }
+/* While the ball is on its way there is nothing to say, only the way out stays. */
+.tour-watch { position: absolute; left: 0; right: 0; bottom: calc(var(--bottom) + 14px); display: grid; justify-content: center; }
+.tour-watch .tour-skip { padding: 11px 16px 12px; border-radius: 12px; background: var(--white); color: var(--ink); text-decoration: none; box-shadow: 0 3px 0 var(--line); }
+.tour-drag { position: absolute; display: grid; place-items: center; width: 60px; height: 60px; margin: -30px; border-radius: 50%; background: var(--white); animation: sideways 1.8s ease-in-out infinite; }
+.tour-drag.around { animation-name: around; animation-duration: 3s; }
+@keyframes sideways { 0%, 100% { transform: translateX(-46px); } 50% { transform: translateX(46px); } }
+@keyframes around { 0%, 50%, 100% { transform: none; } 12% { transform: translateX(-46px); } 37% { transform: translateX(46px); } 62% { transform: translateY(-40px); } 87% { transform: translateY(40px); } }
+@media (max-width: 359px) {
+  .tour-card { padding: 11px 13px 12px; }
+  .tour-card h2 { font-size: 23px; }
+  .tour-card p { font-size: 15px; }
+}
+
 /* ---- sheets --------------------------------------------------------------- */
 
 .sheet { width: min(560px, 100%); max-width: none; max-height: none; height: fit-content; margin: auto; padding: var(--top) var(--right) var(--bottom) var(--left); border: 0; background: none; color: var(--ink); }
@@ -595,6 +635,10 @@ a { color: inherit; }
 }
 .stack { display: grid; gap: 14px; margin: 24px 0 6px; }
 .stack.row { grid-template-columns: 1fr 1fr; }
+.stack + .stack { margin-top: 14px; }
+.install { display: grid; gap: 14px; margin: 4px 0 24px; padding: 0; list-style: none; }
+.install li { display: flex; align-items: center; gap: 14px; }
+.install span { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: var(--r-btn); background: var(--yellow); }
 .note { font-size: 14px; color: var(--ink-soft); }
 .about { margin-top: 22px; padding-top: 18px; border-top: 2px solid var(--mist); font-size: 14px; }
 .about h3 { font-size: 20px; margin-bottom: 6px; }
@@ -659,6 +703,12 @@ a { color: inherit; }
   .round-actions .btn { min-height: 42px; }
   .brief .scorecard th, .brief .scorecard td { height: 25px; font-size: 14px; }
   .brief .mark { width: 21px; height: 21px; }
+  .tour-card, .tour.low .tour-card { left: var(--left); top: calc(var(--top) + 66px); bottom: auto; transform: none; width: 274px; padding: 11px 14px 11px; }
+  .tour-card h2 { font-size: 22px; }
+  .tour-card p { margin-top: 5px; font-size: 15px; line-height: 1.27; }
+  .tour-card footer { margin-top: 6px; }
+  .tour-card .btn { min-width: 84px; padding: 0 14px 2px; }
+  .tour-skip { font-size: 15px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -666,4 +716,5 @@ a { color: inherit; }
   .search { animation: none; }
   .gauge-tag :is(span, i) { animation: none !important; }
   .feat b { animation: none; }
+  .tour-drag { animation: none; }
 }
