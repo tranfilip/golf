@@ -53,7 +53,7 @@ function spare(list: Corner[], s: Solid): number {
 
 const SPOT = { x: 0, y: 0, turn: 0, s: 1 };
 const MODELS: Record<Thing, () => THREE.BufferGeometry> = {
-  marker: M.teeMarker, sign: M.holeSign, washer: M.washer, bench: M.bench, bin: M.bin, post: () => M.distancePost(150), rake: M.rake, stake: () => M.stake("#ffffff"),
+  marker: M.teeMarker, sign: M.holeSign, bench: M.bench, bin: M.bin, post: () => M.distancePost(150), rake: M.rake, stake: () => M.stake("#ffffff"),
   lantern: M.lantern, stone0: () => M.stone(0), stone1: () => M.stone(1), crate0: () => M.crate(0), crate1: () => M.crate(1), crate2: () => M.crate(2), slab: M.bankSlab, boat: M.boat,
   sunken0: () => M.sunken(0), sunken1: () => M.sunken(1), sunken2: () => M.sunken(2), sunken3: () => M.sunken(3),
 };

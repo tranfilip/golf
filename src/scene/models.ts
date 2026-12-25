@@ -129,28 +129,6 @@ export const bin = () =>
     { geo: turned([[0.18, 0.93], [0, 0.93]], 22), color: C.ink },
   ], FOOT);
 
-/** Ball washer: a round tank on a post, a crank that turns the brushes and a towel on a ring. */
-export const washer = () =>
-  build([
-    { geo: boulder(0.26, 0.1, 7, 2), color: S },
-    { geo: log(0.075, 0.86), color: C.woodDark },
-    { geo: turned([[0, 0.78], [0.13, 0.78], [0.19, 0.86], [0.19, 1.14], [0.16, 1.17], [0, 1.17]], 18), color: C.red, finish: "lacquer" },
-    { geo: band(0.202, 0.07, 20), color: C.white, finish: "lacquer", at: [0, 0.87, 0] },
-    { geo: turned([[0, 1.15], [0.21, 1.15], [0.215, 1.2], [0.15, 1.28], [0.07, 1.31], [0, 1.31]], 18), color: C.white, finish: "lacquer" },
-    ...[0.5, 2.6, 4.7].map((a) => bolt([Math.sin(a) * 0.178, 1.238, Math.cos(a) * 0.178], [Math.cos(a) * 0.85, 0, -Math.sin(a) * 0.85], 0.013)),
-    { geo: blob(2), color: C.yellow, at: [0, 1.35, 0], scale: 0.06 },
-    { geo: turned([[0.075, 0], [0.065, 0.02], [0, 0.022]], 18), color: C.yellow, at: [0, 1.04, 0.185], turn: [HALF, 0, 0] },
-    // A ball is painted on the front.
-    { geo: turned([[0.05, 0], [0.044, 0.012], [0, 0.014]], 14), color: C.white, at: [0, 1.04, 0.202], turn: [HALF, 0, 0] },
-    { geo: tube(0.03, 0.03, 0.1), color: C.metalDark, at: [0.23, 1.04, 0], turn: [0, 0, HALF] },
-    { geo: chunk(0.035, 0.2, 0.035, 0.01), color: C.metal, at: [0.275, 1.11, 0.03], turn: [0.35, 0, 0] },
-    { geo: tube(0.032, 0.032, 0.11), color: C.yellow, at: [0.33, 1.2, 0.062], turn: [0, 0, HALF] },
-    { geo: chunk(0.2, 0.045, 0.045, 0.012), color: C.woodDark, at: [-0.26, 1.06, 0] },
-    { geo: chunk(0.27, 0.4, 0.05, 0.018, 0.84), color: C.white, finish: "terry", at: [-0.33, 0.86, 0.02], turn: [0, 0, 0.03] },
-    { geo: chunk(0.275, 0.07, 0.058, 0.014), color: C.teal, finish: "terry", at: [-0.33, 0.73, 0.02], turn: [0, 0, 0.03] },
-    { geo: chunk(0.274, 0.014, 0.056, 0.006), color: C.teal, finish: "terry", at: [-0.332, 0.785, 0.02], turn: [0, 0, 0.03] },
-  ], FOOT);
-
 export const teeMarker = () =>
   build([
     { geo: blob(4), color: ["#e9a31a", C.yellow, "#ffd75a"], finish: "lacquer", at: [0, 0.15, 0], scale: [0.16, 0.15, 0.16] },

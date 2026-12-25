@@ -13,7 +13,7 @@ import { shared } from "./skylight";
 /** Numbers under which the shader knows them. Nothing happens to `plain` things. */
 const KINDS = [
   "plain", "wood", "end", "painted", "bark", "birch", "leaf", "needle", "stone", "metal", "lacquer", "plastic", "rubber",
-  "cloth", "knit", "canvas", "terry", "leather", "padded", "hair", "plaster", "tiles", "glass", "plush",
+  "cloth", "knit", "canvas", "leather", "padded", "hair", "plaster", "tiles", "glass", "plush",
 ] as const;
 export type Finish = (typeof KINDS)[number];
 export const kindOf = Object.fromEntries(KINDS.map((k, i) => [k, i])) as Record<Finish, number>;
@@ -180,10 +180,6 @@ const PATTERNS: Partial<Record<Finish, string>> = {
     vec4 n = grained(p * vec2(0.8, 0.6), d * vec2(0.8, 0.6));
     c *= 1.0 + n.r * 0.16 + n.b * 0.05;
     c *= 1.07 - 0.16 * lines(p.x * 46.0, 0.2, d.x * 46.0) - 0.16 * lines(p.y * 46.0, 0.2, d.y * 46.0);`,
-  // Loops of a towel.
-  terry: `
-    vec4 n = grained(p * 2.6, d * 2.6);
-    c *= 0.99 + n.g * 0.26 + n.b * 0.1;`,
   leather: `
     vec4 n = grained(p * 3.4, d * 3.4);
     c *= 1.0 + n.g * 0.26 + n.r * 0.16;
@@ -330,7 +326,7 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
 }
 
 /** Finishes that go together on one material. */
-export const YARD: readonly Finish[] = ["wood", "end", "painted", "stone", "metal", "lacquer", "plastic", "canvas", "terry"];
+export const YARD: readonly Finish[] = ["wood", "end", "painted", "stone", "metal", "lacquer", "plastic", "canvas"];
 export const HOUSE: readonly Finish[] = ["plaster", "tiles", "glass", "wood", "end", "painted", "stone", "metal", "plastic", "canvas", "leaf"];
 export const RIDE: readonly Finish[] = ["lacquer", "plastic", "leather", "padded", "rubber", "canvas", "cloth", "metal", "glass", "knit"];
 export const WEAR: readonly Finish[] = ["cloth", "knit", "leather", "hair", "metal", "lacquer", "plastic", "rubber"];

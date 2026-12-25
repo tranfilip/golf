@@ -241,7 +241,6 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   put("marker", M.teeMarker, decor.teeMarkers);
   put("bench", M.bench, decor.benches);
   put("bin", M.bin, decor.bins);
-  if (decor.washer) put("washer", M.washer, [decor.washer]);
   if (decor.sign) put("sign", M.holeSign, [signTurn(decor.sign)]);
   for (const p of decor.posts) put(`post${p.metres}`, () => M.distancePost(p.metres), [p]);
   put("rake", M.rake, decor.rakes);

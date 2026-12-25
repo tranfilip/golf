@@ -224,7 +224,7 @@ Věci kolem hřiště mají stejně tak každá svůj povrch. Kreslí ho shader 
 | Dřevo | lavičky, mostky, mola, sudy, bedny, cedule, dveře | léta a suky, na koncích letokruhy, ohmatané hrany, tmavší mezery mezi prkny |
 | Kámen a omítka | balvany, patky, zdi | skvrny a praskliny, měkká nerovnost, dole tmavší sokl |
 | Tašky | střechy | řady, které se překrývají |
-| Kov, lak, plast, sklo | lampy, autíčko, myčka míčků, okna | odlesk nebe a slunce, každý jinak silný |
+| Kov, lak, plast, sklo | lampy, autíčko, okna | odlesk nebe a slunce, každý jinak silný |
 | Guma, plachta, kůže, látka, úplet, vlasy | autíčko, bag, oblečení | drážky, vazba, prošívání, očka, prameny |
 | Plyš | headcovery | jemné chomáčky, prosvětlený okraj, chlupatý obrys dělají trsy přímo v modelu |
 

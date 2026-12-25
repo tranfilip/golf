@@ -17,7 +17,6 @@ const DEEP = 9;
 export const THINGS = {
   marker: { r: 0.18, to: 0.31 },
   sign: { f: [-1.12, 1.12], l: [-0.48, 0.52], r: 0.1, to: 2.1 },
-  washer: { r: 0.49, to: 1.43 },
   bench: { f: [-1, 1], l: [-0.32, 0.54], r: 0.05, to: 1.16 },
   bin: { r: 0.39, to: 1.04 },
   post: { r: 0.3, to: 1.08 },
@@ -95,7 +94,7 @@ export const viaductSolid = (p: Pier): Solid => slab(p.x, p.y, p.yaw, [-0.15, p.
 export function furniture(d: Decor): { kind: Thing; at: Spot }[] {
   const all = (kind: Thing, list: readonly Spot[]) => list.map((at) => ({ kind, at }));
   return [
-    ...all("marker", d.teeMarkers), ...all("sign", d.sign ? [signTurn(d.sign)] : []), ...all("washer", d.washer ? [d.washer] : []),
+    ...all("marker", d.teeMarkers), ...all("sign", d.sign ? [signTurn(d.sign)] : []),
     ...all("bench", d.benches), ...all("bin", d.bins), ...all("post", d.posts), ...all("rake", d.rakes),
     ...all("stake", [...d.stakes.out, ...d.stakes.wet]), ...all("lantern", d.lanterns),
     ...d.rocks.map((at) => ({ kind: `stone${at.kind}` as const, at })), ...d.crates.map((at) => ({ kind: `crate${at.kind}` as const, at })),
