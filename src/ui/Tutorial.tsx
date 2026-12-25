@@ -1,0 +1,179 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { live } from "@/game/live";
+import { useGame, type Phase } from "@/game/store";
+import { POWER_MAX } from "@/game/strokeconfig";
+import { endTutorial, hasAimed, LAST, markAim, nextStep, NUMBER, tried as done, useTutorial, waits, type Step } from "@/game/tutorial";
+import { useText, type Key } from "@/i18n";
+import { Icon } from "./Icon";
+import { strokeTap } from "./Meter";
+
+/** Part of the screen that stays bright and can be touched, in pixels. */
+type Box = { x: number; y: number; w: number; h: number };
+/** The picture of the course between the panels. All other places are elements of the page. */
+const SCENE = "scene";
+const WIND = ".hud-nav .wind:not(.sky-now)";
+const GAUGE = ".controls .slot";
+/** What stands above the bar has to be bright too: the tag of the stopped needle and the flag of the hole, in pixels. */
+const ABOVE = { tag: 34, flag: 9 };
+
+type View = {
+  title: Key; text: Key; show: string[];
+  /** The card lies where the club and the button are. They are not needed in that moment. */
+  low?: boolean;
+  /** Room above the bar. */
+  above?: number;
+  /** Way the finger goes. */
+  drag?: "sideways" | "around";
+};
+
+/** What is shown and said, null while there is a shot to be watched. */
+function viewOf(step: Step, tried: boolean, phase: Phase, near: boolean): View | null {
+  const gauge = [GAUGE, ".controls .swing"];
+  const aiming = phase === "aim";
+  const running = phase === "line" || phase === "locked";
+  const above = phase === "locked" ? ABOVE.tag : phase === "power" ? ABOVE.flag : 0;
+  switch (step) {
+    case "aim": return { title: "tour.aim.title", text: "tour.aim", show: [SCENE], low: true, drag: "sideways" };
+    case "club": return { title: "tour.club.title", text: "tour.club", show: [GAUGE, ".controls .club-panel"] };
+    case "swing": return { title: "tour.line.title", text: "tour.swing", show: [".controls .swing"] };
+    case "line": return running ? { title: "tour.line.title", text: "tour.line", show: gauge, above } : null;
+    case "power": return phase === "power" ? { title: "tour.power.title", text: near ? "tour.power" : "tour.powerFar", show: gauge, above } : null;
+    case "wind": return { title: "tour.wind.title", text: "tour.wind", show: [SCENE, WIND], low: true, drag: "sideways" };
+    case "putt": return { title: "tour.putt.title", text: "tour.putt", show: [SCENE], low: true, drag: "around" };
+    case "roll":
+      if (aiming) return { title: "tour.putt.title", text: "tour.roll", show: [".controls .swing"] };
+      if (running) return { title: "tour.putt.title", text: "tour.rollLine", show: gauge, above };
+      return phase === "power" ? { title: "tour.putt.title", text: "tour.rollPower", show: gauge, above } : null;
+    case "menu": return { title: "tour.menu.title", text: tried ? "tour.menuDone" : "tour.menu", show: [".hud-nav .icon-btn:nth-of-type(2)", ".hud-nav .icon-btn:nth-of-type(3)"], low: true };
+  }
+}
+
+const find = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+/** A phone held sideways has the card at its left side, see the end of globals.css. */
+const isSideways = () => window.matchMedia("(orientation: landscape) and (max-height: 540px)").matches;
+
+/** The part of the picture that no panel covers. */
+function sceneBox(card: DOMRect): Box | null {
+  const [nav, hole, top] = [find(".hud-nav"), find(".hole-card"), find(".hud-top")];
+  if (!nav || !hole || !top) return null;
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  const [left, right, up, down] = isSideways()
+    ? [card.right + 10, nav.left - 10, 10, h - 10]
+    : w >= 700 ? [hole.right + 10, nav.left - 10, 10, card.top - 12] : [8, w - 8, top.bottom + 10, card.top - 12];
+  return { x: left, y: up, w: right - left, h: down - up };
+}
+
+const AROUND = 6;
+function boxOf(selector: string, card: DOMRect, above: number): Box | null {
+  if (selector === SCENE) return sceneBox(card);
+  const r = find(selector);
+  const up = AROUND + (selector === GAUGE ? above : 0);
+  return r?.width ? { x: r.left - AROUND, y: r.top - up, w: r.width + 2 * AROUND, h: r.height + up + AROUND } : null;
+}
+
+const ROUND = 20;
+const outline = ({ x, y, w, h }: Box) =>
+  `M${x + ROUND} ${y}h${w - 2 * ROUND}a${ROUND} ${ROUND} 0 0 1 ${ROUND} ${ROUND}v${h - 2 * ROUND}a${ROUND} ${ROUND} 0 0 1 ${-ROUND} ${ROUND}h${2 * ROUND - w}a${ROUND} ${ROUND} 0 0 1 ${-ROUND} ${-ROUND}v${2 * ROUND - h}a${ROUND} ${ROUND} 0 0 1 ${ROUND} ${-ROUND}z`;
+
+/** Lowest point of the golfer in the picture as a share of its height, with some ground below his feet. */
+const FEET = 0.75;
+
+/**
+ * Tutorial over the game: everything but the thing it talks about is dark and cannot be touched, a card says what to do.
+ * @param opened the player looks at the scorecard or at the settings
+ */
+export function Tutorial({ opened }: { opened: boolean }) {
+  const step = useTutorial((s) => s.step);
+  return step && <Guided step={step} opened={opened} />;
+}
+
+function Guided({ step, opened }: { step: Step; opened: boolean }) {
+  const { t } = useText();
+  const tried = useTutorial((s) => s.tried);
+  const phase = useGame((s) => s.phase);
+  const near = useGame((s) => s.mark <= POWER_MAX);
+  const club = useGame((s) => s.club);
+  const card = useRef<HTMLElement>(null);
+  const next = useRef<HTMLButtonElement>(null);
+  const [boxes, setBoxes] = useState<Box[]>([]);
+  const [moving, setMoving] = useState(false);
+  const view = viewOf(step, tried, phase, near);
+  const { low = false, above = 0 } = view ?? {};
+  const show = view?.show.join() ?? "";
+
+  useEffect(() => {
+    if (step === "menu" && opened) done();
+  }, [step, opened]);
+  const first = useRef({ step, club });
+  useEffect(() => {
+    if (first.current.step !== step) first.current = { step, club };
+    else if (step === "club" && club !== first.current.club) done();
+  }, [step, club]);
+
+  // The page moves for many reasons, from a turned phone to a new line of text. So the places are looked up in every frame.
+  useEffect(() => {
+    const mark = markAim();
+    const aims = step === "aim" || step === "wind" || step === "putt";
+    setMoving(false);
+    let raf = 0;
+    let last = "";
+    const look = () => {
+      raf = requestAnimationFrame(look);
+      const own = card.current?.getBoundingClientRect();
+      if (own) {
+        const found = show.split(",").flatMap((s) => boxOf(s, own, above) ?? []);
+        const now = JSON.stringify(found, (_, v) => (typeof v === "number" ? Math.round(v) : v));
+        if (now !== last) setBoxes(JSON.parse((last = now)));
+        // On a low screen the card would hide the ball, so the picture goes up a little.
+        live.raise = low && !isSideways() ? Math.max(0, Math.round(FEET * window.innerHeight - own.top)) : 0;
+      }
+      if (aims && hasAimed(mark)) {
+        setMoving(true);
+        done();
+      }
+    };
+    look();
+    return () => {
+      cancelAnimationFrame(raf);
+      live.raise = 0;
+    };
+  }, [step, show, low, above]);
+
+  const ready = tried && waits(step);
+  // Whoever plays with keys goes on with Enter.
+  useEffect(() => {
+    if (ready && !opened) next.current?.focus({ preventScroll: true });
+  }, [ready, opened]);
+
+  const skip = <button type="button" className="tour-skip" onClick={endTutorial}>{t("tour.skip")}</button>;
+  if (!view) return <div className="tour"><div className="tour-watch">{skip}</div></div>;
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  const scene = view.drag && !moving && boxes[0];
+  return (
+    <div className={low ? "tour low" : "tour"} data-step={step}>
+      <svg className="tour-veil" aria-hidden="true">
+        {/* The gauge can be stopped anywhere, as in the game. */}
+        <path fillRule="evenodd" d={`M0 0h${w}v${h}h${-w}z${boxes.map(outline).join("")}`} onPointerDown={(e) => strokeTap(e.timeStamp)} />
+        {boxes.map((b, i) => <path key={i} className="ring" d={outline(b)} />)}
+      </svg>
+      {scene && (
+        <span className={`tour-drag ${view.drag}`} style={{ left: scene.x + scene.w / 2, top: scene.y + Math.min(scene.h * 0.42, scene.h - 170) }} aria-hidden="true">
+          <Icon name={view.drag!} size={34} />
+        </span>
+      )}
+      <section className="tour-card" ref={card} aria-label={t(view.title)}>
+        <header>
+          <h2>{t(view.title)}</h2>
+          <span aria-label={t("tour.step", { n: NUMBER[step], total: LAST })}>{NUMBER[step]} / {LAST}</span>
+        </header>
+        <p aria-live="polite">{t(view.text)}</p>
+        <footer>
+          {skip}
+          {waits(step) && <button ref={next} type="button" className="btn" disabled={!tried} onClick={nextStep}>{t(step === "menu" ? "tour.end" : "tour.next")}</button>}
+        </footer>
+      </section>
+    </div>
+  );
+}

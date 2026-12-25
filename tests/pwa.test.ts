@@ -1,0 +1,250 @@
+/** The game as an installed application: its pictures and the service worker, which runs here with a pretended network. */
+import { existsSync, readFileSync } from "node:fs";
+import vm from "node:vm";
+import { beforeEach, describe, expect, it } from "vitest";
+import manifest from "../src/app/manifest.ts";
+import type { Game } from "../src/pwa/build.ts";
+import { APPLE, iconUrl } from "../src/pwa/icons.ts";
+import { SPLASHES } from "../src/pwa/splash.ts";
+
+const file = (path: string) => new URL(`../public${path}`, import.meta.url);
+/** Width and height of a png are written in its first bytes. */
+const sizeOf = (path: string) => {
+  const data = readFileSync(file(path));
+  expect(data.subarray(1, 4).toString(), path).toBe("PNG");
+  return `${data.readUInt32BE(16)}x${data.readUInt32BE(20)}`;
+};
+
+describe("pictures of the installed game", () => {
+  it("have the sizes the manifest promises", () => {
+    const { icons = [], display, orientation, name, short_name } = manifest();
+    expect({ display, orientation, name, short_name }).toEqual({ display: "standalone", orientation: "any", name: "Golfingers", short_name: "Golfingers" });
+    for (const { src, sizes, type } of icons) {
+      if (type === "image/png") expect(sizeOf(src), src).toBe(sizes);
+      else expect(existsSync(file(src)), src).toBe(true);
+    }
+    for (const purpose of ["any", "maskable"]) for (const size of ["192x192", "512x512"])
+      expect(icons.some((i) => i.purpose === purpose && i.sizes === size), `${purpose} ${size}`).toBe(true);
+  });
+  it("are there for the home screen and the start on iOS", () => {
+    for (const size of APPLE) expect(sizeOf(iconUrl("apple", size))).toBe(`${size}x${size}`);
+    for (const { url, width, height } of SPLASHES) expect(sizeOf(url)).toBe(`${width}x${height}`);
+    expect(new Set(SPLASHES.map((s) => s.media)).size).toBe(SPLASHES.length);
+  });
+});
+
+const HOST = "https://game.test";
+const code = readFileSync(new URL("../src/pwa/worker.js", import.meta.url), "utf8");
+const full = (key: string | { url: string }) => new URL(typeof key === "string" ? key : key.url, HOST).href;
+
+/** An answer from the network knows its address, and so does every copy of it. */
+const named = (answer: Response, url: string) => Object.defineProperty(answer, "url", { value: url.split("#")[0] });
+
+/** The part of the caches in a browser that the worker uses. */
+class Store {
+  readonly all = new Map<string, Response>();
+  async match(key: string | { url: string }, { ignoreSearch = false } = {}) {
+    const want = full(key);
+    const hit = ignoreSearch ? [...this.all.keys()].find((k) => k.split("?")[0] === want.split("?")[0]) : want;
+    const answer = hit && this.all.get(hit);
+    return answer ? named(answer.clone(), answer.url) : undefined;
+  }
+  async put(key: string | { url: string }, answer: Response) { this.all.set(full(key), answer); }
+  async delete(key: string | { url: string }) { return this.all.delete(full(key)); }
+  async keys() { return [...this.all.keys()].map((url) => ({ url })); }
+}
+
+/** One device: its caches stay while versions of the game come and go. */
+class Device {
+  readonly stores = new Map<string, Store>();
+  /** What the server has. A path that is missing answers with 404. */
+  server: Record<string, string> = {};
+  online = true;
+  windows = 1;
+  asked: string[] = [];
+
+  readonly fetch = async (what: string | { url: string }) => {
+    if (!this.online) throw new TypeError("Failed to fetch");
+    const { pathname, search } = new URL(full(what));
+    this.asked.push(pathname + search);
+    const body = this.server[pathname];
+    return named(new Response(body ?? "", { status: body === undefined ? 404 : 200 }), full(what));
+  };
+  private readonly caches = {
+    open: async (name: string) => this.stores.get(name) ?? this.stores.set(name, new Store()).get(name)!,
+    keys: async () => [...this.stores.keys()],
+    delete: async (name: string) => this.stores.delete(name),
+    match: async (key: string) => {
+      for (const store of this.stores.values()) {
+        const hit = await store.match(key);
+        if (hit) return hit;
+      }
+    },
+  };
+
+  /** The worker of this version, as the build would write it. */
+  run(game: Game) {
+    const heard: Record<string, (e: object) => void> = {};
+    const self = {
+      location: { origin: HOST }, navigator: {},
+      clients: { matchAll: async () => Array.from({ length: this.windows }, () => ({})), claim: async () => {} },
+      addEventListener: (type: string, f: (e: object) => void) => void (heard[type] = f),
+      skipWaiting: () => {},
+    };
+    // The one of Node wants whole addresses.
+    class Answer extends Response {
+      static override redirect(to: string | URL, status?: number) { return new Response(null, { status, headers: { location: String(to) } }); }
+    }
+    vm.runInNewContext(code.replace("__GAME__", () => JSON.stringify(game)), { self, caches: this.caches, fetch: this.fetch, URL, Response: Answer });
+    const send = async (type: string, e: object = {}) => {
+      const jobs: Promise<unknown>[] = [];
+      let answer: Promise<Response> | undefined;
+      heard[type]({ ...e, waitUntil: (p: Promise<unknown>) => void jobs.push(p), respondWith: (p: Promise<Response>) => void (answer = p) });
+      const got = await answer;
+      await Promise.all(jobs);
+      return got;
+    };
+    return {
+      install: () => send("install"),
+      activate: () => send("activate"),
+      play: (course: string) => send("message", { data: { type: "keep", course } }),
+      get: (path: string, mode = "cors", destination = "") => send("fetch", { request: { url: HOST + path, method: "GET", mode, destination } }),
+    };
+  }
+}
+
+/** Two courses, one piece of music. `n` changes with every version, `marks` are files that are different in it. */
+const version = (n: number, marks: Record<string, string> = {}): Game => ({
+  version: `v${n}`, pages: ["/", "/offline"], build: ["/_next/static/chunks/same.js", `/_next/static/chunks/app${n}.js`],
+  core: ["/sounds/birds.mp3"], music: ["/music/theme.mp3"],
+  files: Object.fromEntries(["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => [path, marks[path] ?? "a"])),
+});
+const site = (n: number, more: Record<string, string> = {}): Record<string, string> => ({
+  ...Object.fromEntries(["/", "/offline", "/hra/one", "/hra/two"].map((path) => [path, `${path} ${n} <script src="/_next/static/chunks/app${n}.js"></script>`])),
+  "/_next/static/chunks/same.js": "same", [`/_next/static/chunks/app${n}.js`]: `app ${n}`,
+  "/courses/one.json": "course one", "/courses/two.json": "course two", "/img/one.webp": "picture one", "/img/two.webp": "picture two",
+  "/sounds/birds.mp3": "birds", "/music/theme.mp3": "theme", "/_next/image": "small picture", ...more,
+});
+
+describe("the service worker", () => {
+  let device: Device;
+  beforeEach(() => {
+    device = new Device();
+    device.server = site(1);
+  });
+  const text = async (answer: Response | undefined) => (answer ? answer.text() : null);
+
+  it("starts the game and a played course without a connection", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    await sw.activate();
+    await sw.play("one");
+    device.online = false;
+    expect(await text(await sw.get("/", "navigate"))).toContain("/ 1");
+    expect(await text(await sw.get("/hra/one", "navigate"))).toContain("/hra/one 1");
+    expect(await text(await sw.get("/courses/one.json"))).toBe("course one");
+    expect(await text(await sw.get("/_next/static/chunks/app1.js"))).toBe("app 1");
+    expect(await text(await sw.get("/sounds/birds.mp3"))).toBe("birds");
+    expect(await text(await sw.get("/music/theme.mp3"))).toBe("theme");
+    // The card shows the whole picture where the small one has never been loaded.
+    expect(await text(await sw.get("/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75"))).toBe("picture one");
+  });
+
+  it("says so where a course has not been played yet", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    device.online = false;
+    const answer = await sw.get("/hra/two", "navigate");
+    expect([answer!.status, answer!.headers.get("location")]).toEqual([302, "/offline"]);
+    await expect(sw.get("/courses/two.json")).rejects.toThrow();
+  });
+
+  it("asks the server for nothing the second time", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    await sw.play("one");
+    await sw.get("/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75");
+    device.asked = [];
+    for (const path of ["/", "/hra/one"]) await sw.get(path, "navigate");
+    for (const path of ["/_next/static/chunks/same.js", "/courses/one.json", "/sounds/birds.mp3", "/music/theme.mp3", "/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75"]) await sw.get(path);
+    expect(device.asked).toEqual([]);
+  });
+
+  it("leaves a web worker the address with its orders", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    const path = "/_next/static/chunks/same.js";
+    expect((await sw.get(path, "same-origin", "script"))!.url).toBe(HOST + path);
+    const answer = await sw.get(`${path}#params=abc`, "same-origin", "worker");
+    expect(answer!.url).toBe("");
+    expect(await text(answer)).toBe("same");
+  });
+
+  it("leaves everything else to the browser", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    expect(await sw.get("/sw.js")).toBe(undefined);
+    expect(await sw.get("/manifest.webmanifest")).toBe(undefined);
+  });
+
+  it("keeps the old version whole until the new one takes over", async () => {
+    const old = device.run(version(1));
+    await old.install();
+    await old.activate();
+    await old.play("one");
+    device.server = site(2, { "/courses/one.json": "better course one" });
+    device.asked = [];
+    const now = device.run(version(2, { "/courses/one.json": "b" }));
+    await now.install();
+    expect(device.asked, "only what has changed is loaded").not.toContain("/_next/static/chunks/same.js");
+    expect(await text(await old.get("/", "navigate"))).toContain("/ 1");
+    expect(await text(await old.get("/_next/static/chunks/app1.js"))).toBe("app 1");
+    expect(await text(await old.get("/courses/one.json"))).toBe("course one");
+
+    await now.activate();
+    device.online = false;
+    expect(await text(await now.get("/", "navigate"))).toContain("/ 2");
+    expect(await text(await now.get("/hra/one", "navigate"))).toContain("/hra/one 2");
+    expect(await text(await now.get("/courses/one.json"))).toBe("better course one");
+    expect([...device.stores.keys()].sort()).toEqual(["golfingers-app-v2", "golfingers-saved"]);
+    const names = [...device.stores.get("golfingers-saved")!.all.keys()];
+    expect(names.filter((n) => n.includes("one.json"))).toEqual([`${HOST}/courses/one.json?rev=b`]);
+  });
+
+  it("does not take the scripts away from a tab that still runs the old version", async () => {
+    await device.run(version(1)).install();
+    device.server = site(2);
+    const now = device.run(version(2));
+    await now.install();
+    device.windows = 2;
+    await now.activate();
+    expect([...device.stores.keys()].sort()).toEqual(["golfingers-app-v1", "golfingers-app-v2", "golfingers-saved"]);
+    expect(await text(await now.get("/_next/static/chunks/app1.js"))).toBe("app 1");
+  });
+
+  it("never mixes two versions while the server changes from one to the other", async () => {
+    device.server = { ...site(1), "/": site(2)["/"] };
+    await expect(device.run(version(1)).install()).rejects.toThrow("not a part of this version");
+  });
+
+  it("still plays an older course when the new one could not be loaded", async () => {
+    const old = device.run(version(1));
+    await old.install();
+    await old.play("one");
+    device.server = site(2);
+    delete device.server["/courses/one.json"];
+    const now = device.run(version(2, { "/courses/one.json": "b" }));
+    await now.install();
+    await now.activate();
+    device.online = false;
+    expect(await text(await now.get("/courses/one.json"))).toBe("course one");
+  });
+
+  it("goes on when a course cannot be kept", async () => {
+    const sw = device.run(version(1));
+    await sw.install();
+    device.online = false;
+    await expect(sw.play("one")).resolves.toBe(undefined);
+    await expect(sw.play("nowhere")).resolves.toBe(undefined);
+  });
+});

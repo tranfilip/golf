@@ -5,9 +5,11 @@ import { DAYTIMES } from "@/game/daylight";
 import { sound } from "@/game/sound";
 import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
+import { askInstall, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { CHANNELS, VOLUMES, type Channel } from "@/lib/storage";
 import { Icon } from "./Icon";
+import { Install } from "./Install";
 import { Sheet } from "./Sheet";
 
 function Choice<T extends string | boolean>({ label, note, value, options, onChange }: {
@@ -59,10 +61,13 @@ function Volume({ channel }: { channel: Channel }) {
   );
 }
 
-export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onRestart?(): void; onLeave?(): void }) {
+export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(): void; onTutorial(): void; onRestart?(): void; onLeave?(): void }) {
   const { t } = useText();
   const s = useSettings();
   const [sure, setSure] = useState(false);
+  const install = usePwa((p) => p.install);
+  const [guide, setGuide] = useState(false);
+  if (guide) return <Install key="install" onClose={() => setGuide(false)} />;
   return (
     <Sheet title={t("settings.title")} onClose={onClose}>
       <Choice
@@ -105,6 +110,18 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
           />
         </>
       )}
+      <div className="stack">
+        <button type="button" className="btn plain" onClick={onTutorial}>
+          <Icon name="help" size={20} />
+          {t("settings.tutorial")}
+        </button>
+        {install && (
+          <button type="button" className="btn plain" onClick={() => (install === "ios" ? setGuide(true) : void askInstall())}>
+            <Icon name="install" size={20} />
+            {t("settings.install")}
+          </button>
+        )}
+      </div>
       {onLeave && (
         <div className="stack">
           <button type="button" className="btn plain" onClick={onLeave}>

@@ -24,6 +24,8 @@ export function knownWeather(courseId: string, now = Date.now()): Weather | null
 export function weatherAt(courseId: string, [lon, lat]: readonly [number, number]): Promise<Weather | null> {
   const known = knownWeather(courseId);
   if (known) return Promise.resolve(known);
+  // Without a connection there is nobody to ask. The next hole tries again.
+  if (globalThis.navigator?.onLine === false) return Promise.resolve(null);
   if (Date.now() - (failed.get(courseId) ?? -Infinity) < RETRY_MINUTES * 60_000) return Promise.resolve(null);
   let ask = running.get(courseId);
   if (!ask) {

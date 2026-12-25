@@ -12,7 +12,7 @@ export const useSettings = create<Store>((set, get) => ({
   units: "m",
   volumes: VOLUMES,
   gimme: true,
-  skipMoves: false,
+  skipMoves: true,
   tracer: true,
   realWeather: true,
   daytime: "day",

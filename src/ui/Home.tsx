@@ -1,8 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
+import { takeFresh, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { loadBest, loadLast, loadRound } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
@@ -49,6 +51,14 @@ export function Home() {
   const keyboard = useKeyboard();
   const ready = useCallback(() => setScene("ready"), []);
   const covered = settings || wardrobe;
+  const fresh = usePwa((s) => s.fresh !== null);
+  const router = useRouter();
+  /** The tutorial needs a hole, the course in the middle has one. */
+  const tutorial = async () => {
+    // The rules of the game come with it, the cards do not have to wait for them.
+    (await import("@/game/tutorial")).startTutorial();
+    router.push(`/hra/${picked ?? saved.last ?? courses[0].id}`);
+  };
 
   useEffect(() => {
     init();
@@ -77,6 +87,13 @@ export function Home() {
           <div className="home-name">
             <h1><Logo /></h1>
             <p>{t("app.lead")}</p>
+            {/* Only here, nobody is in the middle of a hole. */}
+            {fresh && (
+              <button type="button" className="pill fresh" onClick={takeFresh}>
+                {t("update.ready")}
+                <Icon name="refresh" size={18} />
+              </button>
+            )}
           </div>
           <div className="home-tools">
             <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label={t("settings.title")}>
@@ -90,7 +107,7 @@ export function Home() {
         <Courses saved={saved} asleep={covered} onPick={setPicked} />
         <Credit className="home-credit" />
       </div>
-      {settings && <Settings onClose={() => setSettings(false)} />}
+      {settings && <Settings onClose={() => setSettings(false)} onTutorial={tutorial} />}
       {wardrobe && <Wardrobe onClose={() => setWardrobe(false)} />}
     </main>
   );

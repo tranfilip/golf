@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { live, nowSeconds } from "@/game/live";
 import { C } from "@/game/palette";
-import { useGame } from "@/game/store";
+import { isAiming, useGame } from "@/game/store";
 import { zoneOf, type Zone } from "@/game/stroke";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
@@ -46,6 +46,11 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       // A putt never flies.
       if (live.sim.rolling) trace.land(0, 0, 0, 0);
       was.sim = live.sim;
+    }
+    // A shot that has been called off in the middle of its flight never lands.
+    if (was.sim && !live.sim && trace.landed === null && isAiming(useGame.getState().phase)) {
+      was.sim = null;
+      trace.clear();
     }
     const { sim } = was;
     const time = nowSeconds();

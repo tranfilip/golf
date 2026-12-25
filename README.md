@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál a hraní bez připojení
 npm run typecheck
 ```
 
@@ -148,11 +148,29 @@ Míček i jamka jsou schválně větší než opravdové, aby se na telefonu dal
 
 Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a připočte se jedna rána. V nastavení se to dá vypnout přepínačem „Automaticky dohrát krátké paty“, pak dohraješ každý putt.
 
-Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Na greenu ukazuje jen to, co k jamce zbývá. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv. Kdo je nechce vidět vůbec, zapne v nastavení „Automaticky přeskakovat přesuny“: hra pak vynechá jízdu vozítkem, chůzi, přelet i odjezd na další odpaliště a kamera se k dalšímu úderu přesune do půl vteřiny.
+Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i délku úderu. Na greenu ukazuje jen to, co k jamce zbývá. Přelet nad jamkou i každý přesun k míčku jde přeskočit ťuknutím kamkoliv. Nový hráč má v nastavení zapnuté „Automaticky přeskakovat přesuny“: hra vynechá jízdu vozítkem, chůzi, přelet i odjezd na další odpaliště a kamera se k dalšímu úderu přesune do půl vteřiny. Kdo se chce dívat, přepínač vypne. Kdo už měl nastavení uložené z doby, kdy byl přepínač od začátku vypnutý, tomu zůstane, jak ho měl.
 
 Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají kroužek, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
 Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
+
+### Tutoriál
+
+Kdo hru otevře poprvé, toho na první jamce provede tutoriál: míření, výběr hole, lišta směru, lišta síly, vítr, pat a nakonec skórkarta s nastavením. Popisovaný prvek svítí, zbytek obrazovky je tmavý a nedá se na něj sáhnout. Hráč si každou věc sám zkusí. Přeskočit jde kdykoliv, znovu ho pustí „Zobrazit tutoriál“ v nastavení, i uprostřed kola.
+
+Rány v tutoriálu jsou jen cvičné. Skutečné kolo si hra odloží stranou, hraje se na jeho kopii (`practise` a `endPractice` v `src/game/store.ts`) a nic se nepočítá ani neukládá. Po konci stojí golfista tam, kde byl, se stejným počtem ran. Místo pro cvičnou ránu a pat najde na každé jamce `src/game/drill.ts`.
+
+## Instalace a hraní bez připojení
+
+Hru jde nainstalovat jako aplikaci. V Chromu a příbuzných prohlížečích otevře „Nainstalovat aplikaci“ v nastavení systémové okno, na iPhonu a iPadu ukáže krátký návod, protože tam to stránka sama neumí. V nainstalované hře tlačítko není.
+
+O hraní bez připojení se stará service worker. Vzor je `src/pwa/worker.js`, seznam souborů do něj při buildu dopíše `src/app/sw.js/route.ts`, takže se nemusí nic udržovat ručně. V `npm run dev` neběží.
+
+- **Hned při první návštěvě** se uloží celá hra: stránky, skripty, písma a zvuky. Modely nejsou soubory, skládá je kód. Hudba se stáhne až po otevření prvního hřiště, při zapnutém šetření dat jen ta, která opravdu hraje.
+- **Hřiště** se uloží, jakmile ho poprvé otevřeš. Od té chvíle jde hrát bez připojení. Počasí je pak jasný den. Hřiště, které uložené není, místo chyby ukáže stránku s vysvětlením.
+- **Nová verze** se stáhne na pozadí celá a čeká. Úvodní stránka na ni upozorní řádkem „Je dostupná nová verze, obnovit“, během kola se neukazuje. Bez ťuknutí začne platit, až se hra všude zavře. Uložená hřiště přitom zůstanou, znovu se stáhnou jen ta, která se změnila.
+
+Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`.
 
 ## Šatník
 
@@ -186,7 +204,7 @@ Každé zvíře má dva modely, zblízka a zdálky, ten druhý má asi třetinu 
 
 ## Počasí a denní doba
 
-Na začátku kola se hra zeptá služby [Open-Meteo](https://open-meteo.com), jaké je na hřišti právě teď počasí: teplota, oblačnost, déšť a sníh, viditelnost, rychlost a směr větru. Službu volá přímo prohlížeč, bez klíče a bez registrace. Odesílá jen souřadnice hřiště zaokrouhlené na tisíciny stupně, nic o hráči. Odpověď platí 15 minut. Když služba neodpoví, je jasný den a vítr si hra pro každou jamku vymyslí jako dřív.
+Na začátku kola se hra zeptá služby [Open-Meteo](https://open-meteo.com), jaké je na hřišti právě teď počasí: teplota, oblačnost, déšť a sníh, viditelnost, rychlost a směr větru. Službu volá přímo prohlížeč, bez klíče a bez registrace. Odesílá jen souřadnice hřiště zaokrouhlené na tisíciny stupně, nic o hráči. Odpověď platí 15 minut. Když služba neodpoví nebo je zařízení bez připojení, je jasný den a vítr si hra pro každou jamku vymyslí jako dřív.
 
 Východ a západ slunce počítá hra sama ze souřadnic hřiště pro den, který tam zrovna je, nezáleží tedy na tom, kde je zařízení. Na Novém Zélandu se proto často hraje za světla, když je v Česku noc. Jedno světlo přechází do druhého plynule. V noci svítí lampy podél cest, okna klubovny, světla vozítka a jemné světlo má odpaliště, green i místo, odkud se hraje.
 
@@ -497,10 +515,11 @@ src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole,
 src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objekty, zvířata, golfista, vozítko, kamera
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
+src/pwa      service worker, seznam ikon a úvodních obrázků
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště a poslední počasí se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 ## Zvuky
 

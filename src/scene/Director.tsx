@@ -15,6 +15,7 @@ import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { playTrip, stance, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
+import { readInsets, type Insets } from "@/lib/insets";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { findRoom, slide, type Room } from "./frame";
@@ -63,6 +64,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
   const run = useRef<ReturnType<typeof memory>>(null);
   const sight = useMemo(() => new Sight(world), [world]);
   const target = useRef(new THREE.Vector3());
+  const insets = useRef<Insets>({ top: 0, left: 0, right: 0 });
 
   useEffect(() => {
     glide.current.at = null;
@@ -77,6 +79,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
   useEffect(() => {
     camera.fov = fovFor(size.width / size.height);
     camera.updateProjectionMatrix();
+    insets.current = readInsets();
   }, [camera, size]);
 
   useFrame(() => {
@@ -303,7 +306,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const feat = golfer.act === "triumph";
       if (r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) {
         r.looked = now;
-        r.room = findRoom(over ? ".round-inner" : ".result", size, over ? 8 : feat ? 150 : 70, shareFor(SHARE.hole, aspect));
+        r.room = findRoom(over ? ".round-inner" : ".result", size, lowered(insets.current) + (over ? 8 : feat ? 150 : 70), shareFor(SHARE.hole, aspect));
       }
       const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
       // The panel needs a moment before its size is known.
@@ -322,7 +325,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       swivel = lerp(3.4, 24, held);
       pivot = around(ball.x, ball.y);
     } else pivot = around(ball.x, ball.y);
-    if ((act === "aim" || act === "tap") && r.act !== act && !isAiming(r.act as Phase) && cam.at && useSettings.getState().skipMoves) {
+    const come = (act === "aim" || act === "tap") && (live.leap || r.act !== act);
+    if (come && (live.leap || !isAiming(r.act as Phase)) && cam.at && useSettings.getState().skipMoves) {
       copyPose(r.hop, cam.at);
       r.hopAt = now;
       r.hopBack = r.back;
@@ -337,8 +341,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (hop >= 1 || !hopping) r.hopAt = -Infinity;
     if (pivot && cam.at && !hopping) turned(want, pivot, cam.at.yaw);
     // Whoever skips a ride does not have to sit through the flight of the camera.
-    if (!hopping && (act === "aim" || act === "tap") && r.act !== act && cam.at && long(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
+    if (!hopping && come && cam.at && long(cam.at.x - want.x, cam.at.y - want.y) > 3) cut = true;
     r.act = act;
+    live.leap = false;
 
     const way = smoothstep(hop);
     const p = live.still ? cam.cut(live.still) : hopping ? cam.cut(between(r.other, r.hop, want, way)) : cut ? cam.cut(want, r.move) : cam.to(want, stiff, swivel || stiff, dt, r.move, pivot);
@@ -354,7 +359,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const room = act === "holed" || act === "done" ? r.room : null;
     const g = cut ? 1 : 1 - Math.exp(-2.4 * dt);
     r.slideX += ((room ? room.x - size.width / 2 : 0) - r.slideX) * g;
-    r.slideY += ((room ? room.y - size.height / 2 : 0) - r.slideY) * g;
+    r.slideY += ((room ? room.y - size.height / 2 : -live.raise) - r.slideY) * g;
     slide(camera, size, size.width / 2 + r.slideX, size.height / 2 + r.slideY);
     camera.updateMatrixWorld();
 
@@ -363,11 +368,11 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const base = world.height(px, py);
     const flagTop = base + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz - base) / 48));
     const showPin = isAiming(act) && toPin > 1.2;
-    label(live.labels.pin, showPin, px, py, flagTop, camera, size);
+    label(live.labels.pin, showPin, px, py, flagTop, camera, size, insets.current);
     const l = live.landing;
     const showLanding = act === "aim" && !putting && !game.overview && !!l && long(l[0] - px, l[1] - py) > 12;
-    if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size);
-    else label(live.labels.landing, false, 0, 0, 0, camera, size);
+    if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size, insets.current);
+    else label(live.labels.landing, false, 0, 0, 0, camera, size, insets.current);
 
     function around(x: number, y: number): Vec2 {
       r.pivot[0] = x;
@@ -449,10 +454,13 @@ function react(e: BallEvent, now: number): void {
   }
 }
 
+/** The cards at the top are 12 px from the edge, or as low as a phone with a camera in its screen wants them, see --top in globals.css. */
+const lowered = ({ top }: Insets) => Math.max(0, top - 12);
+
 const v = new THREE.Vector3();
 function label(
   el: HTMLElement | null, show: boolean, x: number, y: number, z: number,
-  camera: THREE.Camera, size: { width: number; height: number },
+  camera: THREE.Camera, size: { width: number; height: number }, insets: Insets,
 ) {
   if (!el) return;
   v.set(x, z, -y).project(camera);
@@ -460,9 +468,9 @@ function label(
   const visible = ok ? "visible" : "hidden";
   if (el.style.visibility !== visible) el.style.visibility = visible;
   if (!ok) return;
-  const sx = clamp(((v.x + 1) / 2) * size.width, 40, size.width - 40);
+  const sx = clamp(((v.x + 1) / 2) * size.width, insets.left + 40, size.width - insets.right - 40);
   // Next to the cards at the top there is no room, below them there is. On the right wind and weather hang there too.
   // A pole taller than the picture keeps its label.
-  const sy = Math.max(((1 - v.y) / 2) * size.height, sx > size.width - 200 ? 150 : sx < 230 || sx > size.width - 230 ? 112 : 44);
+  const sy = Math.max(((1 - v.y) / 2) * size.height, lowered(insets) + (sx > size.width - insets.right - 200 ? 150 : sx < insets.left + 230 || sx > size.width - insets.right - 230 ? 112 : 44));
   el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
 }

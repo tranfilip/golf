@@ -48,9 +48,21 @@ describe("skipping all ways", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("is off until somebody turns it on, and is remembered", () => {
+  it("is on for whoever comes for the first time, and the choice is remembered", () => {
+    expect(loadSettings().skipMoves).toBe(true);
+    saveSettings({ ...loadSettings(), skipMoves: false });
     expect(loadSettings().skipMoves).toBe(false);
     saveSettings({ ...loadSettings(), skipMoves: true });
+    expect(loadSettings().skipMoves).toBe(true);
+  });
+  it("stays as it was for whoever has saved settings from before", () => {
+    // Saved by a game that did not have the switch yet, and by the one before this, where it was off from the beginning.
+    for (const old of ["golfingers.settings", "odpal.settings"]) for (const saved of [{ lang: "cs" }, { lang: "cs", skipMoves: false }]) {
+      kept.clear();
+      kept.set(old, JSON.stringify(saved));
+      expect(loadSettings().skipMoves, `${old} ${JSON.stringify(saved)}`).toBe(false);
+    }
+    kept.set("golfingers.settings", JSON.stringify({ lang: "cs", skipMoves: true }));
     expect(loadSettings().skipMoves).toBe(true);
   });
 });

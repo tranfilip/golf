@@ -68,6 +68,8 @@ type Game = {
   world: HoleWorld | null;
   terrain: Terrain | null;
   round: Round | null;
+  /** The real round, put aside while the player only tries things. `round` is a copy then, which nobody counts or saves. */
+  kept: Round | null;
   /** Light and weather over the course. The scene runs softly from one to the next. */
   light: Light;
   weather: Weather;
@@ -131,6 +133,10 @@ type Game = {
   resume(): void;
   nextHole(): void;
   restart(): void;
+  /** Puts the ball somewhere on the hole for strokes that do not count. After each of them it comes back to this place. */
+  practise(spot: Vec2): void;
+  /** Back to the real round, just as it was. */
+  endPractice(): void;
   toggleOverview(on?: boolean): void;
 };
 
@@ -143,6 +149,9 @@ const HESITATES = 0.16;
 /** Whether the player has given this club a headcover. */
 const covered = (club: ClubId) => isCapped(club) && useWardrobe.getState().outfit.covers[club].id !== "none";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Where a stroke that does not count is made from. */
+let practice: Vec2 = [0, 0];
 
 /** The hole that is being played or prepared. */
 let ahead: { courseId: string; n: number; place: Promise<() => Place> } | null = null;
@@ -293,6 +302,20 @@ export const useGame = create<Game>((set, get) => {
     if (next < course.holes.length) setTimeout(() => ticket === request && get().world === world && void ready(course, next), AHEAD_AFTER);
   };
 
+  /** Golfer, cart and camera are at another ball of the same hole at once. */
+  const moveTo = (ball: Vec2) => {
+    const { world } = get();
+    if (!world) return;
+    live.sim = live.pending = live.fate = live.trip = null;
+    placeBall(ball);
+    address();
+    const { yaw } = live;
+    const spot = parkFor(world, ball, yaw, world.parking.tee);
+    Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
+    live.leap = true;
+    takeStance();
+  };
+
   const loadHole = (place: Place, round: Round) => {
     const { world, terrain } = place;
     const { hole } = world;
@@ -356,6 +379,7 @@ export const useGame = create<Game>((set, get) => {
     world: null,
     terrain: null,
     round: null,
+    kept: null,
     light: DAYLIGHT,
     weather: PRESETS.clear,
     wind: CALM,
@@ -378,7 +402,7 @@ export const useGame = create<Game>((set, get) => {
       const ticket = ++request;
       startLoading();
       void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
-      set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, newBest: false, curtain: false, drawn: false });
+      set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, kept: null, newBest: false, curtain: false, drawn: false });
       try {
         const res = await fetch(courseUrl(courseId));
         if (!res.ok) throw new Error(String(res.status));
@@ -416,7 +440,7 @@ export const useGame = create<Game>((set, get) => {
       clearInterval(clock);
       startLoading();
       live.sim = live.trip = live.pending = live.fate = live.guide = null;
-      set({ phase: "loading", curtain: false, drawn: false, course: null, place: null, world: null, terrain: null, round: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
+      set({ phase: "loading", curtain: false, drawn: false, course: null, place: null, world: null, terrain: null, round: null, kept: null, light: DAYLIGHT, weather: PRESETS.clear, wind: CALM });
     },
 
     show() {
@@ -567,7 +591,7 @@ export const useGame = create<Game>((set, get) => {
     },
 
     shotEnded() {
-      const { world, round, course } = get();
+      const { world, round, course, kept } = get();
       const sim = live.sim;
       if (!world || !round || !course || !sim) return;
       const from: Vec2 = round.ball ?? world.hole.line[0];
@@ -579,7 +603,9 @@ export const useGame = create<Game>((set, get) => {
         const scores = [...round.scores, strokes];
         const next: Round = { ...round, scores, strokes: 0, ball: null };
         set({ round: next, outcome: "holed" });
-        if (scores.length === course.holes.length) {
+        if (kept) {
+          // Only tried, see `practise`.
+        } else if (scores.length === course.holes.length) {
           set({ newBest: recordBest(course.id, scores.reduce((a, b) => a + b, 0)) });
           clearRound(course.id);
         } else saveRound(next);
@@ -587,15 +613,16 @@ export const useGame = create<Game>((set, get) => {
         return;
       }
       const next: Round = { ...round, strokes, ball: r.ball };
-      saveRound(next);
+      if (!kept) saveRound(next);
       set({ round: next, outcome: r.outcome });
       enter("pause");
     },
 
     /** Called when the short pause after a shot is over. */
     resume() {
-      const { phase, outcome, round, world, course, lie } = get();
+      const { phase, outcome, round, world, course, lie, kept } = get();
       if (phase !== "pause" || !round || !world || !course || !outcome) return;
+      if (kept) return get().practise(practice);
       const { golfer, cart } = live;
       if (outcome === "holed") {
         const n = round.scores.length - 1;
@@ -641,8 +668,24 @@ export const useGame = create<Game>((set, get) => {
       request++;
       // Nothing of the old round may still finish and be saved behind the curtain.
       live.sim = live.pending = live.fate = live.trip = null;
-      set({ newBest: false, phase: "leave" });
+      set({ newBest: false, phase: "leave", kept: null });
       change(newRound(course.id));
+    },
+
+    practise(spot) {
+      const { round, kept, world } = get();
+      const real = kept ?? round;
+      if (!real || !world) return;
+      practice = spot;
+      set({ kept: real, round: { ...real, strokes: 0, ball: spot }, auto: false });
+      moveTo(spot);
+    },
+
+    endPractice() {
+      const { kept, world } = get();
+      if (!kept || !world) return;
+      set({ kept: null, round: kept });
+      moveTo(kept.ball ?? world.hole.line[0]);
     },
 
     toggleOverview(on) {

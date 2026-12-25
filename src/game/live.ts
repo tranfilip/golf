@@ -43,6 +43,10 @@ export const live = {
   lift: 0,
   /** Time when the current phase began, in seconds. */
   since: 0,
+  /** The ball lies somewhere else all of a sudden and nobody has gone there. The camera has to follow it at once. */
+  leap: false,
+  /** Pixels the picture is moved up by, because something lies over its lower part. */
+  raise: 0,
   camera: { x: 0, y: 0, z: 0 },
   /** Whatever the camera must see right now. Trees in between step aside. */
   focus: { x: 0, y: 0, z: 0 },
