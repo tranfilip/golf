@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
-import { live, momentOf, nowSeconds, powerNow, swayNow } from "@/game/live";
+import { live, momentOf, powerNow, swayNow } from "@/game/live";
+import { sound } from "@/game/sound";
 import { useGame } from "@/game/store";
-import { powerAt, WIDE, zoneOf, type Zone } from "@/game/stroke";
+import { powerAt, swayAt, WIDE, zoneOf, type Zone } from "@/game/stroke";
 import { POWER_LIGHT, POWER_MAX, WIDE_WIDTH } from "@/game/strokeconfig";
 import { useText, type Key } from "@/i18n";
 import { Icon } from "./Icon";
@@ -11,18 +12,29 @@ import { Icon } from "./Icon";
 /** Last stopped power, it stays visible while the ball is moving. */
 export const reading = { power: 0 };
 
-/** Calls `paint` in every frame while `running`, otherwise once. */
-function useNeedle(running: boolean, paint: () => void): void {
+/** The needle on the screen. `move` takes it to a place on the bar, from 0 at the left end to 1 at the right one. It is null while there is no gauge. */
+export const needle = { move: null as ((at: number) => void) | null };
+
+/** Puts the needle where `place` says, in every frame while `running`, otherwise once. */
+function useNeedle(running: boolean, place: () => number, move: (at: number) => void): void {
   useEffect(() => {
-    paint();
-    if (!running) return;
-    let raf = requestAnimationFrame(function loop() {
-      paint();
+    needle.move = move;
+    move(place());
+    let raf = 0;
+    const loop = () => {
+      move(place());
       raf = requestAnimationFrame(loop);
-    });
-    return () => cancelAnimationFrame(raf);
+    };
+    if (running) raf = requestAnimationFrame(loop);
+    return () => {
+      needle.move = null;
+      cancelAnimationFrame(raf);
+    };
   });
 }
+
+/** The slide is as wide as the bar, so its own width is the way of the needle. Nothing has to be laid out again when it moves. */
+const slideTo = (slide: HTMLElement | null, at: number) => slide && (slide.style.transform = `translateX(${100 * at}%)`);
 
 /** Name of a zone. A putt has no curve, so it only goes to one of the sides. */
 export const zoneKey = (zone: Zone, putt: boolean): Key =>
@@ -44,10 +56,12 @@ export function SwayGauge() {
   const running = useGame((s) => s.phase === "line");
   const sway = useGame((s) => s.sway);
   const putt = useGame((s) => s.club === "putter");
-  const needle = useRef<HTMLDivElement>(null);
+  const slide = useRef<HTMLDivElement>(null);
   useNeedle(running, () => {
-    if (needle.current) needle.current.style.left = `${100 * placeOf(running ? swayNow() : sway)}%`;
-  });
+    // Asks the game itself: a picture between the tap and the next render must already show where the needle was stopped.
+    const now = useGame.getState();
+    return placeOf(now.phase === "line" ? swayNow() : now.sway);
+  }, (at) => slideTo(slide.current, at));
   const hit = running ? null : zoneOf(sway);
   const at = placeOf(sway);
   const text = hit && (hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("hud.offBy", { n: offPercent(sway) })}`);
@@ -66,7 +80,7 @@ export function SwayGauge() {
         <i className="middle" />
       </div>
       <div className="gauge-rail">
-        <div className="gauge-needle" ref={needle} />
+        <div className="gauge-slide" ref={slide}><div className="gauge-needle" /></div>
         {hit && (
           <strong className={`gauge-tag ${hit}`} style={{ left: percent(at), "--at": percent(-at) } as CSSProperties}>
             {hit === "perfect" && <Burst />}
@@ -88,13 +102,11 @@ export function PowerGauge() {
   const { t } = useText();
   const running = useGame((s) => s.phase === "power");
   const mark = useGame((s) => s.mark);
-  const needle = useRef<HTMLDivElement>(null);
+  const slide = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
-  useNeedle(running, () => {
-    // Asks the game itself: a picture between the tap and the next render must already show the power that was stopped.
-    const at = share(useGame.getState().phase === "power" ? powerNow() : reading.power);
-    if (needle.current) needle.current.style.left = at;
-    if (fill.current) fill.current.style.width = at;
+  useNeedle(running, () => (useGame.getState().phase === "power" ? powerNow() : reading.power) / POWER_MAX, (at) => {
+    slideTo(slide.current, at);
+    if (fill.current) fill.current.style.transform = `scaleX(${at})`;
   });
   return (
     <div className="gauge power" role="img" aria-label={t("hud.power")}>
@@ -113,7 +125,7 @@ export function PowerGauge() {
           ? <div className="gauge-mark" style={{ left: share(mark), "--at": `${(-mark / POWER_MAX) * 100}%` } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
           // No power on the gauge gets to the hole. The end of the bar only says so, there is no mark to stop at.
           : <div className="gauge-mark far"><span><Icon name="flag" size={16} />{t("hud.cupFar")}</span></div>}
-        <div className="gauge-needle" ref={needle} />
+        <div className="gauge-slide" ref={slide}><div className="gauge-needle" /></div>
       </div>
     </div>
   );
@@ -122,14 +134,33 @@ export function PowerGauge() {
 /** A tap in the very first moment is almost always the finger still leaving the button. */
 const tooSoon = (seconds: number) => seconds < 0.12;
 
+/** Length of the short buzz under the finger that has stopped a needle, in milliseconds. Phones that cannot do it stay still. */
+const BUZZ = 15;
+
+/** The needle stands on the recorded value at once and the player hears and feels it. Whatever takes longer comes after this. */
+function freeze(at: number): void {
+  needle.move?.(at);
+  sound.tick();
+  navigator.vibrate?.(BUZZ);
+}
+
 /**
  * The one tap that means "now": locks the direction first, then the power.
- * `stamp` is the time of the event. The power is the one at that very moment, not the one of the picture that comes next.
+ * `stamp` is the time of the event. What counts is where the needle was at that very moment, not in the last picture or in
+ * the one that comes next.
  */
 export function strokeTap(stamp: number): void {
   const { phase, lockDirection, hit } = useGame.getState();
-  if (phase === "line" && !tooSoon(nowSeconds() - live.strokeStart)) lockDirection(swayNow());
-  if (phase !== "power") return;
+  if (phase !== "line" && phase !== "power") return;
   const seconds = momentOf(stamp) - live.strokeStart;
-  if (!tooSoon(seconds)) hit((reading.power = powerAt(seconds, live.rhythm)));
+  if (tooSoon(seconds)) return;
+  if (phase === "line") {
+    const sway = swayAt(seconds, live.rhythm);
+    freeze(placeOf(sway));
+    lockDirection(sway);
+  } else {
+    reading.power = powerAt(seconds, live.rhythm);
+    freeze(reading.power / POWER_MAX);
+    hit(reading.power);
+  }
 }

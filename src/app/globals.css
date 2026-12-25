@@ -384,8 +384,10 @@ a { color: inherit; }
 @media (max-width: 359px) {
   .gauge.power b { font-size: 13px; }
 }
-.gauge-fill { position: absolute; top: 0; bottom: 0; left: 0; background: rgb(23 50 44 / 0.2); }
+.gauge-fill { position: absolute; inset: 0; background: rgb(23 50 44 / 0.2); transform-origin: 0 50%; will-change: transform; }
 .gauge-rail { position: absolute; inset: 0 5px; }
+/* Carries the needle at its left end. It is moved by the time alone, a transition would leave it behind. */
+.gauge-slide { position: absolute; inset: 0; will-change: transform; }
 .gauge-needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; border: 2px solid var(--ink); border-radius: 4px; background: var(--white); }
 /* The tag slides along itself as it nears an end of the bar, so it never leaves the screen. */
 .gauge-tag { position: absolute; bottom: calc(100% + 9px); translate: var(--at) 0; font: 800 23px/1 var(--head); white-space: nowrap; }
