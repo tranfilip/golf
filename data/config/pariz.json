@@ -8,10 +8,7 @@
   "osmCourse": "way/290619725",
   "layout": "osm",
   "theme": "links",
-  "relief": 2,
-  "rise": 6,
-  "decorTrees": 0.05,
-  "notes": "Linie a čísla jamek, greeny, bunkry, fairwaye a voda jsou z OSM. Jamky 6 až 18 v něm nemají par, je odvozený z délky. Jamky 2 a 15 se hrají z přednějších odpališť, která jsou v OSM také: ze zadních by se na dvojce muselo letět přes 170 metrů vody. Výšky v OSM nejsou, valy mezi jamkami jsou odhad.",
+  "notes": "Linie a čísla jamek, greeny, bunkry, fairwaye a voda jsou z OSM. Jamky 6 až 18 v něm nemají par, je odvozený z délky. Jamky 2 a 15 se hrají z přednějších odpališť, která jsou v OSM také: ze zadních by se na dvojce muselo letět přes 170 metrů vody. Výšky jsou z Copernicus DEM GLO-30: jeden údaj na 30 metrů, úzké valy mezi jamkami proto vycházejí nižší.",
   "holes": [
     { "osm": "way/290619804" },
     { "osm": "way/290619805", "tee": [-307, 52] },

@@ -8,8 +8,6 @@
   "origin": [14.43805, 49.04315],
   "osmCourse": "Hluboká",
   "layout": "osm",
-  "relief": 1.8,
-  "decorTrees": 0.35,
   "notes": "Linie jamek jsou z OSM, ale bez čísel. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "holes": [
     { "par": 4, "osm": "way/1410913375" },

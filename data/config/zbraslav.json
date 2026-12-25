@@ -8,8 +8,6 @@
   "origin": [14.36165, 49.96995],
   "osmCourse": "Zbraslav",
   "layout": "estimated",
-  "relief": 1.6,
-  "decorTrees": 0.25,
   "notes": "Osmnáctka po přestavbě z roku 2023, od zadních odpališť. Linie jsou z OSM, čára z odpaliště v ní ústí do hlavní. Jamky 15 a 16 vznikly rozdělením bývalé třináctky, kterou má OSM ještě vcelku, jejich linie a green patnáctky jsou obkreslené z ortofota ČÚZK. Zrušené jamky na severu areálu jsou jen v okolí.",
   "greens": [
     [-17, -226, 22, 12, 145]

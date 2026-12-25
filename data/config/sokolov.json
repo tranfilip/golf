@@ -8,8 +8,6 @@
   "origin": [12.65885, 50.15835],
   "osmCourse": "Golf Sokolov",
   "layout": "osm",
-  "relief": 3.0,
-  "decorTrees": 0.25,
   "notes": "Tvary, linie i čísla jamek jsou z OSM, hraje se od bílých odpališť. Čára z odpaliště v OSM ústí do hlavní. Pary v OSM nejsou, jsou ze skórkarty.",
   "holes": [
     { "par": 5, "osm": "way/1231244385" },

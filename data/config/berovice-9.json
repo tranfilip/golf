@@ -9,8 +9,6 @@
   "osmCourse": "Beřovice",
   "source": "berovice",
   "layout": "estimated",
-  "relief": 1.4,
-  "decorTrees": 0.4,
   "notes": "Devět krátkých jamek u klubovny, v OSM nejsou. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Podle klubu mají všechny jamky par 3. Pořadí je odvozené z délek na skórkartě, číslo žádné jamky se nedá ověřit. Zdrojová data sdílí s velkým hřištěm.",
   "greens": [
     [-564, 2, 8.5, 8, 0], [-621, 70, 11, 7.5, 165], [-590, 239, 10, 9, 90], [-627, 209, 9, 8, 0], [-579, 160, 9, 8, 0],

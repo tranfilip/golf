@@ -15,6 +15,9 @@ import * as M from "./models";
 /** Place on the outline of a house with the way it looks, and how far around the house the colour of the wall has changed. */
 type Rim = { x: number; y: number; nx: number; ny: number; tone: number };
 
+/** Houses are drawn up to this many metres from the hole, the closest ones first. */
+const SEEN = { reach: 330, most: 160 };
+
 /** Houses around the course: footprints from the map, simple walls and tiled roofs, all corners and edges round. */
 export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry | null {
   const pos: number[] = [];
@@ -42,15 +45,21 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
   const list = world.course.buildings
     .map((b) => ({ ...b, c: ringCentroid(b.r) }))
     .map((b) => ({ ...b, d: world.lineDistance(b.c[0], b.c[1]) }))
-    .filter((b) => b.d < 210)
+    .filter((b) => b.d < SEEN.reach)
     .sort((a, b) => a.d - b.d)
-    .slice(0, 70);
+    .slice(0, SEEN.most);
   for (const [rank, { r, h, c, d }] of list.entries()) {
     const n = r.length / 2;
-    let base = Infinity;
-    for (let i = 0; i < n; i++) base = Math.min(base, terrain.heightAt(r[2 * i], r[2 * i + 1]));
+    // On a slope the floor lies as high as the ground in the middle of the walls, below it they go on to the lowest corner.
+    let [base, floor] = [Infinity, 0];
+    for (let i = 0; i < n; i++) {
+      const z = terrain.heightAt(r[2 * i], r[2 * i + 1]);
+      base = Math.min(base, z);
+      floor += z / n;
+    }
+    if (!world.land) floor = base;
     base -= 0.3;
-    const top = base + h + 0.3;
+    const top = floor + h;
     const pick = hash2(Math.round(c[0]), Math.round(c[1]), 11);
     const wall = rgb(C.walls[Math.floor(pick * C.walls.length)]);
     const roof = rgb(C.roofs[Math.floor(((pick * 7) % 1) * C.roofs.length)]);
@@ -65,7 +74,7 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
     const trim = rgb(pointed ? C.white : C.walls[0]);
 
     // Every corner is a small bend. `rim[i]` runs around corner `i`, the wall after it goes on straight to the next one.
-    const bends = d < 110 ? 3 : 2;
+    const bends = d < 110 ? 3 : d < 210 ? 2 : 1;
     const edges = contour.map((p, i) => {
       const q = contour[(i + 1) % n];
       const len = Math.max(1e-6, p.distanceTo(q));
@@ -97,7 +106,7 @@ export function houses(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry
       const tall = h + (door ? 100 : 0);
       const [a, b] = [shade(wall, p.tone), shade(wall, q.tone)];
       quad(
-        at(p, 0, base, 1, 0, a, [wp[0], -0.3, wp[1], tall]), at(q, 0, base, 1, 0, b, [wq[0], -0.3, wq[1], tall]),
+        at(p, 0, base, 1, 0, a, [wp[0], base - floor, wp[1], tall]), at(q, 0, base, 1, 0, b, [wq[0], base - floor, wq[1], tall]),
         at(q, 0, top, 1, 0, b, [wq[0], h, wq[1], tall]), at(p, 0, top, 1, 0, a, [wp[0], h, wp[1], tall]),
       );
       // Underside, front and round upper edge of the roof.
@@ -204,6 +213,22 @@ function landmarks(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
   return out;
 }
 
+/** Fences, walls and hedges of a real course, those further away from the hole much simpler. */
+function fencing(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
+  const lean = new THREE.Matrix4();
+  return world.fences.flatMap((f) => {
+    const off = world.lineDistance(f.x, f.y);
+    if (off > 260) return [];
+    const near = off < 70;
+    const [dx, dy] = [(Math.cos(f.yaw) * f.len) / 2, (Math.sin(f.yaw) * f.len) / 2];
+    const [a, b] = [terrain.heightAt(f.x - dx, f.y - dy), terrain.heightAt(f.x + dx, f.y + dy)];
+    lean.identity().elements[1] = (b - a) / f.len;
+    const look = f.k === "fence" ? 0 : Math.floor(hash2(Math.round(f.x), Math.round(f.y), 47) * 3);
+    const geo = model(`${f.k}${look}${near}`, () => M.fencing(f.k, look, near));
+    return [geo.clone().applyMatrix4(at(f.x, f.y, (a + b) / 2, f.yaw).multiply(lean).scale(new THREE.Vector3(f.len / M.FENCE_PIECE, 1, 1)))];
+  });
+}
+
 /** `small` things get a shadow of their own, `deep` ones lie under water, `foam` surrounds whatever stands in it. */
 export type Furniture = Record<"large" | "small" | "deep" | "bright" | "houses" | "marks", THREE.BufferGeometry[]>;
 
@@ -279,6 +304,6 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   return {
     large: byPlace(pieces), small: byPlace(small), deep: byPlace(deep),
     bright: [...(foam.length ? [mergeGeometries(foam)!] : []), ...(house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [])],
-    houses: town ? [town] : [], marks: byPlace(landmarks(world, terrain)),
+    houses: town ? [town] : [], marks: byPlace([...landmarks(world, terrain), ...fencing(world, terrain)]),
   };
 }

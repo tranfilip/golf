@@ -8,8 +8,6 @@
   "origin": [12.6039, 50.0077],
   "osmCourse": "Kynžvart",
   "layout": "estimated",
-  "relief": 3.4,
-  "decorTrees": 0.2,
   "highland": true,
   "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě.",
   "bunkers": [

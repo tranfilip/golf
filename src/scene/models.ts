@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { C, mix, rgb, type RGB } from "@/game/palette";
+import type { FenceKind } from "@/game/course/types";
 import { BRIDGE_RAMP } from "@/game/solids";
 import type { Finish } from "./finish";
 import { blob, boulder, build, chunk, dice, leaf, lumpy, outline, pillow, pipe, plate, spun, tube, turned, type Part, type XYZ } from "./shapes";
@@ -16,6 +17,8 @@ const plankOf = (n: number) => PLANKS[Math.floor(dice(n * 1.7 + 5) * 4)];
 /** Shade of the ground reaches this high up on furniture. */
 const FOOT = 0.45;
 
+/** Twelve triangles for what stands far away. */
+const plank = (x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(x, y, z);
 /** Trunk with a round top, bottom at y = 0. */
 const log = (r: number, h: number, top = 0.92) => turned([[r, 0], [r * top, h - r * 0.4], [r * top * 0.6, h], [0, h]], 12);
 /** Ring around a trunk. */
@@ -228,6 +231,31 @@ export const stone = (kind: 0 | 1) =>
         { geo: boulder(0.27, 0.2, 5, 9), color: S, at: [-0.58, 0, 0.27] },
         { geo: boulder(0.2, 0.15, 5, 10), color: S, at: [0.4, 0, -0.46] },
       ], 0.4);
+
+/** Length of the piece of a fence that the models are made for. */
+export const FENCE_PIECE = 2.4;
+/** One piece along x: posts with two rails, a low wall of stones or a clipped hedge. It has to fit into FENCES of footprints.ts. */
+export function fencing(kind: FenceKind, look: number, near: boolean): THREE.BufferGeometry {
+  const [l, end] = [FENCE_PIECE, FENCE_PIECE / 2];
+  if (kind === "fence")
+    return build([
+      { geo: near ? chunk(0.12, 1.3, 0.12, 0.03, 0.9) : plank(0.12, 1.3, 0.12), color: C.woodDark, at: [-end, 0.42, 0] },
+      ...[0.46, 0.88].map((y, i): Part => ({ geo: near ? chunk(l, 0.12, 0.05, 0.02) : plank(l, 0.12, 0.05), color: i ? C.wood : C.woodMid, at: [0, y, 0.05] })),
+    ], near ? FOOT : 0);
+  if (kind === "hedge") {
+    const size: XYZ = [l + 0.3, 1.75, 0.94];
+    return build([{ geo: near ? lumpy(pillow(...size, 0.28, 0.3, 18, 9), 0.05, look + 3) : pillow(...size, 0.28, 0.3, 8, 4), color: C.bush, finish: "leaf", at: [0, 0.55, 0] }], 0.8);
+  }
+  if (!near) return build([{ geo: plank(l + 0.04, 1.6, 0.4), color: S, at: [0, 0.36, 0] }], 0);
+  /** Three layers of stones, each begins somewhere else. */
+  const stones = [0, 1, 2].flatMap((row) =>
+    Array.from({ length: 4 }, (_, i): Part => {
+      const seed = look * 31 + row * 7 + i;
+      const wide = l / 4;
+      return { geo: chunk(wide * (0.96 + 0.1 * dice(seed)), 0.42, 0.34 + 0.06 * dice(seed + 1), 0.07), color: S, at: [(i + 0.5) * wide - end + (row % 2 ? 0.12 : -0.12), row * 0.38 - 0.02, (dice(seed + 2) - 0.5) * 0.04] };
+    }));
+  return build(stones, FOOT);
+}
 
 /** Slabs of stone that lie half in the water, the surface is at y = 0. */
 export const bankSlab = () =>

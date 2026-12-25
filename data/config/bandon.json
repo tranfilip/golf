@@ -7,11 +7,7 @@
   "origin": [-124.39427, 43.19015],
   "layout": "osm",
   "theme": "links",
-  "relief": 2.2,
-  "rise": 7,
-  "cliff": 16,
-  "decorTrees": 0,
-  "notes": "Linie jamek, čísla, pary, greeny, bunkry, fairwaye i pobřežní čára jsou z OSM. Hranice tohoto jednoho hřiště v něm není, sousedí s dalšími: hra ji vede kolem jamek. Výšky v OSM nejsou: duny a šestnáctimetrové útesy jsou odhad.",
+  "notes": "Linie jamek, čísla, pary, greeny, bunkry, fairwaye i pobřežní čára jsou z OSM. Hranice tohoto jednoho hřiště v něm není, sousedí s dalšími: hra ji vede kolem jamek. Výšky jsou z Copernicus DEM GLO-30: jeden údaj na 30 metrů, úzké duny proto vycházejí nižší.",
   "holes": [
     { "osm": "way/676282393" },
     { "osm": "way/676307028" },

@@ -8,10 +8,9 @@
   "origin": [15.063, 50.816],
   "osmCourse": "Ypsilon",
   "layout": "estimated",
-  "relief": 4.2,
-  "decorTrees": 0.6,
   "highland": true,
   "notes": "Obrys areálu, rybníky, potoky, mokřad a lesy jsou z OSM. Samotné jamky v OSM nejsou zmapované, jejich vedení je ruční odhad podle skórkarty (par 72). Jakmile v OSM přibudou, stačí data přegenerovat.",
+  "clubhouse": "w196619157@1",
   "holes": [
     { "par": 4, "line": [[265, -75], [80, -95], [-85, -130]] },
     { "par": 4, "line": [[42, -132], [170, -195], [340, -285]] },

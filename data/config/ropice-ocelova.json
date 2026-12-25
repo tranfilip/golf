@@ -9,8 +9,6 @@
   "osmCourse": "Ropice",
   "source": "ropice",
   "layout": "estimated",
-  "relief": 3.0,
-  "decorTrees": 0.35,
   "notes": "Třetí devítka resortu, otevřená v roce 2023. V OSM jsou z hřiště bunkry, cesty, voda a stromy, ale jamky ne. Linie a greeny jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností. Na snímku je čerstvě osetá, zadní odpaliště jamek 4 a 5 na něm nejsou vidět. Zdrojová data sdílí s hlavní osmnáctkou.",
   "greens": [
     [-460, 285.5, 14, 9, 118], [-299, 432, 16, 9, 80], [-142, 627, 16, 10, 10], [297, 462, 15, 9, 140], [530, 364, 14.5, 10, 0],

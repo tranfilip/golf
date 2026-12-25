@@ -8,9 +8,8 @@
   "origin": [14.58725, 50.09525],
   "osmCourse": "Black Bridge",
   "layout": "osm",
-  "relief": 2.0,
-  "decorTrees": 0.2,
   "notes": "Vše včetně linií jamek a parů je z OSM. Jedenáctka má v OSM dvě čáry, zadní odpaliště ústí do té druhé.",
+  "clubhouse": "relation/8347104",
   "holes": [
     { "par": 4, "osm": "way/1123701588" },
     { "par": 3, "osm": "way/1123711775" },

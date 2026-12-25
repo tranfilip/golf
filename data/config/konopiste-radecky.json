@@ -9,8 +9,6 @@
   "osmCourse": "Konopiště",
   "source": "konopiste",
   "layout": "estimated",
-  "relief": 3.2,
-  "decorTrees": 0.45,
   "notes": "V OSM je z celého resortu jen obrys, lesy, voda a cesty. Jamky v něm nejsou. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností. Zdrojová data sdílí s d'Este.",
   "greens": [
     [-770, 5, 19, 13, 170], [-440, 73, 20, 11.5, 10], [-861, 146, 18, 14, 110], [-531, 405, 16, 13, 0], [-315, 262, 16, 12, 75],

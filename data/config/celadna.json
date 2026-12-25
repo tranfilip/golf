@@ -8,10 +8,9 @@
   "origin": [18.3196, 49.53225],
   "osmCourse": "Čeladná",
   "layout": "osm",
-  "relief": 2.6,
-  "decorTrees": 0.4,
   "highland": true,
   "notes": "Vše je z OSM. Linie 18. jamky tam má u jména hřiště omylem „Golf Course“ místo „Old Course“.",
+  "clubhouse": "way/34416025",
   "holes": [
     { "osm": "way/1553391946" },
     { "osm": "way/1553391952" },

@@ -8,8 +8,6 @@
   "origin": [15.194, 49.9106],
   "osmCourse": "Casa Serena",
   "layout": "estimated",
-  "relief": 2.8,
-  "decorTrees": 0.35,
   "notes": "V OSM je obrys, lesy, voda, cesty, odpaliště několika jamek a greeny jamek 6, 9, 13, 14 a 18. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Z ortofota je i voda, která v OSM chybí. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "greens": [
     [-132, 187, 17, 10, 55], [-172, -147, 18, 12, 155], [-384, -349, 20, 10, 100], [-337, -9, 18, 11, 15], [-544, 60, 17, 11, 170],

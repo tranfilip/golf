@@ -4,13 +4,14 @@
  *
  * Frame: x east, y north, z up, all in metres.
  */
-import type { Area, CourseData, CourseLine, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
+import type { Area, CourseData, CourseLine, FenceKind, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
 import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
-import { bridgeSolid, buildingSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
+import { bridgeSolid, buildingSolid, fenceSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
 import { hillAt, spanOf } from "./hills.ts";
 import { jetties, type Pier } from "./jetty.ts";
+import { reliefOf, type Relief } from "./land.ts";
 import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
@@ -36,11 +37,22 @@ const LEDGE = 6;
 /** The mapped boundary is only roughly accurate, so the stakes stand a little outside it. */
 const OUT_TOLERANCE = 5;
 
-export type Shape = { area: Area; box: Box; level: number; gx: number; gy: number; cx: number; cy: number; gz: number };
+/** How far a green and a tee shape the ground around them. A tee on a steep slope needs more room for its banks. */
+const APRON = { green: 8, tee: 3 } as const;
+/** Whatever is steeper than this, no cart drives on, unless a path leads there. */
+const STEEP = 0.62;
+/** Metres of a fence in one piece, and the room that a path takes in it. */
+const PANEL = 2.4;
+const PASSAGE = 1.9;
+
+/** `level` is that of the water in the middle, `gz` the height of a green or a tee there. A river falls by `gx` and `gy`, a lawn is tilted by them. */
+export type Shape = { area: Area; box: Box; level: number; gx: number; gy: number; cx: number; cy: number; gz: number; wide: number; /** Height of the gentle waves on a green. */ wave: number };
 export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number; look: LookName };
 /** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
 export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
+/** One piece of a fence of the map: its middle, the way it runs and the ground below it. */
+export type Panel = { k: FenceKind; x: number; y: number; z: number; yaw: number; len: number; /** Metres it rises from one end to the other. */ rise: number };
 /** A rock, a wall or a row of vine and the height of the ground it stands on. */
 export type Mark = { at: Landmark; z: number; solids: Solid[]; stuff: Stuff | null };
 /** Part of it that a ball can run into. */
@@ -101,8 +113,12 @@ export class HoleWorld {
   readonly bridges: Bridge[] = [];
   readonly piers: Pier[];
   readonly house: House | null;
+  /** Fences, walls and hedges of a real course. */
+  readonly fences: Panel[];
   /** Rocks, walls and vines of a course that the game has made up. */
   readonly marks: Mark[];
+  /** Heights that were measured, null for a course that the game has made up. */
+  readonly land: Relief | null;
   /** What the course does differently from all others, null for a real one. */
   readonly rules: ThemeRules | null;
   /** Metres from the foot of the cliffs in which nobody can stand and nothing is put down, 0 on a course without cliffs. */
@@ -153,7 +169,8 @@ export class HoleWorld {
     this.outline = course.outline;
     this.rules = rulesOf(course);
     this.frozen = !!this.rules?.winter;
-    this.ledge = course.areas.some((a) => a.z !== undefined && a.z < -CLIFF) ? LEDGE : 0;
+    this.land = course.land ? reliefOf(course.land) : null;
+    this.ledge = (course.land ? course.land.cliffs : course.areas.some((a) => a.z !== undefined && a.z < -CLIFF)) ? LEDGE : 0;
     if (course.theme) this.ground = groundIn("clear", course.theme);
 
     this.shapes = course.areas
@@ -177,6 +194,7 @@ export class HoleWorld {
       // The towers of a mine and a castle can be seen from far away.
       .filter(({ at, solids }) => FAMOUS.has(at.k) || solids.some((s) => boxesTouch([s.x - s.reach, s.y - s.reach, s.x + s.reach, s.y + s.reach], this.view)));
     this.walls.add(...this.marks.flatMap((m) => m.solids));
+    this.fences = this.panels();
     this.trees = [];
     if (ready) {
       this.heights = ready.heights;
@@ -200,7 +218,8 @@ export class HoleWorld {
       const mapped: Tree[] = [];
       for (let i = 0; i < t.length; i += 4) mapped.push(...this.seedling(t[i], t[i + 1], t[i + 2] as TreeKind, t[i + 3]));
       this.replant(mapped);
-      this.replant([...this.trees, ...this.fillWithTrees()]);
+      // Where the map of a real course has no trees, there are none.
+      if (!this.land) this.replant([...this.trees, ...this.fillWithTrees()]);
       this.parking = this.layCartPath();
       this.findBridges();
       this.addFootbridges();
@@ -213,6 +232,20 @@ export class HoleWorld {
         ...this.piers.map((p): Solid => slab(p.x, p.y, p.yaw, [-3, 1], [-1.6, 1.6], 0.1, 99)),
       ]);
       this.far = horizon(this);
+    }
+    // A path that was laid by the game opens a gate in every fence it comes to.
+    for (let i = this.fences.length - 1; i >= 0; i--) {
+      const f = this.fences[i];
+      if (this.pathDistance(f.x, f.y) < f.len / 2 + PASSAGE) this.fences.splice(i, 1);
+      else {
+        const [dx, dy] = [(Math.cos(f.yaw) * f.len) / 2, (Math.sin(f.yaw) * f.len) / 2];
+        const [a, b] = [this.height(f.x - dx, f.y - dy), this.height(f.x + dx, f.y + dy)];
+        [f.z, f.rise] = [(a + b) / 2, b - a];
+        const solid = fenceSolid(f);
+        this.walls.add(solid);
+        // A ball slips through the bars of a fence, but not through a wall, and a hedge takes most of its speed.
+        if (f.k !== "fence") this.barriers.set(solid, { solid, z: f.z, stuff: f.k === "wall" ? "stone" : "leaves" });
+      }
     }
     for (const m of this.marks) {
       m.z = this.height(m.at.x, m.at.y);
@@ -295,6 +328,20 @@ export class HoleWorld {
       }
       close();
       return kept;
+    });
+  }
+
+  /** Cuts the fences of the map into pieces. */
+  private panels(): Panel[] {
+    const [x0, y0, x1, y1] = this.view;
+    return (this.course.fences ?? []).flatMap(({ k, p }) => {
+      if (!boxesTouch(ringBox(p), this.view)) return [];
+      const way = resample(p, PANEL, false);
+      return way.slice(1).flatMap((b, i): Panel[] => {
+        const a = way[i];
+        const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        return x < x0 || x > x1 || y < y0 || y > y1 || dist(a, b) < 0.3 ? [] : [{ k, x, y, z: 0, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]), len: dist(a, b), rise: 0 }];
+      });
     });
   }
 
@@ -390,6 +437,7 @@ export class HoleWorld {
     if (this.net) return !this.softGround(x, y, 1.9) && this.distanceTo("green", x, y) > 3.4 && this.net.parkable(p, region);
     const k = this.surfaceAt(x, y);
     if (!this.inside(x, y) || k === Surf.Water || k === Surf.Ice || k === Surf.Wetland || this.softGround(x, y, 1.9)) return false;
+    if (this.fences.some((f) => long(f.x - x, f.y - y) < 4.2)) return false;
     return this.distanceTo("green", x, y) > 3.4 && this.walls.distance(x, y, 3.5) >= 3.5 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2));
   }
 
@@ -434,7 +482,9 @@ export class HoleWorld {
     if (this.walls.distance(x, y, 4) < 4) return BLOCKED * 4;
     if (this.softGround(x, y, 1.9)) return BLOCKED * 0.4;
     if (this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 2.4)) return 40;
-    return k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1;
+    // Rather a longer way than one across a steep slope or through a fence.
+    const extra = this.land ? 1 + 6 * smoothstep((long(...this.slope(x, y)) - 0.12) / 0.4) + (this.fences.some((f) => long(f.x - x, f.y - y) < 3.4) ? 8 : 0) : 1;
+    return (k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1) * extra;
   }
 
   /** Every hole gets a path from the tee to the green. Mapped paths are used wherever they lead the right way. */
@@ -601,9 +651,10 @@ export class HoleWorld {
     return this.deckNear(x, y, inset) !== null;
   }
 
-  /** Whether water, sand, a green, a tee or a cliff is closer than `room`: ground that no cart may touch. */
+  /** Whether water, sand, a green, a tee or a cliff is closer than `room`, or the ground is too steep: no cart may go there. */
   softGround(x: number, y: number, room: number): boolean {
     const t = this.tile(x, y);
+    if (this.land && long(...this.slope(x, y)) > STEEP && this.lineSide(t.paths, x, y) > 0.8) return true;
     if (t.streams.length && this.lineSide(t.streams, x, y) < room) return true;
     for (const p of t.shapes) {
       const { k, z } = p.s.area;
@@ -915,6 +966,7 @@ export class HoleWorld {
 
   /** Undulation without any golf features. */
   base(x: number, y: number): number {
+    if (this.land) return this.land.height(x, y);
     const { relief: r, hills } = this.course;
     return (hills ? hillAt(hills, x, y) : 0) + r * (0.78 * noise2(x / 150, y / 150, this.seed) + 0.22 * noise2(x / 58, y / 58, this.seed + 1));
   }
@@ -924,22 +976,27 @@ export class HoleWorld {
     let h = this.base(x, y);
     let sand = FAR;
     let bank = BANK;
+    let [pull, sum] = [0, 0];
     for (const p of t.shapes) {
       const s = p.s;
-      if (s.area.k === "green") {
-        const d = this.signed(p, x, y, 8);
-        if (d < 8) {
-          // Next to a green the bank is short and steep, so that the green itself stays level.
-          bank = Math.min(bank, 2 + (BANK - 2) * smoothstep(Math.max(0, d) / 8));
-          const top =
-            s.gz + (x - s.cx) * s.gx + (y - s.cy) * s.gy + 0.17 * noise2(x / 9, y / 9, this.seed + 2);
-          h += (top - h) * smoothstep(1 - Math.max(0, d) / 8);
+      const { k } = s.area;
+      if (k === "green" || k === "tee") {
+        const d = this.signed(p, x, y, s.wide);
+        if (d >= s.wide) continue;
+        // Next to a green the bank is short and steep, so that the green itself stays level.
+        if (k === "green") bank = Math.min(bank, 2 + (BANK - 2) * smoothstep(Math.max(0, d) / s.wide));
+        const top = s.gz + (x - s.cx) * s.gx + (y - s.cy) * s.gy + (k === "green" ? s.wave * noise2(x / 9, y / 9, this.seed + 2) : 0);
+        const share = smoothstep(1 - Math.max(0, d) / s.wide);
+        if (!this.land) h += (top - h) * share;
+        else {
+          // Tees on a hill stand like steps. Between two of them the closer one has more of a say, and neither bends the other.
+          const weight = share / (1.0001 - share);
+          pull += weight;
+          sum += weight * top;
         }
-      } else if (s.area.k === "tee") {
-        const d = this.signed(p, x, y, 3);
-        if (d < 3) h += (s.gz - h) * smoothstep(1 - Math.max(0, d) / 3);
-      } else if (s.area.k === "bunker") sand = Math.min(sand, this.signed(p, x, y, 2));
+      } else if (k === "bunker") sand = Math.min(sand, this.signed(p, x, y, 2));
     }
+    if (pull) h = (h + sum) / (1 + pull);
     if (sand < 0) h -= (this.rules?.pots ?? 0.7) * smoothstep(-sand / 2.4) - 0.1;
     else if (sand < 2) h += 0.1 * smoothstep(1 - sand / 2);
 
@@ -965,17 +1022,37 @@ export class HoleWorld {
       if (s.area.k !== "water") continue;
       const wide = this.ledge && s.area.z !== undefined ? CLIFF : bank;
       const d = this.signed(p, x, y, wide);
-      if (d <= 0) return s.level;
-      if (d < wide) h = s.level + (Math.max(h, s.level + 0.3) - s.level) * easeOut(d / wide);
+      const level = this.levelAt(s, x, y);
+      if (d <= 0) return level;
+      if (d >= wide) continue;
+      // Where the land lies lower than the water, a dam holds it back.
+      if (this.land) h += Math.max(0, level + 0.3 - h) * (1 - smoothstep((d / wide - 0.3) / 0.7));
+      else h = Math.max(h, level + 0.3);
+      h = level + (h - level) * easeOut(d / wide);
     }
     return h;
+  }
+
+  /** Level of the water at a place, rivers run downhill. */
+  levelAt(s: Shape, x: number, y: number): number {
+    return s.gx || s.gy ? s.level + (x - s.cx) * s.gx + (y - s.cy) * s.gy : s.level;
   }
 
   private shape(area: Area): Shape {
     const r = area.r[0];
     const [cx, cy] = ringCentroid(r);
-    const s: Shape = { area, box: ringBox(r), level: 0, gx: 0, gy: 0, cx, cy, gz: 0 };
-    if (area.k === "water" && area.z !== undefined) s.level = area.z;
+    const s: Shape = { area, box: ringBox(r), level: 0, gx: 0, gy: 0, cx, cy, gz: 0, wide: area.k === "green" ? APRON.green : APRON.tee, wave: 0.17 };
+    if (area.lie) {
+      // Laid onto the measured heights when the course was made.
+      [s.gz, s.gx, s.gy] = area.lie;
+      s.level = s.gz;
+      // No model shows the waves of a real green. A level one gets more of them than one that has a tilt to be read.
+      s.wave = 0.18 - 1.8 * long(s.gx, s.gy);
+      if (area.k !== "tee") return s;
+      let step = 0;
+      for (let i = 0; i < r.length; i += 2) step = Math.max(step, Math.abs(this.base(r[i], r[i + 1]) - s.gz - (r[i] - cx) * s.gx - (r[i + 1] - cy) * s.gy));
+      s.wide = clamp(2.4 * step, APRON.tee, APRON.green);
+    } else if (area.k === "water" && area.z !== undefined) s.level = area.z;
     else if (area.k === "water") {
       let low = Infinity;
       for (let i = 0; i < r.length; i += 2) {

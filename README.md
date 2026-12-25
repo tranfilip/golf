@@ -60,7 +60,7 @@ Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšl
 
 Hřiště v zahraničí mají ve hře jen jméno místa a země. Názvy klubů a hřišť, loga ani erby v ní nejsou.
 
-Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou). U zahraničních hřišť jsou to hlavně výšky: duny, rokle a útesy.
+Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou). Terén, lesy, domy a ploty kolem jamek jsou u všech skutečných hřišť podle změřených výšek a podle mapy.
 
 ## Golfingers Originals
 
@@ -95,7 +95,7 @@ Hřiště v zahraničí mají v `data/config` pole `"theme"`, které určuje rá
 
 Moře začíná tam, kde v OSM vede pobřežní čára, a platí v něm stejná pravidla jako v každé jiné vodě. Na útes, na pláž pod ním ani do moře vozítko nejezdí. Počasí a vítr jsou skutečné podle polohy hřiště. Když předpověď není, vítr si hra vymyslí a u moře nikdy neklesne pod 4 m/s, na loukách nad útesy pod 4,5 m/s.
 
-Pravidla jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`, moře, duny a rokle počítá `scripts/lib-land.ts`.
+Pravidla jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`. Moře skládá `scripts/lib-land.ts`, výšky `scripts/lib-heights.ts`.
 
 ## Spuštění
 
@@ -426,21 +426,22 @@ Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké a v 
 
 **Hřiště v zahraničí**
 
-Linie, greeny, fairwaye, bunkry, odpaliště i pobřeží jsou u všech deseti z OSM, nic není obkreslené ze snímků. Výšky v OSM nejsou, proto je odhad všechno, co se zvedá nebo klesá. Velikost v metrech udává `data/config`, tvar si vymyslí skript, vždy stejně. Herní plochy zůstávají mezi dunami skoro rovné.
+Linie, greeny, fairwaye, bunkry, odpaliště i pobřeží jsou u všech deseti z OSM, nic není obkreslené ze snímků. Odhad jsou jen pary podle délek: v Ballybunionu jamky 10–16 a 18, v Paříži jamky 6–18. Bandon má víc hřišť vedle sebe a hranice tohoto jednoho v OSM není, vede proto 62 m kolem jamek. V Sotogrande jsou stromy v OSM po jednom, ale většinou bez druhu, ten jim přiděluje hra.
 
-| Hřiště | Co je odhad |
-| --- | --- |
-| Carnoustie, St Andrews | zvlnění a nízké duny do 3 m, moře leží jen kousek pod hřištěm |
-| Newcastle | duny do 11 m |
-| Ballybunion | duny do 10 m, útes nad pláží vysoký 12 m, pary jamek 10–16 a 18 podle délek |
-| Kinsale | útesy vysoké všude 32 m, skutečné jsou místy vyšší |
-| Te Awanga | útesy vysoké všude 38 m, skutečné jsou mnohem vyšší, rokle do 12 m |
-| Matauri Bay | útesy vysoké všude 26 m, rokle do 7 m |
-| Bandon | duny do 7 m, útes vysoký 16 m. Areál má víc hřišť vedle sebe a hranice tohoto jednoho v OSM není, vede proto 62 m kolem jamek |
-| Sotogrande | zvlnění. Stromy na hřišti jsou v OSM po jednom, ale bez druhu, ten jim přiděluje hra |
-| Paříž | valy do 6 m, pary jamek 6–18 podle délek |
+**Terén**
 
-V Paříži se jamky 2 a 15 hrají z přednějších odpališť, která jsou v OSM také. Ze zadních by se na dvojce muselo letět přes 170 metrů vody. Všude jsou odhad i konec moře za okrajem mapy, kde pobřeží pokračuje rovně, a stromy a keře mimo zakreslené lesy.
+Výšky všech skutečných hřišť jsou změřené, hra si je nevymýšlí. Nejsou všude stejně podrobné:
+
+| Kde | Model | Co v něm je | Na co dát pozor |
+| --- | --- | --- | --- |
+| Česko | ČÚZK DMR 5G, výška po 2 m | holá zem bez stromů a domů, s chybou kolem 0,2 m na louce a 0,3 m v lese | země je nasnímaná v letech 2009 až 2013. Kde se hřiště stavělo nebo přestavovalo později, jsou odpaliště, greeny a jezírka usazené do staršího svahu |
+| ostatní země | Copernicus DEM GLO-30, výška po 30 m | povrch i se stromy a domy, s chybou v jednotkách metrů | hřbety a údolí sedí, jednotlivé duny užší než asi 60 m vycházejí nižší. Stromy a domy z něj skript odečítá odhadem |
+
+Greeny si drží sklon svahu pod sebou, nejvýš 3,4 %, odpaliště nejvýš 1,5 %. Jemné vlny na greenech (do 18 cm, na skloněných do 12 cm) jsou domyšlené, protože v žádném z obou modelů nejsou. Hranu útesů skript zaostřuje podle pobřežní čáry, z modelu by byl místo stěny jen svah. Moře leží ve výšce 0, jezírka jsou vodorovná a řeky klesají s údolím.
+
+Stromy, stromořadí, lesy, domy, ploty, zdi a živé ploty stojí tam, kde jsou v OSM. Kde v mapě nic není, nestojí ve hře nic. Domy mají výšku podle mapy (`height` nebo počet podlaží), jinak podle velikosti půdorysu. Ploty mají na hřišti po 26 m branku a uhýbají cestám a herním plochám. Klubovna stojí na svém skutečném místě: malá jako klubovna ze hry, velká se svým vlastním půdorysem.
+
+V Paříži se jamky 2 a 15 hrají z přednějších odpališť, která jsou v OSM také. Ze zadních by se na dvojce muselo letět přes 170 metrů vody.
 
 **Co z areálů chybí**, protože to v OSM není zakreslené:
 
@@ -455,8 +456,10 @@ Na Malevilu ve hře nejsou dvě krátké jamky u ranče. Dřív patřily k osmn�
 ## Data hřišť
 
 ```
-data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, linie, greeny, bunkry a voda, které v OSM chybí, zvlnění, ráz krajiny
+data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, linie, greeny, bunkry a voda, které v OSM chybí, ráz krajiny
 data/osm/<id>.geojson      stažené objekty z OpenStreetMap s původními tagy
+data/dem/<id>.json         výšky: hustá mřížka kolem jamek, řídká až 8 km daleko
+data/around/<id>.json      ploty, klubovny, pobřeží a lesy v širokém okolí z OpenStreetMap
 public/courses/<id>.json   hotové hřiště, které načítá hra (vytváří skript, needituj)
 ```
 
@@ -464,7 +467,9 @@ Obnovení dat z OpenStreetMap:
 
 ```bash
 npm run courses:fetch      # stáhne data přes Overpass API
-npm run courses:build      # z nich složí hřiště pro hru
+npm run courses:heights    # stáhne výšky od ČÚZK a z modelu Copernicus
+npm run courses:around     # stáhne ploty, klubovny a široké okolí
+npm run courses:build      # ze všeho složí hřiště pro hru
 ```
 
 Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OVERPASS_URL`, za proxy přidej `NODE_USE_ENV_PROXY=1`. Když žádný neodpoví, vezme stejné objekty z hlavního API OpenStreetMap, s přepínačem `--live` rovnou. Poslední možnost je `scripts/fetch-overture.py`, který vytvoří stejné soubory z vydání [Overture Maps](https://overturemaps.org). To přebírá OpenStreetMap i s tagy, chybí v něm ale linie jamek a bodová odpaliště.
@@ -475,9 +480,9 @@ Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jedn
 
 Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám. Obkreslené greeny jsou v poli `"greens"`, jezírka v `"water"` a části hřiště, které obrys v OSM vynechává, v `"outline"`.
 
-Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` nebo `maquis`). K němu patří `"rise"`, výška dun mezi jamkami v metrech, pod nulou hloubka roklí, a `"cliff"`, výška útesů nad mořem. Bez `"cliff"` se břeh k moři svažuje. Moře vznikne samo z pobřežní čáry (`natural=coastline`) a pláže z ploch `natural=beach` a `natural=sand`. Pole `"tee"` u jamky vybere přednější ze zmapovaných odpališť. Když v OSM chybí hranice hřiště, vynechá se `"osmCourse"` a skript ji povede kolem jamek.
+Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` nebo `maquis`). S `"cliffs": true` se země u pobřežní čáry láme do moře, jinak se k němu svažuje. `"flat": true` srovná kopečky, které v rovině dělají nezmapované stromy. Klubovnu bez značky v OSM určí pole `"clubhouse"` číslem budovy nebo souřadnicemi. Moře vznikne samo z pobřežní čáry (`natural=coastline`) a pláže z ploch `natural=beach` a `natural=sand`. Pole `"tee"` u jamky vybere přednější ze zmapovaných odpališť. Když v OSM chybí hranice hřiště, vynechá se `"osmCourse"` a skript ji povede kolem jamek.
 
-Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
+Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš všechny čtyři skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
 Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu. Jen Skotsko a Severní Irsko mají kód části země podle ISO 3166-2 (`"GB-SCT"`, `"GB-NIR"`), jejich názvy a zkratka USA jsou v `src/lib/courses.ts`. Tam je i anglické jméno Paříže a Andalusie.
 
@@ -527,4 +532,4 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 Zdroje a licence zvuků, písem a dat jsou v [CREDITS.md](CREDITS.md).
 
-Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Počasí: [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0. Jamky, bunkry a jezírka, které v OpenStreetMap chybí, jsou zčásti obkreslené z [Ortofota ČR](https://ags.cuzk.gov.cz/opendata/) © ČÚZK, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.cs), a zčásti vycházejí z upravených dat Copernicus Sentinel 2022–2025. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.
+Mapová data © [přispěvatelé OpenStreetMap](https://www.openstreetmap.org/copyright), licence ODbL 1.0. Počasí: [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0. Jamky, bunkry a jezírka, které v OpenStreetMap chybí, jsou zčásti obkreslené z [Ortofota ČR](https://ags.cuzk.gov.cz/opendata/) © ČÚZK, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.cs), a zčásti vycházejí z upravených dat Copernicus Sentinel 2022–2025. Výšky v Česku: DMR 5G © ČÚZK, licence CC BY 4.0. Výšky jinde: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. Písma Barlow a Barlow Condensed jsou pod SIL Open Font License. Názvy hřišť slouží jen k označení místa, hra s kluby není nijak spojená.

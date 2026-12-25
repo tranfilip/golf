@@ -25,12 +25,18 @@ export type Area = {
   k: AreaKind;
   /** First ring is the outline, the rest are holes. */
   r: Ring[];
-  /** Height in metres, on the same scale as the hills. Only the sea and the beaches at the foot of cliffs have it, ponds lie in the ground around them. */
+  /** Height in metres, on the same scale as the land. Only the sea and the beaches at the foot of cliffs have it, ponds lie in the ground around them. */
   z?: number;
+  /** Plane of a green, a tee or a pond on real land: height at its centroid and how much it rises for each metre to the east and to the north. */
+  lie?: [z: number, gx: number, gy: number];
 };
 
 export type LineKind = "stream" | "path" | "road" | "rail";
 export type CourseLine = { k: LineKind; w: number; p: Ring };
+
+export type FenceKind = "fence" | "wall" | "hedge";
+/** Fence between two gates. */
+export type Fence = { k: FenceKind; p: Ring };
 
 /** 0 spruce, 1 broadleaf, 2 birch, 3 bush */
 export type TreeKind = 0 | 1 | 2 | 3;
@@ -61,8 +67,23 @@ export type Landmark = {
   seed: number;
 };
 
-/** Hills of a made up course, dunes and cliffs of a real one: heights in decimetres on a square grid, row by row from the south west. */
+/** Hills of a made up course: heights in decimetres on a square grid, row by row from the south west. */
 export type Hills = { x: number; y: number; step: number; w: number; z: number[] };
+
+/** Measured heights on a square grid, row by row from the south west, `unit` metres each and packed by game/land.ts. */
+export type Grid = { x: number; y: number; step: number; w: number; unit: number; z: string };
+/** Land under a real course: `near` around the holes, `mid` and `far` for the hills beyond, each coarser than the one before. */
+export type Land = {
+  /** Metres above the sea of the height 0 of this course. */
+  alt: number;
+  near: Grid; mid: Grid; far: Grid;
+  /** Woods and waters on the corners of `mid` and `far`, see `Relief.cover`. */
+  cover: { mid: string; far: string };
+  /** Where the heights come from, how many metres apart they were measured and whom to thank for them. */
+  source: string; resolution: number; attribution: string;
+  /** The land breaks off to the sea instead of running down to it. */
+  cliffs?: true;
+};
 
 export type HoleData = {
   n: number;
@@ -91,7 +112,7 @@ export type CourseData = {
   origin: [number, number];
   attribution: string;
   source: string;
-  /** Height of the stylised undulation in metres. */
+  /** Height of the stylised undulation in metres, 0 on land that was measured. */
   relief: number;
   /** Course boundary, one flat ring per part. */
   outline: Ring[];
@@ -100,10 +121,15 @@ export type CourseData = {
   /** x, y, kind, scale repeated. */
   trees: number[];
   buildings: { r: Ring; h: number }[];
+  fences?: Fence[];
+  /** Where the clubhouse of a real course stands and the way its terrace looks, provided that it is as small as the one in the game. */
+  clubhouse?: { x: number; y: number; yaw: number };
   holes: HoleData[];
   series?: Series;
   theme?: Theme;
   hills?: Hills;
+  /** Only real courses have it, the hills of the others are made up. */
+  land?: Land;
   landmarks?: Landmark[];
 };
 

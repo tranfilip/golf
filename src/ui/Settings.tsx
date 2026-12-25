@@ -129,13 +129,17 @@ export function Settings({ onClose, onRestart, onLeave }: { onClose(): void; onR
   );
 }
 
-/** Where the shapes of the courses and the weather come from. All the licences ask for it wherever they are shown. Only Czech courses are traced from photographs. */
-export function Credit({ className, photo = true }: { className?: string; photo?: boolean }) {
+/**
+ * Where the shapes of the courses, their heights and the weather come from. All the licences ask for it wherever they are shown.
+ * `czech` stands for the photographs and the heights by ČÚZK, `land` for the heights of all other countries.
+ */
+export function Credit({ className, czech = true, land = true }: { className?: string; czech?: boolean; land?: boolean }) {
   const { t } = useText();
   return (
     <p className={`credit ${className ?? ""}`}>
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("credit")}</a>
-      {photo && <a href="https://ags.cuzk.gov.cz/opendata/" target="_blank" rel="noreferrer">{t("creditPhoto")}</a>}
+      {czech && <a href="https://ags.cuzk.gov.cz/opendata/" target="_blank" rel="noreferrer">{t("creditPhoto")}</a>}
+      {land && <a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM" target="_blank" rel="noreferrer">{t("creditLand")}</a>}
       <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("creditWeather")}</a>
     </p>
   );

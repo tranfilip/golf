@@ -44,7 +44,7 @@ The tracks are in `public/music`. All of them are published under [CC0 1.0](http
 
 Shapes of the courses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License 1.0. Ypsilon was taken over through [Overture Maps](https://overturemaps.org).
 
-The ten courses outside of Czechia (St Andrews, Carnoustie, Newcastle, Ballybunion, Kinsale, Sotogrande, Te Awanga, Matauri Bay, Bandon and Paris) come from OpenStreetMap alone, coastlines included, downloaded on 24 December 2026. No other map, photograph or scorecard was used. Heights are not in that data: dunes, gullies and cliffs are made up by `scripts/lib-land.ts`. The courses go by the name of the place, the game has no connection with any club and shows no logo of one.
+The ten courses outside of Czechia (St Andrews, Carnoustie, Newcastle, Ballybunion, Kinsale, Sotogrande, Te Awanga, Matauri Bay, Bandon and Paris) come from OpenStreetMap alone, coastlines included, downloaded on 24 December 2026. No other map, photograph or scorecard was used for the shapes, their heights are listed below. The courses go by the name of the place, the game has no connection with any club and shows no logo of one.
 
 Holes missing in OpenStreetMap were drawn by hand over satellite pictures and matched with the lengths on public scorecards: Kynžvart, Lázně Bohdaneč, Kácov, Pyšely, Lipiny and parts of Karlštejn, Mariánské Lázně and Hluboká. Contains modified [Copernicus Sentinel](https://sentinels.copernicus.eu) data 2022–2025. The pictures themselves are not included.
 
@@ -62,6 +62,19 @@ Orthophoto of the Czech Republic (Ortofoto České republiky) © [ČÚZK](https:
 | Beroun | lines of holes 7 and 10 |
 
 The order and the pars of the traced holes were matched with the lengths on public scorecards.
+
+Fences, walls, hedges, clubhouses, coastlines and the woods and waters in the wider country (`data/around`) are © OpenStreetMap contributors under the same licence, downloaded on 25 December 2026.
+
+## Heights
+
+The ground of all real courses is measured. `scripts/fetch-dem.ts` downloaded the heights on 25 December 2026 and keeps them as small grids in `data/dem`, `scripts/lib-heights.ts` fits them to the courses.
+
+| Where | Source | Licence |
+| --- | --- | --- |
+| Czechia | [Digital terrain model of the 5th generation (DMR 5G)](https://ags.cuzk.gov.cz/opendata/) © ČÚZK, the bare ground scanned from the air, one height for 2 m | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), checked on the open data page and in the [terms of use](https://geoportal.cuzk.gov.cz/Dokumenty/Podminky.pdf) (section 1.2) on 25 December 2026 |
+| all other countries, and the hills beyond the Czech border | [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), a surface model from satellites, one height for 30 m, taken from its [open data bucket](https://copernicus-dem-30m.s3.amazonaws.com/readme.html) | free licence for the general public, produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved |
+
+Changes: the grids were cut out, thinned to 5 or 10 m around the holes and to 30 and 120 m in the country, and rounded. Noise was smoothed, woods and houses were taken off the surface model, the edges of cliffs were sharpened along the coastline, greens and tees were levelled and ponds laid flat. The organisations in charge of the Copernicus programme do not incur any liability for any use of the Copernicus WorldDEM-30.
 
 ## Weather
 

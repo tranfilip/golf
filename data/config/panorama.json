@@ -8,8 +8,6 @@
   "origin": [15.0261, 49.77005],
   "osmCourse": "Panorama",
   "layout": "estimated",
-  "relief": 3.6,
-  "decorTrees": 0.25,
   "notes": "Hlavní osmnáctka: jamky 1 až 9 jsou okruh River, 10 až 18 okruh Forest. V OSM je jen obrys, lesy, řeka, rybníky a cesty. Všechny jamky jsou odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě. Třetí okruh Meadows v OSM zmapovaný není, proto tu chybí.",
   "bunkers": [
     [-895, 175, 5.9, 4.7, 173], [-657, 444, 9.7, 7.7, 63], [-734, 442, 10.7, 6.4, 31], [-858, 366, 9.0, 7.2, 54], [-706, 459, 6.8, 5.4, 31],
@@ -22,6 +20,7 @@
     [922, -505, 6.9, 5.5, 134], [610, -261, 4.3, 3.5, 174], [242, -75, 10.3, 8.3, 3], [-576, 53, 15.7, 8.6, 37], [-367, 15, 13.2, 10.5, 46],
     [-404, -14, 7.5, 6.0, 102]
   ],
+  "clubhouse": "way/1185357723",
   "holes": [
     { "par": 4, "line": [[-690, 55], [-780, 92], [-900, 160], [-953, 192]] },
     { "par": 4, "line": [[-925, 296], [-872, 380], [-780, 425], [-642, 473]] },

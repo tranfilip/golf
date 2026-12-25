@@ -37,6 +37,17 @@ export function suggestClub(toTarget: number, lie: SurfId, ground: Grounds = SUR
   return pick.id;
 }
 
+/**
+ * How long a shot over real land plays: a ball that climbs comes down sooner, one that falls flies on. A metre of height is
+ * worth about a metre of length. Courses that the game has made up are played by the plain distance.
+ */
+export function playsLike(world: HoleWorld, ball: Vec2, target: Vec2): number {
+  const far = dist(ball, target);
+  if (!world.land) return far;
+  const rise = world.topAt(...target) - world.topAt(...ball);
+  return Math.max(far * 0.5, far + (rise > 0 ? rise : 0.8 * rise));
+}
+
 // ---- putts -------------------------------------------------------------------
 
 /** Length of the pieces the way of a putt is looked at in, in metres. */
@@ -67,6 +78,18 @@ export const PUTT_PAST = 0.3;
 /** The search for the speed of a putt ends when it is this exact, as metres on a dry level green. */
 const PUTT_EXACT = 0.002;
 
+/** The ground of a hole for a ball that is played along (c, s): it climbs and falls, but nothing turns the ball aside. Nor is there any wind, tree or cup. */
+function lineField(world: HoleWorld, c: number, s: number, surfaceAt: Field["surfaceAt"]): Field {
+  const along = ([gx, gy]: Vec2): Vec2 => [(gx * c + gy * s) * c, (gx * c + gy * s) * s];
+  return {
+    ...levelField(world.ground, surfaceAt, (x, y) => world.inside(x, y)),
+    height: (x, y) => world.height(x, y),
+    topAt: (x, y) => world.topAt(x, y),
+    slope: (x, y) => along(world.slope(x, y)),
+    topSlope: (x, y) => along(world.topSlope(x, y)),
+  };
+}
+
 let cup = { world: null as HoleWorld | null, ground: null as Grounds | null, x: 0, y: 0, load: 0, metres: 0 };
 
 /**
@@ -82,15 +105,8 @@ export function cupPutt(world: HoleWorld, ball: Vec2): { load: number; metres: n
   const far = dist(ball, pin);
   const yaw = Math.atan2(pin[1] - y, pin[0] - x);
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-  const along = ([gx, gy]: Vec2): Vec2 => [(gx * c + gy * s) * c, (gx * c + gy * s) * s];
   // There is no cup here, the ball has to show how far it rolls.
-  const field: Field = {
-    ...levelField(world.ground, (x, y) => world.surfaceAt(x, y), (x, y) => world.inside(x, y)),
-    height: (x, y) => world.height(x, y),
-    topAt: (x, y) => world.topAt(x, y),
-    slope: (x, y) => along(world.slope(x, y)),
-    topSlope: (x, y) => along(world.topSlope(x, y)),
-  };
+  const field = lineField(world, c, s, (x, y) => world.surfaceAt(x, y));
   /** Metres such a putt rolls, not followed any farther than to where it should stop. */
   const roll = (load: number): number => {
     const sim = new BallSim(field, ball, launch(clubById("putter"), yaw, load), { obstacles: false });
@@ -131,17 +147,20 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const far = dist(ball, pin);
   const reach = reachOf(club, lie, ground);
   const usual = far / reach;
+  // A hill between the ball and the hole asks for more, a hole down in a valley for less.
+  const rise = world.land ? (world.topAt(...pin) - world.topAt(...ball)) / far : 0;
   // No green lets the ball run so much farther than a fairway.
-  if (usual * 0.625 > POWER_MAX) return Infinity;
+  if (usual * (0.625 + Math.min(0, rise)) > POWER_MAX) return Infinity;
   const [c, s] = [(pin[0] - ball[0]) / far, (pin[1] - ball[1]) / far];
   const yaw = Math.atan2(s, c);
   // The ball mostly stays on the line, so its ground is looked up once for all the strokes.
   const line: (SurfId | undefined)[] = [];
-  const field = levelField(ground, (x, y) => {
+  const surfaceAt = (x: number, y: number) => {
     const [dx, dy] = [x - ball[0], y - ball[1]];
     if (Math.abs(dx * s - dy * c) > 0.01) return world.surfaceAt(x, y);
     return (line[Math.round((dx * c + dy * s) * 20) + 200] ??= world.surfaceAt(x, y));
-  }, (x, y) => world.inside(x, y));
+  };
+  const field = world.land ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y));
   const play = (power: number, l: Launch): Try => {
     const sim = new BallSim(field, ball, l, { obstacles: false });
     while (!sim.done) sim.step();
@@ -152,7 +171,7 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const attempt = (power: number) => play(power, launch(club, yaw, shareOf(power), 0, ground));
 
   // First a rough look at all the powers that may do, with speeds in between of those that are known.
-  const [least, most] = [usual * 0.5, Math.min(POWER_MAX, usual * 1.6)];
+  const [least, most] = [usual * Math.max(0.2, 0.5 + 1.5 * Math.min(0, rise)), Math.min(POWER_MAX, usual * (1.6 + 2 * Math.max(0, rise)))];
   const count = Math.max(2, Math.ceil(((most - least) / usual) * PARTS));
   const powerOf = (i: number) => least + ((most - least) * Math.min(i, count)) / count;
   const exact: number[] = [];
@@ -188,7 +207,8 @@ let found = { world: null as HoleWorld | null, ground: null as Grounds | null, c
 
 /**
  * Reading of the gauge at which the ball stops at the hole: flight, bounces and roll with this club from this lie, over
- * the ground that really lies on the way, wet or dry, but level and without wind. Infinity where the club does not get there.
+ * the ground that really lies on the way, wet or dry. On a real course it climbs and falls as the land does, one that the
+ * game has made up counts as level. Wind and slopes across the line are up to the player. Infinity where the club does not get there.
  */
 export function pinPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const [x, y] = ball;

@@ -8,8 +8,6 @@
   "origin": [14.60335, 49.9424],
   "osmCourse": "Oaks Prague",
   "layout": "estimated",
-  "relief": 3.4,
-  "decorTrees": 0.25,
   "notes": "Linie, odpaliště a greeny všech jamek jsou z OSM, z fairwayí jen 1, 2 a 12 a z bunkrů šest. Ostatní bunkry jsou obkreslené z ortofota ČÚZK, chybějící fairwaye jsou odhad.",
   "bunkers": [
     [25, 561, 15.4, 4.6, 90], [30, 595, 3.5, 3.3, 41], [62, 420, 7.0, 5.2, 34], [65, 402, 10.2, 7.5, 59], [101, 440, 12.7, 4.7, 112],
@@ -31,6 +29,7 @@
     [611, -572, 4.7, 3.4, 148], [625, -574, 6.0, 4.6, 12], [735, -560, 7.5, 4.7, 71], [764, -584, 8.9, 5.7, 0], [329, -601, 7.5, 5.4, 92],
     [355, -613, 11.4, 5.5, 117], [413, -624, 5.0, 3.8, 180], [440, -631, 7.9, 5.2, 97], [410, -651, 5.3, 4.3, 2], [448, -657, 11.5, 5.1, 98]
   ],
+  "clubhouse": "relation/18749287",
   "holes": [
     { "par": 4, "osm": "way/1284499951" },
     { "par": 4, "osm": "way/1284499952" },

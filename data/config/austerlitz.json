@@ -8,9 +8,8 @@
   "origin": [16.86635, 49.1635],
   "osmCourse": "Austerlitz",
   "layout": "osm",
-  "relief": 3.0,
-  "decorTrees": 0.2,
   "notes": "Vše včetně linií jamek, čísel a parů je z OSM.",
+  "clubhouse": "way/97104005",
   "holes": [
     { "osm": "way/1544639617" },
     { "osm": "way/1544642985" },

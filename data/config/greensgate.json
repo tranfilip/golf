@@ -8,9 +8,8 @@
   "origin": [13.5061, 49.76575],
   "osmCourse": "Greensgate",
   "layout": "osm",
-  "relief": 2.4,
-  "decorTrees": 0.35,
   "notes": "Tvary i linie jamek jsou z OSM. Pary v OSM nejsou, jsou ze skórkarty a dávají par 71, jak ho uvádí popis hřiště v OSM.",
+  "clubhouse": "way/142784463",
   "holes": [
     { "par": 4, "osm": "way/1388733533" },
     { "par": 4, "osm": "way/1388733537" },

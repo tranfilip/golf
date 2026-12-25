@@ -1,4 +1,4 @@
-/** A clubhouse of our own. The map has only bare footprints, so it goes to the nearest free meadow by the first tee. */
+/** The clubhouse. That of a real course stands where the map has it, a made up one gets it on the nearest free meadow by the first tee. */
 import type { CourseData } from "./course/types.ts";
 import { houseSolid } from "./footprints.ts";
 import { distToLine, distToPath, inRing, ringBox, type Vec2 } from "./geom.ts";
@@ -13,7 +13,7 @@ const cache = new WeakMap<CourseData, House | null>();
 export function clubhouseOf(course: CourseData): House | null {
   const known = cache.get(course);
   if (known !== undefined) return known;
-  const house = search(course);
+  const house = course.land ? (course.clubhouse ?? null) : search(course);
   cache.set(course, house);
   return house;
 }

@@ -1,5 +1,5 @@
 /** Finds room for trees: none of them may touch another one, a wall or any ground that is played or driven on. */
-import { bridgeSolid, buildingSolid, houseSolid, pierSolid } from "./footprints.ts";
+import { bridgeSolid, buildingSolid, fenceSolid, houseSolid, pierSolid } from "./footprints.ts";
 import { boxesTouch, ringBox } from "./geom.ts";
 import { disc, Solids, type Solid } from "./solids.ts";
 import { TREE_SIZE, treeSolids } from "./woods.ts";
@@ -28,7 +28,7 @@ export class Planter {
     this.world = world;
     for (const b of world.course.buildings) if (boxesTouch(ringBox(b.r), world.view)) this.solids.add(buildingSolid(b));
     if (world.house) this.solids.add(houseSolid(world.house));
-    this.solids.add(...world.marks.flatMap((m) => m.solids));
+    this.solids.add(...world.marks.flatMap((m) => m.solids), ...world.fences.map(fenceSolid));
     this.solids.add(...world.bridges.map(bridgeSolid), ...(world.piers ?? []).map(pierSolid), ...clear);
   }
 

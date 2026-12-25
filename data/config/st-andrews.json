@@ -8,10 +8,7 @@
   "osmCourse": "way/1019045811",
   "layout": "osm",
   "theme": "links",
-  "relief": 1.6,
-  "rise": 3,
-  "decorTrees": 0,
-  "notes": "Linie všech osmnácti jamek, jejich čísla, pary, greeny, bunkry i fairwaye jsou z OSM. Většina jamek sdílí dvojité greeny, vlajka každé z nich stojí u konce její linie. Moře a pláž jsou z pobřežní čáry v OSM. Výšky v OSM nejsou: zvlnění a nízké duny jsou odhad.",
+  "notes": "Linie všech osmnácti jamek, jejich čísla, pary, greeny, bunkry i fairwaye jsou z OSM. Většina jamek sdílí dvojité greeny, vlajka každé z nich stojí u konce její linie. Moře a pláž jsou z pobřežní čáry v OSM. Výšky jsou z Copernicus DEM GLO-30: jeden údaj na 30 metrů, drobné zvlnění fairwayí v něm není.",
   "holes": [
     { "osm": "way/236999244" },
     { "osm": "way/236999252" },

@@ -8,9 +8,8 @@
   "origin": [13.9856, 50.70015],
   "osmCourse": "Ústí nad Labem",
   "layout": "osm",
-  "relief": 3.2,
-  "decorTrees": 0.3,
   "notes": "Vše včetně linií jamek, čísel a parů je z OSM.",
+  "clubhouse": "way/186706794",
   "holes": [
     { "osm": "way/1540956481" },
     { "osm": "way/1540956488" },
