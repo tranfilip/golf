@@ -9,10 +9,10 @@ import { knownWeather, weatherAt } from "./forecast";
 import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
-import { finishLoading, loaded, startLoading } from "./loading";
+import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
 import { BallSim, foresee, preview, type Preview } from "./physics";
-import { courseUrl, lookAhead, prepare, stockUp, type Place } from "./prepare";
+import { courseUrl, lookAhead, prepare, stockUp, type Place, type Ready } from "./prepare";
 import { cupPutt, pinPower } from "./reach";
 import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
@@ -54,8 +54,9 @@ export const INTRO_SECONDS = 4;
 export const CURTAIN = 260;
 /** The bar on the loading screen gets this long to run to its end before the hole is shown, in milliseconds. */
 const FILL = 300;
-/** Longest wait for the first picture of a hole, for example in a tab that nobody looks at. */
-const DRAWN_BY = 6000;
+/** A hole is shown when all of it is ready, however long that takes. Only when nothing at all has happened for this many milliseconds it is shown as it is. */
+const STUCK = 8000;
+const LOOK = 500;
 /** Milliseconds after the golfer has reached the first ball of a hole until the next hole is made. */
 const AHEAD_AFTER = 900;
 
@@ -156,8 +157,8 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 let practice: Vec2 = [0, 0];
 
 /** The hole that is being played or prepared. */
-let ahead: { courseId: string; n: number; place: Promise<() => Place> } | null = null;
-function ready(course: CourseData, n: number): Promise<() => Place> {
+let ahead: { courseId: string; n: number; place: Promise<Ready> } | null = null;
+function ready(course: CourseData, n: number): Promise<Ready> {
   if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
   const mine = { courseId: course.id, n, place: prepare(course, n, timeOf(useGame.getState().light), (share) => ahead === mine && !useGame.getState().place && loaded("hole", share)) };
   // Whoever tries again after a failure must not get the same failure.
@@ -301,7 +302,17 @@ export const useGame = create<Game>((set, get) => {
     if (!course || !world) return;
     const next = course.holes.indexOf(world.hole) + 1;
     const ticket = request;
-    if (next < course.holes.length) setTimeout(() => ticket === request && get().world === world && void ready(course, next), AHEAD_AFTER);
+    if (next >= course.holes.length) return;
+    const same = () => ticket === request && get().world === world;
+    const make = async () => {
+      if (!same()) return;
+      // First comes the hole that somebody is waiting for.
+      if (!get().drawn) return void setTimeout(make, AHEAD_AFTER);
+      // Whatever goes wrong here will be told when the hole is really needed.
+      const made = await ready(course, next).catch(() => null);
+      if (made && same()) await (await import("@/scene/ahead")).sendAhead(made.parts);
+    };
+    setTimeout(make, AHEAD_AFTER);
   };
 
   /** Golfer, cart and camera are at another ball of the same hole at once. */
@@ -328,7 +339,16 @@ export const useGame = create<Game>((set, get) => {
     // Nothing moves before it can be seen.
     holdClock(true, "hole");
     const ticket = request;
-    setTimeout(() => ticket === request && get().place === place && get().show(), DRAWN_BY);
+    let [steps, quiet] = [-1, 0];
+    const watch = setInterval(() => {
+      if (ticket !== request || get().place !== place || get().drawn) return clearInterval(watch);
+      // In a tab that nobody looks at there is no hurry either.
+      quiet = steps === stepsDone() && !document.hidden ? quiet + LOOK : 0;
+      steps = stepsDone();
+      if (quiet < STUCK) return;
+      clearInterval(watch);
+      get().show();
+    }, LOOK);
     set({ place, world, terrain, drawn: false, round, learning: isLearning(round), outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
@@ -359,7 +379,7 @@ export const useGame = create<Game>((set, get) => {
     set({ curtain: true });
     void Promise.all([ready(course, round.scores.length), wait(CURTAIN)]).then(([place]) => {
       if (ticket !== request) return;
-      loadHole(place(), round);
+      loadHole(place.build(), round);
       void askSky(course);
     }).catch(() => ticket === request && set({ curtain: false, error: true }));
   };
@@ -429,7 +449,7 @@ export const useGame = create<Game>((set, get) => {
         ]);
         if (ticket !== request) return;
         loaded("hole");
-        loadHole(place(), round);
+        loadHole(place.build(), round);
       } catch {
         if (ticket === request) set({ error: true });
       }

@@ -3,6 +3,7 @@
  * their device can keep up with. All numbers can change in the middle of a round without a single shader being made again.
  */
 import { create } from "zustand";
+import { smoothstep } from "@/game/geom";
 import { useSettings } from "@/lib/settings";
 import { LEVELS, loadLevel, saveLevel, type Level } from "@/lib/storage";
 
@@ -72,10 +73,32 @@ const TOO_SLOW = { rate: 29, look: 2, long: 8 };
 /** Longer than this is no slow picture but a pause, it counts no more than this. */
 const PAUSE = 0.4;
 
+/** Milliseconds a picture may take behind the loading screen, where it is waited for to the very end. */
+const FITS = 900 / SMOOTH;
+/**
+ * Finds the level to begin with before anybody sees the scene, from what a picture really costs. What it settles on may
+ * be lowered by the `Judge` later on, but details never have to be added in front of everybody's eyes.
+ */
+export async function fitting(start: Level, cost: (level: Level) => Promise<number>): Promise<Level> {
+  let at = LEVELS.indexOf(start);
+  let time = await cost(LEVELS[at]);
+  if (time <= FITS) {
+    while (at < LEVELS.length - 1 && (await cost(LEVELS[at + 1])) <= FITS) at++;
+    return LEVELS[at];
+  }
+  while (at > 0 && time > FITS) {
+    // Far too slow means the lowest one, there is no use in measuring what lies between.
+    if (time > 1000 / CRAWLING) return LEVELS[0];
+    time = await cost(LEVELS[--at]);
+  }
+  return LEVELS[at];
+}
+
 /** Listens to how long each picture takes, first to find the right level, then to see whether it is still the right one. */
 export class Judge {
   private level: number;
   private measuring: boolean;
+  private readonly best: number;
   private skip = SETTLE.start;
   private times: number[] = [];
   /** The level before the last change, with the time its pictures took. */
@@ -84,9 +107,11 @@ export class Judge {
   private pictures = 0;
   private slow = 0;
 
-  constructor(level: Level, measuring: boolean) {
+  /** @param best the highest level it may try. The scene passes the one it begins with, so that nothing is added later on. */
+  constructor(level: Level, measuring: boolean, best: Level = "high") {
     this.level = LEVELS.indexOf(level);
     this.measuring = measuring;
+    this.best = Math.max(this.level, LEVELS.indexOf(best));
   }
 
   /** True once the level has been found. */
@@ -117,8 +142,8 @@ export class Judge {
       // One step down has been taken already. Without any use for it, it is taken back.
       if (time > from.time * (1 - GAIN)) return this.end(from.level);
       if (smooth || level === 0) return this.end(level);
-    } else if (from && from.level < level) return this.end(smooth ? level : from.level, smooth && level < LEVELS.length - 1 ? time : 0);
-    else if (smooth && level === LEVELS.length - 1) return this.end(level);
+    } else if (from && from.level < level) return this.end(smooth ? level : from.level, smooth && level < this.best ? time : 0);
+    else if (smooth && level === this.best) return this.end(level);
     else if (!smooth && level === 0) return this.end(level);
     this.go(smooth ? level + 1 : time > 1 / CRAWLING ? 0 : level - 1, time);
   }
@@ -186,8 +211,45 @@ export function levelNow(): Level {
   const { quality } = useSettings.getState();
   return quality !== "auto" ? quality : (useQuality.getState().own ?? (first ??= firstLevel()));
 }
+
+/** Seconds in which one level turns into another while somebody is looking. */
+const SOFT = 0.9;
+/** True while nobody can see the scene: behind the loading screen, the curtain or the still of the home page. */
+let covered = true;
+export const cover = (on: boolean): void => void (covered = on);
+export const isCovered = (): boolean => covered;
+
+/** The level the picture runs with, null while nothing is drawn, and the way from one to the other. */
+let shown: Level | null = null;
+let way: { from: Detail; k: number; now: Detail } | null = null;
+
+const mixed = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Something between two levels. Whatever has no middle, such as the size of the shadow map, is already that of `b`. */
+function between(a: Detail, b: Detail, k: number): Detail {
+  const both = <T extends readonly number[]>(from: T, to: T) => to.map((v, i) => mixed(from[i], v, k)) as unknown as T;
+  const now: Detail = { ...b, reach: both(a.reach, b.reach), tufts: both(a.tufts, b.tufts), flora: both(a.flora, b.flora) };
+  for (const key of ["woods", "grass", "plants", "small", "pattern", "mirror"] as const) now[key] = mixed(a[key], b[key], k);
+  return now;
+}
+
+/** Called once for every picture. `dt` is 0 while the scene rests, then the new level is there at once. */
+export function soften(dt: number): void {
+  const level = levelNow();
+  if (shown === null || covered || dt === 0) way = null;
+  else if (level !== shown) way = { from: way?.now ?? DETAIL[shown], k: 0, now: DETAIL[shown] };
+  shown = level;
+  if (!way) return;
+  way.k += Math.min(dt, 0.1) / SOFT;
+  if (way.k >= 1) way = null;
+  else way.now = between(way.from, DETAIL[level], smoothstep(way.k));
+}
+/** The scene is gone. */
+export function forgetLevel(): void {
+  shown = way = null;
+}
+
 /** Everything that is drawn asks here, picture by picture. */
-export const detail = (): Detail => DETAIL[levelNow()];
+export const detail = (): Detail => way?.now ?? DETAIL[shown ?? levelNow()];
 /** The same for components, they are told when the level changes. */
 export function useLevel(): Level {
   useQuality((q) => q.own);

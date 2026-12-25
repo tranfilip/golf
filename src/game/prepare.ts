@@ -4,12 +4,13 @@
  */
 import type { Model, Stock } from "@/scene/packed";
 import { useWardrobe } from "@/lib/wardrobe";
+import type { Parts } from "@/scene/groundwork";
 import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
 import type { Daytime } from "./daylight.ts";
 import type { Stroke } from "./foresight.ts";
 import type { Answers } from "./memo.ts";
-import { pack, unpack, type Job, type OnStep, type Order, type Packed, type Place, type Reply } from "./packing.ts";
+import { KEPT, pack, unpack, type Job, type OnStep, type Order, type Packed, type Place, type Reply } from "./packing.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type { Place };
@@ -68,25 +69,64 @@ export const courseUrl = (id: string) => `/courses/${id}.json`;
 const hole = (course: CourseData, n: number) => ({ url: new URL(courseUrl(course.id), location.href).href, n });
 const holeOf = ({ course, hole: own }: HoleWorld) => hole(course, course.holes.indexOf(own));
 
-let stock: Promise<void> | null = null;
-/** Golfer, cart, trees, ball and noise. Better asked for before the course is there, the worker has nothing else to do yet. */
-export function stockUp(onStep?: OnStep): Promise<void> {
-  return (stock ??= ask<Stock>({ job: "stock", outfit: useWardrobe.getState().outfit }, onStep).then(async (made) => {
-    if (made) (await import("@/scene/packed")).fillShelf(made);
-  }));
+let stock: Promise<unknown> | null = null;
+/** The trees take four times as long as all the rest. */
+const CREW = 0.2;
+let crewThere: () => void;
+/** Golfer, cart, ball and noise are there, which is enough for a rehearsal. Somebody has to ask for the whole stock first. */
+export const crew = new Promise<void>((done) => (crewThere = done));
+/** Whoever wants to know how much of it there is, and how much that is. */
+const hears = new Set<OnStep>();
+let share = 0;
+
+/** Golfer, cart, ball and noise first, then all trees. Better asked for before the course is there, the worker has nothing else to do yet. */
+export function stockUp(onStep: OnStep = () => {}): Promise<unknown> {
+  hears.add(onStep);
+  onStep(share);
+  if (stock) return stock;
+  const { outfit } = useWardrobe.getState();
+  const get = async (part: "crew" | "trees", from: number, to: number) => {
+    const got = await ask<Stock>({ job: "stock", part, outfit }, (done) => {
+      share = from + (to - from) * done;
+      for (const hear of hears) hear(share);
+    });
+    if (got) (await import("@/scene/packed")).fillShelf(got);
+  };
+  return (stock = Promise.all([get("crew", 0, CREW).then(crewThere!), get("trees", CREW, 1)]).then(() => hears.clear()));
 }
 
-/**
- * Hole `n` of a course, counted from 0. The shadows are made for the given time of the day.
- * Putting it together takes a moment too, so that is left to whoever knows when nobody is looking.
- */
-export async function prepare(course: CourseData, n: number, time: Daytime = "day", onStep?: OnStep): Promise<() => Place> {
+type Made = { packed: Packed; models: SceneModels };
+/** A hole that has been made. */
+export type Ready = {
+  /** Puts it together. That takes a moment too, so it is left to whoever knows when nobody is looking. */
+  build(): Place;
+  /** What can be sent to the graphics chip long before that, see ahead.ts. */
+  parts: Parts;
+};
+
+/** The last few holes, for the home page and all courses together: whoever has seen a hole there does not wait for it again. */
+const kept = new Map<string, Promise<Made>>();
+
+async function make(course: CourseData, n: number, time: Daytime, onStep?: OnStep): Promise<Made> {
   await stockUp();
-  const made = await ask<{ packed: Packed; models: SceneModels }>({ job: "hole", time, ...hole(course, n) }, onStep);
+  const made = await ask<Made>({ job: "hole", time, ...hole(course, n) }, onStep);
   const packed = made?.packed ?? pack(course, n);
-  const models = made?.models ?? (await import("@/scene/scenemodels")).modelsOf(unpack(course, n, packed), time);
+  return { packed, models: made?.models ?? (await import("@/scene/scenemodels")).modelsOf(unpack(course, n, packed), time) };
+}
+
+/** Hole `n` of a course, counted from 0. The shadows are made for the given time of the day. */
+export async function prepare(course: CourseData, n: number, time: Daytime = "day", onStep?: OnStep): Promise<Ready> {
+  const key = `${course.id} ${n} ${time}`;
+  let made = kept.get(key);
+  if (!made) {
+    kept.set(key, (made = make(course, n, time, onStep)));
+    // Whoever tries again after a failure must not get the same failure.
+    made.catch(() => kept.delete(key));
+    for (const old of kept.keys()) if (kept.size > KEPT) kept.delete(old);
+  }
+  const { packed, models } = await made;
   let place: Place | null = null;
-  return () => (place ??= { ...unpack(course, n, packed), models });
+  return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, models, theme: course.theme } };
 }
 
 /** Lets the worker find the ways that will be needed after a stroke. */

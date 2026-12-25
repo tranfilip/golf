@@ -13,8 +13,11 @@ import { CUP_CORNERS, type Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
 import { newShadows } from "@/game/prepare";
+import { forGood, takeOff } from "./chip";
+import { fadesAway } from "./fading";
 import { HOUSE, YARD } from "./finish";
 import { CLOTH_HIGH, CLOTH_TOP, clothGeometry, clothIn, clothMaterial, FLAG_GROWS, flagWind, pinShadow } from "./flagcloth";
+import { shapeOf } from "./groundwork";
 import { at } from "./lamps";
 import { modelOut, type Model } from "./packed";
 import { detail } from "./quality";
@@ -111,20 +114,28 @@ function houseMaterial(): THREE.MeshLambertMaterial {
 }
 
 /** Small things further from the camera than this are not worth drawing, those under water even less. */
-const SMALL_REACH = 190;
-const DEEP_REACH = 110;
+const REACH = { small: 190, deep: 110 };
+
+const materials = () => {
+  /** Metres to which they can be seen right now. */
+  const far = { small: { value: REACH.small }, deep: { value: REACH.deep } };
+  const plain = () => brightMaterial(0.08, true, YARD);
+  return {
+    far, mat: plain(), small: fadesAway(plain(), far.small), deep: fadesAway(plain(), far.deep), shadow: fadesAway(shadowMaterial(), far.small),
+    bright: brightMaterial(0.2, true, HOUSE), hewn: brightMaterial(0.12, true, HOUSE), brick: houseMaterial(),
+  };
+};
 
 /** Everything that stands around the hole and does not move, merged into a few draw calls. The models come from furniture.ts. */
 export function Props({ world, terrain, decor, models }: { world: HoleWorld; terrain: Terrain; decor: Decor; models: SceneModels }) {
-  const mats = useMemo(() => ({ mat: brightMaterial(0.08, true, YARD), bright: brightMaterial(0.2, true, HOUSE), hewn: brightMaterial(0.12, true, HOUSE), brick: houseMaterial(), shadow: shadowMaterial() }), []);
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  const { far, ...mats } = forGood("props", materials);
   const objects = useMemo(() => {
-    const { mat, bright, hewn, brick, shadow } = mats;
+    const { mat, small, deep, bright, hewn, brick, shadow } = mats;
     const list: THREE.Mesh[] = [];
-    /** Things that are left out when the camera is far away, with the distance from which on. */
-    const faint: { mesh: THREE.Mesh; reach: number }[] = [];
-    const add = (geo: Model, m: THREE.Material, cast: boolean, reach = 0) => {
-      const mesh = new THREE.Mesh(modelOut(geo), m);
+    /** Things that fade away when the camera is far from them. Those that are gone are not drawn at all. */
+    const faint: { mesh: THREE.Mesh; reach: keyof typeof REACH }[] = [];
+    const add = (geo: Model, m: THREE.Material, cast: boolean, reach?: keyof typeof REACH) => {
+      const mesh = new THREE.Mesh(shapeOf(geo), m);
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -133,14 +144,14 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       return mesh;
     };
     for (const g of models.large) add(g, mat, true);
-    for (const g of models.deep) add(g, mat, false, DEEP_REACH);
-    for (const g of models.small) add(g, mat, false, SMALL_REACH);
+    for (const g of models.deep) add(g, deep, false, "deep");
+    for (const g of models.small) add(g, small, false, "small");
     for (const g of models.bright) add(g, bright, false);
     for (const g of models.houses) add(g, brick, true);
     for (const g of models.marks) add(g, hewn, true);
     /** Shadows that lie on the ground for as long as the sun stays where it is. */
     const laid = models.laid.map((g) => {
-      const mesh = add(g, shadow, false, SMALL_REACH);
+      const mesh = add(g, shadow, false, "small");
       mesh.receiveShadow = false;
       mesh.renderOrder = 2;
       return mesh;
@@ -152,13 +163,14 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       list.push(face.mesh);
     }
     return { list, face, faint, laid, sun: new THREE.Vector3(...models.sun), asked: false, gone: false };
-  }, [world, terrain, decor, models, mats]);
+    // The materials are the same for good.
+  }, [world, terrain, decor, models]);
 
   useEffect(
     () => () => {
       objects.gone = true;
       objects.face?.dispose();
-      for (const o of objects.list) o.geometry.dispose();
+      for (const o of objects.list) takeOff(o.geometry);
     },
     [objects],
   );
@@ -178,9 +190,11 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       });
     }
     const { small } = detail();
+    far.small.value = REACH.small * small;
+    far.deep.value = REACH.deep * small;
     for (const { mesh, reach } of objects.faint) {
       const { center, radius } = mesh.geometry.boundingSphere!;
-      mesh.visible = center.distanceToSquared(camera.position) < (reach * small + radius) ** 2;
+      mesh.visible = center.distanceToSquared(camera.position) < (far[reach].value + radius) ** 2;
     }
   });
 

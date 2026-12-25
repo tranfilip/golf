@@ -312,7 +312,7 @@ Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mez
 
 ### Kvalita grafiky
 
-V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je „Automaticky“. Automatika v prvních vteřinách hry měří, jak dlouho trvá jeden snímek. Když je hra pod 50 snímky za sekundu, zkusí nižší úroveň, když je plynulá, zkusí vyšší. Pokud nižší úroveň nic neušetří, vrátí se zpátky: některé telefony ukazují 30 snímků schválně, aby šetřily baterii. Během hry už úroveň jen snižuje, a to když je snímků 8 sekund v kuse méně než 30. Výsledek si pamatuje pro příště.
+V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je „Automaticky“. Automatika si ještě za načítací obrazovkou zkusí nakreslit několik snímků a začne na nejvyšší úrovni, kterou zařízení stíhá. V prvních vteřinách hry pak měří, jak dlouho snímky trvají doopravdy. Když je hra pod 50 snímky za sekundu, zkusí nižší úroveň, a pokud ta nic neušetří, vrátí se zpátky: některé telefony ukazují 30 snímků schválně, aby šetřily baterii. Během hry už úroveň jen snižuje, a to když je snímků 8 sekund v kuse méně než 30. Před očima hráče se tak detaily nikdy nepřidávají. Výsledek si pamatuje pro příště.
 
 | | Nízká | Střední | Vysoká |
 |---|---|---|---|
@@ -325,11 +325,21 @@ V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je �
 | Voda | barva oblohy | i záblesky slunce a kruhy od kapek | i mraky |
 | Kresba trávy, písku a kůry | jen základní | vše | vše |
 
-Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostřed jamky: mění se jen počty, vzdálenosti a uniformy, žádný shader se nepřekládá znovu. Stromy, do kterých jde trefit míčkem, jsou na všech úrovních stejné, takže se na nich hraje stejně. Jednodušší terén počítá `src/game/coarser.ts` ve workeru z plného: ubírá body tam, kde se tím povrch skoro nezmění, a greeny, cesty a břehy nechává být.
+Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostřed jamky: mění se jen počty, vzdálenosti a uniformy, žádný shader se nepřekládá znovu. Stromy, do kterých jde trefit míčkem, jsou na všech úrovních stejné, takže se na nich hraje stejně. Když se úroveň změní během hry, vzdálenosti a počty se přelijí během necelé vteřiny (`soften`). Jednodušší terén počítá `src/game/coarser.ts` ve workeru z plného: ubírá body tam, kde se tím povrch skoro nezmění, a greeny, cesty a břehy nechává být.
 
 ### Příprava jamky
 
-Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Shadery se přeloží, než se zvedne opona. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
+Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
+
+Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
+
+1. **Zkouška nanečisto.** Zatímco worker skládá jamku, přeloží se všechny shadery na malé náhradní jamce, na které stojí od každého druhu věcí jedna (`src/scene/standin.ts`).
+2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a nakreslí se první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa.
+3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po kouscích, když má prohlížeč volno (`src/scene/ahead.ts`).
+
+Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
+
+Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba se kreslí zároveň a každý vynechá body, které má ten druhý (`src/scene/Trees.tsx`). Drobnosti se stejným sítem ztrácejí v dálce (`src/scene/fading.ts`).
 
 ## Obtížnost
 

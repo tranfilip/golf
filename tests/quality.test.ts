@@ -5,7 +5,7 @@ import { useGame } from "../src/game/store.ts";
 import { planTerrain } from "../src/game/terrain.ts";
 import { useSettings } from "../src/lib/settings.ts";
 import { countRound, isLearning, LEVELS, loadLevel, loadRounds, loadSettings, saveRound, saveSettings, type Level } from "../src/lib/storage.ts";
-import { DETAIL, detail, Judge, levelNow, sharpnessOf, useQuality, type Detail } from "../src/scene/quality.ts";
+import { cover, DETAIL, detail, fitting, forgetLevel, Judge, levelNow, sharpnessOf, soften, useQuality, type Detail } from "../src/scene/quality.ts";
 import { worldOf } from "./helpers.ts";
 
 const saved = new Map<string, string>();
@@ -59,6 +59,65 @@ describe("the measuring of the first seconds", () => {
   });
   it("leaves a phone alone that shows 30 pictures to save power, a lower level would not make it any faster", () => {
     for (const start of LEVELS) expect(play(new Judge(start, true), { low: 33.3, medium: 33.3, high: 33.3 }, start, 60, 1.05).level).toBe(start);
+  });
+});
+
+describe("the measuring behind the loading screen", () => {
+  /** Finds a level on a device that needs this many milliseconds for a picture of each level, and tells which ones it has tried. */
+  const fit = async (start: Level, cost: Record<Level, number>) => {
+    const tried: Level[] = [];
+    const level = await fitting(start, async (l) => (tried.push(l), cost[l]));
+    return { level, tried };
+  };
+  it("climbs as long as the pictures come quickly", async () => {
+    expect(await fit("low", { low: 3, medium: 6, high: 10 })).toEqual({ level: "high", tried: ["low", "medium", "high"] });
+    expect(await fit("low", { low: 6, medium: 12, high: 40 })).toEqual({ level: "medium", tried: ["low", "medium", "high"] });
+  });
+  it("goes down until the device can keep up, at once when it is far too slow", async () => {
+    expect((await fit("high", { low: 5, medium: 11, high: 30 })).level).toBe("medium");
+    expect((await fit("high", { low: 30, medium: 35, high: 40 })).level).toBe("low");
+    expect(await fit("high", { low: 90, medium: 200, high: 400 })).toEqual({ level: "low", tried: ["high"] });
+  });
+  it("is the last word on what is added, the game itself only takes away", () => {
+    const quick = new Judge("medium", true, "medium");
+    for (let t = 0; t < 30; t += 1 / 60) expect(quick.look(1 / 60)).toBe("medium");
+    expect(quick.settled).toBe(true);
+  });
+});
+
+describe("the way from one level to another", () => {
+  beforeEach(() => {
+    forgetLevel();
+    useSettings.setState({ quality: "low" });
+  });
+  it("is a smooth one while somebody is looking", () => {
+    cover(false);
+    soften(1 / 60);
+    expect(detail()).toBe(DETAIL.low);
+    useSettings.setState({ quality: "high" });
+    let last = DETAIL.low.reach[0];
+    for (let i = 0; i < 50; i++) {
+      soften(1 / 60);
+      const now = detail().reach[0];
+      expect(now).toBeGreaterThanOrEqual(last);
+      // No tree changes its model far away from where the one before did.
+      expect(now - last).toBeLessThan((DETAIL.high.reach[0] - DETAIL.low.reach[0]) * 0.05);
+      last = now;
+    }
+    for (let i = 0; i < 10; i++) soften(1 / 60);
+    expect(detail()).toBe(DETAIL.high);
+  });
+  it("takes no time behind the curtain or while the game rests", () => {
+    for (const [covered, dt] of [[true, 1 / 60], [false, 0]] as const) {
+      forgetLevel();
+      useSettings.setState({ quality: "low" });
+      cover(covered);
+      soften(dt);
+      useSettings.setState({ quality: "high" });
+      soften(dt);
+      expect(detail()).toBe(DETAIL.high);
+    }
+    cover(true);
   });
 });
 

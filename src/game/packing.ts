@@ -23,10 +23,13 @@ export type Place = Site & { models: SceneModels };
 /** A site without a single function, so that it can be sent. `answers` are the ways the cart and the golfer will need first. */
 export type Packed = { world: WorldData; terrain: TerrainData; decor: Decor; banks: Uint8Array; answers: Answers };
 
+/** Holes that are kept, here as well as in the worker: the one that is being played, the one after it and the one before. */
+export const KEPT = 3;
+
 /** What the worker can be asked for. */
 export type Job =
-  /** Everything that is the same on every hole. */
-  | { job: "stock"; outfit: Outfit }
+  /** Everything that is the same on every hole: golfer, cart, ball and noise, or all the trees. */
+  | { job: "stock"; part: "crew" | "trees"; outfit: Outfit }
   | ({ url: string; n: number } & (
       | { job: "hole"; time: Daytime }
       | { job: "stroke"; stroke: Stroke }

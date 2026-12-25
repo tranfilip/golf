@@ -13,6 +13,7 @@ import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
+import { forGood, WEATHER } from "./chip";
 import { bulbs, CART_LAMPS, halos, haloSpots, lanternGlass, lightMap } from "./lamps";
 import { detail, type Detail } from "./quality";
 import { blob, build } from "./shapes";
@@ -166,6 +167,7 @@ function stars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
     transparent: true, depthWrite: false,
   });
   const points = new THREE.Points(g, m);
+  points.name = WEATHER;
   points.frustumCulled = false;
   points.renderOrder = -3;
   return points;
@@ -256,6 +258,7 @@ function falling(kind: "rain" | "snow"): THREE.Mesh<THREE.InstancedBufferGeometr
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const mesh = new THREE.Mesh(g, m);
+  mesh.name = WEATHER;
   mesh.frustumCulled = false;
   mesh.renderOrder = 8;
   mesh.visible = false;
@@ -293,6 +296,7 @@ function rings(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   });
   const mesh = new THREE.Mesh(g, m);
+  mesh.name = WEATHER;
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   mesh.visible = false;
@@ -302,14 +306,18 @@ function rings(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial
 const fall = new THREE.Vector3();
 const ahead = new THREE.Vector3();
 
+/** The same thing for another scene. What it is made of is there only once and stays for the whole visit. */
+const again = <T extends THREE.Object3D>(name: string, make: () => T): T => forGood(name, make).clone();
+
 /** Sun, moon and sky, what falls from it, the fog and the lamps. It goes first, everything else in the scene is seen in this light. */
 export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const kit = useMemo(
     () => ({
-      sun: sunlight(), soft: new THREE.HemisphereLight(), dome: dome(), stars: stars(), clouds: clouds(), rain: falling("rain"), snow: falling("snow"), rings: rings(),
-      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, detail: null as Detail | null,
+      sun: sunlight(), soft: new THREE.HemisphereLight(), dome: again("dome", dome), stars: again("stars", stars), clouds: again("clouds", clouds),
+      rain: again("rain", () => falling("rain")), snow: again("snow", () => falling("snow")), rings: again("rings", rings),
+      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, shadow: null as Detail["shadow"] | null,
     }),
     [],
   );
@@ -318,10 +326,6 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     return () => {
       kit.sun.shadow.map?.dispose();
       kit.sun.dispose();
-      for (const m of [kit.dome, kit.stars, kit.clouds, kit.rain, kit.snow, kit.rings]) {
-        m.geometry.dispose();
-        m.material.dispose();
-      }
       kit.clouds.dispose();
       kit.seen = null;
       kit.drawn = -1;
@@ -332,17 +336,14 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
   const night = useMemo(() => {
     const spots = haloSpots(decor, terrain);
     const geo = bulbs(world, terrain, decor);
-    const mat = new THREE.MeshBasicMaterial({ color: "#ffcf73", transparent: true });
+    const mat = forGood("bulbs", () => new THREE.MeshBasicMaterial({ color: "#ffcf73", transparent: true }));
     return { spots, halos: halos(spots), mat, bulbs: geo && new THREE.Mesh(geo, mat), glass: lanternGlass(decor, terrain), map: null as THREE.DataTexture | null };
   }, [world, terrain, decor]);
   useEffect(
     () => () => {
       night.halos.geometry.dispose();
-      night.halos.material.dispose();
       night.bulbs?.geometry.dispose();
-      night.mat.dispose();
       night.glass?.geometry.dispose();
-      night.glass?.material.dispose();
       night.map?.dispose();
       if (shared.uGlow.value === night.map) shared.uGlow.value = null;
       night.map = null;
@@ -362,9 +363,9 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     // --- sun, moon and shadows ------------------------------------------------
     if (kit.seen !== world) kit.level = levelOf(world);
     turnLight(kit.sun, world.box, kit.level);
-    if (kit.drawn !== sky.drawn || kit.seen !== world || kit.detail !== now) {
+    if (kit.drawn !== sky.drawn || kit.seen !== world || kit.shadow !== now.shadow) {
       kit.drawn = sky.drawn;
-      kit.detail = now;
+      kit.shadow = now.shadow;
       frameShadow(kit.sun, world, now.shadow, gl.capabilities.maxTextureSize);
       gl.shadowMap.needsUpdate = true;
     }

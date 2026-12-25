@@ -1,0 +1,206 @@
+"use client";
+
+import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@react-three/fiber";
+import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import * as THREE from "three";
+import { holdClock } from "@/game/live";
+import type { OnStep } from "@/game/packing";
+import { C } from "@/game/palette";
+import { crew } from "@/game/prepare";
+import { sound } from "@/game/sound";
+import type { HoleWorld } from "@/game/world";
+import { useSettings } from "@/lib/settings";
+import { renderer } from "./chip";
+import { cover, DETAIL, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
+import { rehearse, warmUp } from "./warmup";
+
+// All that the scenes put together in JSX, everything else comes to them ready made.
+extend({ Mesh: THREE.Mesh, Group: THREE.Group });
+
+/**
+ * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
+ * warmup.ts, from here on it is only ever lowered. On the home page nothing is tried out. See `Judge`.
+ */
+function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
+  const auto = useSettings((s) => s.quality === "auto");
+  const judge = useRef<Judge | null>(null);
+  useEffect(() => void (judge.current = null), [auto, measure]);
+  useEffect(() => forgetLevel, []);
+  // Before everybody else, they all want to know how much there is to be drawn.
+  useFrame((_, dt) => soften(paused ? 0 : dt), -2);
+  useFrame((_, dt) => {
+    if (!auto || isCovered()) return;
+    const { measured, found } = useQuality.getState();
+    const now = levelNow();
+    const j = (judge.current ??= new Judge(now, measure && !measured, now));
+    const level = j.look(dt);
+    const done = measure && !measured && j.settled;
+    if (level !== now || done) found(level, done);
+  });
+  return null;
+}
+
+/** Whether the scene has shown something already, and what to call when it can. */
+const Warm = createContext<{ warm: boolean; warmed(): void }>({ warm: false, warmed() {} });
+const ignore = () => {};
+
+/** Gets a hole ready to be looked at, and only then it is shown. */
+export function WarmUp({ world, onShown, onStep = ignore }: { world: HoleWorld; onShown(): void; onStep?: OnStep }) {
+  const get = useThree((s) => s.get);
+  const { warm, warmed } = useContext(Warm);
+  const first = useRef(!warm);
+  useEffect(() => {
+    let gone = false;
+    cover(true);
+    void warmUp(get, first.current, () => gone, onStep).catch((error) => console.error(error)).then(() => {
+      if (gone) return;
+      first.current = false;
+      warmed();
+      onShown();
+      cover(false);
+    });
+    return () => void (gone = true);
+  }, [get, world, warmed, onShown, onStep]);
+  return null;
+}
+
+/** Everything on stage is only a stand-in, but the shaders are the real ones. */
+export function Rehearsal() {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    let gone = false;
+    // Whatever goes wrong here goes wrong again with the real hole, and is told then.
+    void rehearse(get, () => gone).catch(ignore);
+    return () => void (gone = true);
+  }, [get]);
+  return null;
+}
+
+/** Whether golfer, cart and noise are there. */
+export function useCrew(): boolean {
+  const [there, setThere] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    void crew.then(() => !gone && setThere(true));
+    return () => void (gone = true);
+  }, []);
+  return there;
+}
+
+/** A resting scene is drawn once more when the screen is turned or another level of detail is picked, otherwise the picture would be gone or an old one. */
+function Repaint({ paused, onArea }: { paused: boolean; onArea(area: number): void }) {
+  const size = useThree((s) => s.size);
+  const sharp = useThree((s) => s.viewport.dpr);
+  const advance = useThree((s) => s.advance);
+  const get = useThree((s) => s.get);
+  const level = useLevel();
+  useEffect(() => onArea(size.width * size.height), [size, onArea]);
+  useEffect(() => {
+    if (paused) advance(get().clock.elapsedTime);
+  }, [paused, size, sharp, level, advance, get]);
+  return null;
+}
+
+/** Hands a mistake in the scene over to the page around it. */
+class Net extends Component<{ onError(error: unknown): void; children: ReactNode }> {
+  state = { torn: false };
+  static getDerivedStateFromError = () => ({ torn: true });
+  componentDidCatch(error: unknown) {
+    this.props.onError(error);
+  }
+  render() {
+    return this.state.torn ? null : this.props.children;
+  }
+}
+
+type Size = { width: number; height: number; top: number; left: number };
+
+/** Size of an element on the page, null until it has one. */
+function useSize(box: { current: HTMLElement | null }): Size | null {
+  const [size, setSize] = useState<Size | null>(null);
+  useLayoutEffect(() => {
+    const look = () => {
+      const { width, height, top, left } = box.current!.getBoundingClientRect();
+      if (!width || !height) return;
+      setSize((s) => (s?.width === width && s.height === height && s.top === top && s.left === left ? s : { width, height, top, left }));
+    };
+    look();
+    const watch = new ResizeObserver(look);
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, [box]);
+  return size;
+}
+
+/**
+ * Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still.
+ * The canvas and its renderer go from scene to scene, see chip.ts.
+ * @param measure whether this is the game itself, where the level of detail is watched closely in the first seconds
+ */
+export function Stage({ paused, measure = false, children }: { paused: boolean; measure?: boolean; children: ReactNode }) {
+  useEffect(() => {
+    const hold = () => holdClock(paused || document.hidden);
+    hold();
+    if (paused) sound.cart(0);
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      document.removeEventListener("visibilitychange", hold);
+      holdClock(false);
+    };
+  }, [paused]);
+  const level = useLevel();
+  /** Size of the picture on the page. */
+  const [area, setArea] = useState(0);
+  /** Nothing is drawn before all is ready, the first picture would have to wait for each shader. */
+  const [warm, setWarm] = useState(false);
+  const warmed = useCallback(() => {
+    renderer().domElement.style.display = "block";
+    setWarm(true);
+  }, []);
+  const stage = useMemo(() => ({ warm, warmed }), [warm, warmed]);
+  const [error, setError] = useState<{ it: unknown } | null>(null);
+  const torn = useCallback((it: unknown) => setError({ it }), []);
+  const box = useRef<HTMLDivElement>(null);
+  const root = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
+  const size = useSize(box);
+  useLayoutEffect(
+    () => () => {
+      cover(true);
+      root.current?.unmount();
+      root.current = null;
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    if (!size) return;
+    const gl = renderer();
+    if (!root.current) {
+      // Its key is a canvas that nobody ever sees: the old scene may still be about to leave the real one.
+      root.current = createRoot(document.createElement("canvas"));
+      // Until all is ready it is not even a part of the page. The browser would have to wait for every picture that nobody is meant to see.
+      gl.domElement.style.display = "none";
+      box.current!.appendChild(gl.domElement);
+    }
+    void root.current.configure({
+      gl, size, flat: true,
+      shadows: { type: THREE.PCFShadowMap },
+      dpr: sharpnessOf(DETAIL[level], area, window.devicePixelRatio),
+      frameloop: paused || !warm ? "never" : "always",
+      camera: { near: 0.4, far: 11000, fov: 50 },
+      onCreated: ({ scene }) => {
+        scene.background = new THREE.Color(C.sky);
+        // There from the start, or every material would have to be compiled again when the fog comes.
+        scene.fog = new THREE.Fog(C.sky, 1, 1e7);
+      },
+    });
+    root.current.render(
+      <Net onError={torn}>
+        <Warm value={stage}>{children}</Warm>
+        <Pacer measure={measure} paused={paused} />
+        <Repaint paused={paused && warm} onArea={setArea} />
+      </Net>,
+    );
+  });
+  if (error) throw error.it;
+  return <div ref={box} style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }} />;
+}

@@ -1,5 +1,6 @@
 /** One clock and one breeze for everything that moves by itself: leaves, grass, water and wings. */
 import * as THREE from "three";
+import { SIEVE } from "./fading";
 import { finished, GROWN } from "./finish";
 import { litByLamps, snowedIn } from "./skylight";
 
@@ -17,11 +18,12 @@ const SWAY = /* glsl */ `
 
 /**
  * Instanced crowns bend more the higher they are, trunks hardly move.
- * @param glass  for trees one can see through, `seen` tells how much is left of each
+ * @param kind  "glass" is for trees one can see through, `seen` tells how much is left of each. "fading" is for those that
+ *              get another model: there `seen` is the share that the new one has already, and the same below zero for the old one.
  */
-export function treeMaterial(glass = false): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: glass });
-  mat.customProgramCacheKey = () => (glass ? "glass tree" : "tree");
+export function treeMaterial(kind: "solid" | "glass" | "fading" = "solid"): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: kind === "glass" });
+  mat.customProgramCacheKey = () => `${kind} tree`;
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = breeze;
     s.vertexShader = s.vertexShader
@@ -42,9 +44,13 @@ export function treeMaterial(glass = false): THREE.MeshLambertMaterial {
     finished(s, GROWN);
     // A little light of their own keeps the shaded side of a crown fresh.
     s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * (uOwn * 0.1 + vLamp);");
-    if (!glass) return;
+    if (kind === "solid") return;
     s.vertexShader = s.vertexShader.replace("#include <common>", "attribute float seen;\nvarying float vSeen;\n#include <common>").replace("#include <begin_vertex>", "vSeen = seen;\n#include <begin_vertex>");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "varying float vSeen;\n#include <common>").replace("#include <opaque_fragment>", "diffuseColor.a = vSeen;\n#include <opaque_fragment>");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `varying float vSeen;\n#include <common>\n${SIEVE}`);
+    s.fragmentShader =
+      kind === "glass"
+        ? s.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a = vSeen;\n#include <opaque_fragment>")
+        : s.fragmentShader.replace("void main() {", "void main() {\n  if (vSeen > 0.0 ? sieve() >= vSeen : sieve() < -vSeen) discard;");
   };
   return mat;
 }
