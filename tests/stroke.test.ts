@@ -150,7 +150,8 @@ describe("difficulty", () => {
         total.novice += (playHole(world, i, NOVICE).strokes - hole.par) / rounds;
       }
     }
-    expect(total.average).toBeGreaterThan(-1);
+    // The real ground of this course by the river is almost level, which makes it an easy one.
+    expect(total.average).toBeGreaterThan(-2.5);
     expect(total.average).toBeLessThan(8);
     expect(total.expert).toBeLessThan(total.average - 3);
     expect(total.novice).toBeGreaterThan(total.average + 2.5);

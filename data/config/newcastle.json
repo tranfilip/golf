@@ -8,10 +8,8 @@
   "osmCourse": "way/78134737",
   "layout": "osm",
   "theme": "links",
-  "relief": 2.4,
-  "rise": 11,
-  "decorTrees": 0,
-  "notes": "Linie jamek, čísla, pary, greeny, bunkry a fairwaye jsou z OSM, stejně jako pobřeží s pláží. Výšky v OSM nejsou: duny mezi jamkami jsou odhad.",
+  "notes": "Linie jamek, čísla, pary, greeny, bunkry a fairwaye jsou z OSM, stejně jako pobřeží s pláží. Výšky jsou z Copernicus DEM GLO-30: jeden údaj na 30 metrů, úzké duny proto vycházejí nižší.",
+  "clubhouse": "way/409126497",
   "holes": [
     { "osm": "way/1063115952" },
     { "osm": "way/1063115953" },

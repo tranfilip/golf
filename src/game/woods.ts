@@ -49,7 +49,7 @@ export function treeSolids(look: LookName, x: number, y: number, s: number): Sol
   return base ? [crown, disc(x, y, trunk * s, base * s)] : [crown];
 }
 
-/** Woods on the hills around, far beyond the playable part. Only for the eye, but they keep off roads, houses and each other like all the others. */
+/** Woods on the hills around, far beyond the playable part, on real land where the map has them. Only for the eye, but they keep off roads, houses and each other like all the others. */
 export function horizon(world: HoleWorld): Tree[] {
   const out: Tree[] = [];
   const [x0, y0, x1, y1] = world.view;
@@ -60,12 +60,14 @@ export function horizon(world: HoleWorld): Tree[] {
   taken.add(...world.course.buildings.map(buildingSolid), ...world.bridges.map(bridgeSolid));
   if (world.house) taken.add(houseSolid(world.house));
   taken.add(...world.marks.flatMap((m) => m.solids));
+  const { land } = world;
   const { horizon: share = 1 } = world.rules ?? {};
-  for (let i = 0; i < 2600 && out.length < 620 * share; i++) {
+  // Real woods cover only a part of the country, so it takes more tries to fill them.
+  for (let i = 0; i < (land ? 9000 : 2600) && out.length < 620 * share; i++) {
     const a = hash2(i, 1, 81) * 6.283;
     const r = r0 * 0.9 + hash2(i, 2, 81) ** 1.4 * 520;
     const [x, y] = [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-    if (noise2(x / 95, y / 95, 82) < 0.08 || world.lineDistance(x, y) < 150) continue;
+    if ((land ? land.cover(x, y) !== 1 : noise2(x / 95, y / 95, 82) < 0.08) || world.lineDistance(x, y) < 150) continue;
     const pick = hash2(i, 3, 81);
     // Where hardly any trees grow, they stand scattered over all the hills.
     if (hash2(i, 5, 81) > share) continue;

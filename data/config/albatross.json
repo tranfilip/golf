@@ -8,9 +8,8 @@
   "origin": [14.19425, 49.99515],
   "osmCourse": "Albatross",
   "layout": "osm",
-  "relief": 2.4,
-  "decorTrees": 0.2,
   "notes": "Vše včetně linií jamek, odpališť a parů je z OSM.",
+  "clubhouse": "way/160715278",
   "holes": [
     { "osm": "way/425957891" },
     { "osm": "way/425957901" },

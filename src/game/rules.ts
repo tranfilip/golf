@@ -2,7 +2,7 @@
 import { clubById, clubChoice, isPutter, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
 import { foresee, fullLength, launch, type BallSim, type Launch } from "./physics.ts";
-import { cupPutt, pinPower, puttLimit, reachOf, suggestClub } from "./reach.ts";
+import { cupPutt, pinPower, playsLike, puttLimit, reachOf, suggestClub } from "./reach.ts";
 import { drift, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
@@ -130,12 +130,12 @@ export type Advice = { target: Vec2; yaw: number; club: ClubId };
 export function advise(world: HoleWorld, ball: Vec2, lie: SurfId): Advice {
   const target = suggestTarget(world, ball, lie);
   const yaw = Math.atan2(target[1] - ball[1], target[0] - ball[0]);
-  return { target, yaw, club: suggestClub(dist(ball, target), lie, world.ground) };
+  return { target, yaw, club: suggestClub(playsLike(world, ball, target), lie, world.ground) };
 }
 
 /**
  * Gauge reading (0 to 1) that covers `far` metres, 1 when the club is too short. It counts with level ground and still
- * air, slope and wind are up to the player. The gauge of a putt is made for its way to the hole, so that is always 1.
+ * air, slope and wind are up to the player. Only at the hole it knows the hills of a real course, see `pinPower`. The gauge of a putt is made for its way to the hole, so that is always 1.
  */
 export function targetPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club, far: number): number {
   if (isPutter(club)) return 1;

@@ -8,8 +8,6 @@
   "origin": [14.55525, 50.0507],
   "osmCourse": "Hostivař",
   "layout": "osm",
-  "relief": 2.2,
-  "decorTrees": 0.55,
   "notes": "Jamky 1–12 jsou hlavní dvanáctka, jamky 13–18 je takzvaná šestka (v OSM jamky 1–6). Dohromady osmnáctka s parem 68. Linie jamek jsou z OSM od žlutých odpališť (Y), souřadnice níže jsou jen záloha.",
   "holes": [
     { "par": 4, "osm": "Dvanáctka (1Y)", "line": [[-238, -184], [-130, -170], [0, -150], [98, -115]] },

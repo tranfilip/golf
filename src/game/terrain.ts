@@ -11,8 +11,9 @@
  * The result is already in the Three.js frame: x east, y up, z south.
  */
 import Delaunator from "delaunator";
-import { boxesTouch, distToPath, distToSegment, hash2, inArea, noise2, resample, ringBox, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
+import { boxesTouch, distToPath, distToSegment, hash2, inArea, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
 import type { Area, AreaKind, Theme } from "./course/types.ts";
+import { reliefOf } from "./land.ts";
 import { tonesOf, type Tone } from "./look.ts";
 import { C, mix, rgb, shade, type RGB } from "./palette.ts";
 import { CUP_RADIUS } from "./physics.ts";
@@ -88,37 +89,40 @@ const TURF = ["fairway", "green", "bunker", "tee"] as const;
 const STEEL = rgb(C.metalDark);
 /** Strips are this much wider than they should be, in metres. The shader takes the rest away again and leaves an uneven edge. */
 export const FRAY = 0.12;
+/** Height of the woods on the hills around a real course, in metres. */
+const CANOPY = 9;
 /** How uneven the edges are. Gravel gets lost in the grass, asphalt hardly does. */
 const UNEVEN = { path: 1, road: 0.45, stream: 0.45, rail: 0 } as const;
 /** Corners of the hole that is really cut out of the green. The cup in it has as many. */
 export const CUP_CORNERS = 32;
 
-/** Points with a minimum distance that depends on where they are. */
+/** Points with a minimum distance that depends on where they are. A point far away keeps a wide gap, for that it looks into the wide cells. */
 class PointSet {
   readonly xy: number[] = [];
-  private readonly grid = new Map<number, number[]>();
-  private static readonly CELL = 4;
+  private readonly grids = [{ cell: 4, lists: new Map<number, number[]>() }, { cell: 64, lists: new Map<number, number[]>() }];
 
   private key(cx: number, cy: number) {
     return (cx + 32768) * 65536 + cy + 32768;
   }
 
   add(x: number, y: number, gap: number): boolean {
-    const cell = PointSet.CELL;
+    const { cell, lists } = this.grids[gap > 40 ? 1 : 0];
     const cx = Math.floor(x / cell);
     const cy = Math.floor(y / cell);
     const n = Math.ceil(gap / cell);
     const g2 = gap * gap;
     for (let i = cx - n; i <= cx + n; i++)
       for (let j = cy - n; j <= cy + n; j++) {
-        const list = this.grid.get(this.key(i, j));
+        const list = lists.get(this.key(i, j));
         if (!list) continue;
         for (const k of list) if ((this.xy[k] - x) ** 2 + (this.xy[k + 1] - y) ** 2 < g2) return false;
       }
-    const k = this.key(cx, cy);
-    const list = this.grid.get(k);
-    if (list) list.push(this.xy.length);
-    else this.grid.set(k, [this.xy.length]);
+    for (const grid of this.grids) {
+      const k = this.key(Math.floor(x / grid.cell), Math.floor(y / grid.cell));
+      const list = grid.lists.get(k);
+      if (list) list.push(this.xy.length);
+      else grid.lists.set(k, [this.xy.length]);
+    }
     this.xy.push(x, y);
     return true;
   }
@@ -224,10 +228,14 @@ function layPoints(world: HoleWorld): number[] {
   fill(27, (x, y) => world.lineDistance(x, y) < 200);
   fill(48, () => true);
 
-  // Two wide rings of hills behind everything.
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
+  if (world.course.land) {
+    layCountry(world, pts, cx, cy, r0);
+    return pts.xy;
+  }
+  // Two wide rings of hills behind everything.
   for (const [r, n] of [[r0 + 110, 30], [r0 + 300, 26], [r0 + 520, 24], [r0 + 1300, 18]] as const)
     for (let i = 0; i < n; i++) {
       const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
@@ -254,9 +262,77 @@ function layPoints(world: HoleWorld): number[] {
   return pts.xy;
 }
 
+/** Metres from the edge of the hole in which the points of the country are still close to each other, and how the gaps grow behind that. */
+const WIDE = { gap: 46, grow: 0.115 };
+/**
+ * The real country around a hole up to where its map ends: rings of points with gaps that grow with the distance. In each
+ * field between two rings stands the one point that differs the most from the ground around it, so that ridges and valleys
+ * survive although there are few points.
+ */
+function layCountry(world: HoleWorld, pts: PointSet, cx: number, cy: number, r0: number): void {
+  const land = reliefOf(world.course.land!);
+  const end = land.reach - Math.hypot(cx, cy) - 60;
+  const gapAt = (r: number) => Math.max(WIDE.gap, r * WIDE.grow);
+  // The banks first. Above a cliff the upper edge follows a few steps behind.
+  for (const water of watersOf(world))
+    for (const ring of water.r) {
+      let last = -Infinity;
+      let along = 0;
+      let before: Vec2 | null = null;
+      for (const q of resample(ring, 24, true)) {
+        along += before ? Math.hypot(q[0] - before[0], q[1] - before[1]) : 0;
+        before = q;
+        const far = Math.hypot(q[0] - cx, q[1] - cy);
+        if (inBox(q, world.view) || far > end) continue;
+        const step = far < r0 + 400 ? 24 : gapAt(far) * 0.5;
+        if (along - last < step - 1) continue;
+        last = along;
+        pts.add(q[0], q[1], step * 0.6);
+        const back = Math.max(CLIFF + 2, step * 0.25);
+        const high = levelOf(water, ...q) + 5;
+        for (let k = 0; k < 8; k++) {
+          const p: Vec2 = [q[0] + Math.cos(k * 0.785) * back, q[1] + Math.sin(k * 0.785) * back];
+          if (land.height(...p) <= high || inArea(p[0], p[1], water.r) || distToPath(p[0], p[1], ring, true) <= back * 0.7) continue;
+          pts.add(p[0], p[1], back * 0.8);
+          break;
+        }
+      }
+    }
+  for (let r = r0 + 40; r < end; ) {
+    const gap = gapAt(r);
+    const n = Math.round((2 * Math.PI * r) / gap);
+    for (let i = 0; i < n; i++) {
+      const spots = Array.from({ length: 9 }, (_, k): Vec2 => {
+        const a = ((i + 0.5 + ((k % 3) - 1) * 0.29) / n) * 2 * Math.PI;
+        const d = r + gap * (0.5 + (Math.floor(k / 3) - 1) * 0.29);
+        return [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+      });
+      const heights = spots.map(([x, y]) => land.height(x, y));
+      const mean = heights.reduce((s, v) => s + v, 0) / 9;
+      let best = 4;
+      // Level ground gets its point anywhere, or the rings would show.
+      heights.forEach((h, k) => Math.abs(h - mean) + hash2(k, i, 78) * gap * 0.012 > Math.abs(heights[best] - mean) + hash2(best, i, 78) * gap * 0.012 && (best = k));
+      pts.add(...spots[best], gap * 0.45);
+    }
+    r += gap;
+  }
+  // The last ring is even, the map ends there.
+  for (let i = 0; i < 64; i++) pts.add(cx + Math.cos((i / 64) * 2 * Math.PI) * end, cy + Math.sin((i / 64) * 2 * Math.PI) * end, 100);
+}
+const inBox = ([x, y]: Vec2, b: Box) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
+
 const overlap = (a: Box, b: Box): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 /** The sea next to a hole, with everything that reaches further than the map. */
 const seasOf = (world: HoleWorld): Area[] => world.shapes.filter((s) => s.area.k === "water" && s.area.z !== undefined).map((s) => s.area);
+
+/** Water of the map that can be seen from far away, also where a hole does not reach. */
+const watersOf = (world: HoleWorld): Area[] =>
+  world.course.areas.filter((a) => a.k === "water" && (a.z !== undefined || Math.abs(ringArea(a.r[0])) > 500));
+const levelOf = (a: Area, x: number, y: number): number => {
+  if (!a.lie) return a.z ?? 0;
+  const [cx, cy] = ringCentroid(a.r[0]);
+  return a.lie[0] + (x - cx) * a.lie[1] + (y - cy) * a.lie[2];
+};
 
 /** No face may reach over a neck of water or across a bend of its bank: such edges get a corner in the middle. */
 function splitAtBanks(world: HoleWorld, xy: number[]): Uint32Array {
@@ -274,6 +350,34 @@ function splitAtBanks(world: HoleWorld, xy: number[]): Uint32Array {
       if (dx * dx + dy * dy < 4) continue;
       const [x, y] = [xy[2 * a] + dx / 2, xy[2 * a + 1] + dy / 2];
       if (Math.abs(world.waterDistance(x, y)) > 0.6) xy.push(x, y);
+    }
+    if (xy.length === before) return tri;
+  }
+}
+
+/** How far a face of real land may lie off the true height in its middle: next to the line of the hole, and `far` metres away from it. */
+const EXACT = { near: 0.09, edge: 1.1, from: 40, far: 230 };
+/** The gaps between the points are too wide for the bumps and banks of real land. Faces that lie too far off get one more point. */
+function followLand(world: HoleWorld, xy: number[]): Uint32Array {
+  const z: number[] = [];
+  const [x0, y0, x1, y1] = world.view;
+  for (let round = 0; ; round++) {
+    const tri = splitAtBanks(world, xy);
+    if (round === 4) return tri;
+    for (let i = z.length; i < xy.length / 2; i++) z.push(world.height(xy[2 * i], xy[2 * i + 1]));
+    const before = xy.length;
+    for (let t = 0; t < tri.length; t += 3) {
+      const [a, b, c] = [tri[t], tri[t + 1], tri[t + 2]];
+      const [x, y] = [(xy[2 * a] + xy[2 * b] + xy[2 * c]) / 3, (xy[2 * a + 1] + xy[2 * b + 1] + xy[2 * c + 1]) / 3];
+      if (x < x0 || y < y0 || x > x1 || y > y1) continue;
+      const size = Math.abs((xy[2 * b] - xy[2 * a]) * (xy[2 * c + 1] - xy[2 * a + 1]) - (xy[2 * c] - xy[2 * a]) * (xy[2 * b + 1] - xy[2 * a + 1]));
+      if (size < 5) continue;
+      const off = Math.abs(world.height(x, y) - (z[a] + z[b] + z[c]) / 3);
+      if (off < EXACT.near || off < EXACT.near + (EXACT.edge - EXACT.near) * smoothstep((world.lineDistance(x, y) - EXACT.from) / (EXACT.far - EXACT.from))) continue;
+      // The banks of water and the edges of cliffs have points of their own.
+      const wet = world.waterDistance(x, y);
+      if (wet > -0.7 && wet < (world.ledge ? CLIFF + 1 : 0.5)) continue;
+      xy.push(x, y);
     }
     if (xy.length === before) return tri;
   }
@@ -359,7 +463,7 @@ export const buildTerrain = (world: HoleWorld): Terrain => terrainOf(world, plan
 /** Works out the ground of a hole. */
 export function planTerrain(world: HoleWorld): TerrainData {
   const points = layPoints(world);
-  const tri = splitAtBanks(world, points);
+  const tri = world.course.land ? followLand(world, points) : splitAtBanks(world, points);
   const xy = Float64Array.from(points);
   const n = xy.length / 2;
   const [x0, y0, x1, y1] = world.view;
@@ -368,6 +472,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
   const peak = 14 + world.course.relief * 14;
 
+  const country = world.course.land ? reliefOf(world.course.land) : null;
   const seas = seasOf(world);
   /** Metres to the sea at any distance from the hole, negative in it. */
   const coast = (x: number, y: number): number => {
@@ -379,13 +484,37 @@ export function planTerrain(world: HoleWorld): TerrainData {
     return d;
   };
 
+  const waters = country ? watersOf(world).map((a) => ({ a, box: ringBox(a.r[0]) })) : [];
+  /** Level of the water at a place in the country and metres to its bank, null on dry land. */
+  const wetAt = (x: number, y: number): { level: number; off: number } | null => {
+    for (const { a, box } of waters) {
+      if (x < box[0] - 0.5 || y < box[1] - 0.5 || x > box[2] + 0.5 || y > box[3] + 0.5) continue;
+      const off = Math.min(...a.r.map((ring) => distToPath(x, y, ring, true)));
+      if (off < 0.5 || inArea(x, y, a.r)) return { level: levelOf(a, x, y), off };
+    }
+    return null;
+  };
+
   const z = new Float32Array(n);
   const shoreAt = new Float32Array(n);
   const depth = new Float32Array(n);
+  /** Corners in the country around the hole: 1 on dry land, 2 in the water or on its bank. */
+  const around = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const x = xy[2 * i];
     const y = xy[2 * i + 1];
     const far = Math.hypot(x - cx, y - cy) - r0;
+    if (country && (x < x0 || y < y0 || x > x1 || y > y1)) {
+      const wet = wetAt(x, y);
+      around[i] = wet ? 2 : 1;
+      if (wet) {
+        z[i] = wet.level;
+        shoreAt[i] = Math.min(20, wet.off);
+        depth[i] = depthAt(shoreAt[i], x, y);
+        // Woods stand on the ground there, closer to the hole they are made of trees.
+      } else z[i] = country.height(x, y) + (country.cover(x, y) === 1 ? CANOPY * smoothstep((far - 250) / 350) : 0);
+      continue;
+    }
     const off = far > 60 && seas.length ? coast(x, y) : Infinity;
     if (off < 0.5) {
       z[i] = seas[0].z!;
@@ -405,7 +534,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const [land, bed, water] = [new Layer(n), new Layer(n), new Layer(n)];
   const paint = paints(world.course.theme);
   const [hx, hy] = world.hole.pin;
-  const dunes = !!world.course.hills && !world.course.series;
+  const dunes = !!country && (world.course.theme === "links" || world.course.theme === "cliffs");
   /** Faces next to the hole, those of the hills behind it are never asked for a height. */
   const near: number[] = [];
 
@@ -421,13 +550,24 @@ export function planTerrain(world: HoleWorld): TerrainData {
     let surf: SurfId = Surf.Rough;
     let light = 1;
     let haze = 0;
-    if (far > 40 && seas.length && coast(mx, my) < 0) surf = Surf.Water;
+    // Water in the country is level: a face with a single corner on dry land belongs to the land.
+    const outside = country && (around[a] || around[b] || around[c]);
+    const flooded = outside && [a, b, c].every((v) => around[v] === 2 || (!around[v] && world.waterDistance(xy[2 * v], xy[2 * v + 1]) < 0.5));
+    if (country ? flooded : far > 40 && seas.length && coast(mx, my) < 0) surf = Surf.Water;
     if (far > 40) {
-      color = toneAt(paint.hill, noise2(mx / 120, my / 120, 33) + 0.5);
+      const wide = country ? 120 + far * 0.2 : 120;
+      color = toneAt(paint.hill, noise2(mx / wide, my / wide, 33) + 0.5);
       light = 0.95 + h * 0.1;
       haze = smoothstep(far / 700) * 0.72;
+      if (country) {
+        const cover = surf === Surf.Water ? 0 : country.cover(mx, my);
+        if (cover === 1) color = mix(shade(paint.special[Surf.Forest]![0], 0.78), color, 0.2);
+        else if (cover === 2) color = paint.ribbon.stream;
+        haze = 0.3 * smoothstep(far / 600) + 0.56 * (1 - Math.exp(-Math.max(0, far - 300) / 3200));
+      }
     } else {
-      surf = world.exactSurface(mx, my);
+      if (!outside) surf = world.exactSurface(mx, my);
+      else if (!flooded && (surf = world.exactSurface(mx, my)) === Surf.Water) surf = Surf.Rough;
       // Slivers that cut across a bend of the bank belong to the land.
       if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
       const open = surf === Surf.Bunker && world.distanceTo("bunker", mx, my) > 0;

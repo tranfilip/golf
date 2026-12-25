@@ -360,7 +360,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
     // --- labels -------------------------------------------------------------
     if (live.labels.wind) live.labels.wind.style.transform = `rotate(${(p.yaw - world.wind.to).toFixed(3)}rad)`;
-    const flagTop = world.height(px, py) + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz) / 48));
+    const base = world.height(px, py);
+    const flagTop = base + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz - base) / 48));
     const showPin = isAiming(act) && toPin > 1.2;
     label(live.labels.pin, showPin, px, py, flagTop, camera, size);
     const l = live.landing;

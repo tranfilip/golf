@@ -8,8 +8,6 @@
   "origin": [14.13295, 50.2706],
   "osmCourse": "Beřovice",
   "layout": "estimated",
-  "relief": 2.0,
-  "decorTrees": 0.3,
   "notes": "V OSM je jen obrys, voda, lesy a cesty. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Z ortofota je i voda, která v OSM chybí. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "greens": [
     [-511, 430, 16, 10, 55], [-414, 298, 17, 9, 45], [84, 396, 17, 9, 42], [-187, 79, 16, 10, 40], [-16, 124, 19, 9.5, 25],

@@ -8,8 +8,6 @@
   "origin": [14.69725, 50.14755],
   "osmCourse": "Mstětice",
   "layout": "estimated",
-  "relief": 1.4,
-  "decorTrees": 0.4,
   "notes": "V OSM je obrys, voda, cesty a z první jamky i tvary. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Z ortofota je i voda, která v OSM chybí. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "greens": [
     [-568, 299, 19, 12, 85], [-203, 32, 15, 9.5, 0], [-363, 364, 17, 13, 45], [-278, 127, 18, 13, 115], [-467, 338, 15, 13, 0],

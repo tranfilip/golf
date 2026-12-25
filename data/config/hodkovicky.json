@@ -8,8 +8,6 @@
   "origin": [14.3995, 50.0221],
   "osmCourse": "Hodkovičky",
   "layout": "osm",
-  "relief": 1.1,
-  "decorTrees": 0.35,
   "notes": "Vše včetně linií jamek a odpališť je z OSM. Linie začínají na zadních (bílých) odpalištích. Souřadnice níže jsou jen záloha.",
   "holes": [
     { "par": 4, "line": [[38, 465], [18, 330], [-30, 200]] },

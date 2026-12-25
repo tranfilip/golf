@@ -8,10 +8,9 @@
   "origin": [12.93055, 50.21455],
   "osmCourse": "Golf Resort Karlovy Vary",
   "layout": "osm",
-  "relief": 3.6,
-  "decorTrees": 0.3,
   "highland": true,
   "notes": "Vše včetně linií jamek a parů je z OSM.",
+  "clubhouse": "way/262543776",
   "holes": [
     { "osm": "way/1270342074" },
     { "osm": "way/1270342067" },

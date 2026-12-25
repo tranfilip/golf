@@ -8,8 +8,6 @@
   "origin": [15.69775, 50.0887],
   "osmCourse": "Bohdaneč",
   "layout": "estimated",
-  "relief": 1,
-  "decorTrees": 0.45,
   "notes": "V OSM je jen obrys, lesy, rybníky a cesty. Všech 18 jamek je odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě. Par 72 je z popisu hřiště v OSM; na druhé devítce karta pary neuvádí, pětiparové jsou proto dvě nejdelší jamky.",
   "bunkers": [
     [248, 433, 10.2, 6.5, 14], [396, 375, 5.1, 4.1, 144], [-150, -219, 17, 7.6, 37], [-136, -202, 10.4, 7.6, 127], [-203, -205, 12.4, 7.9, 53],
@@ -20,6 +18,7 @@
     [28, 188, 6, 4.5, 30], [4, 151, 5.5, 4.5, 90], [30, 160, 6, 4.5, 40], [-231, -244, 9, 7.5, 60], [-255, -292, 5, 4, 90],
     [-308, -178, 5.5, 4.5, 90]
   ],
+  "clubhouse": "way/239292673",
   "holes": [
     { "par": 5, "line": [[-437, -22], [-430, 70], [-405, 150], [-330, 215], [-230, 250], [-120, 285]] },
     { "par": 4, "line": [[-90, 306], [30, 345], [150, 378], [265, 412]] },

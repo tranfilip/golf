@@ -8,8 +8,6 @@
   "origin": [18.601, 49.70445],
   "osmCourse": "Ropice",
   "layout": "estimated",
-  "relief": 3.0,
-  "decorTrees": 0.35,
   "notes": "Jamky 1 až 9 jsou Werková devítka, 10 až 18 Železná. V OSM jsou z hřiště bunkry, cesty, voda a stromy, ale jamky ne. Linie a greeny jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "greens": [
     [110, -83, 18, 7.5, 175], [-11, 23, 17, 7.5, 0], [376, 161, 14, 8, 120], [683, 235, 14, 9, 40], [193, 268, 19, 8, 165],

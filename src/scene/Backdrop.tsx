@@ -26,9 +26,9 @@ import { brightMaterial } from "./shapes";
 
 /**
  * Which tee the home page begins with, and from where. `yaw` starts at a view straight into the face of the golfer.
- * On a wide screen the name of the game stands beside him, so there he has the river and an open sky behind him.
+ * On a wide screen the name of the game stands beside him, so there the valley of the river opens and leaves it the sky.
  */
-const PLACE = { course: "hodkovicky", yaw: 0.05, wide: { hole: 9, pitch: 0.03 }, tall: { hole: 8, pitch: 0.07 } };
+const PLACE = { course: "hodkovicky", wide: { hole: 6, yaw: 0.42, pitch: 0.03 }, tall: { hole: 8, yaw: 0.05, pitch: 0.07 } };
 
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Object.assign(window, { golfingers: { live } });
 
@@ -49,7 +49,7 @@ function crewOf(world: HoleWorld, start: boolean) {
   const golfer: GolferState = { ...stance(at, yaw, club), act: "address", t: 0, club, speed: 0, mood: 1, back: 0, armed: true, tee: teeHeight(club) * BALL_RADIUS };
   const [x, y] = world.parking.tee;
   const cart: CartState = { x, y, yaw, speed: 0, steer: 0, roll: 0 };
-  const view = golfer.face + Math.PI + PLACE.yaw;
+  const view = golfer.face + Math.PI + (isWide(windowSize()) ? PLACE.wide : PLACE.tall).yaw;
   if (start) {
     // Metres into the picture, metres to the left, turn.
     const [deep, left, turn] = isWide(windowSize()) ? [4.4, 2.7, 2.3] : [6.4, 2.7, 2.4];

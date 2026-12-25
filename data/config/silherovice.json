@@ -8,8 +8,6 @@
   "origin": [18.28095, 49.9239],
   "osmCourse": "Park Golf Club Ostrava",
   "layout": "osm",
-  "relief": 2.0,
-  "decorTrees": 0.4,
   "notes": "Vše včetně linií jamek a parů je z OSM.",
   "holes": [
     { "osm": "way/1219410236" },

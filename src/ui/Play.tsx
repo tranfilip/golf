@@ -251,7 +251,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
   const controls = !auto && (isAiming(phase) || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed"));
-  const credit = <Credit className="on-map" photo={course.country === "CZ"} />;
+  const credit = <Credit className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />;
   if (phase === "done") return <div className="hud">{credit}</div>;
   return (
     <div className="hud">

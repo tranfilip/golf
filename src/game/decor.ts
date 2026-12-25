@@ -2,7 +2,7 @@
  * Where the small things stand: furniture, stones, flowers, reeds and animals. Only places, no models.
  * Nothing overlaps: every thing brings the room it takes and is put down only where that room is still free.
  */
-import { bridgeSolid, buildingSolid, clumpAt, houseSolid, pierSolid, plantAt, signTurn, thingAt, viaductSolid, type Thing } from "./footprints.ts";
+import { bridgeSolid, buildingSolid, clumpAt, fenceSolid, houseSolid, pierSolid, plantAt, signTurn, thingAt, viaductSolid, type Thing } from "./footprints.ts";
 import { boxesTouch, hash2, inArea, long, noise2, resample, ringBox, smoothstep, stringSeed, type Vec2 } from "./geom.ts";
 import { HEADROOM } from "./planting.ts";
 import { disc, gapTo, Solids, type Solid } from "./solids.ts";
@@ -55,6 +55,8 @@ const GAP = 1.05;
 const ELBOWS = 1.6;
 /** The cart leaves its path by a hand's breadth now and then. */
 const ROADSIDE = 0.8;
+/** Furniture stands on slopes up to this. */
+const HILLSIDE = 0.35;
 /** Nothing stands around a parked cart. */
 const PARKING = 2.6;
 /** Places on the outline of a thing, for asking the ground below it. */
@@ -88,7 +90,7 @@ class Layout {
     }
     const walls = world.course.buildings.filter((b) => boxesTouch(ringBox(b.r), world.view)).map(buildingSolid);
     if (world.house) walls.push(houseSolid(world.house));
-    walls.push(...world.marks.flatMap((m) => m.solids));
+    walls.push(...world.marks.flatMap((m) => m.solids), ...world.fences.map(fenceSolid));
     this.taken.add(...walls, ...world.bridges.map(bridgeSolid), ...world.piers.map(pierSolid), ...viaducts.map(viaductSolid));
     this.low.add(...walls);
   }
@@ -103,6 +105,8 @@ class Layout {
   free(s: Solid, gap = GAP): boolean {
     const { world } = this;
     if (!world.inside(s.x, s.y) || !this.taken.fits(s) || !this.low.fits(s, gap) || !this.offPlay(s, ROADSIDE)) return false;
+    // Nobody puts a bench on the side of a cliff.
+    if (world.land && long(...world.slope(s.x, s.y)) > HILLSIDE) return false;
     if (this.parked.some((p) => long(p.x - s.x, p.y - s.y) < p.r + s.reach && gapTo(s, p.x, p.y) < p.r)) return false;
     for (const [x, y] of rim(s)) {
       if (world.firmDistance(x, y) < s.r + 0.6) return false;

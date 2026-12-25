@@ -8,8 +8,6 @@
   "origin": [14.67475, 49.86585],
   "osmCourse": "Loreta",
   "layout": "estimated",
-  "relief": 3.4,
-  "decorTrees": 0.3,
   "notes": "V OSM je jen obrys, rybníky, lesy a cesty. Všech 18 jamek je odhad: greeny, fairwaye a bunkry jsou obkreslené z družicového snímku, pořadí je odvozené z délek na skórkartě.",
   "bunkers": [
     [155, -63, 14.1, 6.7, 91], [149, 3, 12.8, 8.8, 11], [154, 30, 10.6, 5.2, 114], [195, -78, 5.3, 4.2, 110], [669, -280, 8.0, 6.4, 101],
@@ -24,6 +22,7 @@
     [-406, 215, 9.2, 6.0, 116], [-493, 213, 8.9, 4.9, 101], [-512, 224, 5.5, 2.8, 93], [-414, 86, 10.3, 6.1, 36], [-456, 131, 8.0, 6.4, 68],
     [-182, 110, 7.1, 5.7, 42]
   ],
+  "clubhouse": "way/352491128",
   "holes": [
     { "par": 4, "line": [[-50, 90], [150, 75], [176, -88]] },
     { "par": 5, "line": [[235, -115], [400, -195], [600, -270], [695, -283]] },

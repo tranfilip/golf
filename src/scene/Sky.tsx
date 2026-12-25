@@ -32,11 +32,17 @@ function sunlight(): THREE.DirectionalLight {
   return light;
 }
 
+/** Height in the middle between the lowest and the highest place on the line of a hole. */
+function levelOf(world: HoleWorld): number {
+  const z = world.hole.line.map(([x, y]) => world.height(x, y));
+  return (Math.min(...z) + Math.max(...z)) / 2;
+}
+
 /** Turns the light towards the ground from where the sun is. */
-function turnLight(light: THREE.DirectionalLight, [x0, y0, x1, y1]: HoleWorld["box"]): void {
+function turnLight(light: THREE.DirectionalLight, [x0, y0, x1, y1]: HoleWorld["box"], level: number): void {
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
-  light.position.set(cx + SUN.x * 500, SUN.y * 500, -cy + SUN.z * 500);
-  light.target.position.set(cx, 0, -cy);
+  light.position.set(cx + SUN.x * 500, level + SUN.y * 500, -cy + SUN.z * 500);
+  light.target.position.set(cx, level, -cy);
   light.updateMatrixWorld();
   light.target.updateMatrixWorld();
 }
@@ -52,7 +58,7 @@ function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, largest: n
   const tall = world.marks.some((m) => m.at.k === "rock" || m.at.k === "tower") ? 24 : 14;
   for (const [x, y] of world.hole.line)
     for (const [dx, dy, h] of [[-pad, 0, 0], [pad, 0, 0], [0, -pad, 0], [0, pad, 0], [0, 0, tall]]) {
-      v.set(x + dx, h, -(y + dy)).applyMatrix4(view);
+      v.set(x + dx, world.height(x + dx, y + dy) + h, -(y + dy)).applyMatrix4(view);
       l = Math.min(l, v.x);
       r = Math.max(r, v.x);
       b = Math.min(b, v.y);
@@ -167,6 +173,8 @@ function stars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
 
 /** Clouds on a clear day, and so many more until the sky is closed. */
 const CLOUDS = { few: 9, all: 34 };
+/** Over real land they are so many times larger and farther away: they look the same, but the hills stay in front of them. */
+const OVER_LAND = 8;
 function clouds(): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial> {
   const puff = (r: number, at: [number, number, number]) => ({ geo: blob(3), color: C.cloud, at, scale: [1.3 * r, 0.62 * r, r] as [number, number, number] });
   const geo = build([puff(12, [0, 0, 0]), puff(9, [13, -1, 3]), puff(8, [-12, -1.5, -2]), puff(6.5, [4, 4, -3])]);
@@ -301,7 +309,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
   const kit = useMemo(
     () => ({
       sun: sunlight(), soft: new THREE.HemisphereLight(), dome: dome(), stars: stars(), clouds: clouds(), rain: falling("rain"), snow: falling("snow"), rings: rings(),
-      seen: null as HoleWorld | null, drawn: -1, cover: -1, drift: 0, many: 1, asked: 0, next: 0,
+      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, many: 1, asked: 0, next: 0,
     }),
     [],
   );
@@ -349,7 +357,8 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)), world.wind.speed);
 
     // --- sun, moon and shadows ------------------------------------------------
-    turnLight(kit.sun, world.box);
+    if (kit.seen !== world) kit.level = levelOf(world);
+    turnLight(kit.sun, world.box, kit.level);
     if (kit.drawn !== sky.drawn || kit.seen !== world) {
       kit.drawn = sky.drawn;
       frameShadow(kit.sun, world, gl.capabilities.maxTextureSize);
@@ -384,7 +393,8 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     if (kit.cover !== sky.cover) spreadClouds(kit.clouds, (kit.cover = sky.cover));
     kit.drift += dt * (0.0015 + world.wind.speed * 0.0004);
     kit.clouds.rotation.y = kit.drift;
-    kit.clouds.position.set((world.view[0] + world.view[2]) / 2, 0, -(world.view[1] + world.view[3]) / 2);
+    kit.clouds.position.set((world.view[0] + world.view[2]) / 2, world.land ? kit.level : 0, -(world.view[1] + world.view[3]) / 2);
+    kit.clouds.scale.setScalar(world.land ? OVER_LAND : 1);
     kit.clouds.material.color.copy(CLOUD.color).multiply(sky.cloud);
     kit.clouds.material.emissive.copy(CLOUD.own).multiply(sky.cloud).multiplyScalar(1 + 0.45 * closed);
     // Under thick fog there is nothing left of them.

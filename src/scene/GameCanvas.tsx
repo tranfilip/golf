@@ -200,7 +200,7 @@ export function Stage({ paused, children }: { paused: boolean; children: ReactNo
       dpr={[1, sharp]}
       frameloop={paused || !warm ? "never" : "always"}
       gl={{ antialias: true, powerPreference: "high-performance", stencil: true }}
-      camera={{ near: 0.4, far: 3200, fov: 50 }}
+      camera={{ near: 0.4, far: 11000, fov: 50 }}
       onCreated={({ gl, scene }) => {
         gl.toneMapping = THREE.NoToneMapping;
         // Looking for mistakes in a shader means waiting for it.

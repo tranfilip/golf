@@ -9,10 +9,9 @@
   "osmCourse": "Čeladná",
   "source": "celadna",
   "layout": "osm",
-  "relief": 2.6,
-  "decorTrees": 0.4,
   "highland": true,
   "notes": "Druhá osmnáctka resortu, vše je z OSM. Zdrojová data sdílí s Old Course.",
+  "clubhouse": "way/34416025",
   "holes": [
     { "osm": "way/1553391987" },
     { "osm": "way/1553391988" },

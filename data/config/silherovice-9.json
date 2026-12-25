@@ -9,8 +9,6 @@
   "osmCourse": "Rothschild",
   "source": "silherovice",
   "layout": "osm",
-  "relief": 1.6,
-  "decorTrees": 0.4,
   "notes": "Devět krátkých jamek kolem zámku, tvary i linie jsou z OSM. Pary v OSM nejsou, podle klubu mají všechny jamky par 3.",
   "holes": [
     { "par": 3, "osm": "way/1219652440" },

@@ -9,9 +9,8 @@
   "osmCourse": "Greensgate",
   "source": "greensgate",
   "layout": "osm",
-  "relief": 2,
-  "decorTrees": 0.3,
   "notes": "Krátké šestijamkové hřiště vedle velkého (v OSM jamky A1 až A6). Podle délek jsou všechny tříparové.",
+  "clubhouse": "way/142783983",
   "holes": [
     { "par": 3, "osm": "way/1388733452" },
     { "par": 3, "osm": "way/1388733453" },

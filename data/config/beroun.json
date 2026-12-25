@@ -8,10 +8,9 @@
   "origin": [14.0907, 49.97915],
   "osmCourse": "Beroun Golf Resort",
   "layout": "estimated",
-  "relief": 3.8,
-  "decorTrees": 0.3,
   "notes": "Linie jamek jsou z OSM, ale bez čísel a parů. Pořadí a pary jsou odvozené ze skórkarty podle délek od jednotlivých odpališť, hraje se od bílých. Jamky 7 a 10 mají společný dvojgreen, jejich odpaliště a green jsou z OSM, linie jsou obkreslené z ortofota ČÚZK: čáry v OSM vedou z odpališť sedmičky na cvičný green a z desítky na green sedmičky. Bunkry jsou všechny z OSM, část fairwayí v něm chybí.",
   "bunkers": [],
+  "clubhouse": "way/108599375",
   "holes": [
     { "par": 4, "osm": ["way/1340173015", "way/1340173012"] },
     { "par": 5, "osm": "way/1340170062" },

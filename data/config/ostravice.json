@@ -8,8 +8,6 @@
   "origin": [18.3686, 49.5486],
   "osmCourse": "Ostravice",
   "layout": "estimated",
-  "relief": 2.8,
-  "decorTrees": 0.4,
   "highland": true,
   "notes": "V OSM je jen obrys, lesy, voda, louky a cesty. Jamky v něm nejsou. Linie, greeny a bunkry jsou obkreslené z ortofota ČÚZK, fairwaye jsou odhad podél linií. Pořadí a pary jsou odvozené ze skórkarty podle délek a návazností.",
   "greens": [
@@ -42,6 +40,7 @@
     [-354, -330, 3.0, 2.5, 105], [-141, -396, 9.2, 5.0, 110], [179, -360, 3.9, 3.4, 18], [187, -369, 3.9, 2.2, 178], [370, -370, 11.3, 4.1, 137],
     [-120, -446, 3.8, 2.6, 122]
   ],
+  "clubhouse": "way/218605366",
   "holes": [
     { "par": 4, "line": [[-345, 145], [-180, 155], [-40, 205], [50, 262]] },
     { "par": 3, "line": [[33, 290], [222, 318]] },

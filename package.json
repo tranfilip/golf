@@ -13,9 +13,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "courses:fetch": "node scripts/fetch-osm.ts",
+    "courses:heights": "node scripts/fetch-dem.ts",
+    "courses:around": "node scripts/fetch-around.ts",
     "courses:build": "node scripts/build-courses.ts",
     "courses:originals": "node scripts/build-originals.ts",
-    "courses": "npm run courses:fetch && npm run courses:build"
+    "courses": "npm run courses:fetch && npm run courses:heights && npm run courses:around && npm run courses:build"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

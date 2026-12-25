@@ -1,10 +1,5 @@
-/**
- * The shape of the land for courses by the sea and among dunes. Where the sea begins comes from the coastline in OSM. How
- * high the cliffs, the dunes and the gullies are is an estimate: heights are not in OSM, the config says roughly how large they are.
- */
-import type { Area, CourseData, Hills, Ring } from "../src/game/course/types.ts";
-import { clubhouseOf } from "../src/game/clubhouse.ts";
-import { clamp, dist, distToLine, distToPath, inArea, inRing, noise2, ringArea, ringBox, smoothstep, stringSeed, type Box, type Vec2 } from "../src/game/geom.ts";
+/** Makes the sea out of the coastline in OSM. */
+import { clamp, dist, inRing, ringArea, type Box, type Vec2 } from "../src/game/geom.ts";
 
 /** Joins pieces of coastline that go on from one to the next. All of them run with the land on their left. */
 export function joinCoast(pieces: readonly Vec2[][]): Vec2[][] {
@@ -81,89 +76,4 @@ export function seaOf(pieces: readonly Vec2[][], box: Box): Vec2[][][] {
   }
   const islands = closed.map((c) => c.slice(0, -1)).filter((c) => ringArea(c.flat()) > 0);
   return seas.map((ring) => [ring, ...islands.filter((c) => inRing(c[0][0], c[0][1], ring.flat()))]);
-}
-
-// ---- heights ----------------------------------------------------------------
-
-/** Side of a square of the grid. */
-const STEP = 14;
-/** The grid reaches as far around the holes as everything else that is drawn. */
-const MARGIN = 330;
-/** Metres over which a flat coast falls to its beach. */
-const DUNES = 70;
-/** No dune and no gully begins closer to a hole or to a lawn than this, further away they grow to their full size. */
-const LANE = 8;
-const GROW = 30;
-
-/**
- * `rise` is the height of the dunes between the holes in metres, below zero the depth of gullies.
- * `cliff` is the height of the cliffs above the sea, 0 for a flat coast.
- */
-export type Lie = { rise: number; cliff: number };
-
-/** Height of the sea on the scale of the course, whose own ground is around zero. */
-export const seaLevel = (relief: number, cliff: number): number => -(cliff || 1.6) - relief;
-/** A beach below cliffs lies this high above the sea. */
-export const STRAND = 1;
-
-/** Flat rings with their boxes, for asking many times how far away they are. */
-class Near {
-  private readonly rings: { r: Ring; b: Box }[];
-  constructor(rings: readonly Ring[]) {
-    this.rings = rings.map((r) => ({ r, b: ringBox(r) }));
-  }
-  /** Metres to the closest of them, 0 inside, at most `reach`. */
-  at(x: number, y: number, reach: number): number {
-    let d = reach;
-    for (const { r, b } of this.rings) {
-      if (x < b[0] - d || x > b[2] + d || y < b[1] - d || y > b[3] + d) continue;
-      if (inRing(x, y, r)) return 0;
-      d = Math.min(d, distToPath(x, y, r, true));
-    }
-    return d;
-  }
-}
-
-/** Dunes or gullies between the holes and the way a flat coast goes down to the sea, as a grid of heights. The cliffs themselves are made by the game. */
-export function landform(course: Omit<CourseData, "hills">, { rise, cliff }: Lie): Hills | undefined {
-  const pts = course.holes.flatMap((h) => h.line);
-  const x0 = Math.floor(Math.min(...pts.map((p) => p[0])) - MARGIN);
-  const y0 = Math.floor(Math.min(...pts.map((p) => p[1])) - MARGIN);
-  const w = Math.ceil((Math.max(...pts.map((p) => p[0])) + MARGIN - x0) / STEP) + 1;
-  const h = Math.ceil((Math.max(...pts.map((p) => p[1])) + MARGIN - y0) / STEP) + 1;
-  const seed = stringSeed(`${course.id}-dunes`) % 9973;
-  const rings = (use: (a: Area) => boolean) => new Near(course.areas.filter(use).map((a) => a.r[0]));
-  const sea = course.areas.filter((a) => a.k === "water" && a.z !== undefined);
-  const wet = (x: number, y: number) => sea.some((a) => inArea(x, y, a.r));
-  const coast = (x: number, y: number) => Math.min(DUNES, ...sea.map((a) => (inArea(x, y, a.r) ? 0 : Math.min(...a.r.map((r) => distToPath(x, y, r, true))))));
-  const beaches = rings((a) => a.k === "sand");
-  const played = rings((a) => ["fairway", "green", "tee", "bunker"].includes(a.k) || (a.k === "water" && a.z === undefined));
-  const built = new Near(course.buildings.map((b) => b.r));
-  const house = clubhouseOf(course as CourseData);
-  const low = seaLevel(course.relief, 0) + course.relief + 0.4;
-
-  const z: number[] = [];
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const [x, y] = [x0 + i * STEP, y0 + j * STEP];
-      let up = 0;
-      const line = Math.min(...course.holes.map((q) => distToLine([x, y], q.line)));
-      if (rise && line > 2 * LANE && !(line > 60 && wet(x, y))) {
-        const free = Math.min(line - 2 * LANE, played.at(x, y, 90) - LANE, built.at(x, y, 60) - LANE, house ? dist([x, y], [house.x, house.y]) - 28 : 99);
-        const grown = smoothstep(free / GROW);
-        if (grown > 0) {
-          const [u, v] = [x + 34 * noise2(x / 90, y / 90, seed + 3), y + 34 * noise2(x / 90, y / 90, seed + 4)];
-          // Ridges along the lines where the noise changes its sign: long crests with hollows on both sides.
-          const crest = (1 - Math.abs(noise2(u / 74, v / 74, seed))) ** 2;
-          const hump = 0.5 + 0.5 * noise2(u / 41, v / 41, seed + 1);
-          up = rise * grown * (rise > 0 ? smoothstep(crest * 1.15) * (0.55 + 0.6 * hump) : smoothstep((crest - 0.2) / 0.7));
-        }
-      }
-      if (sea.length && !cliff) {
-        const off = Math.min(beaches.at(x, y, DUNES), coast(x, y));
-        if (off < DUNES) up = low + (up - low) * smoothstep(off / DUNES);
-      }
-      z.push(Math.round(up * 10));
-    }
-  return z.some((v) => v) ? { x: x0, y: y0, step: STEP, w, z } : undefined;
 }

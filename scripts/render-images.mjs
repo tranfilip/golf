@@ -20,7 +20,7 @@ const POSTERS = [
   { file: "hero", w: 1600, h: 900 },
   { file: "hero-tall", w: 360, h: 720, scale: 2 },
 ];
-/** Camera: focus x, y, z in the course frame, compass-free yaw, pitch and distance. */
+/** Camera: focus x, y, z in the course frame, on the real land z counts from the ground there, compass-free yaw, pitch and distance. */
 const SHOTS = [
   { file: "hodkovicky", course: "hodkovicky", hole: 9, w: 720, h: 440, at: [-42, 470, 0], yaw: 78, pitch: 24, dist: 118 },
   { file: "hostivar", course: "hostivar", hole: 12, w: 720, h: 440, at: [-212, -128, 0], yaw: 145, pitch: 25, dist: 92 },
@@ -80,7 +80,11 @@ await each(SHOTS, async (s) => {
   await page.waitForSelector(".loading", { state: "detached", timeout: 60_000 });
   await page.addStyleTag({ content: ".hud, .labels { display: none !important }" });
   const { at, yaw, pitch, dist } = { ...(await lookAtGreen(s)), ...s };
-  await page.evaluate((still) => (window.golfingers.live.still = still), {
+  await page.evaluate((still) => {
+    const { world } = window.golfingers.game.getState();
+    if (world.land) still.z += world.height(still.x, still.y);
+    window.golfingers.live.still = still;
+  }, {
     x: at[0], y: at[1], z: at[2], yaw: yaw * RAD, pitch: pitch * RAD, dist,
   });
   await page.waitForTimeout(2500);

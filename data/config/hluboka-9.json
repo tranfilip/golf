@@ -9,8 +9,6 @@
   "osmCourse": "Hluboká",
   "source": "hluboka",
   "layout": "estimated",
-  "relief": 1.8,
-  "decorTrees": 0.35,
   "notes": "Devítijamkové veřejné hřiště. Linie 2. jamky v OSM chybí, je dokreslená ke zmapovanému greenu. Pořadí a pary jsou odvozené ze skórkarty.",
   "holes": [
     { "par": 3, "osm": "way/1410717827" },

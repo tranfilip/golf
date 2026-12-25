@@ -3,7 +3,7 @@ import type { Decor, Plant, Spot } from "./decor.ts";
 import type { House } from "./clubhouse.ts";
 import type { Pier } from "./jetty.ts";
 import { block, BRIDGE_RAMP, disc, slab, type Solid } from "./solids.ts";
-import type { Bridge } from "./world.ts";
+import type { Bridge, Panel } from "./world.ts";
 
 /** A round thing of size 1: radius and height. `deep` is how far it reaches down into the water. */
 type Round = { r: number; to: number; deep?: number };
@@ -68,6 +68,13 @@ export const signTurn = (s: Spot): Spot => ({ ...s, turn: s.turn + Math.PI / 2 }
 export const houseSolid = (h: House): Solid => slab(h.x, h.y, h.yaw, [-6.1, 9.6], [-11.45, 11.2], 0.5, 7.8);
 /** Walls of a building from the map with the eaves that hang over them. */
 export const buildingSolid = (b: { r: number[]; h: number }): Solid => block(b.r, 0.6, b.h + 4.5);
+
+/** Half of the thickness and the height of fences, walls and hedges. */
+export const FENCES = { fence: { half: 0.09, to: 1.12 }, wall: { half: 0.22, to: 1.2 }, hedge: { half: 0.5, to: 1.45 } } as const;
+export const fenceSolid = ({ k, x, y, yaw, len, rise }: Pick<Panel, "k" | "x" | "y" | "yaw" | "len" | "rise">): Solid => {
+  const { half, to } = FENCES[k];
+  return slab(x, y, yaw, [-len / 2 - 0.05, len / 2 + 0.05], [-half, half], 0.04, to + Math.abs(rise) / 2, -Math.abs(rise) / 2);
+};
 
 const slope = (b: Bridge) => (b.flat ? 0 : BRIDGE_RAMP);
 /** All of a bridge from one end to the other. */

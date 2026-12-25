@@ -32,7 +32,7 @@ export function jetties(world: HoleWorld): Pier[] {
       // An angler wants to be alone.
       if (world.marks.some((m) => Math.hypot(m.at.x - at(3)[0], m.at.y - at(3)[1]) < 9 + m.at.l / 2)) return;
       const foot = at(-1.3);
-      found.push({ x: foot[0], y: foot[1], z: s.level + 0.52, yaw: Math.atan2(n[1], n[0]), len: out + 1.3, w: 2.1, cost: off });
+      found.push({ x: foot[0], y: foot[1], z: world.levelAt(s, ...at(3)) + 0.52, yaw: Math.atan2(n[1], n[0]), len: out + 1.3, w: 2.1, cost: off });
     });
   }
   found.sort((a, b) => a.cost - b.cost);

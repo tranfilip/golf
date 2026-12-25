@@ -8,9 +8,7 @@
   "osmCourse": "way/237391513",
   "layout": "osm",
   "theme": "maquis",
-  "relief": 3.2,
-  "decorTrees": 0.5,
-  "notes": "Linie jamek, čísla, pary, greeny, bunkry, fairwaye, voda i jednotlivé stromy jsou z OSM. Druhy stromů v něm většinou nejsou, korkové duby, olivy a borovice rozdává hra. Výšky v OSM nejsou, zvlnění je odhad.",
+  "notes": "Linie jamek, čísla, pary, greeny, bunkry, fairwaye, voda i jednotlivé stromy jsou z OSM. Druhy stromů v něm většinou nejsou, korkové duby, olivy a borovice rozdává hra. Výšky jsou z Copernicus DEM GLO-30: jeden údaj na 30 metrů. Pod stromy po jednom, které na hřišti stojí hustě, jsou přibližné.",
   "holes": [
     { "osm": "way/678312037" },
     { "osm": "way/678312038" },
