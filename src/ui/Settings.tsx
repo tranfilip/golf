@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { DAYTIMES } from "@/game/daylight";
 import { sound } from "@/game/sound";
 import { WEATHER_CHOICE } from "@/game/weather";
@@ -67,7 +67,9 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
   const [sure, setSure] = useState(false);
   const install = usePwa((p) => p.install);
   const [guide, setGuide] = useState(false);
+  const [about, setAbout] = useState(false);
   if (guide) return <Install key="install" onClose={() => setGuide(false)} />;
+  if (about) return <About key="about" onClose={() => setAbout(false)} />;
   return (
     <Sheet title={t("settings.title")} onClose={onClose}>
       <Choice
@@ -137,6 +139,17 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
           <p className="note">{t("settings.leaveNote")}</p>
         </div>
       )}
+      <div className="stack">
+        <button type="button" className="btn plain" onClick={() => setAbout(true)}>{t("settings.about")}</button>
+      </div>
+    </Sheet>
+  );
+}
+
+function About({ onClose }: { onClose(): void }) {
+  const { t } = useText();
+  return (
+    <Sheet title={t("settings.about")} onClose={onClose}>
       <section className="about">
         <h3>{t("settings.data")}</h3>
         <p>{t("settings.dataText")}</p>
@@ -146,18 +159,52 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
   );
 }
 
-/**
- * Where the shapes of the courses, their heights and the weather come from. All the licences ask for it wherever they are shown.
- * `czech` stands for the photographs and the heights by ČÚZK, `land` for the heights of all other countries.
- */
-export function Credit({ className, czech = true, land = true }: { className?: string; czech?: boolean; land?: boolean }) {
+const LINKS = {
+  map: "https://www.openstreetmap.org/copyright",
+  photo: "https://ags.cuzk.gov.cz/opendata/",
+  land: "https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM",
+  weather: "https://open-meteo.com/",
+};
+
+/** Where the shapes of the courses, their heights and the weather come from, in full. */
+function Credit() {
   const { t } = useText();
   return (
-    <p className={`credit ${className ?? ""}`}>
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{t("credit")}</a>
-      {czech && <a href="https://ags.cuzk.gov.cz/opendata/" target="_blank" rel="noreferrer">{t("creditPhoto")}</a>}
-      {land && <a href="https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM" target="_blank" rel="noreferrer">{t("creditLand")}</a>}
-      <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t("creditWeather")}</a>
+    <p className="credit">
+      <a href={LINKS.map} target="_blank" rel="noreferrer">{t("credit")}</a>
+      <a href={LINKS.photo} target="_blank" rel="noreferrer">{t("creditPhoto")}</a>
+      <a href={LINKS.land} target="_blank" rel="noreferrer">{t("creditLand")}</a>
+      <a href={LINKS.weather} target="_blank" rel="noreferrer">{t("creditWeather")}</a>
     </p>
+  );
+}
+
+/** How long the sources stay unfolded, in milliseconds. */
+const UNFOLDED = 5000;
+
+/**
+ * Small "i" in the corner that unfolds the sources for a while. All the licences ask for them wherever the data are shown.
+ * `czech` stands for the photographs and the heights by ČÚZK, `land` for the heights of all other countries.
+ */
+export function Sources({ className, czech = true, land = true }: { className: string; czech?: boolean; land?: boolean }) {
+  const { t } = useText();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const fold = setTimeout(() => setOpen(false), UNFOLDED);
+    return () => clearTimeout(fold);
+  }, [open]);
+  return (
+    <div className={`sources ${className}`}>
+      <button type="button" aria-expanded={open} aria-label={t("credit.show")} onClick={() => setOpen(!open)}>i</button>
+      {open && (
+        <p className="credit">
+          <a href={LINKS.map} target="_blank" rel="noreferrer">© OpenStreetMap</a>
+          {czech && <a href={LINKS.photo} target="_blank" rel="noreferrer">© ČÚZK</a>}
+          {land && <a href={LINKS.land} target="_blank" rel="noreferrer">Copernicus DEM</a>}
+          <a href={LINKS.weather} target="_blank" rel="noreferrer">Open-Meteo</a>
+        </p>
+      )}
+    </div>
   );
 }
