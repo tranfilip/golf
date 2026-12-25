@@ -447,9 +447,16 @@ a { color: inherit; }
 /* The hole is ready to the last leaf by now, it only has to come into view. See FADE in Play.tsx. */
 .loading.gone { opacity: 0; pointer-events: none; transition: opacity 0.4s; }
 .loading p { font: 800 26px/1 var(--head); }
-.loading .bar { width: min(260px, 70vw); }
-.loading .bar span { display: block; height: 100%; border-radius: 6px; background: var(--yellow); transition: transform 0.7s cubic-bezier(0.2, 0.6, 0.4, 1); }
-.loading .bar.full span { transition: transform 0.28s ease-out; }
+.roll { position: relative; width: 260px; height: 72px; }
+.roll svg { display: block; fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.roll .pin { stroke-width: 2; }
+.roll .flag { fill: var(--red); stroke: none; }
+.roll span { position: absolute; left: 2px; top: 30.5px; transition: transform 1.1s cubic-bezier(0.25, 0.5, 0.5, 1); }
+.roll span svg { stroke: var(--line); stroke-width: 2.5; transition: rotate 1.1s cubic-bezier(0.25, 0.5, 0.5, 1), translate 0.18s ease-in 0.24s; }
+.roll circle { fill: var(--white); stroke: none; }
+/* The last bit up to the hole and the drop into it. Both have to fit into FILL in store.ts. */
+.roll.holed span { transition: transform 0.28s ease-out; }
+.roll.holed span svg { translate: 0 22px; transition: rotate 0.28s ease-out, translate 0.18s ease-in 0.24s; }
 
 .result {
   position: absolute; left: 50%; bottom: calc(var(--bottom) + 18px); transform: translateX(-50%);

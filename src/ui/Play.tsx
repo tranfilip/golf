@@ -141,17 +141,31 @@ function Notice({ text, action, onAction }: { text: string; action: string; onAc
   );
 }
 
-/** The bar moves by a transition of the style, so it runs smoothly from step to step even while the page is busy. */
+/** Pixels from the tee to the middle of the hole, to where the ball waits in front of it until all is ready, and the radius of the ball. */
+const ROLL = { hole: 220, lip: 200, radius: 8 };
+
+/** The ball rolls by transitions of the style, so it runs smoothly from step to step even while the page is busy. */
 function Loading({ gone }: { gone: boolean }) {
   const { t } = useText();
   const done = useLoading((s) => s.done);
+  const x = done < 1 ? ROLL.lip * done : ROLL.hole;
   return (
     <div className={gone ? "loading gone" : "loading"} role="status" aria-hidden={gone}>
       <div
-        className={done < 1 ? "bar" : "bar full"} role="progressbar" aria-label={t("loading")}
+        className={done < 1 ? "roll" : "roll holed"} role="progressbar" aria-label={t("loading")}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
       >
-        <span style={{ transform: `translateX(${100 * done - 100}%)` }} />
+        <svg width="260" height="72" aria-hidden>
+          <path className="pin" d="M230 68V4" />
+          <path className="flag" d="M231 4l-24 8 24 8z" />
+          <path className="turf" d="M2 48H218V70H242V48H258" />
+        </svg>
+        <span style={{ transform: `translateX(${x}px)` }}>
+          <svg width="16" height="16" aria-hidden style={{ rotate: `${x / ROLL.radius}rad` }}>
+            <circle cx="8" cy="8" r="8" />
+            <path d="M8 3.5h0M4.5 9.5h0M11 10.5h0" />
+          </svg>
+        </span>
       </div>
       <p>{t("loading")}</p>
     </div>
