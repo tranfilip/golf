@@ -115,12 +115,12 @@ class Device {
 
 /** Two courses, one piece of music. `n` changes with every version, `marks` are files that are different in it. */
 const version = (n: number, marks: Record<string, string> = {}): Game => ({
-  version: `v${n}`, pages: ["/", "/offline"], build: ["/_next/static/chunks/same.js", `/_next/static/chunks/app${n}.js`],
+  version: `v${n}`, pages: ["/", "/en", "/offline"], build: ["/_next/static/chunks/same.js", `/_next/static/chunks/app${n}.js`],
   core: ["/sounds/birds.mp3"], music: ["/music/theme.mp3"],
   files: Object.fromEntries(["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => [path, marks[path] ?? "a"])),
 });
 const site = (n: number, more: Record<string, string> = {}): Record<string, string> => ({
-  ...Object.fromEntries(["/", "/offline", "/hra/one", "/hra/two"].map((path) => [path, `${path} ${n} <script src="/_next/static/chunks/app${n}.js"></script>`])),
+  ...Object.fromEntries(["/", "/en", "/offline", "/hra/one", "/hra/two", "/en/hra/one", "/en/hra/two"].map((path) => [path, `${path} ${n} <script src="/_next/static/chunks/app${n}.js"></script>`])),
   "/_next/static/chunks/same.js": "same", [`/_next/static/chunks/app${n}.js`]: `app ${n}`,
   "/courses/one.json": "course one", "/courses/two.json": "course two", "/img/one.webp": "picture one", "/img/two.webp": "picture two",
   "/sounds/birds.mp3": "birds", "/music/theme.mp3": "theme", "/_next/image": "small picture", ...more,
@@ -142,6 +142,7 @@ describe("the service worker", () => {
     device.online = false;
     expect(await text(await sw.get("/", "navigate"))).toContain("/ 1");
     expect(await text(await sw.get("/hra/one", "navigate"))).toContain("/hra/one 1");
+    expect(await text(await sw.get("/en/hra/one", "navigate"))).toContain("/en/hra/one 1");
     expect(await text(await sw.get("/courses/one.json"))).toBe("course one");
     expect(await text(await sw.get("/_next/static/chunks/app1.js"))).toBe("app 1");
     expect(await text(await sw.get("/sounds/birds.mp3"))).toBe("birds");

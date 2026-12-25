@@ -10,6 +10,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import cs from "@/i18n/cs.json";
+import { pageTitle, SITE } from "@/lib/meta";
 import { KEEP_OFFER } from "@/lib/pwa";
 import { APPLE, iconUrl } from "@/pwa/icons";
 import { SPLASHES } from "@/pwa/splash";
@@ -18,7 +19,8 @@ import { Press } from "@/ui/Press";
 import { Speaker } from "@/ui/Speaker";
 
 export const metadata: Metadata = {
-  title: { default: `${cs["app.name"]}: golf na skutečných hřištích`, template: `%s | ${cs["app.name"]}` },
+  metadataBase: new URL(SITE),
+  title: { default: pageTitle("cs"), template: `%s | ${cs["app.name"]}` },
   description: cs["app.description"],
   // The game reaches up to the edges, also under the clock. Everything that can be touched keeps away from there, see --top in globals.css.
   appleWebApp: { capable: true, title: cs["app.name"], statusBarStyle: "black-translucent", startupImage: SPLASHES.map(({ url, media }) => ({ url, media })) },

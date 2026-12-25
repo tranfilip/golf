@@ -15,6 +15,7 @@ import { Golfer } from "./golfer/Golfer";
 import { Headcovers, newHold, type Hold } from "./Headcovers";
 import { pressAt, pressedShadow, SUN } from "./shadow";
 import { brightMaterial, build, turned } from "./shapes";
+import "./quiet";
 
 export type View = "body" | "hair" | "head" | "top" | "bottom" | "shoes" | "glove" | "covers" | "gear";
 /** What each part of the wardrobe shows: which way the golfer is turned, the height in the middle of the picture and how much of it has to fit in. */

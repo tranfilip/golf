@@ -128,7 +128,7 @@ Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpališt
 
 U putteru je 100 % vždy značka jamky. Hra si sílu najde stejnou simulací kutálení, jakou se pak pohybuje míček: zkouší paty od míčku k jamce, až najde ten, který by se zastavil 0,3 m za ní (`cupPutt` v `src/game/reach.ts`). Převýšení po cestě, mokrý green i delší tráva jsou v tom už započítané, půlka lišty je zhruba půlka cesty. Boční sklon ve značce není, zatočení musíš přečíst a vymířit. Směr ukazuje malý kroužek na greenu: tažením do stran ho otáčíš kolem míčku, tažením nahoru a dolů posouváš dál a blíž, na sílu to vliv nemá. Kam se doputtovat nedá, tam je na konci lišty „jamka mimo dosah“.
 
-Dočasný ladicí režim: s `?debug` v adrese hry (třeba `/hra/hodkovicky?debug`) se po každém puttu ukáže zaznamenaná hodnota jezdce, cílová a skutečná vzdálenost.
+Ladicí režim funguje jen v `npm run dev`, v produkčním buildu vůbec není: s `?debug` v adrese hry (třeba `/hra/hodkovicky?debug`) se po každém puttu ukáže zaznamenaná hodnota jezdce, cílová a skutečná vzdálenost.
 
 Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
 
@@ -171,6 +171,12 @@ O hraní bez připojení se stará service worker. Vzor je `src/pwa/worker.js`, 
 - **Nová verze** se stáhne na pozadí celá a čeká. Úvodní stránka na ni upozorní řádkem „Je dostupná nová verze, obnovit“, během kola se neukazuje. Bez ťuknutí začne platit, až se hra všude zavře. Uložená hřiště přitom zůstanou, znovu se stáhnou jen ta, která se změnila.
 
 Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`.
+
+## Náhledy odkazů a vyhledávače
+
+Každá stránka má adresu pro češtinu (`/`, `/hra/<id>`) a pro angličtinu (`/en`, `/en/hra/<id>`). Adresa se řídí jazykem hry, takže zkopírovaný odkaz má náhled ve stejném jazyce. Titulky, popisy a karty pro Open Graph a Twitter skládá `src/lib/meta.ts`, obrázky 1200 × 630 nakreslí při buildu `src/app/og` z obrázků v `public/img`. Nové hřiště se do nich i do `sitemap.xml` dostane samo.
+
+Doménu dodá Vercel v proměnné `VERCEL_PROJECT_PRODUCTION_URL`. Jinde se použije `golfingers.vercel.app`.
 
 ## Šatník
 

@@ -1,21 +1,17 @@
 import type { Metadata } from "next";
-import index from "@/game/course/index.json";
-import type { CourseSummary } from "@/game/course/types";
-import { titleOf } from "@/lib/courses";
+import { courseOf, courses, pageMeta, pageTitles } from "@/lib/meta";
 import { Play } from "@/ui/Play";
 
 type Props = { params: Promise<{ course: string }> };
 
 export const dynamicParams = false;
-export const generateStaticParams = () => index.map((c) => ({ course: c.id }));
+export const generateStaticParams = () => courses.map((c) => ({ course: c.id }));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { course } = await params;
-  const it = (index as CourseSummary[]).find((c) => c.id === course);
-  return { title: it && titleOf(it, "cs") };
+  return pageMeta("cs", courseOf((await params).course));
 }
 
 export default async function Page({ params }: Props) {
   const { course } = await params;
-  return <Play courseId={course} />;
+  return <Play courseId={course} titles={pageTitles(courseOf(course))} />;
 }

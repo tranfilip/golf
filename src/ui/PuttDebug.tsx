@@ -13,7 +13,7 @@ type Putt = { power: number; mark: number; from: Vec2; pin: Vec2; reaches: boole
 const metres = (v: number) => `${v.toFixed(2).replace(".", ",")} m`;
 const percent = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(1).replace(".", ",")} %` : "mimo dosah");
 
-/** Temporary, only with ?debug in the address: what the gauge has recorded of the last putt and how far the ball has really rolled. */
+/** Only while developing and with ?debug in the address: what the gauge has recorded of the last putt and how far the ball has really rolled. */
 export function PuttDebug() {
   const [last, setLast] = useState<Putt | null>(null);
   useEffect(() => {
