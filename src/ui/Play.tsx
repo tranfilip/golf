@@ -136,22 +136,29 @@ const NOBODY = -1;
 function Touch() {
   /** The finger that holds the shot and where it was last. */
   const held = useRef({ id: NOBODY, x: 0, y: 0 });
-  const grab = (e: PointerEvent<HTMLDivElement>) => {
+  const area = useRef<HTMLDivElement>(null);
+  const grab = (e: Pick<globalThis.PointerEvent, "pointerId" | "clientX" | "clientY">) => {
     Object.assign(held.current, { id: e.pointerId, x: e.clientX, y: e.clientY });
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
+      area.current?.setPointerCapture(e.pointerId);
     } catch {
       // The finger is gone already. Its last move has still been seen.
     }
   };
-  const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button > 0) return;
-    // The newest finger takes over. One whose end has got lost must not keep the shot for itself.
-    grab(e);
-    const { phase, skip } = useGame.getState();
-    if (phase === "line" || phase === "power") strokeTap(e.timeStamp);
-    else if (canSkip(phase)) skip();
-  };
+  // Listens on the area itself and not through React: a needle has to stop before anything else happens.
+  useEffect(() => {
+    const el = area.current!;
+    const down = (e: globalThis.PointerEvent) => {
+      if (e.button > 0) return;
+      const { phase, skip } = useGame.getState();
+      if (phase === "line" || phase === "power") strokeTap(e.timeStamp);
+      else if (canSkip(phase)) skip();
+      // The newest finger takes over. One whose end has got lost must not keep the shot for itself.
+      grab(e);
+    };
+    el.addEventListener("pointerdown", down);
+    return () => el.removeEventListener("pointerdown", down);
+  }, []);
   const move = (e: PointerEvent<HTMLDivElement>) => {
     const h = held.current;
     if (h.id === NOBODY && e.buttons & 1) grab(e);
@@ -201,7 +208,7 @@ function Touch() {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  return <div className="touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()} />;
+  return <div className="touch" ref={area} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()} />;
 }
 
 /** Distances pinned to points in the 3D world, moved by the camera loop. */
@@ -424,6 +431,14 @@ function Controls() {
   /** Courses with a trick of their own explain it before the first stroke. */
   const theme = useGame((s) => (s.course?.series ? (s.course.theme as MadeTheme) : undefined));
   const { startStroke, cancelStroke } = useGame.getState();
+  /** Stops the needle like the area around it, and as directly. */
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = button.current!;
+    const down = (e: globalThis.PointerEvent) => strokeTap(e.timeStamp);
+    el.addEventListener("pointerdown", down);
+    return () => el.removeEventListener("pointerdown", down);
+  }, []);
   const c = clubById(club);
   const putt = isPutter(c);
   const zone = zoneOf(sway);
@@ -458,9 +473,8 @@ function Controls() {
           </div>
         )}
         <button
-          type="button" className={`btn swing ${running || held ? "stop" : ""} ${choosing ? "long" : ""} ${held ? "held" : ""}`}
+          ref={button} type="button" className={`btn swing ${running || held ? "stop" : ""} ${choosing ? "long" : ""} ${held ? "held" : ""}`}
           disabled={!aiming && !running && !held} aria-disabled={held}
-          onPointerDown={(e) => running && strokeTap(e.timeStamp)}
           onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap(e.timeStamp))}
         >
           {t(locked ? "hud.locked" : phase === "line" ? "hud.lock" : phase === "power" || held ? "hud.hit" : "hud.swing")}

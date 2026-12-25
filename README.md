@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -116,7 +116,9 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš zaměřovací kroužek). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
-2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Bílá čára mezi posledními dvěma je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Platí hodnota v okamžiku ťuknutí, ne až v dalším snímku. Přetažení až dvakrát zvětší chybu směru. Značka s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, značka na liště není a na jejím konci je napsáno „jamka mimo dosah“.
+2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Bílá čára mezi posledními dvěma je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Přetažení až dvakrát zvětší chybu směru. Značka s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, značka na liště není a na jejím konci je napsáno „jamka mimo dosah“.
+
+U směru i síly platí místo, kde jezdec byl v okamžiku dotyku, ne v posledním ani v dalším snímku. Hra ho dopočítá z času události, jezdec na něm hned zůstane stát, ozve se ťuknutí a telefon, který to umí, krátce zavibruje.
 
 Směr i síla běží stejně rychle. Jedna cesta přes lištu trvá z odpaliště a z fairwaye:
 

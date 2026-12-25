@@ -508,7 +508,6 @@ export const useGame = create<Game>((set, get) => {
 
     lockDirection(sway) {
       if (get().phase !== "line") return;
-      sound.tick();
       live.guide = plan(live.power, sway, live.guide);
       if (live.landing && live.guide) live.landing = live.guide.land;
       set({ sway });
