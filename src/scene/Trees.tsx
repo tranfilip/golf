@@ -8,7 +8,8 @@ import { live } from "@/game/live";
 import type { Terrain } from "@/game/terrain";
 import { TREE_SIZE, type LookName } from "@/game/woods";
 import type { HoleWorld } from "@/game/world";
-import { DETAIL, detail, type Detail } from "./quality";
+import { borrow, forGood, takeOff } from "./chip";
+import { DETAIL, detail, isCovered, type Detail } from "./quality";
 import { LEVELS, modelOf, type Level } from "./treemodels";
 import { treeMaterial } from "./wind";
 import { drawAlways } from "./shapes";
@@ -27,6 +28,29 @@ const PANES = 40;
 const [TALL, WIDE] = [11, 5.6];
 /** The choice of trees holds until the camera has moved or turned this much, so it looks a little beyond the edges. */
 const [STEP, SWING] = [2.5, 0.06];
+/** Seconds in which a tree goes over from one model to another one, and how many of each model can do so at the same time. The rest would have to jump. */
+const FADE = 0.45;
+const FADERS = 96;
+/** Metres in a single picture that are no way but a cut to another camera. Behind a cut all is new anyway. */
+const CUT = 20;
+/** In place of a level: trees that are left out on this level of detail, and those out of the picture. */
+const [GONE, AWAY] = [LEVELS.length, 9];
+
+/** A model with room for something more about each tree. The model itself is shared with everybody. */
+function withSeen(model: THREE.BufferGeometry, size: number): { geo: THREE.BufferGeometry; seen: THREE.InstancedBufferAttribute } {
+  const geo = borrow(new THREE.BufferGeometry(), model);
+  const seen = new THREE.InstancedBufferAttribute(new Float32Array(size), 1).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  geo.setAttribute("seen", seen);
+  return { geo, seen };
+}
+const colors = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+/** Only what is in use has to be sent. */
+function send(data: THREE.InstancedBufferAttribute, count: number): void {
+  data.clearUpdateRanges();
+  data.addUpdateRange(0, count * data.itemSize);
+  data.needsUpdate = true;
+}
+type Kit = Record<"mat" | "unseen" | "deep" | "clear" | "fading", THREE.Material>;
 
 /** All trees of a hole, sorted out by what the camera sees. */
 class Woods {
@@ -37,8 +61,9 @@ class Woods {
   readonly glass: { depth: THREE.InstancedMesh; color: THREE.InstancedMesh; seen: THREE.InstancedBufferAttribute }[] = [];
   private readonly panes = new Int32Array(NAMES.length * 2).fill(-1);
   private readonly shown = new Int32Array(NAMES.length * 2);
-  /** During the first pictures every model is sent to the graphics chip, also those that are not needed yet. */
-  private fresh = 3;
+  /** Trees on the way from one model to another are drawn by these, once with each of the two. */
+  readonly faders: ({ mesh: THREE.InstancedMesh; seen: THREE.InstancedBufferAttribute } | undefined)[] = [];
+  private readonly busy = new Int32Array(NAMES.length * LEVELS.length);
   private readonly n: number;
   private readonly place: Float32Array;
   private readonly size: Float32Array;
@@ -55,17 +80,21 @@ class Woods {
   private detail = DETAIL.high;
   private readonly show: Float32Array;
   private readonly level: Uint8Array;
+  /** The level each tree comes from and how far it is on its way, 1 when it has arrived. */
+  private readonly before: Uint8Array;
+  private readonly arrived: Float32Array;
   /** Position in its mesh, −1 for trees out of the picture. */
   private readonly slot: Int32Array;
   private readonly seen: Int32Array;
   private seenCount = 0;
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private readonly look = new THREE.Vector3();
+  private readonly last = new THREE.Vector3(Infinity, 0, 0);
   private lens = 0;
   private readonly slots: (THREE.InstancedMesh | undefined)[] = [];
   private readonly fill = new Int32Array(NAMES.length * LEVELS.length);
 
-  constructor(world: HoleWorld, terrain: Terrain, { mat, unseen, deep, clear }: Record<"mat" | "unseen" | "deep" | "clear", THREE.Material>) {
+  constructor(world: HoleWorld, terrain: Terrain, { mat, unseen, deep, clear, fading }: Kit) {
     const ranked = world.trees.map((tree) => ({ tree, d: world.lineDistance(tree.x, tree.y) })).sort((a, b) => a.d - b.d);
     const casting = ranked.slice(0, MAX_CASTING).filter((t) => t.d < CASTING).length;
     const trees = [...ranked.slice(0, casting + MAX_TREES - 620).map((t) => t.tree), ...world.far];
@@ -79,7 +108,9 @@ class Woods {
     this.bush = new Uint8Array(n);
     this.inPlay = new Uint8Array(n);
     this.from = new Float32Array(n);
-    this.level = new Uint8Array(n).fill(9);
+    this.level = new Uint8Array(n).fill(AWAY);
+    this.before = new Uint8Array(n).fill(AWAY);
+    this.arrived = new Float32Array(n).fill(1);
     this.slot = new Int32Array(n).fill(-1);
     this.seen = new Int32Array(n);
     const count = new Int32Array(NAMES.length);
@@ -113,25 +144,27 @@ class Woods {
       for (const level of LEVELS) {
         if (!count[kind]) {
           this.slots.push(undefined);
+          this.faders.push(undefined);
           continue;
         }
         const mesh = add(kind, level, count[kind], mat);
-        mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count[kind] * 3), 3);
-        mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        mesh.instanceColor = colors(count[kind]);
         this.slots.push(mesh);
         this.meshes.push(mesh);
+        const many = Math.min(FADERS, count[kind]);
+        const fader = add(kind, level, many, fading);
+        const { geo, seen } = withSeen(fader.geometry, many);
+        fader.geometry = geo;
+        fader.instanceColor = colors(many);
+        this.faders.push({ mesh: fader, seen });
       }
       if (count[kind])
         for (const level of [0, 1] as const) {
           const [depth, color] = [add(kind, level, PANES, deep), add(kind, level, PANES, clear)];
-          const geo = new THREE.BufferGeometry();
-          for (const [name, data] of Object.entries(depth.geometry.attributes)) geo.setAttribute(name, data);
-          geo.setIndex(depth.geometry.index);
-          const seen = new THREE.InstancedBufferAttribute(new Float32Array(PANES), 1).setUsage(THREE.DynamicDrawUsage);
-          geo.setAttribute("seen", seen);
+          const { geo, seen } = withSeen(depth.geometry, PANES);
           depth.geometry = color.geometry = geo;
           color.instanceMatrix = depth.instanceMatrix;
-          color.instanceColor = depth.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(PANES * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+          color.instanceColor = depth.instanceColor = colors(PANES);
           depth.renderOrder = 7;
           color.renderOrder = 7.5;
           this.panes[kind * 2 + level] = this.glass.push({ depth, color, seen }) - 1;
@@ -151,7 +184,7 @@ class Woods {
     }
   }
 
-  private write(mesh: THREE.InstancedMesh, at: number, i: number, k: number): void {
+  private write(mesh: THREE.InstancedMesh, at: number, i: number, k: number): THREE.InstancedMesh {
     const m = mesh.instanceMatrix.array;
     const o = at * 16;
     const c = this.turn[i * 2] * k;
@@ -164,6 +197,17 @@ class Woods {
     m[o + 13] = this.place[i * 3 + 1];
     m[o + 14] = this.place[i * 3 + 2];
     m[o + 15] = 1;
+    return mesh;
+  }
+
+  private paint(mesh: THREE.InstancedMesh, at: number, i: number): void {
+    const tint = mesh.instanceColor!.array;
+    for (let k = 0; k < 3; k++) tint[at * 3 + k] = this.tint[i * 3 + k];
+  }
+
+  /** Whether a tree is there with all of its one model, neither glass nor on the way to another one. */
+  private whole(i: number): boolean {
+    return this.show[i] === 1 && this.arrived[i] === 1;
   }
 
   /** How much of a tree may be seen: less of it when it stands between the camera and the action, nothing right in front of the lens. */
@@ -191,8 +235,11 @@ class Woods {
     return off < (z > low - 1 ? wide * s + 0.5 : trunk * s + 0.4) ** 2 ? GLASS : 1;
   }
 
-  /** Picks the trees in front of the camera and the model each of them deserves. */
-  private choose(camera: THREE.PerspectiveCamera): void {
+  /**
+   * Picks the trees in front of the camera and the model each of them deserves.
+   * @param calm whether somebody is looking at these very trees, then none of them may jump from one model to another
+   */
+  private choose(camera: THREE.PerspectiveCamera, calm: boolean): void {
     camera.getWorldDirection(this.look);
     this.eye.copy(camera.position);
     this.lens = lensOf(camera);
@@ -205,11 +252,6 @@ class Woods {
     this.fill.fill(0);
     this.seenCount = 0;
     for (let i = 0; i < this.n; i++) {
-      if (this.from[i] > woods) {
-        this.slot[i] = -1;
-        this.level[i] = 9;
-        continue;
-      }
       const s = this.size[i];
       const r = (this.bush[i] ? 2 : WIDE + 1) * s + STEP;
       const px = this.place[i * 3];
@@ -225,28 +267,36 @@ class Woods {
         const { normal, constant } = EDGES.planes[k];
         inside = normal.x * px + normal.y * py + normal.z * pz + constant > slack;
       }
+      this.slot[i] = -1;
       if (!inside) {
-        this.slot[i] = -1;
-        this.level[i] = 9;
+        this.level[i] = AWAY;
+        this.arrived[i] = 1;
         continue;
       }
       const d = Math.sqrt(x * x + y * y + z * z) * zoom;
-      let level = d < reach[0] ? 0 : d < reach[1] ? 1 : d < reach[2] ? 2 : 3;
+      let level = this.from[i] > woods ? GONE : d < reach[0] ? 0 : d < reach[1] ? 1 : d < reach[2] ? 2 : 3;
       // A tree near the border keeps the model it has.
       const was = this.level[i];
-      if (was !== 9 && Math.abs(was - level) === 1 && Math.abs(d - reach[Math.min(was, level)]) < reach[Math.min(was, level)] * 0.07) level = was;
-      const fresh = this.slot[i] < 0;
+      if (was < GONE && level < GONE && Math.abs(was - level) === 1 && Math.abs(d - reach[Math.min(was, level)]) < reach[Math.min(was, level)] * 0.07) level = was;
       this.level[i] = level;
-      if (this.inPlay[i] && fresh) this.show[i] = this.goalOf(i);
+      if (was === AWAY) {
+        if (this.inPlay[i]) this.show[i] = this.goalOf(i);
+      } else if (!calm || this.show[i] < 1) this.arrived[i] = 1;
+      else if (was !== level) {
+        // Halfway there it may turn back, then it goes on from where it is.
+        this.arrived[i] = this.before[i] === level ? 1 - this.arrived[i] : 0;
+        this.before[i] = was;
+      }
+      if (level === GONE) {
+        if (this.arrived[i] < 1) this.seen[this.seenCount++] = i;
+        continue;
+      }
       const m = this.kind[i] * LEVELS.length + level;
       const mesh = this.slots[m]!;
       const at = this.fill[m]++;
       this.slot[i] = at;
-      this.write(mesh, at, i, this.show[i] === 1 ? 1 : HIDDEN);
-      const tint = mesh.instanceColor!.array;
-      tint[at * 3] = this.tint[i * 3];
-      tint[at * 3 + 1] = this.tint[i * 3 + 1];
-      tint[at * 3 + 2] = this.tint[i * 3 + 2];
+      this.write(mesh, at, i, this.whole(i) ? 1 : HIDDEN);
+      this.paint(mesh, at, i);
       this.seen[this.seenCount++] = i;
     }
     this.slots.forEach((mesh, m) => {
@@ -255,19 +305,14 @@ class Woods {
       mesh.count = count;
       mesh.visible = count > 0;
       if (!count) return;
-      const color = mesh.instanceColor!;
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, count * 16);
-      color.clearUpdateRanges();
-      color.addUpdateRange(0, count * 3);
-      mesh.instanceMatrix.needsUpdate = color.needsUpdate = true;
+      send(mesh.instanceMatrix, count);
+      send(mesh.instanceColor!, count);
     });
   }
 
   update(camera: THREE.PerspectiveCamera, dt: number, shadows: boolean, now: Detail): void {
     if (now !== this.detail) {
       this.detail = now;
-      this.level.fill(9);
       this.eye.x = Infinity;
     }
     this.casters.forEach((mesh, k) => {
@@ -278,42 +323,67 @@ class Woods {
     });
     camera.updateMatrixWorld();
     camera.getWorldDirection(DIRECTION);
-    if (this.eye.distanceToSquared(camera.position) > STEP * STEP || DIRECTION.dot(this.look) < Math.cos(SWING) || Math.abs(this.lens - lensOf(camera)) > 0.02)
-      this.choose(camera);
+    const calm = dt > 0 && !isCovered() && this.last.distanceToSquared(camera.position) < CUT * CUT;
+    this.last.copy(camera.position);
+    if (!(this.eye.distanceToSquared(camera.position) <= STEP * STEP) || DIRECTION.dot(this.look) < Math.cos(SWING) || Math.abs(this.lens - lensOf(camera)) > 0.02)
+      this.choose(camera, calm);
     const step = dt * 5;
     this.shown.fill(0);
+    this.busy.fill(0);
     for (let k = 0; k < this.seenCount; k++) {
       const i = this.seen[k];
-      if (!this.inPlay[i]) continue;
-      const goal = this.goalOf(i);
-      const was = this.show[i];
-      if (was === 1 && goal === 1) continue;
-      const now = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step);
-      this.show[i] = now;
-      if ((was === 1) !== (now === 1)) {
-        // From here on it is drawn by the other kind of mesh.
-        const mesh = this.slots[this.kind[i] * LEVELS.length + this.level[i]]!;
-        const at = this.slot[i];
-        this.write(mesh, at, i, now === 1 ? 1 : HIDDEN);
-        mesh.instanceMatrix.addUpdateRange(at * 16, 16);
-        mesh.instanceMatrix.needsUpdate = true;
+      const whole = this.whole(i);
+      if (this.inPlay[i]) {
+        const goal = this.goalOf(i);
+        const was = this.show[i];
+        if (was < 1 || goal < 1) {
+          const now = (this.show[i] = goal > was ? Math.min(goal, was + step) : Math.max(goal, was - step));
+          // Glass has a mesh of its own, it does not wait for another model.
+          if (now < 1) this.arrived[i] = 1;
+          if (now < 1 && now > 0.01) this.turnToGlass(i, now);
+        }
       }
-      if (now < 1 && now > 0.01) this.turnToGlass(i, now);
-    }
-    if (this.fresh > 0) {
-      this.fresh--;
-      for (const mesh of this.meshes) mesh.visible ||= this.fresh > 0;
-      if (!this.fresh) for (const mesh of this.meshes) mesh.visible = mesh.count > 0;
+      if (this.arrived[i] < 1) {
+        this.arrived[i] = Math.min(1, this.arrived[i] + dt / FADE);
+        if (this.arrived[i] < 1 && !this.turnOver(i)) this.arrived[i] = 1;
+      }
+      if (this.whole(i) === whole || this.slot[i] < 0) continue;
+      // From here on it is drawn by the other kind of mesh.
+      const { instanceMatrix } = this.write(this.slots[this.kind[i] * LEVELS.length + this.level[i]]!, this.slot[i], i, whole ? HIDDEN : 1);
+      instanceMatrix.addUpdateRange(this.slot[i] * 16, 16);
+      instanceMatrix.needsUpdate = true;
     }
     for (let p = 0; p < this.panes.length; p++) {
       if (this.panes[p] < 0) continue;
       const { depth, color, seen } = this.glass[this.panes[p]];
       const count = this.shown[p];
-      depth.visible = color.visible = count > 0 || this.fresh > 0;
+      depth.visible = color.visible = count > 0;
       depth.count = color.count = count;
-      if (!count) continue;
-      depth.instanceMatrix.needsUpdate = depth.instanceColor!.needsUpdate = seen.needsUpdate = true;
+      if (count) for (const data of [depth.instanceMatrix, depth.instanceColor!, seen]) send(data, count);
     }
+    this.faders.forEach((fader, m) => {
+      if (!fader) return;
+      const { mesh, seen } = fader;
+      const count = (mesh.count = this.busy[m]);
+      mesh.visible = count > 0;
+      if (count) for (const data of [mesh.instanceMatrix, mesh.instanceColor!, seen]) send(data, count);
+    });
+  }
+
+  /** Draws a tree with the model it leaves and the one it gets, each in the pixels that the other one leaves out. False when there is no room for it. */
+  private turnOver(i: number): boolean {
+    const first = this.kind[i] * LEVELS.length;
+    const both = [this.level[i], this.before[i]];
+    if (both.some((level) => level < GONE && this.busy[first + level] >= this.faders[first + level]!.mesh.instanceMatrix.count)) return false;
+    both.forEach((level, old) => {
+      if (level >= GONE) return;
+      const { mesh, seen } = this.faders[first + level]!;
+      const at = this.busy[first + level]++;
+      this.write(mesh, at, i, 1);
+      this.paint(mesh, at, i);
+      seen.array[at] = old ? -this.arrived[i] : this.arrived[i];
+    });
+    return true;
   }
 
   private turnToGlass(i: number, now: number): void {
@@ -323,22 +393,19 @@ class Woods {
     this.shown[p]++;
     const { depth, seen } = this.glass[this.panes[p]];
     this.write(depth, at, i, 1);
-    const tint = depth.instanceColor!.array;
-    for (let k = 0; k < 3; k++) tint[at * 3 + k] = this.tint[i * 3 + k];
+    this.paint(depth, at, i);
     seen.array[at] = now;
   }
 
+  get all(): THREE.InstancedMesh[] {
+    return [...this.meshes, ...this.casters, ...this.faders.flatMap((f) => f?.mesh ?? []), ...this.glass.flatMap((g) => [g.depth, g.color])];
+  }
+
+  /** The models stay on the graphics chip, all trees there are take up a single megabyte. Only the places of the trees go. */
   dispose(): void {
-    // The data of the models stays in memory for the next hole, only the copies on the graphics chip go.
-    for (const mesh of [...this.meshes, ...this.casters]) {
-      mesh.geometry.dispose();
-      mesh.dispose();
-    }
-    for (const { depth, color } of this.glass) {
-      depth.geometry.dispose();
-      depth.dispose();
-      color.dispose();
-    }
+    for (const mesh of this.all) mesh.dispose();
+    for (const { depth } of this.glass) takeOff(depth.geometry);
+    for (const fader of this.faders) if (fader) takeOff(fader.mesh.geometry);
   }
 }
 /** Size of a tree that is not drawn. */
@@ -349,18 +416,15 @@ const EDGES = new THREE.Frustum();
 /** Changes whenever the lens zooms or slides. */
 const lensOf = ({ projectionMatrix: { elements: e } }: THREE.Camera) => e[0] + e[5] * 1.7 + e[8] * 2.3 + e[9] * 3.1;
 
+const kit = (): Kit => ({
+  mat: treeMaterial(), unseen: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
+  deep: Object.assign(treeMaterial("glass"), { colorWrite: false }), clear: treeMaterial("glass"), fading: treeMaterial("fading"),
+});
+
 /** All trees of the hole. Those far away are simple, those out of the picture are not drawn, and those that block the view turn to glass. */
 export function Trees({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const gl = useThree((s) => s.gl);
-  const kit = useMemo(
-    () => ({
-      mat: treeMaterial(), unseen: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
-      deep: Object.assign(treeMaterial(true), { colorWrite: false }), clear: treeMaterial(true),
-    }),
-    [],
-  );
-  useEffect(() => () => Object.values(kit).forEach((m) => m.dispose()), [kit]);
-  const woods = useMemo(() => new Woods(world, terrain, kit), [world, terrain, kit]);
+  const woods = useMemo(() => new Woods(world, terrain, forGood("trees", kit)), [world, terrain]);
   useEffect(() => () => woods.dispose(), [woods]);
 
   // After the camera has been moved, see `Director`.
@@ -368,7 +432,7 @@ export function Trees({ world, terrain }: { world: HoleWorld; terrain: Terrain }
 
   return (
     <group>
-      {[...woods.meshes, ...woods.casters, ...woods.glass.flatMap((g) => [g.depth, g.color])].map((m) => (
+      {woods.all.map((m) => (
         <primitive key={m.uuid} object={m} />
       ))}
     </group>

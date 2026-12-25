@@ -5,41 +5,37 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Theme } from "@/game/course/types";
 import { live } from "@/game/live";
-import { clump, type Clumps } from "./meadow";
-import { modelOut, type Model } from "./packed";
+import { forGood, takeOff } from "./chip";
+import { shapeOf, tuftsOf } from "./groundwork";
+import type { Clumps } from "./meadow";
+import type { Model } from "./packed";
 import { detail } from "./quality";
 import { floraMaterial, tuftMaterial } from "./wind";
 
-/** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
-function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
-  const kit = useMemo(() => {
-    const [clear, reach] = [{ value: new THREE.Vector2() }, { value: new THREE.Vector2() }];
-    return { clear, reach, model: clump(theme), mat: tuftMaterial(reach, clear) };
-  }, [theme]);
-  useEffect(
-    () => () => {
-      kit.model.dispose();
-      kit.mat.dispose();
-    },
-    [kit],
-  );
+/** One mesh for every patch of a hole. */
+function usePatches<T>(all: T[], shape: (one: T) => THREE.BufferGeometry, mat: THREE.Material): THREE.Mesh[] {
   const patches = useMemo(
     () =>
-      tufts.map(({ foot, look, ball }) => {
-        const g = new THREE.InstancedBufferGeometry();
-        for (const name of ["position", "normal", "color"]) g.setAttribute(name, kit.model.getAttribute(name));
-        g.setIndex(kit.model.index);
-        g.setAttribute("foot", new THREE.InstancedBufferAttribute(foot, 4));
-        g.setAttribute("look", new THREE.InstancedBufferAttribute(look, 2));
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]), ball[3]);
-        const mesh = new THREE.Mesh(g, kit.mat);
+      all.map((one) => {
+        const mesh = new THREE.Mesh(shape(one), mat);
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         return mesh;
       }),
-    [tufts, kit],
+    // How they are made never changes.
+    [all],
   );
-  useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
+  useEffect(() => () => patches.forEach((p) => takeOff(p.geometry)), [patches]);
+  return patches;
+}
+
+/** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
+function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
+  const kit = forGood("tufts", () => {
+    const [clear, reach] = [{ value: new THREE.Vector2() }, { value: new THREE.Vector2() }];
+    return { clear, reach, mat: tuftMaterial(reach, clear) };
+  });
+  const patches = usePatches(tufts, (t) => tuftsOf(t, theme), kit.mat);
   useFrame(() => {
     kit.clear.value.set(live.ball.x, -live.ball.y);
     const { grass, tufts: reach } = detail();
@@ -69,22 +65,11 @@ function hideFar(patches: THREE.Mesh[], far: number): void {
 
 /** Grass, flowers, reeds and lilies. Patches further away than the plants can be seen are skipped entirely. */
 export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps[]; theme?: Theme }) {
-  const { reach, mat } = useMemo(() => {
+  const { reach, mat } = forGood("flora", () => {
     const reach = { value: new THREE.Vector2() };
     return { reach, mat: floraMaterial(reach) };
-  }, []);
-  useEffect(() => () => mat.dispose(), [mat]);
-  const patches = useMemo(
-    () =>
-      plants.map((p) => {
-        const mesh = new THREE.Mesh(modelOut(p), mat);
-        mesh.receiveShadow = true;
-        mesh.matrixAutoUpdate = false;
-        return mesh;
-      }),
-    [plants, mat],
-  );
-  useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
+  });
+  const patches = usePatches(plants, shapeOf, mat);
   useFrame(() => {
     const { plants: share, flora } = detail();
     reach.value.fromArray(flora);

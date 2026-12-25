@@ -300,7 +300,8 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
     );
   const chain = kinds.map((k) => `if (kind == ${kindOf[k]}) {${PATTERNS[k]}\n}`).join(" else ");
   // Trees fill the picture, on a slow device they get by with one tone. Everything else keeps its pattern.
-  const even = kinds !== GROWN ? "" : `if (uPattern < 0.25) return c * ${kinds.reduceRight((rest, k) => `(kind == ${kindOf[k]} ? vec3(${MEAN[k]!.map((v) => v.toFixed(2))}) : ${rest})`, "vec3(1.0)")};`;
+  const mean = kinds !== GROWN ? "" : `vec3 even = c * ${kinds.reduceRight((rest, k) => `(kind == ${kindOf[k]} ? vec3(${MEAN[k]!.map((v) => v.toFixed(2))}) : ${rest})`, "vec3(1.0)")};
+        if (uPattern <= 0.0) return even;`;
   const dry = kinds.filter((k) => DRY.has(k)).map((k) => `kind == ${kindOf[k]}`);
   s.fragmentShader = s.fragmentShader
     .replace("#include <common>", `#include <common>
@@ -312,9 +313,9 @@ export function finished(s: Shader, kinds: readonly Finish[]): void {
       ${has("wood", "painted") ? GRAIN : ""}
       ${has("tiles") ? TILES : ""}
       vec3 dressed(vec3 c, int kind, vec2 p, vec2 d, vec2 dTop) {
-        ${even}
+        ${mean}
         ${chain}
-        return c;
+        return ${mean ? "mix(even, c, min(1.0, uPattern * 2.0))" : "c"};
       }`)
     .replace(
       "#include <color_fragment>",

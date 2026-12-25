@@ -10,6 +10,7 @@ import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
+import { forGood } from "./chip";
 import { blade, crumb, dent, DROPS, flyTo, GRAVEL, KEPT, landing, ROOM, sandOf, scar, SCRAPS, SNOW, SOIL, sprayOf, turfOf, turfRoots, turfTop, WET_SAND, type Blow, type Flight } from "./divot";
 import { burst } from "./Effects";
 import { detail } from "./quality";
@@ -57,15 +58,8 @@ function copies(name: string, model: THREE.BufferGeometry, material: THREE.Mater
   return mesh;
 }
 
-/** Soft puffs that always face the camera and never cut into the ground. */
-function dustCloud(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(ROOM.dust * 4), 4).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(ROOM.dust * 3), 3).setUsage(THREE.DynamicDrawUsage));
-  g.instanceCount = 0;
-  const m = new THREE.ShaderMaterial({
+const dustMaterial = () =>
+  new THREE.ShaderMaterial({
     uniforms: { uTint: { value: new THREE.Color() } },
     vertexShader: `attribute vec4 spot;
     attribute vec3 look;
@@ -91,6 +85,16 @@ function dustCloud(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMate
     }`,
     transparent: true, depthWrite: false,
   });
+
+/** Soft puffs that always face the camera and never cut into the ground. */
+function dustCloud(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute("spot", new THREE.InstancedBufferAttribute(new Float32Array(ROOM.dust * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("look", new THREE.InstancedBufferAttribute(new Float32Array(ROOM.dust * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.instanceCount = 0;
+  const m = forGood("dust", dustMaterial);
   const mesh = new THREE.Mesh(g, m);
   mesh.name = "strike-dust";
   mesh.frustumCulled = false;
@@ -137,7 +141,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     () => () => {
       for (const m of [...Object.values(kit.meshes), kit.dust]) m.geometry.dispose();
       for (const m of Object.values(kit.meshes)) m.dispose();
-      for (const m of [...kit.materials, kit.dust.material]) m.dispose();
+      for (const m of kit.materials) m.dispose();
     },
     [kit],
   );

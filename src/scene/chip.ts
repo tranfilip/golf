@@ -1,0 +1,61 @@
+/**
+ * The graphics chip and all that stays on it. There is one renderer for the whole visit: the home page and every course
+ * draw with the same one, so shaders, noise, trees and materials get there once and never again.
+ */
+import * as THREE from "three";
+import "./quiet";
+
+let made: THREE.WebGLRenderer | null = null;
+
+/** The renderer, if there is one yet. */
+export const chip = (): THREE.WebGLRenderer | null => made;
+
+/** The renderer of the visit. A new one is made only for the first scene, or when the browser has taken the old one away. */
+export function renderer(): THREE.WebGLRenderer {
+  if (made && !made.getContext().isContextLost()) return made;
+  made?.dispose();
+  made = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: "high-performance" });
+  // React Three Fiber throws the context away together with the scene. The next scene needs it.
+  made.forceContextLoss = () => {};
+  // Looking for mistakes in a shader means waiting for it.
+  made.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
+  return made;
+}
+
+/** Name of all that is there only at night or in some weather. See warmup.ts, it can wait the longest. */
+export const WEATHER = "weather";
+
+const things = new Map<string, unknown>();
+/** Something that is the same on every hole of every course, above all materials. It is made once and never thrown away. */
+export function forGood<T>(name: string, make: () => T): T {
+  if (!things.has(name)) things.set(name, make());
+  return things.get(name) as T;
+}
+
+/** Remembers what has been made of a thing for as long as the thing itself is there. */
+export function madeOf<K extends object, R extends unknown[], T>(make: (from: K, ...rest: R) => T): (from: K, ...rest: R) => T {
+  const known = new WeakMap<K, { it: T }>();
+  return (from, ...rest) => {
+    let there = known.get(from);
+    if (!there) known.set(from, (there = { it: make(from, ...rest) }));
+    return there.it;
+  };
+}
+
+/** Data that several shapes have in common. It stays on the graphics chip when one of them goes. */
+const common = new WeakSet<object>();
+/** Lets a shape borrow the corners and faces of another one, to which it can add something of its own. */
+export function borrow<T extends THREE.BufferGeometry>(shape: T, from: THREE.BufferGeometry): T {
+  for (const [name, data] of Object.entries(from.attributes)) shape.setAttribute(name, data);
+  shape.setIndex(from.index);
+  for (const data of [...Object.values(from.attributes), from.index]) if (data) common.add(data);
+  return shape;
+}
+/** Takes a shape off the graphics chip, but not what it has borrowed. It can be drawn again at any time. */
+export function takeOff(shape: THREE.BufferGeometry): void {
+  const { attributes, index } = shape;
+  shape.attributes = Object.fromEntries(Object.entries(attributes).filter(([, data]) => !common.has(data)));
+  if (index && common.has(index)) shape.index = null;
+  shape.dispose();
+  Object.assign(shape, { attributes, index });
+}

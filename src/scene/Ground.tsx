@@ -5,33 +5,15 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
-import { FRAY, SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
+import { FRAY, SHORE_SCALE, TURF_SCALE, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { forGood, takeOff } from "./chip";
 import { grain } from "./grain";
+import { groundOf, mapsOf } from "./groundwork";
 import { detail } from "./quality";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER } from "./skylight";
 import { breeze } from "./wind";
-
-function geometry(m: SoftMesh, extra: Record<string, Float32Array> = {}): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(m.position, 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3));
-  g.setAttribute("color", new THREE.BufferAttribute(m.color, 3));
-  for (const [name, data] of Object.entries(extra)) g.setAttribute(name, new THREE.BufferAttribute(data, data.length / (m.position.length / 3)));
-  g.setIndex(new THREE.BufferAttribute(m.position.length < 3 * 65536 ? Uint16Array.from(m.index) : m.index, 1));
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** A map of numbers for the shaders, nothing of it is ever drawn as a picture. */
-function dataTexture(data: Uint8Array, w: number, h: number, format: THREE.PixelFormat): THREE.DataTexture {
-  const t = new THREE.DataTexture(data, w, h, format);
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
-}
 
 /** What differs from hole to hole. The materials stay, so that nothing has to be compiled again in the middle of a round. */
 type Maps = {
@@ -118,7 +100,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec4 broad = noise(at, 73.0);
         vec4 mid = noise(vec2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8), 9.3);
         vec4 fine = vec4(0.0);
-        if (uPattern > 0.25) fine = noise(way.yx, 2.4);
+        if (uPattern > 0.0) fine = noise(way.yx, 2.4) * min(1.0, uPattern * 2.0);
         // Blades reach over every edge, here more of them and there fewer.
         float ruffle = mid.r * 0.7 + mid.g * 0.3 + fine.a * 0.3;
 
@@ -140,9 +122,9 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float grains = fine.b * 0.24 - 0.13 * smoothstep(0.24, 0.36, fine.b) + mid.r * 0.1;
         // Small waves that the wind has left in the sand.
         float waves = 0.0;
-        if (uPattern > 0.25 && (turf.z < 0.5 || bank < 1.4)) {
+        if (uPattern > 0.0 && (turf.z < 0.5 || bank < 1.4)) {
           float swell = dot(at, vec2(0.83, 0.56)) * 10.5 + mid.r * 7.0 + broad.r * 14.0;
-          waves = sin(swell + 0.7 * sin(swell)) * (1.0 - smoothstep(0.1, 0.32, grid));
+          waves = sin(swell + 0.7 * sin(swell)) * (1.0 - smoothstep(0.1, 0.32, grid)) * min(1.0, uPattern * 2.0);
         }
         float beach = 2.0;
         if (bank < 1.98) {
@@ -216,7 +198,7 @@ function ribbonMaterial(): THREE.MeshLambertMaterial {
         float grid = max(fwidth(vSpot.x), fwidth(vSpot.y));
         vec4 mid = noise(vSpot, 6.1);
         vec4 fine = vec4(0.0);
-        if (uPattern > 0.25) fine = noise(vSpot.yx, 1.7);
+        if (uPattern > 0.0) fine = noise(vSpot.yx, 1.7) * min(1.0, uPattern * 2.0);
         // Grass creeps over the edge in some places, in others gravel has rolled into it.
         float inside = vEdge.x - ${FRAY.toFixed(2)} + (mid.r * 0.34 + fine.r * 0.05 + fine.b * 0.05) * vEdge.y;
         float kept = vEdge.x > 8.0 ? 1.0 : 1.0 - within(inside, 0.07, max(grid, fwidth(vEdge.x)));
@@ -382,47 +364,20 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   return mat;
 }
 
-/** The models of the ground for all levels of detail, one after the other in a single list of faces. */
-function allLevels(land: THREE.BufferGeometry, coarse: Uint32Array[]): THREE.BufferGeometry {
-  const full = land.index!.array;
-  const lists = [full, ...coarse];
-  const all = new (full.constructor as typeof Uint16Array)(lists.reduce((n, l) => n + l.length, 0));
-  land.userData.levels = lists.map((l, i) => {
-    const start = lists.slice(0, i).reduce((n, before) => n + before.length, 0);
-    all.set(l, start);
-    return { start, count: l.length };
-  });
-  return land.setIndex(new THREE.BufferAttribute(all, 1));
-}
+/** The same materials on every course, only their maps and tones change. */
+const kit = () => {
+  const maps: Maps = { uShore: { value: null }, uTurf: { value: null }, uArea: { value: new THREE.Vector4() }, uAlong: { value: new THREE.Vector2() }, uFrozen: { value: 0 } };
+  const inks = newInks();
+  return { maps, inks, mats: { land: landMaterial(maps, inks), bed: bedMaterial(), water: waterMaterial(maps, inks), ribbons: ribbonMaterial() } };
+};
 
 export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; terrain: Terrain; banks: Uint8Array; coarse: Uint32Array[] }) {
-  const parts = useMemo(
-    () => ({
-      land: allLevels(geometry(terrain.land, { tint: terrain.land.tint, lane: terrain.land.lane }), coarse),
-      bed: geometry(terrain.bed),
-      water: geometry(terrain.water, { wet: terrain.water.wet }),
-      ribbons: geometry(terrain.ribbons, { edge: terrain.ribbons.edge }),
-    }),
-    [terrain, coarse],
-  );
-  useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts]);
-  const { maps, inks, mats } = useMemo(() => {
-    const maps: Maps = { uShore: { value: null }, uTurf: { value: null }, uArea: { value: new THREE.Vector4() }, uAlong: { value: new THREE.Vector2() }, uFrozen: { value: 0 } };
-    const inks = newInks();
-    return {
-      maps, inks,
-      mats: {
-        land: landMaterial(maps, inks),
-        bed: bedMaterial(),
-        water: waterMaterial(maps, inks),
-        ribbons: ribbonMaterial(),
-      },
-    };
-  }, []);
-  useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
+  const parts = useMemo(() => groundOf(terrain, coarse), [terrain, coarse]);
+  useEffect(() => () => Object.values(parts).forEach(takeOff), [parts]);
+  const { maps, inks, mats } = forGood("ground", kit);
   useLayoutEffect(() => {
     const { w, h, x, y } = terrain.shore;
-    const [shore, turf] = [dataTexture(banks, w, h, THREE.RGFormat), dataTexture(terrain.turf, w, h, THREE.RGBAFormat)];
+    const { shore, turf } = mapsOf(terrain, banks);
     const [a, b] = world.hole.line;
     const along = Math.atan2(b[1] - a[1], b[0] - a[0]);
     maps.uShore.value = shore;

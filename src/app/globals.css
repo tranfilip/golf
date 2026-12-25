@@ -444,6 +444,8 @@ a { color: inherit; }
 .curtain { position: absolute; inset: 0; background: var(--grass); opacity: 0; pointer-events: none; transition: opacity 0.24s; }
 .curtain.closed { opacity: 1; }
 .loading { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--grass); }
+/* The hole is ready to the last leaf by now, it only has to come into view. See FADE in Play.tsx. */
+.loading.gone { opacity: 0; pointer-events: none; transition: opacity 0.4s; }
 .loading p { font: 800 26px/1 var(--head); }
 .loading .bar { width: min(260px, 70vw); }
 .loading .bar span { display: block; height: 100%; border-radius: 6px; background: var(--yellow); transition: transform 0.7s cubic-bezier(0.2, 0.6, 0.4, 1); }

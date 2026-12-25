@@ -7,22 +7,25 @@ import type { CourseData } from "@/game/course/types";
 import { clamp, lerp, smoothstep } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
 import { BALL_RADIUS } from "@/game/physics";
-import { courseUrl, prepare, stockUp, type Place } from "@/game/prepare";
+import { courseUrl, prepare, stockUp, type Place, type Ready } from "@/game/prepare";
 import { advise } from "@/game/rules";
 import { Surf } from "@/game/surface";
 import { stance, type CartState, type GolferState } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
 import { calm } from "@/lib/motion";
 import { useWardrobe } from "@/lib/wardrobe";
+import { sendAhead } from "./ahead";
 import { Duo } from "./Duo";
 import { throwsTee } from "./divot";
 import { distanceFor, slide, type Room } from "./frame";
-import { Scenery, Stage, WarmUp } from "./GameCanvas";
+import { Scenery } from "./GameCanvas";
 import { dyeBall, golfBall } from "./golfball";
 import { strikeDelay } from "./golfer/pose";
 import { flyTee, teeHeight, teePeg } from "./lie";
 import { climb, copyView, dive, DOWN, face, glide, lifted, newView, skyPitch, UP } from "./overflight";
 import { brightMaterial } from "./shapes";
+import { Rehearsal, Stage, useCrew, WarmUp } from "./Stage";
+import { standIn } from "./standin";
 
 /**
  * Which tee the home page begins with, and from where. `yaw` starts at a view straight into the face of the golfer.
@@ -140,7 +143,7 @@ function findRooms(size: Size): { golfer: Room; hole: Room; pitch: number; sky: 
 /** A course on the screen. `id` is null for the tee that the page begins with. */
 type Shown = { id: string | null; place: Place };
 /** Course that the player wants to see, null for none, and the last one that is ready to be shown. */
-type Wish = { want: string | null; next: { id: string; make(): Place } | null };
+type Wish = { want: string | null; next: { id: string; hole: Ready } | null };
 
 /** Looks at the golfer or glides over the hole. As soon as another course is ready it flies up into the sky and comes down over that one. */
 function Flight({ id, place, crew, wish, onSwap, onReady }: Shown & { crew: Crew; wish: RefObject<Wish>; onSwap(): void; onReady(): void }) {
@@ -254,9 +257,6 @@ function Flight({ id, place, crew, wish, onSwap, onReady }: Shown & { crew: Crew
 
 // ---- courses -------------------------------------------------------------------
 
-/** Holes that are kept for whoever goes back to the card before. */
-const KEPT = 2;
-
 const firstHole = async (id: string, n = 0) => {
   const res = await fetch(courseUrl(id));
   if (!res.ok) throw new Error(String(res.status));
@@ -269,23 +269,21 @@ const firstHole = async (id: string, n = 0) => {
  */
 function useWish(course: string | null, awake: boolean): RefObject<Wish> {
   const wish = useRef<Wish>({ want: null, next: null });
-  const work = useRef({ busy: false, kept: new Map<string, () => Place>() });
+  const work = useRef({ busy: false });
   useEffect(() => {
-    const [w, { kept }] = [wish.current, work.current];
+    const w = wish.current;
     w.want = awake ? course : null;
     void (async () => {
       if (work.current.busy) return;
       work.current.busy = true;
       while (w.want && w.want !== w.next?.id) {
         const id: string = w.want;
-        const make = kept.get(id) ?? (await firstHole(id).catch(() => null));
-        if (make) {
-          kept.delete(id);
-          kept.set(id, make);
-          for (const old of kept.keys()) if (kept.size > KEPT) kept.delete(old);
-        }
+        const hole = await firstHole(id).catch(() => null);
         if (w.want !== id) continue;
-        if (make) w.next = { id, make };
+        // The camera takes off only when there is nothing left to be sent on its way.
+        if (hole) await sendAhead(hole.parts, "hurry");
+        if (w.want !== id) continue;
+        if (hole) w.next = { id, hole };
         // Without a connection the camera stays where it is.
         else w.want = null;
       }
@@ -308,6 +306,18 @@ function Scene({ onReady, ...shown }: Shown & { wish: RefObject<Wish>; onSwap():
   );
 }
 
+/** All that will be needed, before there is a hole to put it on. */
+function Backstage() {
+  const outfit = useWardrobe((s) => s.outfit);
+  return (
+    <>
+      <Scenery {...standIn()} />
+      <Duo golfer={live.golfer} cart={live.cart} floor={standIn().terrain.floorAt} outfit={outfit} />
+      <Rehearsal />
+    </>
+  );
+}
+
 /**
  * The living picture behind the home page. Until it is ready, the page shows a still of the same place.
  * @param course the picked course, its first hole is loaded only now. Null leaves the camera with the golfer.
@@ -319,16 +329,17 @@ export function Backdrop({ course, paused, onReady }: { course: string | null; p
   useEffect(() => {
     let gone = false;
     void stockUp();
-    firstHole(PLACE.course, (isWide(windowSize()) ? PLACE.wide : PLACE.tall).hole - 1).then((make) => !gone && setShown({ id: null, place: make() }), () => {});
+    firstHole(PLACE.course, (isWide(windowSize()) ? PLACE.wide : PLACE.tall).hole - 1).then((hole) => !gone && setShown({ id: null, place: hole.build() }), () => {});
     return () => void (gone = true);
   }, []);
   const swap = useCallback(() => {
     const { next } = wish.current;
-    if (next) setShown({ id: next.id, place: next.make() });
+    if (next) setShown({ id: next.id, place: next.hole.build() });
   }, [wish]);
   const ready = useCallback(() => {
     setAwake(true);
     onReady();
   }, [onReady]);
-  return <Stage paused={paused}>{shown && <Scene {...shown} wish={wish} onSwap={swap} onReady={ready} />}</Stage>;
+  const crew = useCrew();
+  return <Stage paused={paused}>{shown ? <Scene {...shown} wish={wish} onSwap={swap} onReady={ready} /> : crew && <Backstage />}</Stage>;
 }

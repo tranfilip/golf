@@ -10,7 +10,7 @@ const PARTS = {
   /** The hole itself and all its models. */
   hole: 0.33,
   sky: 0.03,
-  /** Shaders and textures on the graphics chip. The rest of the bar comes with the first picture. */
+  /** Everything on the graphics chip: shaders, textures, models, and the first pictures that nobody sees. The rest of the bar comes when all of it is done. */
   shaders: 0.35,
 } as const;
 export type Part = keyof typeof PARTS;
@@ -20,6 +20,11 @@ export const useLoading = create<{ done: number }>(() => ({ done: 0 }));
 
 let parts: Partial<Record<Part, number>> = {};
 
+/** Goes up with every step that is made, whoever waits for a hole can tell from it that somebody is still working on it. */
+let steps = 0;
+export const stir = (): void => void steps++;
+export const stepsDone = (): number => steps;
+
 export function startLoading(): void {
   parts = {};
   useLoading.setState({ done: 0 });
@@ -27,6 +32,7 @@ export function startLoading(): void {
 
 /** `share` of one part is ready, from 0 to 1. */
 export function loaded(part: Part, share = 1): void {
+  stir();
   if (share <= (parts[part] ?? 0)) return;
   parts[part] = Math.min(1, share);
   const done = (Object.keys(PARTS) as Part[]).reduce((sum, p) => sum + PARTS[p] * (parts[p] ?? 0), 0);

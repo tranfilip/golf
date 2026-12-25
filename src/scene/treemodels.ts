@@ -180,7 +180,7 @@ const LOOKS: Record<LookName, Look> = {
   },
 };
 
-/** Their copies on the graphics chip do not stay from hole to hole, see `Trees`. */
+/** Together they are so small that their copies stay on the graphics chip from hole to hole and from course to course. */
 export const modelOf = (name: LookName, level: Level): THREE.BufferGeometry =>
   fromShelf(`${name}${level}`, () => {
     const look = LOOKS[name];

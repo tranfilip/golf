@@ -8,6 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Decor } from "@/game/decor";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { forGood, WEATHER } from "./chip";
 import { CLUBHOUSE_PANES } from "./models";
 import { brightMaterial, build, chunk, turned } from "./shapes";
 import { shared, sky } from "./skylight";
@@ -96,7 +97,7 @@ export function lanternGlass(decor: Decor, terrain: Terrain): THREE.Mesh<THREE.B
     geo: turned([[0.1, -0.29], [0.125, -0.24], [0.125, -0.035]], 18), color: "#fff0c0", finish: "glass", at: [0.62, 2.24, 0],
     lay: ([x, y, z]) => [Math.abs(Math.atan2(x, z)) * 0.42, y * 3 + 0.45],
   }]);
-  const mesh = new THREE.Mesh(mergeGeometries(places.map((m) => pane.clone().applyMatrix4(m)))!, Object.assign(brightMaterial(0.3, false, ["glass"]), { transparent: true, opacity: 0.42, depthWrite: false }));
+  const mesh = new THREE.Mesh(mergeGeometries(places.map((m) => pane.clone().applyMatrix4(m)))!, forGood("lantern glass", () => Object.assign(brightMaterial(0.3, false, ["glass"]), { transparent: true, opacity: 0.42, depthWrite: false })));
   mesh.renderOrder = 3;
   mesh.matrixAutoUpdate = false;
   return mesh;
@@ -109,14 +110,8 @@ export function haloSpots(decor: Decor, terrain: Terrain): Float32Array {
   return Float32Array.from([...spots.flat(), ...new Array(CART_LAMPS * 4).fill(0)]);
 }
 
-/** Soft balls of light that always face the camera. */
-export function halos(spots: Float32Array): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
-  const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  g.setAttribute("spot", new THREE.InstancedBufferAttribute(spots, 4).setUsage(THREE.DynamicDrawUsage));
-  g.instanceCount = spots.length / 4;
-  const m = new THREE.ShaderMaterial({
+const haloMaterial = () =>
+  new THREE.ShaderMaterial({
     uniforms: { uLamps: shared.uLamps, uMist: { value: 0 } },
     vertexShader: `attribute vec4 spot;
     uniform float uMist;
@@ -139,7 +134,17 @@ export function halos(spots: Float32Array): THREE.Mesh<THREE.InstancedBufferGeom
     }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
+
+/** Soft balls of light that always face the camera. */
+export function halos(spots: Float32Array): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute("spot", new THREE.InstancedBufferAttribute(spots, 4).setUsage(THREE.DynamicDrawUsage));
+  g.instanceCount = spots.length / 4;
+  const m = forGood("halos", haloMaterial);
   const mesh = new THREE.Mesh(g, m);
+  mesh.name = WEATHER;
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   mesh.onBeforeRender = () => void (m.uniforms.uMist.value = Math.max(sky.fog, sky.rain * 0.6, sky.snow * 0.6));

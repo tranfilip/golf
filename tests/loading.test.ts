@@ -30,11 +30,14 @@ describe("the bar on the loading screen", () => {
     expect(done()).toBe(0);
   });
   it("hears of every step while the models are made", () => {
-    const steps: number[] = [];
-    makeStock(CLASSIC, (share) => steps.push(share));
-    expect(steps.length).toBeGreaterThan(5);
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-    expect(steps.at(-1)).toBeCloseTo(1);
+    for (const [part, least] of [["crew", 1], ["trees", 6]] as const) {
+      const steps: number[] = [];
+      makeStock(CLASSIC, part, (share) => steps.push(share));
+      expect(steps.length).toBeGreaterThanOrEqual(least);
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
+      expect(steps.every((share) => share > 0 && share <= 1)).toBe(true);
+      if (part === "trees") expect(steps.at(-1)).toBeCloseTo(1);
+    }
   }, 30_000);
 });
 

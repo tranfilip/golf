@@ -44,6 +44,9 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
 
 type Panel = "card" | "settings" | null;
 
+/** Milliseconds in which the hole comes out from behind the loading screen, a little more than in globals.css. */
+const FADE = 450;
+
 export function Play({ courseId, titles }: { courseId: string; titles: Record<Lang, string> }) {
   const { t, lang } = useText();
   const router = useRouter();
@@ -75,6 +78,15 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
     if (loaded) keepCourse(loaded);
   }, [loaded]);
 
+  const waiting = phase === "loading" || (!drawn && !curtain);
+  /** The loading screen stays until it has faded away. */
+  const [fading, setFading] = useState(true);
+  useEffect(() => {
+    if (waiting) return setFading(true);
+    const gone = setTimeout(() => setFading(false), FADE);
+    return () => clearTimeout(gone);
+  }, [waiting]);
+
   const leave = () => router.push(pathOf(lang));
   if (!webgl) return <Notice text={t("error.webgl")} action={t("done.home")} onAction={leave} />;
   if (error) return <Notice text={t("error.title")} action={t("error.retry")} onAction={() => void open(courseId)} />;
@@ -87,12 +99,13 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
       <div className={curtain ? "curtain closed" : "curtain"} />
       <Touch />
       <Labels />
-      {phase === "loading" || (!drawn && !curtain) ? <Loading /> : (
+      {!waiting && (
         <>
           <Hud onPanel={setPanel} />
           <Tutorial opened={panel !== null} />
         </>
       )}
+      {(waiting || fading) && <Loading gone={!waiting} />}
       {PuttDebug && <PuttDebug />}
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
@@ -129,11 +142,11 @@ function Notice({ text, action, onAction }: { text: string; action: string; onAc
 }
 
 /** The bar moves by a transition of the style, so it runs smoothly from step to step even while the page is busy. */
-function Loading() {
+function Loading({ gone }: { gone: boolean }) {
   const { t } = useText();
   const done = useLoading((s) => s.done);
   return (
-    <div className="loading" role="status">
+    <div className={gone ? "loading gone" : "loading"} role="status" aria-hidden={gone}>
       <div
         className={done < 1 ? "bar" : "bar full"} role="progressbar" aria-label={t("loading")}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
