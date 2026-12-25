@@ -105,6 +105,19 @@ a { color: inherit; }
 .credit a { text-decoration: none; white-space: nowrap; }
 .credit a:is(:hover, :active) { text-decoration: underline; }
 
+/* A small "i" in the corner, a tap unfolds the sources of the data next to it. */
+.sources { display: flex; align-items: center; gap: 6px; width: max-content; height: 20px; }
+.sources button { position: relative; flex: none; width: 20px; height: 20px; padding-bottom: 1px; border-radius: 50%; background: var(--white); font: 800 15px/1 var(--head); text-align: center; opacity: 0.6; touch-action: manipulation; }
+.sources button[aria-expanded="true"] { opacity: 1; }
+/* Fingers need more than the eye, but nothing of what lies above it. */
+.sources button::after { content: ""; position: absolute; inset: -2px -14px -12px -12px; }
+.sources .credit { position: relative; flex-wrap: nowrap; gap: 0 8px; padding: 4px 7px 5px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1; }
+@media (max-width: 359px) {
+  .sources .credit { gap: 0 5px; font-size: 10px; }
+}
+.sources.on-home { margin-left: var(--left); }
+.sources.on-map { position: absolute; left: var(--left); bottom: calc(var(--bottom) - 8px); }
+
 /* ---- home ----------------------------------------------------------------- */
 
 /* The scene fills the screen, everything else lies on it: the name of the game at the top, the cards of the courses at the bottom. */
@@ -129,7 +142,6 @@ a { color: inherit; }
 .pill.fresh { margin-top: 12px; }
 .pill.fresh svg { width: 18px; height: 18px; flex: none; }
 .home-tools { display: flex; flex-direction: column; gap: 12px; }
-.home-credit { align-self: center; justify-content: center; margin: 0 var(--right) 0 var(--left); padding: 2px 6px 3px; border-radius: 6px; background: var(--white); font-size: 11.5px; line-height: 1.2; }
 
 /* Search and filters in one row above the cards. */
 .courses { display: flex; flex-direction: column; }
@@ -246,7 +258,6 @@ a { color: inherit; }
   .home-name p { margin-top: 6px; font-size: 14px; }
   .filters { margin-bottom: -4px; }
   .course-img { width: 27%; }
-  .home-credit { font-size: 11px; padding: 1px 6px 2px; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 541px) {
   .home-front { --card: 330px; --shot: clamp(84px, 15svh, 170px); --text: 189px; --under: 18px; padding-bottom: 16px; }
@@ -256,7 +267,6 @@ a { color: inherit; }
   .course-body { padding: 13px 16px 16px; }
   .course h3 { font-size: 26px; }
   .course-meta { font-size: 15px; }
-  .home-credit { font-size: 13px; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 541px) and (max-height: 700px) {
   .home-front { --text: 209px; }
@@ -429,7 +439,6 @@ a { color: inherit; }
 .swing:disabled { --face: var(--mist); --edge: var(--line); }
 .swing.held { cursor: default; }
 
-.credit.on-map { position: absolute; right: var(--right); bottom: calc(var(--bottom) - 9px); font-size: 11px; line-height: 1; padding: 2px 5px 3px; border-radius: 5px; background: var(--white); }
 
 /* Hides the swap of one hole for the next. The length of the fade is CURTAIN in store.ts. */
 .curtain { position: absolute; inset: 0; background: var(--grass); opacity: 0; pointer-events: none; transition: opacity 0.24s; }
@@ -460,7 +469,7 @@ a { color: inherit; }
 
 /* The table stands in the middle of the screen, the last green goes on living behind a flat dark veil. */
 .round-result { position: absolute; inset: 0; display: grid; overflow-y: auto; background: rgb(23 50 44 / 0.34); padding: var(--top) var(--right) var(--bottom) var(--left); user-select: text; }
-.round-inner { width: 100%; max-width: 460px; margin: auto; padding: 18px 20px 24px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 5px 0 var(--line); }
+.round-inner { position: relative; width: 100%; max-width: 460px; margin: auto; padding: 18px 20px 24px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 5px 0 var(--line); }
 .round-inner header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .round-inner h2 { font-size: 36px; }
 .big-score { text-align: right; font-family: var(--head); font-weight: 800; line-height: 0.85; }
@@ -470,6 +479,7 @@ a { color: inherit; }
 .best-line.new { background: var(--yellow); }
 .round-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
 .round-actions .btn { padding: 0 10px 2px; white-space: nowrap; }
+.round-credit { position: absolute; right: 20px; bottom: 4px; font-size: 10px; line-height: 1; color: var(--ink-soft); }
 
 @media (orientation: portrait) and (max-height: 700px) {
   .round-inner { padding: 12px 16px 18px; }
@@ -640,7 +650,7 @@ a { color: inherit; }
 .install li { display: flex; align-items: center; gap: 14px; }
 .install span { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: var(--r-btn); background: var(--yellow); }
 .note { font-size: 14px; color: var(--ink-soft); }
-.about { margin-top: 22px; padding-top: 18px; border-top: 2px solid var(--mist); font-size: 14px; }
+.about { font-size: 14px; }
 .about h3 { font-size: 20px; margin-bottom: 6px; }
 .about .credit { margin-top: 8px; font-weight: 700; }
 .about .credit a { text-decoration: underline; }
@@ -691,7 +701,8 @@ a { color: inherit; }
   .swing.long { font-size: 21px; }
   .hint { position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 330px; padding: 18px 20px 20px; }
-  .credit.on-map { right: 50%; transform: translateX(50%); bottom: calc(var(--bottom) - 8px); }
+  /* The controls fill the whole bottom, so it sits above them. */
+  .sources.on-map { bottom: calc(var(--bottom) + 74px); }
   .toast { top: calc(var(--top) + 54px); }
   .counter { top: var(--top); }
   .feat { top: calc(var(--top) + 4px); left: var(--left); right: auto; width: calc(100% - 360px); font-size: min(6.2vw, 56px); }

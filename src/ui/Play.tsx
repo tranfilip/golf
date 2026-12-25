@@ -29,7 +29,7 @@ import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { push } from "./Press";
 import { PuttDebug } from "./PuttDebug";
 import { Scorecard } from "./Scorecard";
-import { Credit, Settings } from "./Settings";
+import { Settings, Sources } from "./Settings";
 import { Sheet } from "./Sheet";
 import { SkyIcon } from "./SkyIcon";
 import { Tutorial } from "./Tutorial";
@@ -277,8 +277,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
   const controls = !auto && (isAiming(phase) || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed"));
-  const credit = <Credit className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />;
-  if (phase === "done") return <div className="hud">{credit}</div>;
+  if (phase === "done") return null;
   return (
     <div className="hud">
       <div className="hud-top">
@@ -322,7 +321,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
       )}
       {canSkip(phase) && !skipMoves && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
       {controls && <Controls />}
-      {credit}
+      <Sources className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />
     </div>
   );
 }
@@ -577,6 +576,7 @@ function RoundResult({ onLeave }: { onLeave(): void }) {
           <button type="button" className="btn" onClick={restart}>{t("done.again")}</button>
           <button type="button" className="btn plain" onClick={onLeave}>{t("done.home")}</button>
         </div>
+        <p className="round-credit">© OpenStreetMap</p>
       </div>
     </section>
   );

@@ -12,7 +12,7 @@ import { hasWebGL } from "@/lib/webgl";
 import { Courses, courses, type Saved } from "./Courses";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
-import { Credit, Settings } from "./Settings";
+import { Settings, Sources } from "./Settings";
 import { Wardrobe } from "./Wardrobe";
 
 const Backdrop = dynamic(() => import("@/scene/Backdrop").then((m) => m.Backdrop), { ssr: false });
@@ -105,7 +105,7 @@ export function Home() {
           </div>
         </header>
         <Courses saved={saved} asleep={covered} onPick={setPicked} />
-        <Credit className="home-credit" />
+        <Sources className="on-home" />
       </div>
       {settings && <Settings onClose={() => setSettings(false)} onTutorial={tutorial} />}
       {wardrobe && <Wardrobe onClose={() => setWardrobe(false)} />}
