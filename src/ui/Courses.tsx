@@ -8,6 +8,7 @@ import index from "@/game/course/index.json";
 import type { CourseSummary } from "@/game/course/types";
 import { formatToPar, type Round } from "@/game/rules";
 import { useText } from "@/i18n";
+import { pathOf } from "@/lib/address";
 import { countriesOf, countryName, findCourses, NO_FILTER, placeName, regionsOf, seriesOf, titleOf, whereOf, type Filter } from "@/lib/courses";
 import { calm } from "@/lib/motion";
 import { isStarted, type Best } from "@/lib/storage";
@@ -65,7 +66,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
               </strong>
             )}
           </p>
-          {active && <Link className="btn" href={`/hra/${course.id}`} aria-label={`${action}: ${title}`}>{action}</Link>}
+          {active && <Link className="btn" href={pathOf(lang, course.id)} aria-label={`${action}: ${title}`}>{action}</Link>}
         </div>
       </div>
     </li>

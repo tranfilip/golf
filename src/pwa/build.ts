@@ -23,7 +23,7 @@ export async function listGame(root: string): Promise<Omit<Game, "version">> {
   const build = (await below(join(root, ".next/static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
   const paths = Object.keys(files);
   return {
-    pages: ["/", "/offline"],
+    pages: ["/", "/en", "/offline"],
     build: build.map((path) => `/_next/static${path}`),
     core: paths.filter((path) => path.startsWith("/sounds/") || path.startsWith("/img/hero")),
     music: paths.filter((path) => path.startsWith("/music/")),

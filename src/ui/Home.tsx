@@ -4,15 +4,17 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
+import { pathOf } from "@/lib/address";
 import { takeFresh, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
-import { loadBest, loadLast, loadRound } from "@/lib/storage";
+import { loadBest, loadLast, loadRound, type Lang } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Courses, courses, type Saved } from "./Courses";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { Settings, Sources } from "./Settings";
+import { useAddress } from "./useAddress";
 import { Wardrobe } from "./Wardrobe";
 
 const Backdrop = dynamic(() => import("@/scene/Backdrop").then((m) => m.Backdrop), { ssr: false });
@@ -38,7 +40,7 @@ function useKeyboard(): number {
   return high;
 }
 
-export function Home() {
+export function Home({ titles }: { titles: Record<Lang, string> }) {
   const { t, lang } = useText();
   const init = useSettings((s) => s.init);
   const dress = useWardrobe((s) => s.init);
@@ -57,7 +59,7 @@ export function Home() {
   const tutorial = async () => {
     // The rules of the game come with it, the cards do not have to wait for them.
     (await import("@/game/tutorial")).startTutorial();
-    router.push(`/hra/${picked ?? saved.last ?? courses[0].id}`);
+    router.push(pathOf(lang, picked ?? saved.last ?? courses[0].id));
   };
 
   useEffect(() => {
@@ -69,9 +71,7 @@ export function Home() {
     const later = setTimeout(() => setScene("loading"), 120);
     return () => clearTimeout(later);
   }, [init, dress]);
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
+  useAddress(titles);
 
   return (
     <main className="home">

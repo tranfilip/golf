@@ -3,6 +3,7 @@ import { DAYTIMES, type Daytime } from "@/game/daylight";
 import { mend, type Keys, type Outfit } from "@/game/outfit";
 import type { Round } from "@/game/rules";
 import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
+import { langOf } from "./address";
 
 const PREFIX = "golfingers.";
 /** The game used to have another name. Rounds and best scores saved under it are still found. */
@@ -79,7 +80,10 @@ function loadVolumes(saved: Partial<Settings> & { sound?: boolean }): Volumes {
 export function loadSettings(): Settings {
   const own = read<Partial<Settings>>(KEY.settings);
   const saved = own ?? {};
-  const browser: Lang = navigator.language.toLowerCase().match(/^(cs|sk)/) ? "cs" : "en";
+  // The English address is for whoever wants English, the other one asks the browser. A search engine gets what the address promises.
+  const page = langOf(globalThis.location?.pathname ?? "/");
+  const plain = page === "en" || /bot|crawl|spider/i.test(navigator.userAgent ?? "");
+  const browser: Lang = plain ? page : navigator.language.toLowerCase().match(/^(cs|sk)/) ? "cs" : "en";
   return {
     lang: saved.lang === "cs" || saved.lang === "en" ? saved.lang : browser,
     units: saved.units === "yd" ? "yd" : "m",

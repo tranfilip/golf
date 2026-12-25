@@ -18,30 +18,33 @@ import { Surf, SURFACE_KEYS } from "@/game/surface";
 import { nextStep, offerTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
+import { pathOf } from "@/lib/address";
 import { titleOf } from "@/lib/courses";
 import { keepCourse } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
-import { loadBest } from "@/lib/storage";
+import { loadBest, type Lang } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
 import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { push } from "./Press";
-import { PuttDebug } from "./PuttDebug";
 import { Scorecard } from "./Scorecard";
 import { Settings, Sources } from "./Settings";
 import { Sheet } from "./Sheet";
 import { SkyIcon } from "./SkyIcon";
 import { Tutorial } from "./Tutorial";
+import { useAddress } from "./useAddress";
 
 const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.GameCanvas), { ssr: false });
+/** Tool for the development, a build for the players does not even have it in its files. */
+const PuttDebug = process.env.NODE_ENV === "production" ? null : dynamic(() => import("./PuttDebug").then((m) => m.PuttDebug), { ssr: false });
 
 if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
   Object.assign(window, { golfingers: { game: useGame, settings: useSettings, live } });
 
 type Panel = "card" | "settings" | null;
 
-export function Play({ courseId }: { courseId: string }) {
+export function Play({ courseId, titles }: { courseId: string; titles: Record<Lang, string> }) {
   const { t, lang } = useText();
   const router = useRouter();
   const init = useSettings((s) => s.init);
@@ -66,15 +69,13 @@ export function Play({ courseId }: { courseId: string }) {
     void open(courseId);
     return close;
   }, [courseId, init, dress, open, close]);
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
+  useAddress(titles, courseId);
   const loaded = course?.id;
   useEffect(() => {
     if (loaded) keepCourse(loaded);
   }, [loaded]);
 
-  const leave = () => router.push("/");
+  const leave = () => router.push(pathOf(lang));
   if (!webgl) return <Notice text={t("error.webgl")} action={t("done.home")} onAction={leave} />;
   if (error) return <Notice text={t("error.title")} action={t("error.retry")} onAction={() => void open(courseId)} />;
 
@@ -92,7 +93,7 @@ export function Play({ courseId }: { courseId: string }) {
           <Tutorial opened={panel !== null} />
         </>
       )}
-      <PuttDebug />
+      {PuttDebug && <PuttDebug />}
       {phase === "holed" && <HoleResult />}
       {phase === "done" && <RoundResult onLeave={leave} />}
       {panel === "card" && course && round && (

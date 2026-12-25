@@ -27,7 +27,8 @@ const built = new Set(GAME.build);
 /** A file is kept under its name and its mark, so a changed one is never mistaken for the old one. */
 const keyOf = (path) => `${path}?rev=${GAME.files[path]}`;
 const courseFile = (id) => `/courses/${id}.json`;
-const coursePage = (id) => `/hra/${id}`;
+/** In all languages, the address follows the settings of the player. */
+const coursePages = (id) => [`/hra/${id}`, `/en/hra/${id}`];
 
 async function load(url, cache) {
   const answer = await fetch(url, { cache });
@@ -60,7 +61,7 @@ async function save(path) {
 /** Everything that a course needs to be played without a connection. */
 async function keepCourse(id) {
   if (!GAME.files[courseFile(id)]) return;
-  await Promise.all([save(courseFile(id)), save(`/img/${id}.webp`), keepPage(coursePage(id))]);
+  await Promise.all([save(courseFile(id)), save(`/img/${id}.webp`), ...coursePages(id).map(keepPage)]);
 }
 
 /** Courses that have been played so far. */

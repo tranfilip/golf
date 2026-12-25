@@ -27,6 +27,7 @@ import { Slopes } from "./Slopes";
 import { Strike } from "./Strike";
 import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
+import "./quiet";
 
 /** Pixels of the picture for one pixel of the page, at most. Remembered for the whole visit: a slow phone stays slow. */
 let sharpness = 2;
