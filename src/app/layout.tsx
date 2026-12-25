@@ -14,7 +14,7 @@ import { Press } from "@/ui/Press";
 import { Speaker } from "@/ui/Speaker";
 
 export const metadata: Metadata = {
-  title: { default: `${cs["app.name"]}: golf na českých hřištích`, template: `%s | ${cs["app.name"]}` },
+  title: { default: `${cs["app.name"]}: golf na skutečných hřištích`, template: `%s | ${cs["app.name"]}` },
   description: cs["app.description"],
   appleWebApp: { capable: true, title: cs["app.name"], statusBarStyle: "default" },
 };

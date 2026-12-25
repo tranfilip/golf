@@ -34,7 +34,7 @@ function query([w, s, e, n]: number[]): string {
 (
   nwr["golf"](${b});
   wr["leisure"="golf_course"](${b});
-  nwr["natural"~"^(water|wood|scrub|tree|tree_row|wetland|sand|beach|grassland|heath)$"](${b});
+  nwr["natural"~"^(water|wood|scrub|tree|tree_row|wetland|sand|beach|grassland|heath|coastline)$"](${b});
   way["waterway"](${b});
   wr["landuse"~"^(forest|farmland|meadow|grass|basin|reservoir)$"](${b});
   way["highway"](${b});

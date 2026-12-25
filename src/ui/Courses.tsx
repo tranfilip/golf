@@ -8,7 +8,7 @@ import index from "@/game/course/index.json";
 import type { CourseSummary } from "@/game/course/types";
 import { formatToPar, type Round } from "@/game/rules";
 import { useText } from "@/i18n";
-import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf, type Filter } from "@/lib/courses";
+import { countriesOf, countryName, findCourses, NO_FILTER, placeName, regionsOf, seriesOf, titleOf, whereOf, type Filter } from "@/lib/courses";
 import { calm } from "@/lib/motion";
 import { isStarted, type Best } from "@/lib/storage";
 import { Icon } from "./Icon";
@@ -33,9 +33,10 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
   const going = isStarted(round ?? null);
   const done = round?.scores.length ?? 0;
   const action = t(going ? "home.continue" : "home.play");
+  const title = titleOf(course, lang);
   return (
     <li className="course" data-active={active || undefined}>
-      <button type="button" className="course-pick" aria-current={active || undefined} aria-label={t("home.select", { name: course.name })} onClick={() => onPick(course.id)} />
+      <button type="button" className="course-pick" aria-current={active || undefined} aria-label={t("home.select", { name: title })} onClick={() => onPick(course.id)} />
       <div className="course-img">
         <Image src={`/img/${course.id}.webp`} alt="" fill sizes="380px" loading={near ? "eager" : "lazy"} draggable={false} />
         {course.series && <p className="course-badge">{t("home.badge")}</p>}
@@ -47,9 +48,9 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
         )}
       </div>
       <div className="course-body">
-        <h3>{course.name}</h3>
+        <h3>{title}</h3>
         <div className="course-meta">
-          <p>{course.city}, {countryName(course.country, lang)}</p>
+          <p>{whereOf(course, lang)}</p>
           <p>
             <span>{count("holes", course.holes)}</span>
             <span>{t("home.par", { n: course.par })}</span>
@@ -64,7 +65,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
               </strong>
             )}
           </p>
-          {active && <Link className="btn" href={`/hra/${course.id}`} aria-label={`${action}: ${course.name}`}>{action}</Link>}
+          {active && <Link className="btn" href={`/hra/${course.id}`} aria-label={`${action}: ${title}`}>{action}</Link>}
         </div>
       </div>
     </li>
@@ -78,7 +79,7 @@ function Search({ filter, onChange }: { filter: Filter; onChange(query: string):
   const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const show = open || filter.query !== "";
-  const place = filter.series ? t(`home.${filter.series}`) : filter.region ?? (filter.country && countryName(filter.country, lang));
+  const place = filter.series ? t(`home.${filter.series}`) : (filter.region && placeName(filter.region, lang)) ?? (filter.country && countryName(filter.country, lang));
   const hint = place ? t("home.searchIn", { place }) : t("home.search");
   const close = () => {
     onChange("");
@@ -118,13 +119,16 @@ function Search({ filter, onChange }: { filter: Filter; onChange(query: string):
   );
 }
 
-/** The series and the countries first, and once one of these is chosen, its regions. All lists are read from the courses. */
+/** The series and the countries first, and once one of these is chosen, its regions, unless there is only one. All lists are read from the courses. */
 function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filter, "country" | "region" | "series">): void }) {
   const { t, lang } = useText();
   const { country, region, series } = filter;
   const all = useMemo(() => seriesOf(courses), []);
   const countries = useMemo(() => countriesOf(courses), []);
-  const regions = useMemo(() => (country ? regionsOf(courses, country) : []), [country]);
+  const regions = useMemo(() => {
+    const all = country ? regionsOf(courses, country) : [];
+    return all.length > 1 ? all : [];
+  }, [country]);
   return (
     <div className="pills" role="group" aria-label={t("home.filter")}>
       {!country && all.filter((s) => !series || s === series).map((s) => (
@@ -141,7 +145,7 @@ function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filt
       ))}
       {regions.map((r) => (
         <button key={r} type="button" className="pill" aria-pressed={r === region} onClick={() => onChange({ ...NOWHERE, country, region: r === region ? null : r })}>
-          {r}
+          {placeName(r, lang)}
         </button>
       ))}
     </div>

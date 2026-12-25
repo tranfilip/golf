@@ -46,7 +46,7 @@ export class Planter {
   private fits(t: Tree, x: number, y: number, s: number): boolean {
     const { world, solids } = this;
     const { base, trunk } = TREE_SIZE[t.look];
-    if (world.waterDistance(x, y) < (trunk || 0.8) * s + 0.25) return false;
+    if (world.firmDistance(x, y) < (trunk || 0.8) * s + 0.25) return false;
     const inPlay = world.inside(x, y);
     return treeSolids(t.look, x, y, s).every((c) => solids.fits(c, 0) && (!inPlay || c.from > HEADROOM || (base * s > HEADROOM && c.from > 0) || this.passable(c)));
   }

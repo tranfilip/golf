@@ -17,13 +17,17 @@
  * the config are traced from pictures and replace the invented ones, an empty list says
  * that all of them are mapped. "greens" and "water" are traced as well and add to what is
  * mapped, "outline" adds the parts of the course that the mapped boundary leaves out.
+ *
+ * Where OSM has a coastline, the sea lies behind it. "cliff" says how high above it the course is, "rise" how high the
+ * dunes between the holes are, or how deep the gullies when it is below zero, see lib-land.ts.
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, HoleData, Ring } from "../src/game/course/types.ts";
+import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, HoleData, Landscape, Ring } from "../src/game/course/types.ts";
 import {
   boxesTouch, dist, distToLine, distToPath, inArea, inRing, lineLength, noise2, pointOnLine, resample, ringArea,
   ringBox, ringCentroid, rng, stringSeed, type Box, type Vec2,
 } from "../src/game/geom.ts";
+import { landform, seaLevel, seaOf, STRAND } from "./lib-land.ts";
 import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
 import { summaryOf } from "./lib-summary.ts";
 
@@ -31,12 +35,23 @@ type Par = 3 | 4 | 5;
 /** Centre, both half axes in metres and the direction of the long one in degrees. */
 type Oval = [x: number, y: number, rx: number, ry: number, angle: number];
 type Config = {
-  id: string; name: string; city: string; country: string; region: string; origin: Pos;
-  /** Name of the golf course in OSM or a part of it. Pieces without a name go by id, "way/123". */
-  osmCourse: string | string[];
+  id: string;
+  /** Courses abroad have none, they are shown as the town and the country. */
+  name?: string;
+  city: string;
+  /** Two capital letters, "CZ", or a part of a country, "GB-SCT". */
+  country: string;
+  region: string; origin: Pos;
+  /** Name of the golf course in OSM or a part of it. Pieces without a name go by id, "way/123". Without any, the boundary is drawn around the holes. */
+  osmCourse?: string | string[];
   /** Another course of the same resort, whose data/osm file holds this one too. */
   source?: string;
   layout: "osm" | "estimated"; relief: number; decorTrees: number;
+  /** Landscape other than the Czech one. */
+  theme?: Landscape;
+  /** Metres of the dunes between the holes, or of the gullies when below zero, and of the cliffs above the sea. */
+  rise?: number;
+  cliff?: number;
   /** Parts of the course that the boundary in OSM leaves out. One that reaches over the boundary is joined with it. */
   outline?: Vec2[][];
   /** Mostly spruces instead of broadleaved trees. */
@@ -45,8 +60,12 @@ type Config = {
   bunkers?: Oval[];
   greens?: Oval[];
   water?: Vec2[][];
-  holes: { par?: Par; line?: Vec2[]; osm?: string | string[] }[];
+  /** `tee` picks a tee in front of the one where the line in OSM begins. */
+  holes: { par?: Par; line?: Vec2[]; osm?: string | string[]; tee?: Vec2 }[];
 };
+
+/** Metres from the edge of the map to the end of the sea. */
+const SEA_VIEW = 2600;
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 const root = new URL("../", import.meta.url);
@@ -209,15 +228,24 @@ function drawHole(line: Vec2[], par: number, rand: () => number): { k: AreaKind;
   return out;
 }
 
-/** Two holes can end on one large green, each of them keeps its pin on its own side: near the end of its line. */
-function pickPin(rings: Ring[], rand: () => number, side?: Vec2): Vec2 {
+/**
+ * Two holes can end on one large green, each of them keeps its pin on its own side: near the end of its line.
+ * With `ponds` the pin stays on the half of the green that is farther from the water.
+ */
+function pickPin(rings: Ring[], rand: () => number, side?: Vec2, ponds: Area[] = []): Vec2 {
   const [x0, y0, x1, y1] = ringBox(rings[0]);
   const spots: { p: Vec2; d: number }[] = [];
   for (let x = x0; x <= x1; x += 1)
     for (let y = y0; y <= y1; y += 1)
       if (inArea(x, y, rings) && (!side || dist([x, y], side) < 14)) spots.push({ p: [x, y], d: Math.min(...rings.map((r) => distToPath(x, y, r, true))) });
   const deepest = Math.max(...spots.map((s) => s.d));
-  const good = spots.filter((s) => s.d >= Math.min(4.5, deepest * 0.75));
+  let good = spots.filter((s) => s.d >= Math.min(4.5, deepest * 0.75));
+  const close = ponds.filter((a) => distToPath(...ringCentroid(rings[0]), a.r[0], true) < 60);
+  if (close.length) {
+    const dry = new Map(good.map((s) => [s, Math.min(20, ...close.map((a) => distToPath(...s.p, a.r[0], true)))]));
+    const middle = [...dry.values()].sort((a, b) => a - b)[good.length >> 1];
+    good = good.filter((s) => dry.get(s)! >= middle);
+  }
   return good[Math.floor(rand() * good.length)].p;
 }
 
@@ -259,6 +287,39 @@ function join(ring: Vec2[], patch: Vec2[]): Vec2[] {
     .flatMap((e) => [e, [...e].reverse()])
     .reduce((a, b) => (gap(b) < gap(a) ? b : a));
   return simplifyRing([...kept, ...edge], 0.8);
+}
+
+/** Side of a square of the grid on which a boundary is drawn, and how far around the holes it runs. */
+const CELL = 8;
+const YARD = 62;
+/** Boundary around all the holes, for a course that has none in OSM. It never goes further than the beach. */
+function drawOutline(lines: readonly Vec2[][], sea: readonly Area[]): Vec2[] {
+  const [x0, y0, x1, y1] = ringBox(lines.flat(2));
+  const n = (v: number) => Math.ceil((v + 2 * YARD) / CELL) + 3;
+  const [w, h] = [n(x1 - x0), n(y1 - y0)];
+  const at = (i: number, j: number): Vec2 => [x0 - YARD - CELL + i * CELL, y0 - YARD - CELL + j * CELL];
+  const on = new Uint8Array(w * h);
+  for (let j = 1; j < h - 1; j++)
+    for (let i = 1; i < w - 1; i++) {
+      const p = at(i, j);
+      if (lines.some((l) => distToLine(p, l) < YARD) && !sea.some((a) => inArea(p[0], p[1], a.r))) on[j * w + i] = 1;
+    }
+  // Along the outer edge of the squares, with the course on the left. The first one from the south west has nothing below it.
+  const first = on.indexOf(1);
+  const is = (x: number, y: number) => on[y * w + x] === 1;
+  const ring: Vec2[] = [];
+  let [x, y, dx, dy] = [first % w, Math.floor(first / w), 1, 0];
+  const [sx, sy] = [x, y];
+  do {
+    ring.push([at(x, y)[0] - CELL / 2, at(x, y)[1] - CELL / 2]);
+    [x, y] = [x + dx, y + dy];
+    // The squares ahead on the left and on the right of this corner.
+    const left = is(x + (dx - dy - 1) / 2, y + (dy + dx - 1) / 2);
+    const right = is(x + (dx + dy - 1) / 2, y + (dy - dx - 1) / 2);
+    if (right) [dx, dy] = [dy, -dx];
+    else if (!left) [dx, dy] = [-dy, dx];
+  } while (x !== sx || y !== sy);
+  return simplifyRing(chaikin(simplifyRing(ring, CELL * 0.8)), 1);
 }
 
 /** The mapped boundary sometimes cuts off a tee or a bend of a hole. The course reaches at least 12 m around the way. */
@@ -357,12 +418,23 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
         ? f.geometry.coordinates.map(rings)
         : [];
 
-  const wanted = [cfg.osmCourse].flat();
+  // The sea reaches to the horizon, all else only as far as it can be seen.
+  const coast = src.features.filter((f) => f.properties.natural === "coastline").flatMap(({ geometry: g }) =>
+    (g.type === "LineString" ? [g.coordinates] : g.type === "Polygon" ? g.coordinates : []).map((l) => l.map(toLocal)));
+  const horizon: Box = [frame[0] - SEA_VIEW, frame[1] - SEA_VIEW, frame[2] + SEA_VIEW, frame[3] + SEA_VIEW];
+  const level = round1(seaLevel(cfg.relief, cfg.cliff ?? 0));
+  const sea = seaOf(coast, horizon).map((r): Area => ({ k: "water", r: r.map((q) => flat(simplifyRing(q, 1))).filter((q) => q.length >= 6), z: level }));
+
+  const wanted = [cfg.osmCourse ?? []].flat();
   const course = src.features.filter(
     (f) => f.properties.leisure === "golf_course" && wanted.some((w) => f.id === w || f.properties.name?.includes(w)),
   );
-  if (!course.length) throw new Error(`${cfg.id}: no golf course called "${cfg.osmCourse}" in the source data`);
+  if (!course.length && wanted.length) throw new Error(`${cfg.id}: no golf course called "${cfg.osmCourse}" in the source data`);
   const outline = course.flatMap(polygons).filter((p) => p.length).map((p) => flat(simplifyRing(p[0], 0.8)));
+  if (!wanted.length) {
+    console.log(`${cfg.id}: no boundary in the source data, it is drawn around the holes`);
+    outline.push(flat(drawOutline(cfg.holes.flatMap((h) => [h.osm ?? []].flat().flatMap((id) => (byId.has(id) ? [byId.get(id)!.line] : []))), sea)));
+  }
   for (const part of cfg.outline ?? []) {
     const k = outline.findIndex((r) => part.some((p) => inRing(p[0], p[1], r)));
     if (k < 0) outline.push(flat(part));
@@ -374,6 +446,8 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
   const rows: { pts: Vec2[]; kind: number }[] = [];
   const singles: { p: Vec2; kind: number }[] = [];
   const buildings: CourseData["buildings"] = [];
+  /** Heather and gorse: bushes grow there, but the ground is plain rough. */
+  const heaths: Vec2[][][] = [];
   const byRef = new Map<number, { par: number; line: Vec2[] }>();
   const byName = new Map<string, Vec2[]>();
   const conifer = (t: Tags) => (t.leaf_type === "needleleaved" ? 0 : 1);
@@ -406,7 +480,8 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
         if (Math.abs(ringArea(r)) > 14) buildings.push({ r, h: Number.parseFloat(t.height) || 0 });
         continue;
       }
-      const k = areaKind(t);
+      if (cfg.theme && t.natural === "heath") heaths.push(poly);
+      const k = areaKind(t) ?? (cfg.theme && /^(sand|beach)$/.test(t.natural ?? "") ? "sand" : null);
       if (!k) continue;
       // A range with holes on it is a whole practice ground, not one large fairway.
       if (t.golf === "driving_range" && cfg.holes.some((h) => h.line && inRing(...h.line[h.line.length - 1], flat(poly[0])))) continue;
@@ -415,6 +490,12 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     }
   }
   for (const pond of cfg.water ?? []) areas.push({ k: "water", r: [flat(chaikin(pond))] });
+  // The mouth of a river is as high as the sea.
+  const touches = (a: Area) => sea.some((s) => points(a.r[0]).some((p) => inArea(p[0], p[1], s.r) || s.r.some((r) => distToPath(p[0], p[1], r, true) < 3)));
+  for (const a of areas) if (a.k === "water" && touches(a)) a.z = level;
+  // Large beaches by the sea lie below the cliffs.
+  for (const a of areas) if (a.k === "sand" && cfg.cliff && Math.abs(ringArea(a.r[0])) > 1500 && touches(a)) a.z = round1(level + STRAND);
+  areas.push(...sea);
   // The same pond is often mapped both as golf hazard and as water.
   const seen = new Set<string>();
   const unique = areas.filter((a) => {
@@ -438,7 +519,7 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     const line = osm?.line ?? h.line;
     const par = complete ? osm!.par : (h.par ?? osm?.par);
     if (!line || !par) throw new Error(`${cfg.id} hole ${i + 1}: ${line ? "no par" : "no line"} in the source data nor in the config`);
-    return { par: par as Par, line, mapped: !!osm?.line };
+    return { par: par as Par, line: h.tee ? [h.tee, ...line.slice(1)] : line, mapped: !!osm?.line };
   });
   console.log(`${cfg.id}: ${plan.filter((h) => h.mapped).length} of ${plan.length} hole lines taken from OpenStreetMap`);
 
@@ -486,7 +567,7 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
         }
     }
     const double = plan.filter((h) => greenNear(h.line[h.line.length - 1]) === green).length > 1;
-    const pin = pickPin(green!.r, rand, double ? end : undefined);
+    const pin = pickPin(green!.r, rand, double ? end : undefined, cfg.theme && unique.filter((a) => a.k === "water"));
     let start = line[0];
     let tee: Area | undefined;
     let teeD = 14;
@@ -511,11 +592,11 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
   const trees: { p: Vec2; kind: number; s: number }[] = [];
   const cells = new Map<string, Vec2[]>();
   const boxed = unique.map((a) => ({ ...a, box: ringBox(a.r[0]) }));
-  const solid = boxed.filter((a) => ["fairway", "green", "tee", "bunker", "water", "parking"].includes(a.k));
+  const solid = boxed.filter((a) => ["fairway", "green", "tee", "bunker", "water", "parking", "sand"].includes(a.k));
   const wet = lines.filter((l) => l.k !== "rail");
   const blocked = (p: Vec2, gap: number) => {
     for (const a of solid) {
-      const pad = a.k === "green" || a.k === "tee" ? gap + 5 : gap;
+      const pad = a.k === "green" || a.k === "tee" ? gap + 5 : a.z !== undefined ? gap + 8 : gap;
       if (p[0] < a.box[0] - pad || p[0] > a.box[2] + pad || p[1] < a.box[1] - pad || p[1] > a.box[3] + pad) continue;
       if (inArea(p[0], p[1], a.r) || distToPath(p[0], p[1], a.r[0], true) < pad) return true;
     }
@@ -555,6 +636,15 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
         place(p, kind, size() * (d < 75 ? 1 : 1.35), 5, 3, cfg.layout === "estimated" ? 21 : 12);
       }
   }
+  for (const poly of heaths) {
+    const r = poly.map(flat);
+    const [x0, y0, x1, y1] = ringBox(r[0]);
+    for (let x = x0; x < x1; x += 8)
+      for (let y = y0; y < y1; y += 8) {
+        const p: Vec2 = [x + rand() * 8, y + rand() * 8];
+        if (rand() < 0.42 * (0.6 + noise2(p[0] / 30, p[1] / 30, 7)) && near(p) < 170 && inArea(p[0], p[1], r)) place(p, 3, size(), 4, 3, 16);
+      }
+  }
   // Loose groups of trees between the holes, where OSM has nothing.
   const seed = stringSeed(`${cfg.id}-decor`) % 9973;
   for (const ring of outline) {
@@ -587,10 +677,10 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
   );
   for (const [what, list] of Object.entries(guessed))
     if (list.length) console.log(`  estimated ${what}: ${list.length === holes.length ? "all holes" : list.join(", ")}`);
-  return {
+  const data: CourseData = {
     format: 1,
     id: cfg.id,
-    name: cfg.name,
+    name: cfg.name ?? cfg.city,
     city: cfg.city,
     country: cfg.country,
     region: cfg.region,
@@ -606,17 +696,24 @@ function build(cfg: Config, src: FeatureCollection): CourseData {
     trees: trees.flatMap((t) => [round1(t.p[0]), round1(t.p[1]), t.kind, Math.round(t.s * 100) / 100]),
     buildings: closeBuildings,
     holes,
+    ...(cfg.theme && { theme: cfg.theme }),
   };
+  const hills = cfg.rise || sea.length ? landform(data, { rise: cfg.rise ?? 0, cliff: cfg.cliff ?? 0 }) : undefined;
+  return hills ? { ...data, hills } : data;
 }
 
 const read = async (p: string) => JSON.parse(await readFile(new URL(p, root), "utf8"));
 await mkdir(new URL("public/courses/", root), { recursive: true });
 const files = (await readdir(new URL("data/config/", root))).filter((f) => f.endsWith(".json"));
 const configs: Config[] = await Promise.all(files.map((f) => read(`data/config/${f}`)));
-for (const { id, country } of configs) if (!/^[A-Z]{2}$/.test(country)) throw new Error(`${id}: "country" has to be a code of two capital letters`);
-// The home screen shows the courses in this order: Czech ones first, the capital before everything else, then region by region.
-const rank = (place: string) => (place === "CZ" || place === "Praha" ? "" : place);
-configs.sort((a, b) => rank(a.country).localeCompare(rank(b.country)) || rank(a.region).localeCompare(rank(b.region), "cs") || a.name.localeCompare(b.name, "cs"));
+for (const { id, country } of configs) if (!/^[A-Z]{2}(-[A-Z]{2,3})?$/.test(country)) throw new Error(`${id}: "country" has to be a code like "CZ" or "GB-SCT"`);
+// The home screen shows the courses in this order: Czech ones first, then the countries as they stand here, any others by
+// their code, and region by region. The Czech capital comes before everything else.
+const COUNTRIES = ["CZ", "GB-SCT", "GB-NIR", "IE", "ES", "NZ", "US", "FR"];
+const rankOf = (country: string) => (COUNTRIES.indexOf(country) + 1 || COUNTRIES.length + 1);
+const regionOf = (c: Config) => (c.region === "Praha" ? "" : c.region);
+const nameOf = (c: Config) => c.name ?? c.city;
+configs.sort((a, b) => rankOf(a.country) - rankOf(b.country) || a.country.localeCompare(b.country) || regionOf(a).localeCompare(regionOf(b), "cs") || nameOf(a).localeCompare(nameOf(b), "cs"));
 const index: CourseSummary[] = [];
 for (const cfg of configs) {
   const { id } = cfg;

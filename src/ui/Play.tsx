@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
+import type { MadeTheme } from "@/game/course/types";
 import { timeOf } from "@/game/daylight";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
@@ -16,6 +17,7 @@ import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
+import { titleOf } from "@/lib/courses";
 import { useSettings } from "@/lib/settings";
 import { loadBest } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
@@ -82,7 +84,7 @@ export function Play({ courseId }: { courseId: string }) {
       {phase === "done" && <RoundResult onLeave={leave} />}
       {panel === "card" && course && round && (
         <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
-          <p className="sheet-sub">{course.name}</p>
+          <p className="sheet-sub">{titleOf(course, lang)}</p>
           <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
         </Sheet>
       )}
@@ -249,7 +251,8 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
   const controls = !auto && (isAiming(phase) || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed"));
-  if (phase === "done") return <div className="hud"><Credit className="on-map" /></div>;
+  const credit = <Credit className="on-map" photo={course.country === "CZ"} />;
+  if (phase === "done") return <div className="hud">{credit}</div>;
   return (
     <div className="hud">
       <div className="hud-top">
@@ -293,7 +296,7 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
       )}
       {canSkip(phase) && !skipMoves && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
       {controls && <Controls />}
-      <Credit className="on-map" />
+      {credit}
     </div>
   );
 }
@@ -419,7 +422,7 @@ function Controls() {
   const near = useGame((s) => s.mark <= POWER_MAX);
   const round = useGame((s) => s.round)!;
   /** Courses with a trick of their own explain it before the first stroke. */
-  const theme = useGame((s) => s.course?.theme);
+  const theme = useGame((s) => (s.course?.series ? (s.course.theme as MadeTheme) : undefined));
   const { startStroke, cancelStroke } = useGame.getState();
   const c = clubById(club);
   const putt = isPutter(c);
@@ -511,7 +514,7 @@ function HoleResult() {
 }
 
 function RoundResult({ onLeave }: { onLeave(): void }) {
-  const { t } = useText();
+  const { t, lang } = useText();
   const course = useGame((s) => s.course)!;
   const round = useGame((s) => s.round)!;
   const newBest = useGame((s) => s.newBest);
@@ -524,7 +527,7 @@ function RoundResult({ onLeave }: { onLeave(): void }) {
         <header>
           <div>
             <h2>{t("done.title")}</h2>
-            <p>{course.name}</p>
+            <p>{titleOf(course, lang)}</p>
           </div>
           <p className="big-score">
             <strong>{total}</strong>

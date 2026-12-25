@@ -1,11 +1,11 @@
-/** Colours of the ground. The courses that the game has made up have tones of their own, all others share the palette. */
+/** Colours of the ground. The courses that the game has made up have tones of their own and so has every landscape abroad, all others share the palette. */
 import type { Theme } from "./course/types.ts";
 import { C } from "./palette.ts";
 
 const KEYS = [
   "rough", "rough2", "rough3", "outer", "outer2", "semi", "fairway", "fairwayRim", "fringe", "green", "greenRim", "tee", "teeRim",
   "sand", "sand2", "sandShade", "sandRim", "beach", "beachRim", "haze", "forest", "forest2", "wetland", "field", "path", "pathEdge", "road", "roadEdge", "rail",
-  "water", "waterShallow", "waterDeep", "bed", "bed2", "bed3", "foam", "hill", "hill2", "reed", "soil", "soilDark", "soilLight",
+  "water", "waterShallow", "waterDeep", "bed", "bed2", "bed3", "foam", "hill", "hill2", "cliff", "cliff2", "cliff3", "reed", "soil", "soilDark", "soilLight",
 ] as const;
 export type Tone = (typeof KEYS)[number];
 export type Tones = Record<Tone, string>;
@@ -48,6 +48,23 @@ const OWN: Record<Theme, Partial<Tones>> = {
   castle: {
     rough: "#61b052", rough2: "#6fbb58", rough3: "#519f4c", outer: "#82b45a", outer2: "#73a852", path: "#e0d3b8", pathEdge: "#cabd9f",
     water: "#2f9c92", waterShallow: "#62c3a4", waterDeep: "#125f6c", bed: "#d8cc9e", bed2: "#9fb487", bed3: "#557f66", beach: "#e2d8b4", beachRim: "#a4cb74",
+  },
+  // Tall fescue that the wind and the salt have bleached, fairways on old dunes.
+  links: {
+    rough: "#a8b45a", rough2: "#bcbf66", rough3: "#8fa452", outer: "#b9b768", outer2: "#a6a95d", semi: "#a5c75a", fairway: "#b4dd69", fairwayRim: "#d3ec94",
+    fringe: "#bfe772", tee: "#b9e06e", sand: "#f5e4b8", sand2: "#e8cf9b", sandShade: "#c9a673", sandRim: "#d9e298", beach: "#f3e6bd", beachRim: "#d0d18a",
+    forest: "#7fa44f", forest2: "#8fae57", field: "#e6d080", path: "#eedfb4", pathEdge: "#ded0a0", hill: "#a3bd7f", hill2: "#94b178", soil: "#8f6a42",
+    water: "#25b0bd", waterShallow: "#62d3cd", waterDeep: "#0c7d99",
+  },
+  // Green pastures up to the edge, dark rock below.
+  cliffs: {
+    rough: "#7fb350", rough2: "#92bf58", rough3: "#6ca34b", outer: "#98b95c", outer2: "#86ab54", semi: "#94cb58", fairway: "#aee066", fairwayRim: "#d0ee90",
+    forest: "#66a850", forest2: "#5c9d4d", hill: "#86b978", hill2: "#79ae70", water: "#1fa9bf", waterShallow: "#58cfd2", waterDeep: "#0a7396",
+  },
+  // Dry grass in the shade of cork oaks and olives, white sand.
+  maquis: {
+    rough: "#a7b154", rough2: "#b8bc60", rough3: "#8fa24e", outer: "#c0b566", outer2: "#ada65b", semi: "#9fc85a", sand: "#fdf6e4", sand2: "#efe3c6", sandShade: "#d2bd94",
+    sandRim: "#dfe79c", path: "#f3dcae", pathEdge: "#e3c896", forest: "#8aa550", forest2: "#a39f58", hill: "#a5b578", hill2: "#94a86e", soil: "#9a6238", soilLight: "#bd8553",
   },
 };
 const kept = new Map<Theme, Tones>();

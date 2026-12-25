@@ -25,6 +25,11 @@ const SHOTS = [
   { file: "hodkovicky", course: "hodkovicky", hole: 9, w: 720, h: 440, at: [-42, 470, 0], yaw: 78, pitch: 24, dist: 118 },
   { file: "hostivar", course: "hostivar", hole: 12, w: 720, h: 440, at: [-212, -128, 0], yaw: 145, pitch: 25, dist: 92 },
   { file: "ypsilon", course: "ypsilon", hole: 17, w: 720, h: 440, at: [-120, 60, 0], yaw: -88, pitch: 20, dist: 120 },
+  // Greens with the sea or a pond behind them, seen from where the coast shows best.
+  ...Object.entries({
+    "st-andrews": [11, 120, 20, 125], carnoustie: [18, 40, 20, 125], ballybunion: [11, -125, 20, 125], kinsale: [12, 140, 20, 145],
+    "te-awanga": [15, 85, 20, 135], "matauri-bay": [7, 40, 19, 125], bandon: [16, -170, 20, 125], pariz: [15, 75, 22, 125],
+  }).map(([course, [hole, yaw, pitch, dist]]) => ({ file: course, course, hole, w: 720, h: 440, yaw, pitch, dist })),
   // The rest looks at a green from the side of the fairway.
   ...Object.entries({
     albatross: 18, austerlitz: 18, beroun: 7, berovice: 16, "berovice-9": 5, "black-bridge": 18, bohdanec: 18,
@@ -33,6 +38,7 @@ const SHOTS = [
     kynzvart: 14, lipiny: 7, loreta: 9, malevil: 12, "marianske-lazne": 16, mstetice: 3, oaks: 18, ostravice: 2,
     panorama: 18, ropice: 17, "ropice-akademie": 5, "ropice-ocelova": 4, silherovice: 18, "silherovice-9": 9,
     sokolov: 18, usti: 18, zbraslav: 16,
+    newcastle: 9, sotogrande: 4,
     "skalni-mesto": 2, rybniky: 3, vinice: 3, "krkonose-v-zime": 1, halda: 3, "hradni-prikop": 4,
   }).map(([course, hole]) => ({ file: course, course, hole, w: 720, h: 440 })),
 ];
@@ -73,7 +79,7 @@ await each(SHOTS, async (s) => {
   // The data is there before the picture is, until then the page shows how far it got.
   await page.waitForSelector(".loading", { state: "detached", timeout: 60_000 });
   await page.addStyleTag({ content: ".hud, .labels { display: none !important }" });
-  const { at, yaw, pitch, dist } = s.at ? s : await lookAtGreen(s);
+  const { at, yaw, pitch, dist } = { ...(await lookAtGreen(s)), ...s };
   await page.evaluate((still) => (window.golfingers.live.still = still), {
     x: at[0], y: at[1], z: at[2], yaw: yaw * RAD, pitch: pitch * RAD, dist,
   });

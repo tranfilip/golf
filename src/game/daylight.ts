@@ -18,17 +18,12 @@ const MINUTE = 60_000;
 /** Noon of 1 January 2000 in universal time. */
 const EPOCH = Date.UTC(2000, 0, 1, 12);
 
-const prague = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Prague", year: "numeric", month: "numeric", day: "numeric" });
+/** Days since the epoch at the place itself, where noon is when the sun stands highest, whatever the clock of the device is set to. */
+const localDay = (now: Date, lon: number): number => Math.floor((now.getTime() - EPOCH + (lon / 360) * DAY) / DAY + 0.5);
 
-/** Days since the epoch for the date a calendar in Prague shows, whatever the clock of the device is set to. */
-function pragueDay(now: Date): number {
-  const part = Object.fromEntries(prague.formatToParts(now).map((p) => [p.type, Number(p.value)]));
-  return Math.round((Date.UTC(part.year, part.month - 1, part.day, 12) - EPOCH) / DAY);
-}
-
-/** Moments when the upper rim of the sun crosses the horizon on the current day in Prague. Exact to a minute or two. */
+/** Moments when the upper rim of the sun crosses the horizon on the current day at a place. Exact to a minute or two. */
 export function sunTimes(now: Date, lat: number, lon: number): { rise: Date; set: Date } {
-  const mean = pragueDay(now) - lon / 360;
+  const mean = localDay(now, lon) - lon / 360;
   const anomaly = (357.5291 + 0.98560028 * mean) * RAD;
   const centre = 1.9148 * Math.sin(anomaly) + 0.02 * Math.sin(2 * anomaly) + 0.0003 * Math.sin(3 * anomaly);
   const along = anomaly + (centre + 180 + 102.9372) * RAD;

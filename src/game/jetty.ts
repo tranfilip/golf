@@ -9,7 +9,7 @@ export type Pier = { x: number; y: number; z: number; yaw: number; len: number; 
 export function jetties(world: HoleWorld): Pier[] {
   const found: (Pier & { cost: number })[] = [];
   for (const s of world.shapes) {
-    if (s.area.k !== "water") continue;
+    if (s.area.k !== "water" || s.area.z !== undefined) continue;
     const ring = resample(s.area.r[0], 3, true);
     let area = 0;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];

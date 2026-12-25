@@ -12,12 +12,12 @@
  */
 import Delaunator from "delaunator";
 import { boxesTouch, distToPath, distToSegment, hash2, inArea, noise2, resample, ringBox, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
-import type { Theme } from "./course/types.ts";
+import type { Area, AreaKind, Theme } from "./course/types.ts";
 import { tonesOf, type Tone } from "./look.ts";
 import { C, mix, rgb, shade, type RGB } from "./palette.ts";
 import { CUP_RADIUS } from "./physics.ts";
 import { Surf, type SurfId } from "./surface.ts";
-import type { HoleWorld } from "./world.ts";
+import { CLIFF, type HoleWorld } from "./world.ts";
 
 /** Triangles that share their corners, with normals that run smoothly from one to the next. */
 export type SoftMesh = { position: Float32Array; normal: Float32Array; color: Float32Array; index: Uint32Array };
@@ -72,6 +72,7 @@ function paints(theme: Theme | undefined) {
   const special: Partial<Record<SurfId, RGB[]>> = { [Surf.Forest]: row("forest", "forest2"), [Surf.Wetland]: row("wetland"), [Surf.Field]: row("field") };
   return {
     special, grass: row("rough", "rough2", "rough3"), outer: row("outer", "outer2"), hill: row("hill", "hill2"),
+    sand: row("beach", "sand", "sand2"), rock: row("cliff", "cliff2", "cliff3"),
     /** Bottom of the water: sand near the bank, then slabs of stone and dark weed. */
     bed: row("bed", "bed2", "bed3"),
     ribbon: { path: rgb(t.path), road: rgb(t.road), rail: rgb(t.rail), stream: rgb(t.water) },
@@ -130,9 +131,9 @@ function layPoints(world: HoleWorld): number[] {
   const detail = (x: number, y: number) => 1 + smoothstep((world.lineDistance(x, y) - 60) / 120) * 3;
 
   /** Points `offset` metres outside (or inside, when negative) of an outline. */
-  const contour = (k: string, step: number, offset: number) => {
+  const contour = (k: AreaKind, step: number, offset: number, only: (a: Area) => boolean = () => true) => {
     for (const s of world.shapes) {
-      if (s.area.k !== k) continue;
+      if (s.area.k !== k || !only(s.area)) continue;
       s.area.r.forEach((ring, index) => {
         const p = resample(ring, step, true);
         let area = 0;
@@ -166,6 +167,15 @@ function layPoints(world: HoleWorld): number[] {
   contour("water", 3.2, 0);
   contour("water", 3.4, -1.4);
   contour("water", 4.5, 2.4);
+  if (world.ledge) {
+    // The foot of the cliffs, half of their height and their upper edge.
+    const steep = (a: Area) => a.z !== undefined;
+    contour("sand", 3.6, 0, steep);
+    contour("sand", 4.5, 2.4, steep);
+    contour("sand", 5, CLIFF, steep);
+    contour("water", 5, CLIFF, steep);
+  }
+  contour("sand", 6, 0);
   for (const s of world.streams)
     resample(s.line.p, 1.7, false).forEach((q, i, all) => {
       if (!inView(q[0], q[1])) return;
@@ -205,7 +215,7 @@ function layPoints(world: HoleWorld): number[] {
     if (s.area.k === "green") fill(near ? 2.8 : 5, (x, y) => inArea(x, y, s.area.r), s.box);
     if (s.area.k === "bunker" && near) fill(2.8, (x, y) => inArea(x, y, s.area.r), s.box);
     // The bottom of the water shows, so it gets some shape as well.
-    if (s.area.k === "water") fill(4.6, (x, y) => inView(x, y) && world.lineDistance(x, y) < 75 && inArea(x, y, s.area.r), s.box);
+    if (s.area.k === "water") fill(4.6, (x, y) => inView(x, y) && world.lineDistance(x, y) < 75 && inArea(x, y, s.area.r), overlap(s.box, world.box));
     if (s.area.k === "fairway" && near)
       fill(6.5, (x, y) => inView(x, y) && inArea(x, y, s.area.r) && world.lineDistance(x, y) < 90, s.box);
   }
@@ -223,8 +233,30 @@ function layPoints(world: HoleWorld): number[] {
       const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
       pts.add(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 20);
     }
+  // The coast goes on out there, and the sea reaches further than all the hills.
+  for (const { r } of seasOf(world)) {
+    for (const ring of r)
+      for (const [i, q] of resample(ring, 24, true).entries()) {
+        const far = Math.hypot(q[0] - cx, q[1] - cy) - r0;
+        if (inView(q[0], q[1]) || far > 1200 || (far > 400 && i % 3)) continue;
+        pts.add(q[0], q[1], 15);
+        if (world.ledge)
+          for (let k = 0; k < 8; k++) {
+            const [x, y] = [q[0] + Math.cos(k * 0.785) * (CLIFF + 2), q[1] + Math.sin(k * 0.785) * (CLIFF + 2)];
+            if (!inArea(x, y, r) && distToPath(x, y, ring, true) > CLIFF && pts.add(x, y, 15)) break;
+          }
+      }
+    for (let i = 0; i < 24; i++) {
+      const [x, y] = [cx + Math.cos(i * 0.2618) * (r0 + 2200), cy + Math.sin(i * 0.2618) * (r0 + 2200)];
+      if (inArea(x, y, r)) pts.add(x, y, 20);
+    }
+  }
   return pts.xy;
 }
+
+const overlap = (a: Box, b: Box): Box => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
+/** The sea next to a hole, with everything that reaches further than the map. */
+const seasOf = (world: HoleWorld): Area[] => world.shapes.filter((s) => s.area.k === "water" && s.area.z !== undefined).map((s) => s.area);
 
 /** No face may reach over a neck of water or across a bend of its bank: such edges get a corner in the middle. */
 function splitAtBanks(world: HoleWorld, xy: number[]): Uint32Array {
@@ -336,6 +368,17 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
   const peak = 14 + world.course.relief * 14;
 
+  const seas = seasOf(world);
+  /** Metres to the sea at any distance from the hole, negative in it. */
+  const coast = (x: number, y: number): number => {
+    let d = Infinity;
+    for (const { r } of seas) {
+      const edge = Math.min(...r.map((ring) => distToPath(x, y, ring, true)));
+      d = Math.min(d, inArea(x, y, r) ? -edge : edge);
+    }
+    return d;
+  };
+
   const z = new Float32Array(n);
   const shoreAt = new Float32Array(n);
   const depth = new Float32Array(n);
@@ -343,8 +386,14 @@ export function planTerrain(world: HoleWorld): TerrainData {
     const x = xy[2 * i];
     const y = xy[2 * i + 1];
     const far = Math.hypot(x - cx, y - cy) - r0;
-    if (far > 60) {
-      const swell = smoothstep((far - 60) / 420);
+    const off = far > 60 && seas.length ? coast(x, y) : Infinity;
+    if (off < 0.5) {
+      z[i] = seas[0].z!;
+      shoreAt[i] = Math.max(0, Math.min(20, -off));
+      depth[i] = depthAt(shoreAt[i], x, y);
+    } else if (far > 60) {
+      // Towards the sea the hills get lower.
+      const swell = smoothstep((far - 60) / 420) * smoothstep(off / 600);
       z[i] = world.base(x, y) + swell * peak * (0.55 + 0.75 * (noise2(x / 330, y / 330, 5) + 0.3)) - (far > 900 ? 60 : 0);
     } else {
       z[i] = world.exactHeight(x, y);
@@ -356,6 +405,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const [land, bed, water] = [new Layer(n), new Layer(n), new Layer(n)];
   const paint = paints(world.course.theme);
   const [hx, hy] = world.hole.pin;
+  const dunes = !!world.course.hills && !world.course.series;
   /** Faces next to the hole, those of the hills behind it are never asked for a height. */
   const near: number[] = [];
 
@@ -371,6 +421,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
     let surf: SurfId = Surf.Rough;
     let light = 1;
     let haze = 0;
+    if (far > 40 && seas.length && coast(mx, my) < 0) surf = Surf.Water;
     if (far > 40) {
       color = toneAt(paint.hill, noise2(mx / 120, my / 120, 33) + 0.5);
       light = 0.95 + h * 0.1;
@@ -379,13 +430,21 @@ export function planTerrain(world: HoleWorld): TerrainData {
       surf = world.exactSurface(mx, my);
       // Slivers that cut across a bend of the bank belong to the land.
       if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
-      let tones = paint.special[surf] ?? paint.grass;
+      const open = surf === Surf.Bunker && world.distanceTo("bunker", mx, my) > 0;
+      let tones = open ? paint.sand : (paint.special[surf] ?? paint.grass);
       if (tones === paint.grass && !world.outline.some((r) => inArea(mx, my, [r]))) tones = paint.outer;
       // Meadows change their tone in wide patches.
       color = toneAt(tones, noise2(mx / 26, my / 26, 31) * 0.8 + 0.5 + (h - 0.5) * 0.3);
       if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.03 : 0.1);
       // Ground away from the hole fades a little, the hole itself stands out.
       haze = smoothstep((world.lineDistance(mx, my) - 110) / 260) * 0.38;
+    }
+    // Bare rock where the ground falls away to the sea. On dunes the slopes are a little darker than the crests and the hollows.
+    const [fall, wide] = [Math.max(z[a], z[b], z[c]) - Math.min(z[a], z[b], z[c]), Math.sqrt(area)];
+    if (dunes && !MOWN.has(surf)) light *= 1.03 - Math.min(0.2, (fall / wide) * 0.5);
+    if (world.ledge && surf !== Surf.Water && fall > Math.max(3, wide * 0.7)) {
+      color = toneAt(paint.rock, noise2(mx / 17, my / 17, 47) * 0.9 + 0.5 + (h - 0.5) * 0.5);
+      light = 0.9 + h * 0.2;
     }
     // Delaunator's order looked at in the x/-y plane has to be flipped to face up.
     if (surf === Surf.Water || surf === Surf.Ice) {

@@ -33,7 +33,7 @@ export type ApiElement = Omit<OverpassElement, "geometry" | "members"> & {
   members?: { type: string; ref: number; role: string }[];
 };
 
-const NATURAL = /^(water|wood|scrub|tree|tree_row|wetland|sand|beach|grassland|heath)$/;
+const NATURAL = /^(water|wood|scrub|tree|tree_row|wetland|sand|beach|grassland|heath|coastline)$/;
 const LANDUSE = /^(forest|farmland|meadow|grass|basin|reservoir)$/;
 
 /** The same choice of objects as the Overpass query in fetch-osm.ts. */

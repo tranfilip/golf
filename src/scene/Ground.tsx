@@ -144,7 +144,8 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         }
         float beach = 2.0;
         if (bank < 1.98) {
-          beach = bank + sin(at.x * 1.1) * 0.07 + sin(at.y * 1.4 + 1.0) * 0.07 + ruffle * 0.16;
+          // Up a cliff there is rock instead of it.
+          beach = bank + 3.0 * (1.0 - smoothstep(0.3, 0.5, vLay.y)) + sin(at.x * 1.1) * 0.07 + sin(at.y * 1.4 + 1.0) * 0.07 + ruffle * 0.16;
           c = mix(c, uBeachRim * (1.0 + fine.a * 0.2), within(beach - 1.15, 0.3, step_.w));
           c = mix(c, uBeach * (1.0 + grains + waves * 0.018), within(beach - 0.78, 0.12, step_.w));
         }
@@ -358,7 +359,8 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
         float glint = step(0.93, dot(reflect(-sun, tilt), eye)) * step(0.35, sin(uTime * (1.4 + spark) + spark * 50.0));
         glint *= (1.0 - smoothstep(0.24, 0.3, length(inside * vec2(1.0, 2.1)))) * open;
-        glint *= (1.0 - uWet) * (1.0 - uFrozen);
+        // On a sea they would only be noise where they get smaller than a pixel.
+        glint *= (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.7, 1.5, pixel));
         if (uFrozen > 0.5) {
           // It mirrors the sky towards the horizon and shines where the sun stands.
           float low = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);

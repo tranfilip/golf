@@ -1,10 +1,10 @@
 ![Golfingers](public/logo.svg)
 
-3D golf v prohlížeči. Vybereš si skutečné české hřiště, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
+3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
 ![Deváté odpaliště v Hodkovičkách](public/img/hero.webp)
 
-Zatím je tu 39 skutečných hřišť a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a kraje, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 188 kB.
+Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 330 kB.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
@@ -47,8 +47,20 @@ Zatím je tu 39 skutečných hřišť a šest vymyšlených v sérii [Golfingers
 | Panorama Golf Resort Kácov | Kácov, Středočeský kraj | 18 | 72 | 5 793 m | okolí z OSM, jamky odhad |
 | PGA National Czech Republic, Oaks Prague | Popovičky, Středočeský kraj | 18 | 72 | 6 830 m | linie, odpaliště a greeny z OSM, většina bunkrů z ortofota |
 | Golf Resort Ústí nad Labem | Ústí nad Labem, Ústecký kraj | 18 | 71 | 5 612 m | vše z OSM |
+| Carnoustie, Skotsko | Angus | 18 | 72 | 6 436 m | vše z OSM |
+| St Andrews, Skotsko | Fife | 18 | 72 | 6 263 m | vše z OSM |
+| Newcastle, Severní Irsko | County Down | 18 | 71 | 6 526 m | vše z OSM |
+| Kinsale, Irsko | County Cork | 18 | 72 | 6 355 m | vše z OSM |
+| Ballybunion, Irsko | County Kerry | 18 | 71 | 5 941 m | tvary i linie z OSM, pary osmi jamek podle délek |
+| Sotogrande, Španělsko | Andalusie | 18 | 71 | 6 354 m | vše z OSM |
+| Te Awanga, Nový Zéland | Hawke's Bay | 18 | 71 | 6 503 m | vše z OSM |
+| Matauri Bay, Nový Zéland | Northland | 18 | 72 | 6 521 m | vše z OSM |
+| Bandon, USA | Oregon | 18 | 72 | 6 467 m | vše z OSM kromě hranice hřiště |
+| Paříž, Francie | Île-de-France | 18 | 71 | 6 481 m | tvary i linie z OSM, pary třinácti jamek podle délek |
 
-Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou).
+Hřiště v zahraničí mají ve hře jen jméno místa a země. Názvy klubů a hřišť, loga ani erby v ní nejsou.
+
+Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrná-hřiště-jsou). U zahraničních hřišť jsou to hlavně výšky: duny, rokle a útesy.
 
 ## Golfingers Originals
 
@@ -71,6 +83,20 @@ npm run courses:originals  # znovu vytvoří všech šest souborů v public/cour
 
 Pravidla motivů (stromy, povrchy, vítr, zima) jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`, půdorysy skal, hradeb a ostatních staveb v `src/game/landmarks.ts` a jejich modely v `src/scene/landmarkmodels.ts`. V zimě neprší a aspoň pár vloček padá za každého počasí. Míček je tam oranžový, aby byl na sněhu vidět.
 
+## Krajina u moře a na jihu
+
+Hřiště v zahraničí mají v `data/config` pole `"theme"`, které určuje ráz krajiny. Česká hřiště ho nemají a nic z tohoto se jich netýká.
+
+| Ráz | Kde | Co roste | Co je jinak |
+| --- | --- | --- | --- |
+| `links` | St Andrews, Carnoustie, Newcastle, Ballybunion, Bandon, Paříž | nažloutlá tráva, hlodáš a vřesoviště, stromy skoro žádné | mezi jamkami jsou duny, bunkry jsou hluboké 1,35 m a tvrdá fairway míč zbrzdí méně |
+| `cliffs` | Kinsale, Te Awanga, Matauri Bay | sytě zelené louky a hlodáš | louky končí skalním útesem nad mořem, v Te Awanze a Matauri Bay jsou mezi jamkami rokle |
+| `maquis` | Sotogrande | korkové duby, olivy, borovice a kvetoucí keře | suchá tráva a světlý písek |
+
+Moře začíná tam, kde v OSM vede pobřežní čára, a platí v něm stejná pravidla jako v každé jiné vodě. Na útes, na pláž pod ním ani do moře vozítko nejezdí. Počasí a vítr jsou skutečné podle polohy hřiště. Když předpověď není, vítr si hra vymyslí a u moře nikdy neklesne pod 4 m/s, na loukách nad útesy pod 4,5 m/s.
+
+Pravidla jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`, moře, duny a rokle počítá `scripts/lib-land.ts`.
+
 ## Spuštění
 
 Potřebuješ Node 22.18 nebo novější.
@@ -79,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, lišta síly, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny a zvuky
 npm run typecheck
 ```
 
@@ -160,7 +186,7 @@ Každé zvíře má dva modely, zblízka a zdálky, ten druhý má asi třetinu 
 
 Na začátku kola se hra zeptá služby [Open-Meteo](https://open-meteo.com), jaké je na hřišti právě teď počasí: teplota, oblačnost, déšť a sníh, viditelnost, rychlost a směr větru. Službu volá přímo prohlížeč, bez klíče a bez registrace. Odesílá jen souřadnice hřiště zaokrouhlené na tisíciny stupně, nic o hráči. Odpověď platí 15 minut. Když služba neodpoví, je jasný den a vítr si hra pro každou jamku vymyslí jako dřív.
 
-Východ a západ slunce počítá hra sama ze souřadnic hřiště a z pražského času, nezáleží tedy na tom, kde je zařízení. Jedno světlo přechází do druhého plynule. V noci svítí lampy podél cest, okna klubovny, světla vozítka a jemné světlo má odpaliště, green i místo, odkud se hraje.
+Východ a západ slunce počítá hra sama ze souřadnic hřiště pro den, který tam zrovna je, nezáleží tedy na tom, kde je zařízení. Na Novém Zélandu se proto často hraje za světla, když je v Česku noc. Jedno světlo přechází do druhého plynule. V noci svítí lampy podél cest, okna klubovny, světla vozítka a jemné světlo má odpaliště, green i místo, odkud se hraje.
 
 | | Kutálení mimo green | Green | Odskok |
 | --- | --- | --- | --- |
@@ -247,7 +273,7 @@ Jen za letícím míčkem se vzdálenost řídí jeho rychlostí a výškou.
 
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 
-Na všech 669 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+Na všech 849 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
 
 Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
 
@@ -257,7 +283,7 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 
 ## Obtížnost
 
-`node tests/stats.ts [hřiště] [počet kol]` nechá hřiště odehrát tři hráče, kteří se liší přesností klepnutí a čtením větru a sklonu. Krátké paty dohrává hra sama. Při 14 kolech vychází v průměru k paru:
+`node tests/stats.ts [hřiště] [počet kol]` nechá hřiště odehrát tři hráče, kteří se liší přesností klepnutí a čtením větru a sklonu. Krátké paty dohrává hra sama. Při 14 kolech, u hřišť v zahraničí při 24, vychází v průměru k paru:
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
@@ -300,6 +326,16 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 | Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
 | PGA National Czech Republic, Oaks Prague | −6,2 | +2,1 | +11,6 |
 | Golf Resort Ústí nad Labem | −10,8 | −2,1 | +8,0 |
+| Carnoustie, Skotsko | −9,6 | −0,6 | +8,6 |
+| St Andrews, Skotsko | −9,2 | −0,6 | +7,8 |
+| Newcastle, Severní Irsko | −8,4 | −0,5 | +7,9 |
+| Kinsale, Irsko | −8,7 | −1,7 | +6,9 |
+| Ballybunion, Irsko | −10,6 | −2,4 | +5,6 |
+| Sotogrande, Španělsko | −8,8 | +1,8 | +12,8 |
+| Te Awanga, Nový Zéland | −6,8 | +0,6 | +8,8 |
+| Matauri Bay, Nový Zéland | −7,5 | +0,3 | +7,5 |
+| Bandon, USA | −9,2 | −2,0 | +4,4 |
+| Paříž, Francie | −1,7 | +5,9 | +18,4 |
 | Skalní město (9 jamek) | −6,5 | −2,4 | +2,1 |
 | Rybníky (9 jamek) | −7,1 | −1,6 | +4,5 |
 | Vinice (9 jamek) | −7,9 | −3,4 | +0,6 |
@@ -338,8 +374,18 @@ Stav OpenStreetMap k 23. a 24. prosinci 2026, u Hodkoviček a Hostivaře k červ
 | Malevil, Ostravice | 0 | 0 | 0 | 0 | 0 | po 18 jamkách |
 | Kynžvart, Bohdaneč, Kácov, Pyšely, Ypsilon | 0 | 0 | 0 | 0 | 0 | po 18 jamkách |
 | Lipiny | 0 | 0 | 0 | 0 | 0 | 9 jamek |
+| Carnoustie | 59 | 110 | 61 | 71 | 203 | 18 jamek hlavního hřiště |
+| St Andrews | 93 | 185 | 94 | 114 | 329 | 18 jamek nejstaršího hřiště |
+| Newcastle | 36 | 71 | 36 | 32 | 116 | 18 jamek hlavního hřiště |
+| Kinsale | 18 | 92 | 24 | 30 | 70 | 18 jamek |
+| Ballybunion | 26 | 76 | 26 | 36 | 56 | 18 jamek staršího hřiště |
+| Sotogrande | 27 | 129 | 43 | 29 | 123 | 18 jamek, zbytek patří sousednímu hřišti |
+| Te Awanga | 18 | 92 | 20 | 25 | 108 | 18 jamek |
+| Matauri Bay | 18 | 92 | 25 | 20 | 71 | 18 jamek |
+| Bandon | 54 | 145 | 57 | 43 | 255 | 18 jamek nejstaršího hřiště areálu |
+| Paříž | 31 | 116 | 40 | 37 | 73 | 18 jamek hlavního hřiště |
 
-Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude. Jen v Beřovicích, Mstěticích a na Casa Sereně chybělo pár jezírek a na Malevilu a Konopišti (Radecký) kousek obrysu, ty jsou obkreslené z ortofota.
+Obrys areálu, voda, lesy, cesty a budovy jsou z OSM všude, jen v Bandonu chybí obrys. Jen v Beřovicích, Mstěticích a na Casa Sereně chybělo pár jezírek a na Malevilu a Konopišti (Radecký) kousek obrysu, ty jsou obkreslené z ortofota.
 
 **Jamky obkreslené z ortofota**
 
@@ -378,6 +424,24 @@ Co v OSM chybí, je u těchto hřišť obkreslené z [Ortofota ČR](https://ags.
 
 Všechny ostatní jamky mají linii, green i fairway podle OSM. Na Hluboké a v Berouně u linií chybí čísla, pořadí je proto určené podle délek na skórkartě. Odhad v této druhé tabulce vychází (kromě Ypsilonu) ze skórkarty a z družicových snímků Sentinel-2, na kterých jde poznat fairwaye, greeny a větší bunkry. Rozlišení snímků je 10 metrů, takže poloha sedí zhruba na tuto vzdálenost a tvary jsou zjednodušené. Seznam odhadnutých jamek nese i každý soubor v `public/courses` v poli `estimated`.
 
+**Hřiště v zahraničí**
+
+Linie, greeny, fairwaye, bunkry, odpaliště i pobřeží jsou u všech deseti z OSM, nic není obkreslené ze snímků. Výšky v OSM nejsou, proto je odhad všechno, co se zvedá nebo klesá. Velikost v metrech udává `data/config`, tvar si vymyslí skript, vždy stejně. Herní plochy zůstávají mezi dunami skoro rovné.
+
+| Hřiště | Co je odhad |
+| --- | --- |
+| Carnoustie, St Andrews | zvlnění a nízké duny do 3 m, moře leží jen kousek pod hřištěm |
+| Newcastle | duny do 11 m |
+| Ballybunion | duny do 10 m, útes nad pláží vysoký 12 m, pary jamek 10–16 a 18 podle délek |
+| Kinsale | útesy vysoké všude 32 m, skutečné jsou místy vyšší |
+| Te Awanga | útesy vysoké všude 38 m, skutečné jsou mnohem vyšší, rokle do 12 m |
+| Matauri Bay | útesy vysoké všude 26 m, rokle do 7 m |
+| Bandon | duny do 7 m, útes vysoký 16 m. Areál má víc hřišť vedle sebe a hranice tohoto jednoho v OSM není, vede proto 62 m kolem jamek |
+| Sotogrande | zvlnění. Stromy na hřišti jsou v OSM po jednom, ale bez druhu, ten jim přiděluje hra |
+| Paříž | valy do 6 m, pary jamek 6–18 podle délek |
+
+V Paříži se jamky 2 a 15 hrají z přednějších odpališť, která jsou v OSM také. Ze zadních by se na dvojce muselo letět přes 170 metrů vody. Všude jsou odhad i konec moře za okrajem mapy, kde pobřeží pokračuje rovně, a stromy a keře mimo zakreslené lesy.
+
 **Co z areálů chybí**, protože to v OSM není zakreslené:
 
 - Kácov: třetí okruh Meadows. Osmnáctku tvoří River a Forest.
@@ -391,7 +455,7 @@ Na Malevilu ve hře nejsou dvě krátké jamky u ranče. Dřív patřily k osmn�
 ## Data hřišť
 
 ```
-data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, linie, greeny, bunkry a voda, které v OSM chybí, zvlnění
+data/config/<id>.json      ručně psané: výřez mapy, země, kraj, pořadí jamek, par, linie, greeny, bunkry a voda, které v OSM chybí, zvlnění, ráz krajiny
 data/osm/<id>.geojson      stažené objekty z OpenStreetMap s původními tagy
 public/courses/<id>.json   hotové hřiště, které načítá hra (vytváří skript, needituj)
 ```
@@ -405,15 +469,19 @@ npm run courses:build      # z nich složí hřiště pro hru
 
 Skript zkouší tři veřejné servery po sobě. Jiný nastavíš proměnnou `OVERPASS_URL`, za proxy přidej `NODE_USE_ENV_PROXY=1`. Když žádný neodpoví, vezme stejné objekty z hlavního API OpenStreetMap, s přepínačem `--live` rovnou. Poslední možnost je `scripts/fetch-overture.py`, který vytvoří stejné soubory z vydání [Overture Maps](https://overturemaps.org). To přebírá OpenStreetMap i s tagy, chybí v něm ale linie jamek a bodová odpaliště.
 
-Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps a ostatní hřiště z hlavního API OpenStreetMap, protože Overpass byl při stahování přetížený.
+Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overture Maps a ostatní hřiště z hlavního API OpenStreetMap, protože Overpass byl při stahování přetížený. Platí to i pro všech deset hřišť v zahraničí.
 
 Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu nebo čísla objektu, třeba `"Dvanáctka (1Y)"` nebo `"way/581996535"`. Když čára z odpaliště v mapě ústí do hlavní, patří do něj obě za sebou, třeba `["way/931984636", "way/931984635"]`. Jinak platí čára z `data/config`. Dvě hřiště jednoho areálu sdílejí stažená data, druhé na ně odkazuje polem `"source"`.
 
 Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám. Obkreslené greeny jsou v poli `"greens"`, jezírka v `"water"` a části hřiště, které obrys v OSM vynechává, v `"outline"`.
 
+Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` nebo `maquis`). K němu patří `"rise"`, výška dun mezi jamkami v metrech, pod nulou hloubka roklí, a `"cliff"`, výška útesů nad mořem. Bez `"cliff"` se břeh k moři svažuje. Moře vznikne samo z pobřežní čáry (`natural=coastline`) a pláže z ploch `natural=beach` a `natural=sand`. Pole `"tee"` u jamky vybere přednější ze zmapovaných odpališť. Když v OSM chybí hranice hřiště, vynechá se `"osmCourse"` a skript ji povede kolem jamek.
+
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš oba skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
-Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu.
+Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu. Jen Skotsko a Severní Irsko mají kód části země podle ISO 3166-2 (`"GB-SCT"`, `"GB-NIR"`), jejich názvy a zkratka USA jsou v `src/lib/courses.ts`. Tam je i anglické jméno Paříže a Andalusie.
+
+Hřiště v zahraničí nemají pole `"name"`. Hra je pak ukazuje jako místo a zemi, „St Andrews, Skotsko“, a na druhém řádku karty je region.
 
 ## Kde co je
 

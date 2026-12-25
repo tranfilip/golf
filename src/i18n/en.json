@@ -1,7 +1,7 @@
 {
   "app.name": "Golfingers",
-  "app.lead": "Real Czech courses, one hole after another.",
-  "app.description": "3D golf in the browser on real Czech courses.",
+  "app.lead": "Real courses, one hole after another.",
+  "app.description": "3D golf in the browser on real courses in Czechia and around the world.",
   "home.pick": "Pick a course",
   "home.search": "Course, town or country",
   "home.searchIn": "Search: {place}",
@@ -179,7 +179,7 @@
   "settings.leave": "Back to the courses",
   "settings.leaveNote": "Your round is saved automatically, you can come back to it.",
   "settings.data": "Map data and weather",
-  "settings.dataText": "Course shapes come from OpenStreetMap (ODbL licence). The terrain is stylised. For Ypsilon, Kynžvart, Lázně Bohdaneč, Kácov, Pyšely and Lipiny the map only has the boundary, water, paths and woods, so the routing of the holes is an estimate based on the scorecard. Karlštejn, Mariánské Lázně and the second hole of the public course in Hluboká are partly estimated too. Casa Serena, Konopiště, Mstětice, Beřovice, Malevil, Ostravice, Ropice and parts of Oaks Prague, Zbraslav and Beroun are traced from the ČÚZK orthophoto (CC BY 4.0 licence). The game is not affiliated with the clubs. Weather data by Open-Meteo.com (CC BY 4.0 licence), simplified by the game.",
+  "settings.dataText": "Course shapes come from OpenStreetMap (ODbL licence). The terrain is stylised. For Ypsilon, Kynžvart, Lázně Bohdaneč, Kácov, Pyšely and Lipiny the map only has the boundary, water, paths and woods, so the routing of the holes is an estimate based on the scorecard. Karlštejn, Mariánské Lázně and the second hole of the public course in Hluboká are partly estimated too. Casa Serena, Konopiště, Mstětice, Beřovice, Malevil, Ostravice, Ropice and parts of Oaks Prague, Zbraslav and Beroun are traced from the ČÚZK orthophoto (CC BY 4.0 licence). On the courses abroad the heights of dunes, gullies and cliffs are estimates, and so are the pars of some holes in Ballybunion and Paris. The game is not affiliated with the clubs. Weather data by Open-Meteo.com (CC BY 4.0 licence), simplified by the game.",
   "wardrobe.title": "Wardrobe",
   "wardrobe.save": "Save",
   "wardrobe.cancel": "Cancel",
