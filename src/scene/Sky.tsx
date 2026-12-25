@@ -14,9 +14,10 @@ import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
 import { bulbs, CART_LAMPS, halos, haloSpots, lanternGlass, lightMap } from "./lamps";
+import { detail, type Detail } from "./quality";
 import { blob, build } from "./shapes";
 import { SUN } from "./shadow";
-import { advance, moonAt, plenty, shared, SHOWER, sightOf, sky } from "./skylight";
+import { advance, moonAt, shared, SHOWER, sightOf, sky } from "./skylight";
 
 /** Things that hang around the camera: they are drawn behind everything else and never get closer. */
 const FAR_AWAY = "gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);\ngl_Position.z = gl_Position.w * 0.99999;";
@@ -27,7 +28,6 @@ function sunlight(): THREE.DirectionalLight {
   const light = new THREE.DirectionalLight();
   light.shadow.bias = -0.0006;
   light.shadow.normalBias = 0.25;
-  light.shadow.radius = 2.4;
   light.castShadow = true;
   return light;
 }
@@ -48,12 +48,11 @@ function turnLight(light: THREE.DirectionalLight, [x0, y0, x1, y1]: HoleWorld["b
 }
 
 /** Tight frame for the shadow map: long holes would otherwise waste most of it. */
-function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, largest: number): void {
+function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, { size: most, around: pad, soft }: Detail["shadow"], largest: number): void {
   const cam = light.shadow.camera;
   const view = new THREE.Matrix4().lookAt(light.position, light.target.position, new THREE.Vector3(0, 1, 0)).setPosition(light.position).invert();
   const v = new THREE.Vector3();
   let [l, r, b, t] = [Infinity, -Infinity, Infinity, -Infinity];
-  const pad = 48;
   // Shadows of rocks and walls are longer than those of trees.
   const tall = world.marks.some((m) => m.at.k === "rock" || m.at.k === "tower") ? 24 : 14;
   for (const [x, y] of world.hole.line)
@@ -67,7 +66,7 @@ function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, largest: n
   Object.assign(cam, { left: l, right: r, bottom: b, top: t, near: 50, far: 1000 });
   cam.updateProjectionMatrix();
   const long = Math.max(r - l, t - b);
-  const px = Math.min(2048, largest);
+  const px = Math.min(most, largest);
   const size = [r - l, t - b].map((side) => Math.max(512, Math.round((px * side) / long)));
   // A map of another shape has to be made anew.
   if (light.shadow.mapSize.x !== size[0] || light.shadow.mapSize.y !== size[1]) {
@@ -75,6 +74,7 @@ function frameShadow(light: THREE.DirectionalLight, world: HoleWorld, largest: n
     light.shadow.map = null;
   }
   light.shadow.mapSize.set(size[0], size[1]);
+  light.shadow.radius = soft;
 }
 
 // ---- sky ---------------------------------------------------------------------
@@ -309,7 +309,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
   const kit = useMemo(
     () => ({
       sun: sunlight(), soft: new THREE.HemisphereLight(), dome: dome(), stars: stars(), clouds: clouds(), rain: falling("rain"), snow: falling("snow"), rings: rings(),
-      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, many: 1, asked: 0, next: 0,
+      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, detail: null as Detail | null,
     }),
     [],
   );
@@ -350,18 +350,22 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     [night],
   );
 
-  useFrame(({ camera, clock }, raw) => {
+  useFrame(({ camera }, raw) => {
     const dt = Math.min(raw, 0.1);
     const { light, weather, overview } = useGame.getState();
+    const now = detail();
+    shared.uPattern.value = now.pattern;
+    shared.uGloss.value = now.mirror;
     advance(light, weather, world, dt, kit.seen !== world);
     sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)), world.wind.speed);
 
     // --- sun, moon and shadows ------------------------------------------------
     if (kit.seen !== world) kit.level = levelOf(world);
     turnLight(kit.sun, world.box, kit.level);
-    if (kit.drawn !== sky.drawn || kit.seen !== world) {
+    if (kit.drawn !== sky.drawn || kit.seen !== world || kit.detail !== now) {
       kit.drawn = sky.drawn;
-      frameShadow(kit.sun, world, gl.capabilities.maxTextureSize);
+      kit.detail = now;
+      frameShadow(kit.sun, world, now.shadow, gl.capabilities.maxTextureSize);
       gl.shadowMap.needsUpdate = true;
     }
     kit.seen = world;
@@ -413,11 +417,6 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     }
 
     // --- rain and snow ------------------------------------------------------------
-    const t = clock.elapsedTime;
-    if (t - kit.asked > 1 || t < kit.asked) {
-      kit.asked = t;
-      kit.many = plenty();
-    }
     camera.getWorldDirection(ahead);
     const [wx, wy] = windVector(world.wind);
     for (const kind of ["rain", "snow"] as const) {
@@ -437,14 +436,14 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       uniforms.uMid.value.copy(camera.position).addScaledVector(ahead, room.x * 0.3);
       uniforms.uTint.value.copy(sky.flat).lerp(sky.horizon, kind === "rain" ? 0.25 : 0.05);
       uniforms.uShow.value = kind === "rain" ? 0.62 : 0.95;
-      mesh.geometry.instanceCount = Math.ceil(FALLING[kind] * kit.many * clamp(amount, 0, 1));
+      mesh.geometry.instanceCount = Math.ceil(FALLING[kind] * now.bits * clamp(amount, 0, 1));
     }
     const wet = kit.rings;
     wet.visible = sky.rain > 0.05;
     if (wet.visible) {
       const { uniforms } = wet.material;
       const spots = wet.geometry.getAttribute("spot") as THREE.InstancedBufferAttribute;
-      const count = Math.ceil(FALLING.rings * kit.many * sky.rain);
+      const count = Math.ceil(FALLING.rings * now.bits * sky.rain);
       wet.geometry.instanceCount = count;
       uniforms.uNow.value = SHOWER.value;
       uniforms.uTint.value.copy(sky.flat);

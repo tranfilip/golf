@@ -7,7 +7,9 @@ import type { Terrain } from "@/game/terrain";
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
 // Three turns the few samples of each pixel at random, which leaves a pattern of dots on flat colours. The same ones for all give a clean soft edge.
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy ) * PI2", "0.6");
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy ) * PI2", "0.6")
+  // A light whose shadows have no radius gets by with a single sample, which is soft over one point of the map.
+  .replace(/shadow = \((?=\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0)/, "shadow = shadowRadius <= 0.0 ? texture( shadowMap, shadowCoord.xyz ) : (");
 
 /** All materials that stand for a shadow, with their strength in full sunlight. */
 const shadows = new Map<THREE.Material, number>();

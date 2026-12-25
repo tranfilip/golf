@@ -252,10 +252,14 @@ function squares(n: number, side: number, at: (i: number) => readonly [number, n
   return [...lists.values()];
 }
 
+/** Puts a list into an order in which every part of it from the start on is spread evenly over the ground. Low levels of detail draw only such a part. */
+const shuffled = (list: number[], rank: (i: number) => number): number[] => list.map((i) => ({ i, at: rank(i) })).sort((a, b) => a.at - b.at).map(({ i }) => i);
+
 export function patchesOf(plants: readonly Plant[], terrain: Terrain, theme?: Theme): THREE.BufferGeometry[] {
   const bed = new Bed();
   return squares(plants.length, PATCH, (i) => [plants[i].x, plants[i].y]).map((list) => {
-    for (const i of list) {
+    // Flowers and reeds go before the grass.
+    for (const i of shuffled(list, (k) => hash2(k, 1, 77) * (plants[k].kind === "tuft" || plants[k].kind === "tall" ? 1 : 0.8))) {
       const p = plants[i];
       bed.at(p, terrain.heightAt(p.x, p.y) - 0.01);
       grow(bed, p, theme);
@@ -272,7 +276,7 @@ export function clumpsOf(tufts: Float32Array, terrain: Terrain): Clumps[] {
     const look = new Float32Array(list.length * 2);
     const box = new THREE.Box3();
     const corner = new THREE.Vector3();
-    list.forEach((i, n) => {
+    shuffled(list, (k) => hash2(k, 2, 77)).forEach((i, n) => {
       const [x, y, size, turn, tone] = tufts.subarray(i * TUFT, (i + 1) * TUFT);
       const z = terrain.heightAt(x, y) - 0.02;
       foot.set([x, z, -y, size], n * 4);

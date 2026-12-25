@@ -105,7 +105,8 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky a hraní bez připojení
+npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 ```
 
@@ -157,6 +158,8 @@ Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlej�
 ### Tutoriál
 
 Kdo hru otevře poprvé, toho na první jamce provede tutoriál: míření, výběr hole, lišta směru, lišta síly, vítr, pat a nakonec skórkarta s nastavením. Popisovaný prvek svítí, zbytek obrazovky je tmavý a nedá se na něj sáhnout. Hráč si každou věc sám zkusí. Přeskočit jde kdykoliv, znovu ho pustí „Zobrazit tutoriál“ v nastavení, i uprostřed kola.
+
+Nápovědy nad ovládáním, třeba „Čára nepočítá s větrem“, se ukazují jen v prvních třech kolech. Kolo se počítá od první rány, ať je na kterémkoliv hřišti, a rozehrané si nápovědy nechá až do konce. Tutoriálu ani úvodní věty na hřištích Golfingers Originals se to netýká.
 
 Rány v tutoriálu jsou jen cvičné. Skutečné kolo si hra odloží stranou, hraje se na jeho kopii (`practise` a `endPractice` v `src/game/store.ts`) a nic se nepočítá ani neukládá. Po konci stojí golfista tam, kde byl, se stejným počtem ran. Místo pro cvičnou ránu a pat najde na každé jamce `src/game/drill.ts`.
 
@@ -299,11 +302,32 @@ Jen za letícím míčkem se vzdálenost řídí jeho rychlostí a výškou.
 
 Kamera se věcem vyhýbá (`src/scene/sight.ts`): nízké přehlédne shora, před zdí se přiblíží a vystoupá. Stromy, které stojí mezi ní a golfistou, se na chvíli zprůhlední.
 
-Na všech 849 jamkách to hlídají testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+Hlídají to testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá s herní plochou ani mezi sebou, a na každém přesunu, že vozítko, golfista ani kamera do ničeho nenarazí. `tests/models.test.ts` kontroluje, že modely nepřesahují svůj půdorys.
+
+Jamek je 849 a jedna zabere i s postavením kolem sekundy. `npm test` proto z každého hřiště vezme čtyři, na kterých se toho může pokazit nejvíc: nejvíc cest kolem vody, nejvíc domů a zdí, nejhustší bunkery a odpaliště, nejužší průseky lesem. Vybírá je `tests/sample.ts` podle mapy, vždycky stejně, a přidává k nim ty, na kterých se průměrnému hráči hraje nejhůř. Po zásahu do skládání jamek nebo do dat hřišť spusť `npm run test:all`, který projde všechny.
 
 Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
 
 ## Plynulost
+
+### Kvalita grafiky
+
+V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je „Automaticky“. Automatika v prvních vteřinách hry měří, jak dlouho trvá jeden snímek. Když je hra pod 50 snímky za sekundu, zkusí nižší úroveň, když je plynulá, zkusí vyšší. Pokud nižší úroveň nic neušetří, vrátí se zpátky: některé telefony ukazují 30 snímků schválně, aby šetřily baterii. Během hry už úroveň jen snižuje, a to když je snímků 8 sekund v kuse méně než 30. Výsledek si pamatuje pro příště.
+
+| | Nízká | Střední | Vysoká |
+|---|---|---|---|
+| Rozlišení (bodů na bod stránky, nejvýš) | 1× | 1,5× | 2× |
+| Stíny: mapa, stromy do vzdálenosti od hrací linie | 1024, 36 m, tvrdší okraj | 1536, 50 m | 2048, 62 m |
+| Les mimo hru, tráva, květiny | 50 %, 45 %, 45 % | 80 %, 70 %, 75 % | vše |
+| Tráva mizí v dálce | 38 m | 50 m | 66 m |
+| Model terénu | nejjednodušší | jednodušší | plný |
+| Kapky, vločky a odletující drny | 30 % | 60 % | vše |
+| Voda | barva oblohy | i záblesky slunce a kruhy od kapek | i mraky |
+| Kresba trávy, písku a kůry | jen základní | vše | vše |
+
+Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostřed jamky: mění se jen počty, vzdálenosti a uniformy, žádný shader se nepřekládá znovu. Stromy, do kterých jde trefit míčkem, jsou na všech úrovních stejné, takže se na nich hraje stejně. Jednodušší terén počítá `src/game/coarser.ts` ve workeru z plného: ubírá body tam, kde se tím povrch skoro nezmění, a greeny, cesty a břehy nechává být.
+
+### Příprava jamky
 
 Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Shadery se přeloží, než se zvedne opona. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
 
@@ -525,7 +549,7 @@ src/pwa      service worker, seznam ikon a úvodních obrázků
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 ## Zvuky
 

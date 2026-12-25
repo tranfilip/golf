@@ -17,13 +17,14 @@ export const useSettings = create<Store>((set, get) => ({
   realWeather: true,
   daytime: "day",
   weather: "clear",
+  quality: "auto",
   ready: false,
   init() {
     if (!get().ready) set({ ...loadSettings(), ready: true });
   },
   set(patch) {
     set(patch);
-    const { lang, units, volumes, gimme, skipMoves, tracer, realWeather, daytime, weather } = get();
-    saveSettings({ lang, units, volumes, gimme, skipMoves, tracer, realWeather, daytime, weather });
+    const { lang, units, volumes, gimme, skipMoves, tracer, realWeather, daytime, weather, quality } = get();
+    saveSettings({ lang, units, volumes, gimme, skipMoves, tracer, realWeather, daytime, weather, quality });
   },
 }));

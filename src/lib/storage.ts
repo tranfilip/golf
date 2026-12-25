@@ -14,6 +14,8 @@ const KEY = {
   outfit: "outfit",
   last: "last",
   tutorial: "tutorial",
+  level: "level",
+  rounds: "rounds",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -32,6 +34,12 @@ export const VOLUMES: Volumes = {
   ambience: { on: true, level: 30 },
 };
 
+/** Levels of the graphics, from the simplest to the finest one. With "auto" the game finds out what the device can do. */
+export const LEVELS = ["low", "medium", "high"] as const;
+export type Level = (typeof LEVELS)[number];
+export const QUALITIES = ["auto", ...LEVELS] as const;
+export type Quality = (typeof QUALITIES)[number];
+
 export type Settings = {
   lang: Lang;
   units: Units;
@@ -46,6 +54,7 @@ export type Settings = {
   realWeather: boolean;
   daytime: Daytime;
   weather: WeatherChoice;
+  quality: Quality;
 };
 export type Best = { strokes: number; date: string };
 
@@ -95,9 +104,14 @@ export function loadSettings(): Settings {
     realWeather: saved.realWeather !== false,
     daytime: DAYTIMES.find((t) => t === saved.daytime) ?? "day",
     weather: WEATHER_CHOICE.find((w) => w === saved.weather) ?? "clear",
+    quality: QUALITIES.find((q) => q === saved.quality) ?? "auto",
   };
 }
 export const saveSettings = (s: Settings) => write(KEY.settings, s);
+
+/** The level that was right for this device the last time, the next visit begins with it. */
+export const loadLevel = (): Level | null => LEVELS.find((l) => l === read(KEY.level)) ?? null;
+export const saveLevel = (l: Level) => write(KEY.level, l);
 
 export const loadOutfit = (earned?: Keys): Outfit => mend(read(KEY.outfit), earned);
 export const saveOutfit = (o: Outfit) => write(KEY.outfit, o);
@@ -148,6 +162,25 @@ export const saveTutorial = () => write(KEY.tutorial, true);
 
 /** A round counts as started after the first stroke. */
 export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
+/**
+ * How many rounds have been started here so far. Whoever played before the game counted them has at least those that
+ * can still be seen: one for each best score and for each round that waits to be finished.
+ */
+export function loadRounds(): number {
+  const n = read<number>(KEY.rounds);
+  if (Number.isInteger(n)) return n!;
+  try {
+    const names = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? "");
+    return Object.keys(loadBest()).length + names.filter((name) => [PREFIX, OLD_PREFIX].some((p) => name.startsWith(p + KEY.round("")))).length;
+  } catch {
+    return 0;
+  }
+}
+export const countRound = () => write(KEY.rounds, loadRounds() + 1);
+/** Rounds in which the game explains itself while somebody plays. */
+const EXPLAINED = 3;
+/** Whether this is one of the first rounds. It has been counted itself once it is started. */
+export const isLearning = (r: Round): boolean => loadRounds() - (isStarted(r) ? 1 : 0) < EXPLAINED;
 
 export type SavedWeather = { at: number; weather: Weather };
 /** The last answer about the weather at a course, however old. */

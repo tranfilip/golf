@@ -10,6 +10,7 @@ import { rgb, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { duck } from "./models";
+import { detail } from "./quality";
 import { brightMaterial, drawAlways } from "./shapes";
 import { sky } from "./skylight";
 import { breeze } from "./wind";
@@ -172,11 +173,14 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     (wings.flies.material as THREE.MeshBasicMaterial).color.copy(sky.flat);
     // At night and in bad weather they stay at home.
     const out = sky.light.night < 0.5 && Math.max(sky.rain, sky.snow, sky.fog) < 0.25;
+    const { flocks, butterflies } = detail();
     wings.birds.visible = out;
+    wings.birds.count = flocks * PER_FLOCK;
+    wings.flies.count = butterflies;
     const mid = line[Math.floor(line.length / 2)];
 
     // Each flock follows its own wide loop around the hole.
-    for (let f = 0; f < FLOCKS; f++) {
+    for (let f = 0; f < flocks; f++) {
       const c = f === 0 ? line[0] : f === 1 ? mid : world.hole.pin;
       const rx = 62 + f * 24;
       const ry = 48 + f * 17;
@@ -222,7 +226,7 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
         near.current = { at: t, beds: [...beds].sort((a, b) => far(a) - far(b)).slice(0, 3) };
       }
       const visited = near.current.beds;
-      for (let i = 0; i < BUTTERFLIES; i++) {
+      for (let i = 0; i < butterflies; i++) {
         const b = visited[i % visited.length];
         const q = t * (0.5 + hash2(i, 1, 6) * 0.35) + i * 11;
         // Round and round inside the bed, further out there may be a bush.

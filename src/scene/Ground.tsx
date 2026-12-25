@@ -8,6 +8,7 @@ import { C } from "@/game/palette";
 import { FRAY, SHORE_SCALE, TURF_SCALE, type SoftMesh, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { grain } from "./grain";
+import { detail } from "./quality";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER } from "./skylight";
 import { breeze } from "./wind";
@@ -116,7 +117,8 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         // The same noise three times: patches of a meadow, clumps of grass, single blades and grains.
         vec4 broad = noise(at, 73.0);
         vec4 mid = noise(vec2(at.x * 0.8 - at.y * 0.6, at.x * 0.6 + at.y * 0.8), 9.3);
-        vec4 fine = noise(way.yx, 2.4);
+        vec4 fine = vec4(0.0);
+        if (uPattern > 0.25) fine = noise(way.yx, 2.4);
         // Blades reach over every edge, here more of them and there fewer.
         float ruffle = mid.r * 0.7 + mid.g * 0.3 + fine.a * 0.3;
 
@@ -138,7 +140,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float grains = fine.b * 0.24 - 0.13 * smoothstep(0.24, 0.36, fine.b) + mid.r * 0.1;
         // Small waves that the wind has left in the sand.
         float waves = 0.0;
-        if (turf.z < 0.5 || bank < 1.4) {
+        if (uPattern > 0.25 && (turf.z < 0.5 || bank < 1.4)) {
           float swell = dot(at, vec2(0.83, 0.56)) * 10.5 + mid.r * 7.0 + broad.r * 14.0;
           waves = sin(swell + 0.7 * sin(swell)) * (1.0 - smoothstep(0.1, 0.32, grid));
         }
@@ -213,7 +215,8 @@ function ribbonMaterial(): THREE.MeshLambertMaterial {
         `#include <color_fragment>
         float grid = max(fwidth(vSpot.x), fwidth(vSpot.y));
         vec4 mid = noise(vSpot, 6.1);
-        vec4 fine = noise(vSpot.yx, 1.7);
+        vec4 fine = vec4(0.0);
+        if (uPattern > 0.25) fine = noise(vSpot.yx, 1.7);
         // Grass creeps over the edge in some places, in others gravel has rolled into it.
         float inside = vEdge.x - ${FRAY.toFixed(2)} + (mid.r * 0.34 + fine.r * 0.05 + fine.b * 0.05) * vEdge.y;
         float kept = vEdge.x > 8.0 ? 1.0 : 1.0 - within(inside, 0.07, max(grid, fwidth(vEdge.x)));
@@ -241,7 +244,7 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ transparent: true });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
-      uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea, uOwn: shared.uOwn, uWet: shared.uWet, uShower: SHOWER,
+      uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea, uOwn: shared.uOwn, uWet: shared.uWet, uGloss: shared.uGloss, uShower: SHOWER,
       uFrozen: maps.uFrozen, uGrain: { value: grain() }, uMirror: shared.uMirror, uFoam: inks.uFoam, uShallow: inks.uShallow, uWater: inks.uWater, uDeep: inks.uDeep,
     });
     shader.vertexShader = shader.vertexShader
@@ -264,7 +267,7 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
       .replace(
         "#include <common>",
         `#include <common>
-        uniform float uTime, uWet, uShower, uFrozen;
+        uniform float uTime, uWet, uShower, uFrozen, uGloss;
         uniform vec3 uFoam, uShallow, uWater, uDeep, uSun, uOwn, uMirror;
         uniform vec4 uArea;
         uniform sampler2D uShore, uGrain;
@@ -321,7 +324,8 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         diffuseColor.rgb = mix(mix(uShallow, uWater, smoothstep(0.2, 1.3, deep)), uDeep, smoothstep(1.2, 3.1, deep));
         diffuseColor.a = mix(0.46, 0.85, 1.0 - exp(-deep * 0.8));
         float open = smoothstep(1.2, 2.2, bank);
-        float glide = max(dashes(vSpot.xy, 1.7, 0.05, 0.30), dashes(vSpot.yx * vec2(0.96, 1.0) + 31.0, 3.1, -0.03, 0.2)) * open * 0.6;
+        float glide = 0.0;
+        if (uGloss > 0.25) glide = max(dashes(vSpot.xy, 1.7, 0.05, 0.30), dashes(vSpot.yx * vec2(0.96, 1.0) + 31.0, 3.1, -0.03, 0.2)) * open * 0.6;
         float tear = wavy(vSpot.xy + vec2(sin(uTime * 0.31), cos(uTime * 0.27)) * 0.35);
         float rim = 0.24 + 0.62 * tear + 0.07 * sin(uTime * 1.1 + vSpot.x * 0.3);
         float edge = 1.0 - smoothstep(rim - soft * 0.5, rim + soft * 0.5, bank);
@@ -331,7 +335,7 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float foam = max(edge, line * 0.8);
         diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, glide);
         diffuseColor.a = max(diffuseColor.a, glide);
-        if (uWet > 0.0) {
+        if (uWet > 0.0 && uGloss > 0.25) {
           // Every drop leaves a ring on the water.
           vec2 cell = vSpot.xy * 1.15;
           float own = hash(floor(cell));
@@ -353,14 +357,17 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         `// Places that happen to mirror the sun flash up, more of them towards the horizon.
         vec3 eye = normalize(vViewPosition);
         vec3 sun = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
-        vec2 cell = floor(vSpot.xy * vec2(0.9, 1.3));
-        vec2 inside = fract(vSpot.xy * vec2(0.9, 1.3)) - 0.5;
-        float spark = hash(cell);
-        vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
-        float glint = step(0.93, dot(reflect(-sun, tilt), eye)) * step(0.35, sin(uTime * (1.4 + spark) + spark * 50.0));
-        glint *= (1.0 - smoothstep(0.24, 0.3, length(inside * vec2(1.0, 2.1)))) * open;
-        // On a sea they would only be noise where they get smaller than a pixel.
-        glint *= (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.7, 1.5, pixel));
+        float glint = 0.0;
+        if (uGloss > 0.25) {
+          vec2 cell = floor(vSpot.xy * vec2(0.9, 1.3));
+          vec2 inside = fract(vSpot.xy * vec2(0.9, 1.3)) - 0.5;
+          float spark = hash(cell);
+          vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
+          glint = step(0.93, dot(reflect(-sun, tilt), eye)) * step(0.35, sin(uTime * (1.4 + spark) + spark * 50.0));
+          glint *= (1.0 - smoothstep(0.24, 0.3, length(inside * vec2(1.0, 2.1)))) * open;
+          // On a sea they would only be noise where they get smaller than a pixel.
+          glint *= (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.7, 1.5, pixel));
+        }
         if (uFrozen > 0.5) {
           // It mirrors the sky towards the horizon and shines where the sun stands.
           float low = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);
@@ -375,15 +382,28 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   return mat;
 }
 
-export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: Terrain; banks: Uint8Array }) {
+/** The models of the ground for all levels of detail, one after the other in a single list of faces. */
+function allLevels(land: THREE.BufferGeometry, coarse: Uint32Array[]): THREE.BufferGeometry {
+  const full = land.index!.array;
+  const lists = [full, ...coarse];
+  const all = new (full.constructor as typeof Uint16Array)(lists.reduce((n, l) => n + l.length, 0));
+  land.userData.levels = lists.map((l, i) => {
+    const start = lists.slice(0, i).reduce((n, before) => n + before.length, 0);
+    all.set(l, start);
+    return { start, count: l.length };
+  });
+  return land.setIndex(new THREE.BufferAttribute(all, 1));
+}
+
+export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; terrain: Terrain; banks: Uint8Array; coarse: Uint32Array[] }) {
   const parts = useMemo(
     () => ({
-      land: geometry(terrain.land, { tint: terrain.land.tint, lane: terrain.land.lane }),
+      land: allLevels(geometry(terrain.land, { tint: terrain.land.tint, lane: terrain.land.lane }), coarse),
       bed: geometry(terrain.bed),
       water: geometry(terrain.water, { wet: terrain.water.wet }),
       ribbons: geometry(terrain.ribbons, { edge: terrain.ribbons.edge }),
     }),
-    [terrain],
+    [terrain, coarse],
   );
   useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts]);
   const { maps, inks, mats } = useMemo(() => {
@@ -417,7 +437,11 @@ export function Ground({ world, terrain, banks }: { world: HoleWorld; terrain: T
       turf.dispose();
     };
   }, [world, terrain, banks, maps, inks]);
-  useFrame((_, dt) => void (breeze.value += Math.min(dt, 0.1)));
+  useFrame((_, dt) => {
+    breeze.value += Math.min(dt, 0.1);
+    const { start, count } = parts.land.userData.levels[detail().ground];
+    parts.land.setDrawRange(start, count);
+  });
 
   const wet = terrain.water.position.length > 0;
   return (

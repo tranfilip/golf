@@ -51,21 +51,23 @@ export function treeMaterial(glass = false): THREE.MeshLambertMaterial {
 
 /**
  * Clumps of grass that all share one model. `foot` is where a clump stands and how large it is, `look` its turn and its
- * tone. Around the ball in `clear` they bend away, so that nothing hides it.
+ * tone. Around the ball in `clear` they bend away, so that nothing hides it. `reach` says at which distance they begin to
+ * shrink and at which they are gone.
  */
-export function tuftMaterial(near: number, far: number, clear: { value: THREE.Vector2 }): THREE.MeshLambertMaterial {
+export function tuftMaterial(reach: { value: THREE.Vector2 }, clear: { value: THREE.Vector2 }): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = breeze;
     s.uniforms.uClear = clear;
+    s.uniforms.uReach = reach;
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec4 foot;\nattribute vec2 look;\nuniform vec2 uClear;\n${SWAY}`)
+      .replace("#include <common>", `#include <common>\nattribute vec4 foot;\nattribute vec2 look;\nuniform vec2 uClear, uReach;\n${SWAY}`)
       // Some are fresh and dark, others have dried in the sun. At the bottom they all look like the ground.
       .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= mix(vec3(0.84, 0.95, 0.94), vec3(1.2, 1.06, 0.82), look.y);")
       .replace(
         "#include <begin_vertex>",
         `float away = distance(cameraPosition, foot.xyz);
-        float size = foot.w * (1.0 - smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, away)) * smoothstep(0.35, 1.5, distance(foot.xz, uClear));
+        float size = foot.w * (1.0 - smoothstep(uReach.x, uReach.y, away)) * smoothstep(0.35, 1.5, distance(foot.xz, uClear));
         vec2 turn = vec2(cos(look.x), sin(look.x));
         vec3 transformed = vec3(position.x * turn.x - position.z * turn.y, position.y, position.x * turn.y + position.z * turn.x) * size;
         transformed.xz += breeze(foot.xz * 2.2) * transformed.y * 0.16;
@@ -82,19 +84,20 @@ export function tuftMaterial(near: number, far: number, clear: { value: THREE.Ve
 }
 
 /** Grass baked into patches: `root` is the foot of each plant, `bend` how far its vertices follow the wind. */
-export function floraMaterial(near: number, far: number): THREE.MeshLambertMaterial {
+export function floraMaterial(reach: { value: THREE.Vector2 }): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = breeze;
+    s.uniforms.uReach = reach;
     s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec3 root;\nattribute float bend;\n${SWAY}`)
+      .replace("#include <common>", `#include <common>\nattribute vec3 root;\nattribute float bend;\nuniform vec2 uReach;\n${SWAY}`)
       .replace(
         "#include <begin_vertex>",
         `vec3 transformed = position;
         transformed.xz += breeze(root.xz * 2.2) * bend * 0.16;
         // Plants grow out of the ground as the camera comes closer, nothing pops up.
         float away = distance(cameraPosition, root);
-        transformed = mix(root, transformed, 1.0 - smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, away));`,
+        transformed = mix(root, transformed, 1.0 - smoothstep(uReach.x, uReach.y, away));`,
       );
     litByLamps(s);
     snowedIn(s, "0.25 + bend * 0.9");

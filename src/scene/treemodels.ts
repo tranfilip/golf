@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { hash2 } from "@/game/geom";
 import { C, mix, rgb, type RGB } from "@/game/palette";
 import type { LookName } from "@/game/woods";
-import type { Finish } from "./finish";
+import { MEAN, type Finish } from "./finish";
 import { fromShelf } from "./packed";
 import { blob, build, dice, lumpy, spun, turned, type Part, type XYZ } from "./shapes";
 
@@ -19,8 +19,7 @@ const ease = (a: number, b: number, v: number) => {
  * From afar the patterns of finish.ts cannot be seen any more. Models for the distance do without them, which also saves
  * corners, and take over their mean tone, so that nobody sees a tree change.
  */
-const FAR: Partial<Record<Finish, RGB>> = { leaf: [0.98, 1.02, 0.89], needle: [0.97, 0.98, 0.93], bark: [0.9, 0.89, 0.89], birch: [0.96, 0.95, 0.92] };
-const grown = (d: Level, finish: Finish): { finish: Finish; tone: RGB } => (d < 2 ? { finish, tone: [1, 1, 1] } : { finish: "plain", tone: FAR[finish]! });
+const grown = (d: Level, finish: Finish): { finish: Finish; tone: RGB } => (d < 2 ? { finish, tone: [1, 1, 1] } : { finish: "plain", tone: [...MEAN[finish]!] });
 const times = (a: RGB, b: RGB): RGB => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
 /** One storey of a conifer: a skirt with a thick round rim, lighter along the edge where the light catches it. */
 const tier = (r: number, h: number, y: number, tones: Tones, turn: number) => (d: Level): Part => {

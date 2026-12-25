@@ -1,4 +1,5 @@
 /** All models of a hole that take a while to build. That happens in a worker, see prepare.worker.ts. */
+import { coarser } from "@/game/coarser";
 import type { Daytime } from "@/game/daylight";
 import type { Site } from "@/game/packing";
 import type { Terrain } from "@/game/terrain";
@@ -21,6 +22,8 @@ export type SceneModels = {
   sun: number[];
   plants: Model[];
   tufts: Clumps[];
+  /** Faces of the ground for the lower levels of detail. */
+  ground: Uint32Array[];
 };
 
 export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneModels {
@@ -29,7 +32,7 @@ export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneM
   const small = all.small.map(modelIn);
   return {
     large: all.large.map(modelIn), small, deep: all.deep.map(modelIn), bright: all.bright.map(modelIn), houses: all.houses.map(modelIn), marks: all.marks.map(modelIn),
-    laid: shadowsOf(small, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain),
+    laid: shadowsOf(small, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain), ground: coarser(world, terrain),
   };
 }
 

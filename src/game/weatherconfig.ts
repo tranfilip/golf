@@ -55,7 +55,5 @@ export const CLOCK_SECONDS = 20;
 
 // ---- what falls from the sky --------------------------------------------------
 
-/** Drops and flakes in the picture at once on a fast computer in the heaviest weather. */
+/** Drops and flakes in the picture at once in the heaviest weather. Lower levels of detail have a share of them, see quality.ts in the scene. */
 export const FALLING = { rain: 1500, snow: 1000, rings: 70 } as const;
-/** Share of them on devices with a touch screen, on those with four processor cores or fewer, and whenever the picture gets too slow. */
-export const FEWER = { touch: 0.45, weak: 0.7, slow: 0.6 } as const;

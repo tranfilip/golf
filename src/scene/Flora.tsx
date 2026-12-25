@@ -7,18 +7,14 @@ import type { Theme } from "@/game/course/types";
 import { live } from "@/game/live";
 import { clump, type Clumps } from "./meadow";
 import { modelOut, type Model } from "./packed";
+import { detail } from "./quality";
 import { floraMaterial, tuftMaterial } from "./wind";
-
-const NEAR = 52;
-const FAR = 84;
-/** The same for clumps of grass: there are many of them, but nobody can tell them from the ground far away. */
-const TUFTS = { near: 40, far: 66 };
 
 /** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
 function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
   const kit = useMemo(() => {
-    const clear = { value: new THREE.Vector2() };
-    return { clear, model: clump(theme), mat: tuftMaterial(TUFTS.near, TUFTS.far, clear) };
+    const [clear, reach] = [{ value: new THREE.Vector2() }, { value: new THREE.Vector2() }];
+    return { clear, reach, model: clump(theme), mat: tuftMaterial(reach, clear) };
   }, [theme]);
   useEffect(
     () => () => {
@@ -35,7 +31,6 @@ function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
         g.setIndex(kit.model.index);
         g.setAttribute("foot", new THREE.InstancedBufferAttribute(foot, 4));
         g.setAttribute("look", new THREE.InstancedBufferAttribute(look, 2));
-        g.instanceCount = foot.length / 4;
         g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]), ball[3]);
         const mesh = new THREE.Mesh(g, kit.mat);
         mesh.receiveShadow = true;
@@ -47,7 +42,10 @@ function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
   useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
   useFrame(() => {
     kit.clear.value.set(live.ball.x, -live.ball.y);
-    hideFar(patches, TUFTS.far);
+    const { grass, tufts: reach } = detail();
+    kit.reach.value.fromArray(reach);
+    hideFar(patches, reach[1]);
+    for (const { geometry } of patches) (geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(geometry.getAttribute("foot").count * grass);
   });
   return (
     <group>
@@ -71,7 +69,10 @@ function hideFar(patches: THREE.Mesh[], far: number): void {
 
 /** Grass, flowers, reeds and lilies. Patches further away than the plants can be seen are skipped entirely. */
 export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps[]; theme?: Theme }) {
-  const mat = useMemo(() => floraMaterial(NEAR, FAR), []);
+  const { reach, mat } = useMemo(() => {
+    const reach = { value: new THREE.Vector2() };
+    return { reach, mat: floraMaterial(reach) };
+  }, []);
   useEffect(() => () => mat.dispose(), [mat]);
   const patches = useMemo(
     () =>
@@ -84,7 +85,13 @@ export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps
     [plants, mat],
   );
   useEffect(() => () => patches.forEach((p) => p.geometry.dispose()), [patches]);
-  useFrame(() => hideFar(patches, FAR));
+  useFrame(() => {
+    const { plants: share, flora } = detail();
+    reach.value.fromArray(flora);
+    hideFar(patches, flora[1]);
+    // The plants stand in the list one after the other, three corners make a triangle.
+    for (const { geometry } of patches) geometry.setDrawRange(0, Math.ceil((geometry.getAttribute("position").count / 3) * share) * 3);
+  });
   return (
     <group>
       {patches.map((p) => (
