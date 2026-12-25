@@ -7,19 +7,22 @@ import type { Decor } from "@/game/decor";
 import { signTurn } from "@/game/footprints";
 import { long } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
-import { C, rgb } from "@/game/palette";
-import { CUP_DEPTH, CUP_RADIUS } from "@/game/physics";
+import { C } from "@/game/palette";
+import { CUP_DEPTH, CUP_RADIUS, POLE_HEIGHT } from "@/game/physics";
 import { CUP_CORNERS, type Terrain } from "@/game/terrain";
+import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
 import { newShadows } from "@/game/prepare";
 import { HOUSE, YARD } from "./finish";
+import { CLOTH_HIGH, CLOTH_TOP, clothGeometry, clothIn, clothMaterial, FLAG_GROWS, flagWind, pinShadow } from "./flagcloth";
 import { at } from "./lamps";
 import { modelOut, type Model } from "./packed";
 import { shadowsOf, type SceneModels } from "./scenemodels";
-import { brightMaterial, build } from "./shapes";
-import { fadesWithSun, shadowMaterial, SUN } from "./shadow";
+import { brightMaterial, build, turned } from "./shapes";
+import { shadowMaterial, SUN } from "./shadow";
 import { signFace } from "./signface";
-import { sky } from "./skylight";
+import { shared, sky } from "./skylight";
+import { breeze } from "./wind";
 
 /** Rows of windows and a door, drawn on walls by the shader. A wall knows its own length and height, see furniture.ts. */
 function houseMaterial(): THREE.MeshLambertMaterial {
@@ -188,10 +191,6 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
   );
 }
 
-const FLAG_SEGMENTS = 22;
-/** Half the height of the cloth along its length: a pennant with a round tip. */
-const clothAt = (t: number) => 0.52 * (1 - 0.86 * t) * Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.88) / 0.12) ** 2));
-const CLOTH = rgb(C.red);
 const BRIGHT = new THREE.Color(1, 1, 1);
 /** Plain colour that gets darker with the light, although no light ever falls on it. */
 const flatColor = (color: string, rest: THREE.MeshBasicMaterialParameters) => {
@@ -205,76 +204,43 @@ const shaded = <T extends THREE.BufferGeometry>(g: T, f: (x: number, y: number, 
   g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => new Array(3).fill(f(p.getX(i), p.getY(i), p.getZ(i)))).flat(), 3));
   return g;
 };
-/** The cloth of the flag: a white band with stitches along the pole, a hem, a fine weave and a ball printed on it. */
-function flagMaterial(): THREE.MeshBasicMaterial {
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, fog: false });
-  mat.customProgramCacheKey = () => "flag";
-  mat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloth;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloth = position.xy;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vCloth;").replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
-      vec2 at = vCloth * vec2(1.45, 1.2);
-      vec2 fine = max(fwidth(at), 1e-4);
-      float px = max(fine.x, fine.y);
-      float tip = max(0.0, (vCloth.x - 0.88) / 0.12);
-      float rim = (0.52 * (1.0 - 0.86 * vCloth.x) * sqrt(max(0.0, 1.0 - tip * tip)) - abs(vCloth.y)) * 1.2;
-      float near = 1.0 - smoothstep(0.003, 0.009, px);
-      vec3 c = diffuseColor.rgb;
-      c *= 1.0 + 0.07 * near * (sin(at.x * 520.0) + sin(at.y * 520.0));
-      c *= 1.0 - 0.3 * (1.0 - smoothstep(0.004, 0.004 + px, abs(rim - 0.034)));
-      c *= 1.0 + 0.1 * (1.0 - smoothstep(0.03, 0.03 + px, rim));
-      // The print: a golf ball with a few dimples.
-      vec2 ball = at - vec2(0.46, 0.0);
-      float r = length(ball);
-      vec2 dimple = fract(vec2(ball.x + 0.5 * mod(floor(ball.y / 0.052 + 0.5), 2.0) * 0.06, ball.y) / vec2(0.06, 0.052) + 0.5) - 0.5;
-      float white = 1.0 - smoothstep(0.15 - px, 0.15 + px, r);
-      vec3 print = vec3(max(c.r, 0.6) * 1.1) * (1.0 - 0.17 * near * (1.0 - smoothstep(0.2, 0.32, length(dimple))) * step(r, 0.125));
-      c = mix(c, print, white);
-      float band = 1.0 - smoothstep(0.062 - px, 0.062 + px, at.x);
-      float stitch = (1.0 - smoothstep(0.003, 0.003 + px, abs(at.x - 0.05))) * step(0.4, fract(at.y * 34.0)) * near;
-      diffuseColor.rgb = mix(c, vec3(max(c.r, 0.6) * 1.1) * (1.0 - 0.45 * stitch), band);`,
-    );
-  };
-  return mat;
-}
+/** Stripes of the pole that can be seen above the green, black at the bottom and white at the top. */
+const STRIPES = 6;
+/** The pole is drawn a touch thicker than it is, or it would be lost on a phone. */
+const POLE_WIDE = 0.029;
+/** So deep that even a short pole seen up close still reaches the bottom of the cup. */
+const POLE_DEEP = 0.7;
+const BLACK = "#1d2226";
 
-/** Pin with a cloth that moves in the breeze and shivers when the ball drops, and a cup that is really hollow. */
+/** Pin with a white cloth that blows in the wind of the hole and shivers when the ball hits the pole or drops, and a cup that is really hollow. */
 export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const [x, y] = world.hole.pin;
   const h = terrain.heightAt(x, y);
-  const cloth = useRef<THREE.Mesh>(null);
+  const cloth = useRef<THREE.Group>(null);
   const pole = useRef<THREE.Group>(null);
   const kit = useMemo(() => {
-    const bands = Array.from({ length: 8 }, (_, i) => ({
-      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.6, 18, 1, true), color: i % 2 ? C.white : C.red,
-      at: [0, -0.18 + i * 0.6, 0] as [number, number, number],
-    }));
-    const knob = { geo: new THREE.SphereGeometry(0.062, 20, 14), color: C.yellow, at: [0, 4.36, 0] as [number, number, number] };
-    const flag = new THREE.BufferGeometry();
-    const p: number[] = [];
-    const c: number[] = [];
-    const faces: number[] = [];
-    for (let i = 0; i <= FLAG_SEGMENTS; i++) {
-      // Closer together towards the round tip.
-      const t = 1 - (1 - i / FLAG_SEGMENTS) ** 1.6;
-      p.push(t, clothAt(t), 0, t, -clothAt(t), 0);
-      c.push(...CLOTH, ...CLOTH);
-      if (i) faces.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i);
-    }
-    flag.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-    flag.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
-    flag.setIndex(faces);
+    const stripe = POLE_HEIGHT / STRIPES;
+    const plastic = { finish: "plastic" as const };
+    const bands = Array.from({ length: STRIPES }, (_, i) => {
+      const [low, high] = [i ? i * stripe : -POLE_DEEP, (i + 1) * stripe];
+      return {
+        geo: new THREE.CylinderGeometry(POLE_WIDE, POLE_WIDE, high - low, 14, 1, true), color: i % 2 ? C.white : BLACK,
+        at: [0, (low + high) / 2, 0] as [number, number, number], ...plastic,
+      };
+    });
+    const cap = { geo: new THREE.SphereGeometry(POLE_WIDE, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2), color: C.white, at: [0, POLE_HEIGHT, 0] as [number, number, number], ...plastic };
+    // The cloth is sewn into a sleeve that is pulled over the pole, open at both ends.
+    const sleeve = turned([[POLE_WIDE, -0.012], [0.041, 0], [0.043, 0.02], [0.043, CLOTH_HIGH - 0.02], [0.041, CLOTH_HIGH], [POLE_WIDE, CLOTH_HIGH + 0.012]], 14);
     const wall = (top: number, deep: number, rings = 1) =>
       new THREE.CylinderGeometry(CUP_RADIUS, CUP_RADIUS, deep, CUP_CORNERS, rings, true).translate(0, top - deep / 2, 0);
     return {
-      pole: build([...bands, knob]), flag, mat: Object.assign(brightMaterial(0, false, ["plastic"]), { fog: false }),
-      // Fog may hide the green, but never the way to it.
-      clothMat: flagMaterial(),
-      shade: new THREE.PlaneGeometry(3.9, 0.06).rotateX(-Math.PI / 2).translate(2.2, 0, 0),
-      shadeMat: fadesWithSun(new THREE.MeshBasicMaterial({
-        color: C.ink, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5,
-      })),
+      pole: build([...bands, cap, { geo: sleeve, color: C.white, at: [0, CLOTH_TOP - CLOTH_HIGH, 0], ...plastic }]),
+      mat: Object.assign(brightMaterial(0.1, false, ["plastic"]), { fog: false }),
+      cloth: clothGeometry(),
+      clothMat: clothMaterial(),
+      // Many short pieces, so that its shadow follows the ground.
+      stick: new THREE.CylinderGeometry(POLE_WIDE, POLE_WIDE, POLE_HEIGHT, 6, 56, true).translate(0, POLE_HEIGHT / 2, 0),
+      shadow: pinShadow(),
       // Soil first, then the white liner with its grooves, as on a real green. The deeper, the darker.
       soil: shaded(wall(0.01, 0.05, 4), (_, y) => (y > -0.005 ? 1.25 : y > -0.02 ? 0.92 : 0.7)),
       liner: shaded(wall(-0.04, CUP_DEPTH - 0.04, 18), (_, y) => {
@@ -295,47 +261,45 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
   }, []);
   /** These lie in the shade of the hole and get darker with the day. */
   const lit = useMemo(() => [kit.soilMat, kit.floorMat, kit.rimMat], [kit]);
-  const shade = useRef<THREE.Mesh>(null);
   const dot = useRef<THREE.Mesh>(null);
   const inside = useRef<THREE.Group>(null);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
 
-  useFrame(({ clock }, dt) => {
+  /** The wind as the cloth feels it. It follows the one of the hole softly when the weather turns. */
+  const air = useRef({ world: null as HoleWorld | null, x: 0, y: 0, fall: 0, run: 0 }).current;
+  useFrame((_, dt) => {
     if (!cloth.current || !pole.current) return;
+    const step = Math.min(dt, 0.1);
     // The flag is lit a little better than the rest of the night.
-    kit.clothMat.color.copy(sky.flat).lerp(BRIGHT, sky.lamps * 0.55);
+    kit.clothMat.color.copy(sky.flat).lerp(BRIGHT, sky.lamps * 0.42);
     for (const m of lit) m.color.copy(m.userData.day).multiply(sky.flat);
-    if (shade.current) {
-      const flat = long(SUN.x, SUN.z);
-      shade.current.rotation.y = Math.atan2(SUN.z, -SUN.x);
-      shade.current.scale.x = Math.min(2.4, flat / SUN.y / 0.964);
-    }
-    const t = clock.elapsedTime;
+    kit.shadow.update(terrain, x, y, h);
+
+    const t = breeze.value;
     const age = nowSeconds() - live.knock.at;
     const shiver = age < 2.2 ? live.knock.power * Math.exp(-2.6 * age) : 0;
-    const { speed, to } = world.wind;
-    const p = cloth.current.geometry.getAttribute("position") as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i++) {
-      const u = p.getX(i);
-      p.setZ(i, (Math.sin(u * 4.2 - t * (3 + speed * 0.9)) * 0.12 + Math.sin(u * 7 - age * 34) * shiver * 0.9) * u);
-    }
-    // A fold that turns away from the sun is a little darker.
-    const c = cloth.current.geometry.getAttribute("color") as THREE.BufferAttribute;
-    for (let i = 0; i < p.count; i += 2) {
-      const a = Math.max(0, i - 2);
-      const b = Math.min(p.count - 2, i + 2);
-      const slope = (p.getZ(b) - p.getZ(a)) / (p.getX(b) - p.getX(a));
-      const k = 0.93 + Math.max(-0.11, Math.min(0.07, slope * 0.16));
-      for (let j = i; j < i + 2; j++) c.setXYZ(j, CLOTH[0] * k, CLOTH[1] * k, CLOTH[2] * k);
-    }
-    p.needsUpdate = c.needsUpdate = true;
+    const fresh = air.world !== world;
+    const [wx, wy] = windVector(world.wind);
+    const share = world.gust(h);
+    const ease = fresh ? 1 : 1 - Math.exp(-1.2 * step);
+    air.x += (wx * share - air.x) * ease;
+    air.y += (wy * share - air.y) * ease;
+    // Gusts come and go together with those in the trees.
+    const speed = long(air.x, air.y) * (1 + 0.2 * Math.sin(t * 0.37 + x * 0.013 - y * 0.021) + 0.07 * Math.sin(t * 1.3));
+    const { fall, flap, pace } = clothIn(speed, shared.uWet.value);
+    air.world = world;
+    air.fall += (fall - air.fall) * (fresh ? 1 : 1 - Math.exp(-2.5 * step));
+    // All waves of the shader fit into this many turns, so the number never gets coarse.
+    air.run = (air.run + pace * step) % (40 * Math.PI);
+    flagWind.uBlow.value.set(air.fall, flap, air.run);
+    flagWind.uShiver.value.set(shiver, age * 34);
     // The cloth streams with the wind, in a calm it only swings lazily.
-    cloth.current.rotation.y = to + Math.sin(t * (0.5 + speed * 0.12)) * (0.1 + 0.3 / (1 + speed));
+    cloth.current.rotation.y = Math.atan2(air.y, air.x) + Math.sin(t * 0.7) * (0.06 + 0.22 / (1 + speed));
     pole.current.rotation.set(Math.sin(age * 41) * shiver * 0.16, 0, Math.cos(age * 37) * shiver * 0.13);
     // Seen from far away the flag grows, otherwise nobody would find it on a phone.
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - h);
     const { sim } = live;
-    const size = d < 15 ? Math.max(0.5, d / 15) : Math.min(3.2, Math.max(1, d / 62));
+    const size = d < 15 ? Math.max(0.5, d / 15) : Math.min(FLAG_GROWS, Math.max(1, d / 62));
     // Up close it is kept short, but never while a ball could seem to fly through the missing part.
     const now = pole.current.scale.x;
     pole.current.scale.setScalar(now + (Math.max(size, sim && !sim.rolling ? 1 : 0) - now) * (1 - Math.exp(-9 * Math.min(dt, 0.1))));
@@ -353,10 +317,13 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
         <mesh geometry={kit.floor} material={kit.floorMat} />
       </group>
       <mesh ref={dot} geometry={kit.dot} material={kit.dotMat} position-y={0.026} />
-      <mesh ref={shade} geometry={kit.shade} material={kit.shadeMat} position-y={0.03} />
       <group ref={pole}>
         <mesh geometry={kit.pole} material={kit.mat} />
-        <mesh ref={cloth} geometry={kit.flag} material={kit.clothMat} frustumCulled={false} position-y={3.68} scale={[1.45, 1.2, 1]} />
+        <mesh geometry={kit.stick} material={kit.shadow.pole} frustumCulled={false} renderOrder={2} />
+        <group ref={cloth} position-y={CLOTH_TOP}>
+          <mesh geometry={kit.cloth} material={kit.clothMat} frustumCulled={false} />
+          <mesh geometry={kit.cloth} material={kit.shadow.cloth} frustumCulled={false} renderOrder={2} />
+        </group>
       </group>
     </group>
   );
