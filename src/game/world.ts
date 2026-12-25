@@ -30,6 +30,9 @@ const FRINGE = 1.6;
 const SEMI = 3;
 const BANK = 7;
 const STREAM_BANK = 3.5;
+/** How far a cliff reaches back from its foot, and how much of the ground along its edge belongs to it. */
+export const CLIFF = 5;
+const LEDGE = 6;
 /** The mapped boundary is only roughly accurate, so the stakes stand a little outside it. */
 const OUT_TOLERANCE = 5;
 
@@ -102,6 +105,8 @@ export class HoleWorld {
   readonly marks: Mark[];
   /** What the course does differently from all others, null for a real one. */
   readonly rules: ThemeRules | null;
+  /** Metres from the foot of the cliffs in which nobody can stand and nothing is put down, 0 on a course without cliffs. */
+  readonly ledge: number;
   /** Ponds are covered with ice that carries a ball and a golfer, though no cart. */
   readonly frozen: boolean;
   /** Where the cart waits next to the tee and next to the green. */
@@ -148,6 +153,7 @@ export class HoleWorld {
     this.outline = course.outline;
     this.rules = rulesOf(course);
     this.frozen = !!this.rules?.winter;
+    this.ledge = course.areas.some((a) => a.z !== undefined && a.z < -CLIFF) ? LEDGE : 0;
     if (course.theme) this.ground = groundIn("clear", course.theme);
 
     this.shapes = course.areas
@@ -262,14 +268,18 @@ export class HoleWorld {
   private offGreens(paths: { line: CourseLine; box: Box }[]): { line: CourseLine; box: Box }[] {
     const lawns = this.shapes.filter((s) => s.area.k === "green" || s.area.k === "tee");
     const houses = this.course.buildings.map((b) => ({ r: b.r, box: ringBox(b.r) })).filter((b) => boxesTouch(b.box, this.view));
+    // Nor does any path lead down a cliff or into the sea.
+    const coast = this.shapes.filter((s) => s.area.z !== undefined);
     return paths.flatMap((path) => {
       const gap = path.line.w / 2 + 1.6;
       const near = path.line.k === "path" ? lawns.filter((s) => boxesTouch(s.box, path.box)) : [];
       const walls = houses.filter((b) => boxesTouch(b.box, path.box));
+      const edges = coast.filter((s) => boxesTouch(s.box, path.box));
       const blocked = (q: Vec2) =>
+        edges.some((s) => inArea(q[0], q[1], s.area.r) || s.area.r.some((r) => distToPath(q[0], q[1], r, true) < this.ledge + path.line.w / 2)) ||
         near.some((s) => inArea(q[0], q[1], s.area.r) || s.area.r.some((r) => distToPath(q[0], q[1], r, true) < gap)) ||
         walls.some((b) => inRing(q[0], q[1], b.r) || distToPath(q[0], q[1], b.r, true) < path.line.w / 2 + 0.7);
-      if (!near.length && !walls.length) return [path];
+      if (!near.length && !walls.length && !edges.length) return [path];
       const kept: { line: CourseLine; box: Box }[] = [];
       let run: Vec2[] = [];
       const close = () => {
@@ -323,12 +333,12 @@ export class HoleWorld {
     const walls = c.buildings.map((b) => ringBox(b.r)).filter((b) => boxesTouch(b, this.view));
     const lines = c.holes.map((h) => ({ line: h.line, box: ringBox(h.line.flat()) }));
     const spruces = c.trees.filter((_, i) => i % 4 === 2).filter((k) => k === 0).length / Math.max(1, c.trees.length / 4);
-    const { groves = 1, wood } = this.rules ?? {};
+    const { groves = 1, bushes = 0.2, wood } = this.rules ?? {};
     const suits = (x: number, y: number, lane: number) =>
       this.exactSurface(x, y) === Surf.Rough &&
       !lines.some((l) => x > l.box[0] - lane && x < l.box[2] + lane && y > l.box[1] - lane && y < l.box[3] + lane && distToLine([x, y], l.line) < lane) &&
       !walls.some((b) => x > b[0] - 4 && x < b[2] + 4 && y > b[1] - 4 && y < b[3] + 4) &&
-      this.pathDistance(x, y) >= 2.6 && this.waterDistance(x, y) >= 2.4 && !rails.some((l) => distToPath(x, y, l.p, false) < 6) &&
+      this.pathDistance(x, y) >= 2.6 && this.firmDistance(x, y) >= 2.4 && !rails.some((l) => distToPath(x, y, l.p, false) < 6) &&
       !(["fairway", "green", "tee", "bunker"] as const).some((k) => this.distanceTo(k, x, y) < 5);
     const kindAt = (x: number, y: number, h: number): TreeKind => {
       const pick = 0.5 + 0.5 * noise2(x / 70, y / 70, this.seed + 26) + 0.35 * (h - 0.5);
@@ -346,7 +356,7 @@ export class HoleWorld {
         const grove = noise2(x / 46, y / 46, this.seed + 24);
         if (h > (0.06 + 0.8 * smoothstep((grove - 0.02) / 0.5)) * groves) continue;
         if (taken.has(cell(x, y)) || !suits(x, y, PLAY_LANE + 5 * hash2(i, j, this.seed + 25))) continue;
-        fresh.push(...this.seedling(x, y, hash2(i, j, this.seed + 28) < 0.2 ? 3 : kindAt(x, y, hash2(i, j, this.seed + 27)), 0.72 + 0.5 * hash2(i, j, this.seed + 29)));
+        fresh.push(...this.seedling(x, y, hash2(i, j, this.seed + 28) < bushes ? 3 : kindAt(x, y, hash2(i, j, this.seed + 27)), 0.72 + 0.5 * hash2(i, j, this.seed + 29)));
         taken.add(cell(x, y));
       }
 
@@ -361,7 +371,7 @@ export class HoleWorld {
         let crowd = false;
         for (let a = -2; a <= 2 && !crowd; a++) for (let b = -2; b <= 2 && !crowd; b++) crowd = taken.has(cell(x + a * 5, y + b * 5));
         if (crowd) continue;
-        if (h < 0.5 * groves && suits(x, y, PLAY_LANE - 3)) fresh.push(...this.seedling(x, y, kindAt(x, y, hash2(i, j, this.seed + 34)), 0.8 + 0.6 * hash2(i, j, this.seed + 35)));
+        if (h < 0.5 * groves && (bushes <= 0.2 || hash2(i, j, this.seed + 40) >= bushes) && suits(x, y, PLAY_LANE - 3)) fresh.push(...this.seedling(x, y, kindAt(x, y, hash2(i, j, this.seed + 34)), 0.8 + 0.6 * hash2(i, j, this.seed + 35)));
         for (let k = 0; k < 2 + Math.floor(hash2(i, j, this.seed + 36) * 3); k++) {
           const t = hash2(i * 5 + k, j, this.seed + 37) * 6.28;
           const r = (h < 0.5 * groves ? 2.6 : 0.6) + hash2(i * 5 + k, j, this.seed + 38) * 2.2;
@@ -419,7 +429,7 @@ export class HoleWorld {
     if (k === Surf.Path) return 1;
     if (k === Surf.Water || k === Surf.Ice) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
     if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
-    if (this.distanceTo("green", x, y) < 3 || this.waterDistance(x, y) < 1.2) return BLOCKED * 0.4;
+    if (this.distanceTo("green", x, y) < 3 || this.firmDistance(x, y) < 1.2) return BLOCKED * 0.4;
     // Corners of the path are cut a little afterwards.
     if (this.walls.distance(x, y, 4) < 4) return BLOCKED * 4;
     if (this.softGround(x, y, 1.9)) return BLOCKED * 0.4;
@@ -496,7 +506,7 @@ export class HoleWorld {
       let start: Vec2 | null = null;
       let prev: Vec2 | null = null;
       for (const q of resample(p, 1.5, false)) {
-        const wet = this.lineDistance(q[0], q[1]) < 160 && this.waterAreaDistance(q[0], q[1]) < 0;
+        const wet = this.lineDistance(q[0], q[1]) < 160 && this.waterAreaDistance(q[0], q[1]) < 0 && this.seaDistance(q[0], q[1]) > 0;
         if (wet && !start) start = prev ?? q;
         if (!wet && start) {
           const len = dist(start, q);
@@ -534,7 +544,7 @@ export class HoleWorld {
     }
   }
 
-  /** Two paths may cross the same water side by side. Then both bridges are a little narrower, or there is only one. */
+  /** Two paths may cross the same water side by side. Then both bridges are a little narrower, or there is only one. The same goes for a bridge next to a house. */
   private partBridges(): void {
     const { bridges } = this;
     for (let i = 0; i < bridges.length; i++)
@@ -544,6 +554,14 @@ export class HoleWorld {
         for (const b of [bridges[i], bridges[j]]) b.w = Math.max(1.7, b.w - over - 0.05);
         if (gapBetween(bridgeSolid(bridges[i]), bridgeSolid(bridges[j])) < 0) bridges.splice(j--, 1);
       }
+    // In a town a street may cross a brook right along the wall of a house.
+    for (let i = 0; i < bridges.length; i++) {
+      const b = bridges[i];
+      const wall = this.walls.clash(bridgeSolid(b));
+      if (!wall) continue;
+      b.w -= 2 * (0.1 - gapBetween(bridgeSolid(b), wall));
+      if (b.w < 1.7 || this.walls.clash(bridgeSolid(b))) bridges.splice(i--, 1);
+    }
   }
 
   /** Top of a bridge deck at a place, null off the bridges. */
@@ -583,13 +601,14 @@ export class HoleWorld {
     return this.deckNear(x, y, inset) !== null;
   }
 
-  /** Whether water, sand, a green or a tee is closer than `room`: ground that no cart may touch. */
+  /** Whether water, sand, a green, a tee or a cliff is closer than `room`: ground that no cart may touch. */
   softGround(x: number, y: number, room: number): boolean {
     const t = this.tile(x, y);
     if (t.streams.length && this.lineSide(t.streams, x, y) < room) return true;
     for (const p of t.shapes) {
-      const { k } = p.s.area;
-      if ((k === "water" || k === "bunker" || k === "green" || k === "tee") && this.signed(p, x, y, room) < room) return true;
+      const { k, z } = p.s.area;
+      const reach = room + (z === undefined ? 0 : this.ledge);
+      if ((k === "water" || k === "bunker" || k === "green" || k === "tee" || (z !== undefined && this.ledge)) && this.signed(p, x, y, reach) < reach) return true;
     }
     return false;
   }
@@ -700,7 +719,7 @@ export class HoleWorld {
         const y = entry[1] + u[1] * s + u[0] * side;
         const k = this.surfaceAt(x, y);
         if (k === Surf.Water || k === Surf.Bunker || k === Surf.Wetland || this.isOut(x, y)) continue;
-        if (this.waterDistance(x, y) > 1.6 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 3.2)) return [x, y];
+        if (this.firmDistance(x, y) > 1.6 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 3.2)) return [x, y];
       }
     }
     return from;
@@ -813,9 +832,25 @@ export class HoleWorld {
     return d;
   }
 
-  /** Same for water that nobody can stand on. */
+  /** Distance to the edge of firm ground: to water, or to the face of a cliff. */
+  firmDistance(x: number, y: number): number {
+    const d = this.waterDistance(x, y);
+    if (!this.ledge) return d;
+    let low = FAR;
+    for (const p of this.tile(x, y).shapes) if (p.s.area.z !== undefined) low = Math.min(low, this.signed(p, x, y, REACH + LEDGE));
+    return Math.min(d, low - this.ledge);
+  }
+
+  /** Same without the ice that carries a golfer. */
   openWater(x: number, y: number): number {
-    return this.frozen ? this.lineSide(this.tile(x, y).streams, x, y) : this.waterDistance(x, y);
+    return this.frozen ? this.lineSide(this.tile(x, y).streams, x, y) : this.firmDistance(x, y);
+  }
+
+  /** Distance to the sea, negative in it. */
+  seaDistance(x: number, y: number): number {
+    let d = FAR;
+    for (const p of this.tile(x, y).shapes) if (p.s.area.k === "water" && p.s.area.z !== undefined) d = Math.min(d, this.signed(p, x, y, REACH));
+    return d;
   }
 
   /** Same for ponds and rivers only, without the streams. */
@@ -853,6 +888,7 @@ export class HoleWorld {
     let green = FAR;
     let best: SurfId = Surf.Rough;
     let tee = false;
+    let sand = false;
     for (const p of t.shapes) {
       const k = p.s.area.k;
       if (k === "fairway") fairway = Math.min(fairway, this.signed(p, x, y, SEMI));
@@ -861,6 +897,7 @@ export class HoleWorld {
         if (k === "water") return this.frozen ? Surf.Ice : Surf.Water;
         if (k === "bunker") best = Surf.Bunker;
         else if (k === "tee") tee = true;
+        else if (k === "sand") sand = true;
         else if (best === Surf.Rough)
           best = k === "wetland" ? Surf.Wetland : k === "field" ? Surf.Field : Surf.Forest;
       }
@@ -872,7 +909,8 @@ export class HoleWorld {
     if (onPath) return Surf.Path;
     if (fairway < 0) return Surf.Fairway;
     if (fairway < SEMI) return Surf.Semi;
-    return best;
+    // Open sand plays like that in a bunker.
+    return sand ? Surf.Bunker : best;
   }
 
   /** Undulation without any golf features. */
@@ -902,7 +940,7 @@ export class HoleWorld {
         if (d < 3) h += (s.gz - h) * smoothstep(1 - Math.max(0, d) / 3);
       } else if (s.area.k === "bunker") sand = Math.min(sand, this.signed(p, x, y, 2));
     }
-    if (sand < 0) h -= 0.7 * smoothstep(-sand / 2.4) - 0.1;
+    if (sand < 0) h -= (this.rules?.pots ?? 0.7) * smoothstep(-sand / 2.4) - 0.1;
     else if (sand < 2) h += 0.1 * smoothstep(1 - sand / 2);
 
     if (t.streams.length) {
@@ -913,12 +951,22 @@ export class HoleWorld {
         h -= deep * bridge;
       }
     }
+    if (this.ledge)
+      for (const p of t.shapes) {
+        // A beach at the foot of the cliffs.
+        const { k, z } = p.s.area;
+        if (k !== "sand" || z === undefined) continue;
+        const d = this.signed(p, x, y, CLIFF);
+        const low = z + 0.4 * noise2(x / 16, y / 16, this.seed + 3);
+        if (d < CLIFF) h = d <= 0 ? low : low + (Math.max(h, low) - low) * easeOut(d / CLIFF);
+      }
     for (const p of t.shapes) {
       const s = p.s;
       if (s.area.k !== "water") continue;
-      const d = this.signed(p, x, y, bank);
+      const wide = this.ledge && s.area.z !== undefined ? CLIFF : bank;
+      const d = this.signed(p, x, y, wide);
       if (d <= 0) return s.level;
-      if (d < bank) h = s.level + (Math.max(h, s.level + 0.3) - s.level) * easeOut(d / bank);
+      if (d < wide) h = s.level + (Math.max(h, s.level + 0.3) - s.level) * easeOut(d / wide);
     }
     return h;
   }
@@ -927,7 +975,8 @@ export class HoleWorld {
     const r = area.r[0];
     const [cx, cy] = ringCentroid(r);
     const s: Shape = { area, box: ringBox(r), level: 0, gx: 0, gy: 0, cx, cy, gz: 0 };
-    if (area.k === "water") {
+    if (area.k === "water" && area.z !== undefined) s.level = area.z;
+    else if (area.k === "water") {
       let low = Infinity;
       for (let i = 0; i < r.length; i += 2) {
         if (r[i] < this.view[0] || r[i] > this.view[2] || r[i + 1] < this.view[1] || r[i + 1] > this.view[3]) continue;

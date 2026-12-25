@@ -51,6 +51,7 @@ describe("Answer of the main API", () => {
     expect(wanted("relation", { leisure: "golf_course" })).toBe(true);
     expect(wanted("way", { landuse: "forest" })).toBe(true);
     expect(wanted("way", { highway: "path" })).toBe(true);
+    expect(wanted("way", { natural: "coastline" })).toBe(true);
     expect(wanted("node", { highway: "crossing" })).toBe(false);
     expect(wanted("relation", { highway: "track" })).toBe(false);
     expect(wanted("way", { landuse: "residential" })).toBe(false);

@@ -44,6 +44,8 @@ The tracks are in `public/music`. All of them are published under [CC0 1.0](http
 
 Shapes of the courses © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License 1.0. Ypsilon was taken over through [Overture Maps](https://overturemaps.org).
 
+The ten courses outside of Czechia (St Andrews, Carnoustie, Newcastle, Ballybunion, Kinsale, Sotogrande, Te Awanga, Matauri Bay, Bandon and Paris) come from OpenStreetMap alone, coastlines included, downloaded on 24 December 2026. No other map, photograph or scorecard was used. Heights are not in that data: dunes, gullies and cliffs are made up by `scripts/lib-land.ts`. The courses go by the name of the place, the game has no connection with any club and shows no logo of one.
+
 Holes missing in OpenStreetMap were drawn by hand over satellite pictures and matched with the lengths on public scorecards: Kynžvart, Lázně Bohdaneč, Kácov, Pyšely, Lipiny and parts of Karlštejn, Mariánské Lázně and Hluboká. Contains modified [Copernicus Sentinel](https://sentinels.copernicus.eu) data 2022–2025. The pictures themselves are not included.
 
 Orthophoto of the Czech Republic (Ortofoto České republiky) © [ČÚZK](https://ags.cuzk.gov.cz/opendata/), the Czech Office for Surveying, Mapping and Cadastre, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). ČÚZK publishes it as open data, checked on its open data page and in its [terms of use](https://geoportal.cuzk.gov.cz/Dokumenty/Podminky.pdf) on 24 December 2026. It was viewed through the public WMS. Changes: shapes missing in OpenStreetMap were traced from it by hand and simplified, the bunkers with the help of a script that looks for sand. The pictures themselves are not included.

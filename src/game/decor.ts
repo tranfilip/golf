@@ -105,7 +105,7 @@ class Layout {
     if (!world.inside(s.x, s.y) || !this.taken.fits(s) || !this.low.fits(s, gap) || !this.offPlay(s, ROADSIDE)) return false;
     if (this.parked.some((p) => long(p.x - s.x, p.y - s.y) < p.r + s.reach && gapTo(s, p.x, p.y) < p.r)) return false;
     for (const [x, y] of rim(s)) {
-      if (world.waterDistance(x, y) < s.r + 0.6) return false;
+      if (world.firmDistance(x, y) < s.r + 0.6) return false;
       if ((["green", "tee", "bunker"] as const).some((k) => world.distanceTo(k, x, y) < s.r + ELBOWS)) return false;
     }
     return true;
@@ -356,7 +356,8 @@ function bottom(world: HoleWorld, seed: number, layout: Layout): Pick<Decor, "sl
     for (let j = Math.floor(y0 / STEP); j < y1 / STEP; j++) {
       const x = (i + hash2(i, j, seed + 43)) * STEP;
       const y = (j + hash2(i, j, seed + 44)) * STEP;
-      if (!world.inside(x, y) || world.surfaceAt(x, y) !== Surf.Water) continue;
+      // Nobody looks down to the bottom of the sea from the top of a cliff.
+      if (!world.inside(x, y) || world.surfaceAt(x, y) !== Surf.Water || (world.ledge && world.seaDistance(x, y) < 0)) continue;
       const deep = -world.waterDistance(x, y);
       const off = world.lineDistance(x, y);
       if (deep < 0.35 || off > 80) continue;
@@ -415,8 +416,8 @@ function stakes(world: HoleWorld, layout: Layout): Decor["stakes"] {
     });
   }
   for (const s of world.shapes) {
-    // Ice costs no stroke, so nothing marks it.
-    if (s.area.k !== "water" || world.frozen) continue;
+    // Ice costs no stroke, so nothing marks it. Nobody needs a stake to see the sea.
+    if (s.area.k !== "water" || s.area.z !== undefined || world.frozen) continue;
     for (const p of resample(s.area.r[0], 17, true)) {
       if (!world.inside(p[0], p[1]) || world.lineDistance(p[0], p[1]) > 70) continue;
       const [dx, dy] = [p[0] - s.cx, p[1] - s.cy];
@@ -452,6 +453,8 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       if (k !== Surf.Rough && k !== Surf.Forest && k !== Surf.Wetland && k !== Surf.Field && k !== Surf.Water) continue;
       const off = world.lineDistance(x, y);
       if (k === Surf.Water) {
+        // Neither reeds nor lilies grow in the sea.
+        if (world.seaDistance(x, y) < 0) continue;
         const area = world.waterAreaDistance(x, y);
         if (area > -0.9 && area < 0 && noise2(x / 9, y / 9, seed + 4) > 0.12 && h < 0.75) add("reed", x, y, 0.8 + h * 0.6, 0);
         else if (area < -1.2 && area > -6 && noise2(x / 11, y / 11, seed + 5) > 0.34 && h < 0.42) add("lily", x, y, 0.7 + h, h < 0.1 ? 1 : 0);
@@ -459,8 +462,9 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       }
       const thick = 1 - smoothstep((off - 24) / 50) * 0.82;
       if (world.pathDistance(x, y) < 0.35) continue;
-      const wet = world.waterDistance(x, y);
-      if (wet > 0 && wet < 1.1 && noise2(x / 9, y / 9, seed + 4) > 0.12) {
+      const wet = world.firmDistance(x, y);
+      if (wet < 0) continue;
+      if (wet > 0 && wet < 1.1 && world.seaDistance(x, y) > 9 && noise2(x / 9, y / 9, seed + 4) > 0.12) {
         if (h < 0.7) add("reed", x, y, 0.7 + h * 0.7, 0);
         continue;
       }
@@ -521,7 +525,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
       const wild = smoothstep(mown / 8);
       const group = noise2(x / 5.5, y / 5.5, seed + 64) * 0.6 + noise2(x / 17, y / 17, seed + 65) * 0.5;
       const chance = wild * smoothstep((group + 0.46) / 0.7) * (k === Surf.Forest ? 0.35 : 1) * (1 - 0.6 * smoothstep((off - 45) / 27));
-      if (h > (world.frozen ? 0.16 : 0.62) * chance || world.waterDistance(x, y) < 0.9) continue;
+      if (h > (world.frozen ? 0.16 : 0.62) * chance || world.firmDistance(x, y) < 0.9) continue;
       const s = layout.sow((size) => clumpAt(x, y, size), (0.6 + 0.45 * hash2(i, j, seed + 66)) * (0.75 + 0.35 * wild));
       if (s) out.push(x, y, s, hash2(i, j, seed + 67) * 6.283, hash2(i, j, seed + 68));
     }
@@ -538,7 +542,7 @@ function ponds(world: HoleWorld, seed: number, layout: Layout): Pond[] {
   for (let x = x0; x < x1; x += STEP)
     for (let y = y0; y < y1; y += STEP) {
       const deep = -world.waterAreaDistance(x, y);
-      if (deep < 4 || world.lineDistance(x, y) > 90) continue;
+      if (deep < 4 || world.seaDistance(x, y) < 0 || world.lineDistance(x, y) > 90) continue;
       found.push({ x, y, r: Math.min(8.5, deep) - 1.8, d: world.lineDistance(x, y) });
     }
   found.sort((a, b) => a.d - b.d);

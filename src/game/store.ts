@@ -20,7 +20,7 @@ import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
 import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
-import { rulesOf, weatherOver, windOver } from "./themes";
+import { inventedWind, rulesOf, weatherOver, windOver } from "./themes";
 import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
 import { CALM, groundIn, PRESETS, type Weather, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
@@ -210,7 +210,7 @@ export const useGame = create<Game>((set, get) => {
     const { world, round, weather } = get();
     if (!world || !round) return;
     world.ground = groundIn(weather.kind, world.course.theme);
-    world.wind = windOver(world.rules, weather.wind ?? roundWind(round));
+    world.wind = windOver(world.rules, weather.wind ?? inventedWind(world.course, roundWind(round)));
     // What the player reads is the wind around the ball.
     set({ wind: { ...world.wind, speed: world.wind.speed * world.gust(live.ball.z) } });
   };

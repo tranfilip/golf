@@ -18,7 +18,7 @@ function bladesOf(theme: Theme | undefined): Blades {
   if (!b) {
     // What looks out of the snow is dry.
     const { rough, rough2, rough3 } = theme === "winter" ? { rough: "#c9ad72", rough2: "#d8c08a", rough3: "#a98d5c" } : tonesOf(theme);
-    const tip = theme === "winter" ? "#f1e7c8" : theme === "vines" ? "#e3d67c" : theme === "heap" ? "#b9cf7a" : "#a8df66";
+    const tip = theme === "winter" ? "#f1e7c8" : theme === "vines" ? "#e3d67c" : theme === "heap" ? "#b9cf7a" : theme === "links" ? "#e8dc8c" : theme === "maquis" ? "#ddd27e" : theme === "cliffs" ? "#c6dc7a" : "#a8df66";
     dressed.set(theme, (b = { grass: [rgb(rough), rgb(rough2), rgb(rough3)], tip: rgb(tip) }));
   }
   return b;

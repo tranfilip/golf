@@ -1,6 +1,7 @@
 /**
  * What is special about the courses that the game has made up itself: the trees that grow there and the one thing the
- * ball does differently. All other courses have no theme and nothing here applies to them.
+ * ball does differently. Real courses in a landscape other than the Czech one have rules here as well: links, cliffs and
+ * the Mediterranean. All other courses have no theme and nothing here applies to them.
  */
 import type { CourseData, Theme } from "./course/types.ts";
 import { clamp, lerp, smoothstep } from "./geom.ts";
@@ -12,6 +13,14 @@ export type ThemeRules = {
   groves: number;
   /** Shares of spruce or pine, broadleaf and birch among those trees. */
   wood: readonly [number, number, number];
+  /** Share of those trees that are bushes, a fifth on any other course. */
+  bushes?: number;
+  /** Share of the woods on the horizon. */
+  horizon?: number;
+  /** Depth of the bunkers in metres. */
+  pots?: number;
+  /** The weakest wind by the sea in metres per second as long as nobody knows the real one. */
+  breeze?: number;
   /** Surfaces that differ from those of all other courses, for every weather. */
   ground?: Partial<Record<SurfId, Partial<SurfaceProps>>>;
   /** Snow lies and falls in any weather, ponds are frozen. */
@@ -49,6 +58,15 @@ export const THEMES: Record<Theme, ThemeRules> = {
   heap: { groves: 0.45, wood: [0.06, 0.24, 0.7], wind: { low: 0.4, high: 1.3, least: 4.5 } },
   // Shots over the walls and the moat.
   castle: { groves: 0.85, wood: [0.1, 0.8, 0.1] },
+  // Gorse instead of trees, deep bunkers, firm ground on sand and a wind from the sea.
+  links: {
+    groves: 0.4, wood: [0.6, 0.3, 0.1], bushes: 0.94, horizon: 0.12, pots: 1.35, breeze: 4,
+    ground: { [Surf.Fairway]: { roll: 2.6, bounce: 0.34, grip: 0.54 }, [Surf.Semi]: { roll: 3.8, bounce: 0.29 } },
+  },
+  // Meadows high above the sea, hardly anything grows higher than the wind lets it.
+  cliffs: { groves: 0.3, wood: [0.4, 0.6, 0], bushes: 0.98, horizon: 0.05, pots: 0.95, breeze: 4.5 },
+  // Cork oaks, olives and pines.
+  maquis: { groves: 0.85, wood: [0.3, 0.7, 0], bushes: 0.24, horizon: 0.8 },
 };
 
 export const rulesOf = (course: Pick<CourseData, "theme"> | null | undefined): ThemeRules | null => (course?.theme ? THEMES[course.theme] : null);
@@ -83,6 +101,12 @@ export const windOver = (rules: ThemeRules | null, wind: Wind): Wind => {
   const { least } = rules.wind;
   return { ...wind, speed: least + clamp(wind.speed, 0, 8) * (1 - least / 8) };
 };
+
+/** Wind of a round when nobody knows the real one. By the sea it hardly ever drops. */
+export function inventedWind(course: Pick<CourseData, "theme" | "areas">, wind: Wind): Wind {
+  const least = rulesOf(course)?.breeze;
+  return least && course.areas.some((a) => a.k === "water" && a.z !== undefined) ? { ...wind, speed: Math.max(least, wind.speed) } : wind;
+}
 
 /** Share of that wind at some height above the lowest ground, `top` is the height of the highest one. */
 export const windUp = (rules: ThemeRules | null, height: number, top: number): number =>

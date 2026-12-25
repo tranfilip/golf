@@ -119,7 +119,7 @@ export function suggestTarget(world: HoleWorld, ball: Vec2, lie: SurfId): Vec2 {
     const l: Vec2 = [ball[0] + (p[0] - ball[0]) * back, ball[1] + (p[1] - ball[1]) * back];
     const good = (q: Vec2) => {
       const k = world.surfaceAt(q[0], q[1]);
-      return (k === Surf.Fairway || k === Surf.Semi || k === Surf.Green || k === Surf.Fringe) && world.waterDistance(q[0], q[1]) > 6;
+      return (k === Surf.Fairway || k === Surf.Semi || k === Surf.Green || k === Surf.Fringe) && world.firmDistance(q[0], q[1]) > 6;
     };
     if (good(p) && good(l)) return p;
   }

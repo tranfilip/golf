@@ -157,6 +157,14 @@ const LOOKS: Record<LookName, Look> = {
     ],
     far: [trunk(0.22, 5.4, C.birchBark), crown(1.5, [0, 5.4, 0], C.birch, 4, 1.3), crown(1.1, [0.3, 7.2, 0.1], C.birch, 5, 1.2)],
   },
+  olive: {
+    near: [
+      trunk(0.38, 3.4, C.barkDark), trunk(0.2, 1.9, C.barkDark, [0.35, 1.2, 0], [0, 0, -0.8]), trunk(0.18, 1.7, C.barkDark, [-0.3, 1.3, 0.1], [0.1, 0, 0.8]),
+      crown(1.6, [0, 3.8, 0], C.olive, 91, 0.78), crown(1.3, [1.35, 3.4, 0.25], C.olive, 92, 0.76), crown(1.3, [-1.3, 3.5, -0.36], C.olive, 93, 0.78),
+      crown(1.05, [0.2, 3.2, 1.35], C.olive, 94, 0.76), crown(1.05, [0.1, 4.9, 0], C.olive, 95, 0.78),
+    ],
+    far: [trunk(0.38, 3.6, C.barkDark), crown(1.7, [-0.8, 3.6, 0], C.olive, 91, 0.78), crown(1.6, [0.9, 3.6, 0.2], C.olive, 92, 0.78), crown(1.2, [0, 4.7, 0], C.olive, 95, 0.8)],
+  },
   bush: {
     near: [crown(1.1, [0, 0.72, 0], C.bush, 6, 0.82), crown(0.8, [0.85, 0.52, 0.35], C.bush, 7, 0.85), crown(0.7, [-0.75, 0.45, 0.3], C.bush, 8, 0.8)],
     far: [crown(1.1, [0, 0.7, 0], C.bush, 6, 0.8), crown(0.8, [0.8, 0.5, 0.3], C.bush, 7, 0.8)],
@@ -165,6 +173,11 @@ const LOOKS: Record<LookName, Look> = {
     near: [crown(1.05, [0, 0.75, 0], C.bush, 9, 0.85), crown(0.75, [-0.8, 0.5, 0.2], C.bush, 10, 0.85)],
     far: [crown(1.2, [0, 0.7, 0], ["#4fae54", "#6cc65b", "#ff9db3"], 9, 0.78)],
     dots: (d) => dots(d ? 11 : 18, 1.02, 0.72, 0.84, d ? 0.15 : 0.13, ["#ff7f9f", "#ffffff", "#ff7f9f"], d),
+  },
+  gorse: {
+    near: [crown(1.1, [0, 0.72, 0], C.gorse, 96, 0.84), crown(0.8, [0.85, 0.52, 0.3], C.gorse, 97, 0.88), crown(0.72, [-0.8, 0.48, 0.25], C.gorse, 98, 0.86)],
+    far: [crown(1.1, [0, 0.7, 0], ["#5b9043", "#93ac45", "#e6c93c"], 96, 0.82), crown(0.8, [0.8, 0.5, 0.3], ["#5b9043", "#93ac45", "#e6c93c"], 97, 0.82)],
+    dots: (d) => dots(d ? 14 : 26, 1.08, 0.7, 0.84, d ? 0.17 : 0.14, ["#ffd23e", "#ffc425", "#ffe27a"], d),
   },
 };
 

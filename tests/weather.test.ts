@@ -33,6 +33,19 @@ describe("daylight", () => {
     }
   });
 
+  // Times in UTC, worked out by hand from the solstice and the longitude. The day is the one at the course, not the one in Prague.
+  it.each([
+    ["Bandon", 43.19, -124.39, "2026-06-21T05:00Z", "2026-06-20T12:38Z", "2026-06-21T04:01Z"],
+    ["Bandon", 43.19, -124.39, "2026-06-21T18:00Z", "2026-06-21T12:38Z", "2026-06-22T04:01Z"],
+    ["Te Awanga", -39.64, 177.05, "2026-12-20T20:00Z", "2026-12-20T16:41Z", "2026-12-21T07:39Z"],
+    ["Te Awanga", -39.64, 177.05, "2026-12-21T09:00Z", "2026-12-20T16:41Z", "2026-12-21T07:39Z"],
+  ])("goes by the day at the course in %s", (_, lat, lon, now, rise, set) => {
+    const sun = sunTimes(new Date(now), lat, lon);
+    const off = (d: Date, at: string) => Math.abs(d.getTime() - Date.parse(at)) / 60_000;
+    expect(off(sun.rise, rise), sun.rise.toISOString()).toBeLessThan(4);
+    expect(off(sun.set, set), sun.set.toISOString()).toBeLessThan(4);
+  });
+
   it("goes through the day in the right order and without jumps", () => {
     for (const day of ["2026-06-21", "2026-12-21"]) {
       const seen: Daytime[] = [];

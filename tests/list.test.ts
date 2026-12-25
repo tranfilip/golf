@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { CourseSummary } from "../src/game/course/types.ts";
-import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf } from "../src/lib/courses.ts";
+import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf, titleOf, whereOf } from "../src/lib/courses.ts";
 
 const index = json as CourseSummary[];
-const real = index.filter((c) => !c.series);
+const czech = index.filter((c) => !c.series && c.country === "CZ");
+const abroad = index.filter((c) => c.country !== "CZ");
 
 const found = (query: string) => findCourses(index, { ...NO_FILTER, query }).map((c) => c.id).sort();
 
@@ -16,13 +17,13 @@ describe("the courses on the home page", () => {
     expect(found("praha")).toEqual(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]);
     expect(found("augusta")).toEqual([]);
     expect(found(" ")).toHaveLength(index.length);
-    for (const country of ["česko", "Cesko", "czechia"]) expect(found(country)).toHaveLength(index.length);
+    for (const country of ["česko", "Cesko", "czechia"]) expect(found(country)).toHaveLength(index.length - abroad.length);
     expect(found("cesko praha")).toEqual(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]);
   });
 
   it("are filtered by country and region, together with the search", () => {
     const cz = findCourses(index, { ...NO_FILTER, country: "CZ" });
-    expect(cz).toEqual(real);
+    expect(cz).toEqual(czech);
     const regions = regionsOf(index, "CZ");
     expect(regions[0]).toBe("Praha");
     expect(regions.flatMap((region) => findCourses(index, { ...NO_FILTER, country: "CZ", region }))).toEqual(cz);
@@ -39,7 +40,45 @@ describe("the courses on the home page", () => {
     // They are found by their names among all the others, but they do not lie in any region.
     expect(found("vinice")).toContain("vinice");
     expect(regionsOf(index, "CZ")).not.toContain("Golfingers Originals");
-    expect(regionsOf(index, "CZ")).toEqual([...new Set(real.map((c) => c.region))]);
+    expect(regionsOf(index, "CZ")).toEqual([...new Set(czech.map((c) => c.region))]);
+  });
+
+  it("have a filter for every country and for the regions in it", () => {
+    expect(countriesOf(index)).toEqual(["CZ", "GB-SCT", "GB-NIR", "IE", "ES", "NZ", "US", "FR"]);
+    expect(countriesOf(index).map((c) => countryName(c, "cs"))).toEqual(["Česko", "Skotsko", "Severní Irsko", "Irsko", "Španělsko", "Nový Zéland", "USA", "Francie"]);
+    expect(countriesOf(index).map((c) => countryName(c, "en"))).toEqual(["Czechia", "Scotland", "Northern Ireland", "Ireland", "Spain", "New Zealand", "USA", "France"]);
+    for (const c of index) expect([c.country, c.region].every(Boolean), c.id).toBe(true);
+    const inside = (country: string) => findCourses(index, { ...NO_FILTER, country }).map((c) => c.id).sort();
+    expect(inside("GB-SCT")).toEqual(["carnoustie", "st-andrews"]);
+    expect(inside("GB-NIR")).toEqual(["newcastle"]);
+    expect(inside("IE")).toEqual(["ballybunion", "kinsale"]);
+    expect(regionsOf(index, "GB-SCT").sort()).toEqual(["Angus", "Fife"]);
+    expect(regionsOf(index, "IE").sort()).toEqual(["County Cork", "County Kerry"]);
+    expect(regionsOf(index, "NZ").sort()).toEqual(["Hawke's Bay", "Northland"]);
+  });
+
+  it("abroad go by the place and the country, never by the name of a club", () => {
+    expect(abroad.map((c) => titleOf(c, "cs")).sort()).toEqual([
+      "Ballybunion, Irsko", "Bandon, USA", "Carnoustie, Skotsko", "Kinsale, Irsko", "Matauri Bay, Nový Zéland",
+      "Newcastle, Severní Irsko", "Paříž, Francie", "Sotogrande, Španělsko", "St Andrews, Skotsko", "Te Awanga, Nový Zéland",
+    ]);
+    const paris = index.find((c) => c.id === "pariz")!;
+    expect([titleOf(paris, "en"), whereOf(paris, "en")]).toEqual(["Paris, France", "Île-de-France"]);
+    // The Czech ones keep the names that they have always had.
+    const hostivar = index.find((c) => c.id === "hostivar")!;
+    expect([titleOf(hostivar, "cs"), whereOf(hostivar, "cs")]).toEqual([hostivar.name, "Praha, Česko"]);
+    expect(czech.every((c) => titleOf(c, "cs") === c.name)).toBe(true);
+    // Trademarks of clubs and hotels are nowhere to be found.
+    for (const c of abroad) expect(JSON.stringify(c), c.id).not.toMatch(/old course|old head|royal|links|valderrama|kidnappers|kauri|dunes|national|golf/i);
+  });
+
+  it("abroad are found in both languages", () => {
+    expect(found("skotsko")).toEqual(["carnoustie", "st-andrews"]);
+    expect(found("scotland")).toEqual(["carnoustie", "st-andrews"]);
+    expect(found("st andrews, skotsko")).toEqual(["st-andrews"]);
+    expect(found("paris")).toEqual(["pariz"]);
+    expect(found("novy zeland")).toEqual(["matauri-bay", "te-awanga"]);
+    expect(found("usa")).toEqual(["bandon"]);
   });
 
   it("may lie in any country without anything being written down for it", () => {

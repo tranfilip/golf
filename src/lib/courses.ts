@@ -1,4 +1,4 @@
-/** Searching and filtering of the courses on the home page. Countries and regions come from the courses, nothing about them is written down here. */
+/** Names of the courses, and searching and filtering of them on the home page. Countries and regions come from the courses. */
 import type { CourseSummary, Series } from "@/game/course/types";
 import type { Lang } from "./storage";
 
@@ -6,14 +6,31 @@ import type { Lang } from "./storage";
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 const LANGS: Lang[] = ["cs", "en"];
+/** Parts of the United Kingdom have no name in `Intl`, and nobody says the long name of the last one. All others know their names by themselves. */
+const COUNTRIES: Record<string, Record<Lang, string>> = {
+  "GB-SCT": { cs: "Skotsko", en: "Scotland" },
+  "GB-NIR": { cs: "Severní Irsko", en: "Northern Ireland" },
+  US: { cs: "USA", en: "USA" },
+};
 const names = new Map<string, string>();
 /** Name of a country from its code, "CZ" is Česko or Czechia. */
 export function countryName(code: string, lang: Lang): string {
   const key = `${lang} ${code}`;
   let name = names.get(key);
-  if (!name) names.set(key, (name = new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code));
+  if (!name) names.set(key, (name = COUNTRIES[code]?.[lang] ?? new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code));
   return name;
 }
+
+/** Places whose Czech name is not the one that English has. */
+const ENGLISH: Record<string, string> = { Paříž: "Paris", Andalusie: "Andalusia" };
+export const placeName = (place: string, lang: Lang): string => (lang === "en" && ENGLISH[place]) || place;
+
+type Named = Pick<CourseSummary, "name" | "city" | "country" | "region">;
+/** Courses abroad go by the town and the country, "St Andrews, Skotsko", and never by the name of a club. */
+const byPlace = (c: Named) => c.name === c.city;
+export const titleOf = (c: Named, lang: Lang): string => (byPlace(c) ? `${placeName(c.city, lang)}, ${countryName(c.country, lang)}` : c.name);
+/** Where a course lies, without what its title says already. */
+export const whereOf = (c: Named, lang: Lang): string => (byPlace(c) ? placeName(c.region, lang) : `${c.city}, ${countryName(c.country, lang)}`);
 
 type Placed = Pick<CourseSummary, "name" | "city" | "country" | "region" | "series">;
 /** Courses of a series are made up. They have a filter of their own, those of the countries and regions are for places one can go to. */
@@ -22,11 +39,11 @@ export const NO_FILTER: Filter = { query: "", country: null, region: null, serie
 
 /** Every word has to appear in the name of the course, of the town or of the country, in any language of the game. */
 export function findCourses<T extends Placed>(courses: readonly T[], { query, country, region, series }: Filter): T[] {
-  const words = plain(query).split(/\s+/).filter(Boolean);
+  const words = plain(query).split(/[\s,]+/).filter(Boolean);
   return courses.filter((c) => {
     if (series && c.series !== series) return false;
     if (country && (c.series || c.country !== country || (region && c.region !== region))) return false;
-    const text = plain([c.name, c.city, ...LANGS.map((l) => countryName(c.country, l))].join(" "));
+    const text = plain([c.name, ...LANGS.flatMap((l) => [placeName(c.city, l), countryName(c.country, l)])].join(" "));
     return words.every((w) => text.includes(w));
   });
 }
@@ -35,5 +52,6 @@ const distinct = (list: string[]) => [...new Set(list)];
 const real = (courses: readonly Placed[]) => courses.filter((c) => !c.series);
 /** Countries with a course, in the order of the courses. */
 export const countriesOf = (courses: readonly Placed[]): string[] => distinct(real(courses).map((c) => c.country));
+/** Regions of a country with a course. */
 export const regionsOf = (courses: readonly Placed[], country: string): string[] => distinct(real(courses).filter((c) => c.country === country).map((c) => c.region));
 export const seriesOf = (courses: readonly Placed[]): Series[] => [...new Set(courses.flatMap((c) => c.series ?? []))];
