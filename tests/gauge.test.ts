@@ -12,6 +12,7 @@ import { Surf, type SurfId } from "../src/game/surface.ts";
 import { CALM, groundIn, type WeatherKind } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { loadCourse } from "./helpers.ts";
+import { ALL } from "./sample.ts";
 
 const NORTH = Math.PI / 2;
 const BAG = CLUBS.filter((c) => !isPutter(c));
@@ -106,7 +107,8 @@ describe("the flag on the gauge", () => {
   it("does so on real holes, unless sand right in front of the green lets no ball stop there", () => {
     const course = loadCourse("hodkovicky");
     let [good, all] = [0, 0];
-    for (const hole of course.holes) {
+    const holes = course.holes.filter((h) => ALL || h.n % 3 === 0);
+    for (const hole of holes) {
       const world = Object.assign(new Level(course, hole), { wind: CALM });
       const { pin, line } = hole;
       for (const back of [50, 90, 130]) {
@@ -123,7 +125,7 @@ describe("the flag on the gauge", () => {
         }
       }
     }
-    expect(all).toBeGreaterThan(60);
+    expect(all).toBeGreaterThan(holes.length * 3.3);
     expect(good / all).toBeGreaterThan(0.95);
   }, 30_000);
 });

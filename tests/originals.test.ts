@@ -7,14 +7,14 @@ import { BallSim, type BallEvent } from "../src/game/physics.ts";
 import { Surf } from "../src/game/surface.ts";
 import { rulesOf, THEMES, weatherOver, windOver } from "../src/game/themes.ts";
 import { PRESETS } from "../src/game/weather.ts";
-import { HoleWorld } from "../src/game/world.ts";
+import type { HoleWorld } from "../src/game/world.ts";
 import cs from "../src/i18n/cs.json" with { type: "json" };
 import en from "../src/i18n/en.json" with { type: "json" };
-import { loadCourse } from "./helpers.ts";
+import { loadCourse, worldOf } from "./helpers.ts";
 
 const originals = (json as CourseSummary[]).filter((c) => c.series === "originals");
 const course = (theme: Theme) => originals.map((c) => loadCourse(c.id)).find((c) => c.theme === theme)!;
-const worldOf = (theme: Theme, n: number) => new HoleWorld(course(theme), course(theme).holes[n - 1]);
+const holeOf = (theme: Theme, n: number) => worldOf(course(theme).id, n);
 
 const CALM = { speed: 0, to: 0 };
 /** Lets a ball run until it lies still. */
@@ -52,7 +52,7 @@ describe("Golfingers Originals", () => {
 
   it("rocks and walls throw the ball back, vines only hold it", () => {
     for (const [theme, kind] of [["rocks", "rock"], ["castle", "wall"], ["castle", "tower"], ["vines", "vines"]] as const) {
-      const world = worldOf(theme, kind === "vines" ? 5 : 4);
+      const world = holeOf(theme, kind === "vines" ? 5 : 4);
       const marks = world.marks.filter((m) => m.at.k === kind && world.inside(m.at.x, m.at.y));
       let hits = 0;
       for (const { at } of marks) {
@@ -80,7 +80,7 @@ describe("Golfingers Originals", () => {
   it("nobody drowns in a frozen pond, the ball slides on", () => {
     let ponds = 0;
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
-      const world = worldOf("winter", n);
+      const world = holeOf("winter", n);
       const [x0, y0, x1, y1] = world.box;
       for (let x = x0; x < x1 && ponds < 12; x += 7)
         for (let y = y0; y < y1; y += 7) {
@@ -97,14 +97,14 @@ describe("Golfingers Originals", () => {
   });
 
   it("greens in winter are faster and slopes between the vines let the ball run on", () => {
-    const { ground: ice } = worldOf("winter", 1);
-    const { ground: dry } = worldOf("vines", 1);
-    const { ground: usual } = worldOf("ponds", 1);
+    const { ground: ice } = holeOf("winter", 1);
+    const { ground: dry } = holeOf("vines", 1);
+    const { ground: usual } = holeOf("ponds", 1);
     expect(ice[Surf.Green].roll).toBeLessThan(usual[Surf.Green].roll * 0.75);
     expect(dry[Surf.Fairway].roll).toBeLessThan(usual[Surf.Fairway].roll * 0.6);
     // Every hole there ends well below its tee.
     for (const h of course("vines").holes) {
-      const world = new HoleWorld(course("vines"), h);
+      const world = holeOf("vines", h.n);
       expect(world.height(...h.line[0]) - world.height(...h.pin), `hole ${h.n}`).toBeGreaterThan(6);
     }
   });
@@ -112,7 +112,7 @@ describe("Golfingers Originals", () => {
   it("almost all greens of the ponds are islands with a bridge", () => {
     let islands = 0;
     for (const h of course("ponds").holes) {
-      const world = new HoleWorld(course("ponds"), h);
+      const world = holeOf("ponds", h.n);
       let around = 0;
       for (let i = 0; i < 48; i++) {
         const a = (i / 48) * Math.PI * 2;
@@ -131,7 +131,7 @@ describe("Golfingers Originals", () => {
 
   it("it blows on the top of the heap and hardly at its foot", () => {
     for (const h of course("heap").holes) {
-      const world = new HoleWorld(course("heap"), h);
+      const world = holeOf("heap", h.n);
       const [tee, green] = [world.height(...h.line[0]), world.height(...h.pin)];
       expect(tee - green, `hole ${h.n}`).toBeGreaterThan(12);
       expect(world.gust(tee)).toBeGreaterThan(1.1);

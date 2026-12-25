@@ -5,7 +5,7 @@
  * Frame: x east, y north, z up, all in metres.
  */
 import type { Area, CourseData, CourseLine, FenceKind, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
-import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, stringSeed, type Box, type Vec2 } from "./geom.ts";
+import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
 import { bridgeSolid, buildingSolid, fenceSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
@@ -831,7 +831,7 @@ export class HoleWorld {
         const near: number[] = [];
         for (const r of s.area.r)
           for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-            if (distToSegment(tx, ty, r[j], r[j + 1], r[i], r[i + 1]) < reach) near.push(r[j], r[j + 1], r[i], r[i + 1]);
+            if (squareToSegment(tx, ty, r[j], r[j + 1], r[i], r[i + 1]) < reach * reach) near.push(r[j], r[j + 1], r[i], r[i + 1]);
         if (near.length) shapes.push({ s, edges: new Float32Array(near) });
         else if (inArea(tx, ty, s.area.r)) shapes.push({ s, edges: null });
       }
@@ -864,15 +864,21 @@ export class HoleWorld {
     if (!e) return -FAR;
     const b = p.s.box;
     if (x < b[0] - reach || x > b[2] + reach || y < b[1] - reach || y > b[3] + reach) return FAR;
-    let d = FAR;
-    for (let i = 0; i < e.length; i += 4) d = Math.min(d, distToSegment(x, y, e[i], e[i + 1], e[i + 2], e[i + 3]));
-    return inArea(x, y, p.s.area.r) ? -d : d;
+    let d = FAR * FAR;
+    for (let i = 0; i < e.length; i += 4) {
+      const near = squareToSegment(x, y, e[i], e[i + 1], e[i + 2], e[i + 3]);
+      if (near < d) d = near;
+    }
+    d = Math.sqrt(d);
+    return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inArea(x, y, p.s.area.r) ? -d : d;
   }
 
   private lineSide(e: Float32Array, x: number, y: number): number {
     let best = FAR;
-    for (let i = 0; i < e.length; i += 5)
-      best = Math.min(best, distToSegment(x, y, e[i], e[i + 1], e[i + 2], e[i + 3]) - e[i + 4]);
+    for (let i = 0; i < e.length; i += 5) {
+      const d = distToSegment(x, y, e[i], e[i + 1], e[i + 2], e[i + 3]) - e[i + 4];
+      if (d < best) best = d;
+    }
     return best;
   }
 
