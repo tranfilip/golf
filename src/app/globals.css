@@ -391,8 +391,7 @@ a { color: inherit; }
 .gauge.power .full { background: var(--grass); }
 .gauge.power .over { background: var(--red); }
 .gauge.power b:last-child { color: var(--white); }
-/* 100 % is this line and nothing else, its name ends right in front of it. */
-.gauge.power .line { width: 4px; margin-left: -2px; background: var(--white); }
+/* 100 % is where the colour changes, its name ends right in front of it. A line there would look like the one of the hole. */
 .gauge.power .hundred { transform: translate(calc(-100% - 6px), -50%); }
 @media (max-width: 400px) {
   .gauge.power b:last-child { font-size: 13px; }
@@ -415,13 +414,19 @@ a { color: inherit; }
 .gauge-tag i { position: absolute; left: 50%; bottom: 40%; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: var(--yellow); transform-origin: 50% 100%; opacity: 0; animation: burst 0.6s 0.08s ease-out; }
 .gauge-tag i:nth-of-type(even) { background: var(--white); }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--turn)) translateY(0); } 70% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--turn)) translateY(-62px) scaleY(0.2); } }
-.gauge-mark { position: absolute; top: 5px; bottom: 5px; width: 4px; margin-left: -2px; background: var(--ink); }
-/* The mark is the hole. Its name slides along itself like the tag above, so it stays on the screen. */
-.gauge-mark span { position: absolute; left: 50%; bottom: calc(100% + 1px); translate: var(--at) 0; display: flex; align-items: center; height: 26px; padding-right: 8px; border-radius: 7px; background: var(--white); font: 800 16px/1 var(--head); white-space: nowrap; }
+/* The hole: the colour of the water in the scene (`water` in game/palette.ts), a little higher than the whole gauge. */
+.gauge-mark { position: absolute; top: -3px; bottom: -3px; width: 6px; margin-left: -3px; border-radius: 3px; background: #14cdbd; box-shadow: 0 0 0 1.5px var(--ink); }
+/* Its name stands right above the middle of the line. Only where it would leave a narrow screen does it stop at the edge of it. */
+.gauge.power .gauge-rail { container-type: inline-size; }
+.gauge-mark span {
+  --room: calc(50vw - 50cqw - 3px);
+  position: absolute; left: 50%; bottom: calc(100% + 2px); display: flex; align-items: center; height: 26px; padding-right: 8px; border-radius: 7px; background: var(--white); font: 800 16px/1 var(--head); white-space: nowrap;
+  translate: max(-100cqw * var(--at) - var(--room), min(-50%, 100cqw * (1 - var(--at)) + var(--room) - 100%)) 0;
+}
 .gauge-mark .icon { width: 26px; height: 26px; padding: 4px; color: var(--red); }
 /* The hole is farther than the club gets: only a name at the end of the bar, without a mark. */
-.gauge-mark.far { left: auto; right: 0; width: 0; margin: 0; }
-.gauge-mark.far span { left: auto; right: 0; translate: none; }
+.gauge-mark.far { top: 5px; left: auto; right: 0; width: 0; margin: 0; box-shadow: none; }
+.gauge-mark.far span { left: auto; right: 0; bottom: calc(100% + 1px); translate: none; }
 
 .controls-row { display: flex; gap: 10px; margin-top: 10px; }
 .club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); }
