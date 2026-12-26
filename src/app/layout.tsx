@@ -7,6 +7,8 @@ import "@fontsource/barlow-condensed/latin-ext-700.css";
 import "@fontsource/barlow-condensed/latin-800.css";
 import "@fontsource/barlow-condensed/latin-ext-800.css";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import cs from "@/i18n/cs.json";
@@ -45,6 +47,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Press />
         <Speaker />
         <Keeper />
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
