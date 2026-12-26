@@ -12,8 +12,9 @@
  * The result is already in the Three.js frame: x east, y up, z south.
  */
 import Delaunator from "delaunator";
-import { boxesTouch, clamp, distToPath, distToSegment, hash2, inArea, lerp, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
+import { clamp, distToPath, distToSegment, hash2, inArea, lerp, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
 import type { Area, AreaKind, Theme } from "./course/types.ts";
+import { capOf, curveOf, FRAY, MARGIN, sections, UNEVEN, type Section, type ShoreMap } from "./edges.ts";
 import { reliefOf } from "./land.ts";
 import { tonesOf, type Tone } from "./look.ts";
 import { C, mix, rgb, shade, type RGB } from "./palette.ts";
@@ -61,12 +62,6 @@ export type Facets = {
   x: number; y: number; w: number; h: number; start: Int32Array; ids: Int32Array;
 };
 
-/** Bytes hold metres from the bank: (metres + 2) * SHORE_SCALE. Row 0 is the south edge. */
-export type ShoreMap = { data: Uint8Array; w: number; h: number; x: number; y: number };
-export const SHORE_SCALE = 25;
-/** Bytes of the turf map hold signed metres from an edge, 128 lies right on it and less is inside. */
-export const TURF_SCALE = 20;
-
 /** What lies under the mown grass and the sand, which the shader paints on top. */
 function paints(theme: Theme | undefined) {
   const t = tonesOf(theme);
@@ -82,18 +77,9 @@ function paints(theme: Theme | undefined) {
   };
 }
 const MOWN: ReadonlySet<SurfId> = new Set([Surf.Semi, Surf.Fairway, Surf.Fringe, Surf.Green, Surf.Tee, Surf.Bunker]);
-/** How far from a sharp corner of a lawn, a bunker or a path its rounding begins, in metres. Only the paint is round, the rules keep the corner. */
-const ROUND = { fairway: 3, green: 2.5, bunker: 2, tee: 1.8, path: 4.5 } as const;
-/** Paths are bent even where they turn by only ten degrees, their light border shows every kink. */
-const GENTLE = 0.985;
-const TURF = ["fairway", "green", "bunker", "tee"] as const;
 const STEEL = rgb(C.metalDark);
-/** Strips are this much wider than they should be, in metres. The shader takes the rest away again and leaves an uneven edge. */
-export const FRAY = 0.12;
 /** Height of the woods on the hills around a real course, in metres. */
 const CANOPY = 9;
-/** How uneven the edges are. Gravel gets lost in the grass, asphalt hardly does. */
-const UNEVEN = { path: 1, road: 0.45, stream: 0.45, rail: 0 } as const;
 /** Corners of the hole that is really cut out of the green. The cup in it has as many. */
 export const CUP_CORNERS = 32;
 
@@ -707,16 +693,14 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const { used: _land, ...ground } = above;
   const { used: _bed, ...floor } = below;
   const { extra: wet, used: _water, ...top } = water.mesh(xy, surface, (v) => [dryAt[v] > ASHORE ? -1 : Math.min(1, shoreAt[v] / 3), slopeAt(shoreAt[v])]);
-  const shore = shoreMap(world);
-  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: floor, water: { ...top, wet }, shore, turf: turfMap(world, shore), ribbons: ribbons(world, heightAt), facets };
+  const { shore, turf } = world.edges.all();
+  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: floor, water: { ...top, wet }, shore, turf, ribbons: ribbons(world, heightAt), facets };
 }
 
 /** Slope of the land up to which the water goes on over it. The faces of cliffs stay dry. */
 const CLIMB = 0.9;
 /** Corners up to this many metres from the water count as its bank, further away they stand on dry land. */
 const ASHORE = 0.3;
-/** Metres around the hole in which the shader still knows the banks. */
-const MARGIN = 12;
 
 /** How far a bend of the hole is stretched for the mower, in metres. */
 const SWEEP = 45;
@@ -793,7 +777,7 @@ export function terrainOf(world: HoleWorld, data: TerrainData): Terrain {
   const depthOn = (x: number, y: number): number => facet(facets, facets.depth, x, y) || 0;
   const bedAt = (x: number, y: number): number => heightAt(x, y) - (world.waterDistance(x, y) < 0 ? depthOn(x, y) : 0);
 
-  const strips = world.paths.map(({ line, box }, rank) => ({ p: roundCorners(line.p, ROUND.path, false, GENTLE), box, lift: liftOf(line.k, rank), half: line.w / 2 }));
+  const strips = world.paths.map(({ line, box }, rank) => ({ p: curveOf(line), box, lift: liftOf(line.k, rank), half: line.w / 2 }));
   /** Asked dozens of times per frame, so it must not leave anything behind. */
   const topAt = (x: number, y: number): number => {
     let lift = 0;
@@ -837,66 +821,6 @@ const liftOf = (kind: string, rank: number) => 0.1 + (kind === "road" ? 0.02 : 0
 /** Borders lie below all the surfaces, so that no line crosses a junction. */
 const BORDER_DROP = 0.045;
 
-function shoreMap(world: HoleWorld): ShoreMap {
-  const [x0, y0, x1, y1] = world.view;
-  const x = Math.floor(x0) - MARGIN;
-  const y = Math.floor(y0) - MARGIN;
-  const w = Math.ceil(x1) + MARGIN - x;
-  const h = Math.ceil(y1) + MARGIN - y;
-  const data = new Uint8Array(w * h);
-  const at = (px: number, py: number) => Math.max(0, Math.min(255, Math.round((2 - world.waterDistance(px, py)) * SHORE_SCALE)));
-  const CELL = 8;
-  // Whole blocks far from any bank need a single look only.
-  for (let j = 0; j < h; j += CELL)
-    for (let i = 0; i < w; i += CELL) {
-      const d = world.waterDistance(x + i + CELL / 2, y + j + CELL / 2);
-      const flat = d > 8.5 ? 0 : d < -14 ? 255 : -1;
-      for (let v = j; v < Math.min(h, j + CELL); v++)
-        for (let u = i; u < Math.min(w, i + CELL); u++)
-          data[v * w + u] = flat >= 0 ? flat : at(x + u, y + v);
-    }
-  return { data, w, h, x, y };
-}
-
-/** Signed distances to the edges of everything that is mown or raked, four bytes for each metre of the shore map. */
-function turfMap(world: HoleWorld, { w, h, x, y }: ShoreMap): Uint8Array {
-  const data = new Uint8Array(w * h * 4).fill(255);
-  const CELL = 8;
-  const reach = 127 / TURF_SCALE;
-  const byte = (d: number) => Math.max(0, Math.min(255, Math.round(128 + d * TURF_SCALE)));
-  const areas = world.shapes.flatMap(({ area: { k, r } }) => {
-    const slot = TURF.indexOf(k as (typeof TURF)[number]);
-    if (slot < 0) return [];
-    const rings = r.map((ring) => roundCorners(ring, ROUND[TURF[slot]], true));
-    return [{ slot, rings, box: ringBox(rings[0]) }];
-  });
-  const half = CELL / 2;
-  const wide = reach + CELL * 0.71 + 0.1;
-  for (let j = 0; j < h; j += CELL)
-    for (let i = 0; i < w; i += CELL) {
-      const [cx, cy] = [x + i + half, y + j + half];
-      const around: Box = [cx - wide, cy - wide, cx + wide, cy + wide];
-      for (const { slot, rings, box } of areas) {
-        if (!boxesTouch(box, around)) continue;
-        // Only edges close to the block matter. Without any, all of it lies on one side.
-        const edges: number[] = [];
-        for (const r of rings)
-          for (let a = 0, b = r.length - 2; a < r.length; b = a, a += 2)
-            if (distToSegment(cx, cy, r[b], r[b + 1], r[a], r[a + 1]) < wide) edges.push(r[b], r[b + 1], r[a], r[a + 1]);
-        if (!edges.length && !inArea(cx, cy, rings)) continue;
-        for (let v = j; v < Math.min(h, j + CELL); v++)
-          for (let u = i; u < Math.min(w, i + CELL); u++) {
-            const [px, py] = [x + u, y + v];
-            let d = reach;
-            for (let e = 0; e < edges.length; e += 4) d = Math.min(d, distToSegment(px, py, edges[e], edges[e + 1], edges[e + 2], edges[e + 3]));
-            const at = (v * w + u) * 4 + slot;
-            data[at] = Math.min(data[at], byte(inArea(px, py, rings) ? -d : d));
-          }
-      }
-    }
-  return data;
-}
-
 /** Footpaths and roads: narrow strips laid on top of the ground, with a lighter border. */
 function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): TerrainData["ribbons"] {
   const pos: number[] = [];
@@ -918,7 +842,6 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
   };
   lines.forEach(({ l, rank }) => {
     const rail = l.k === "rail";
-    const pts = resample(roundCorners(l.p, rail ? 6 : ROUND.path, false, GENTLE), l.k === "path" ? 1.3 : 2.5, false);
     const half = l.w / 2;
     const lift = liftOf(l.k, rank);
     const inner = half - Math.min(0.32, l.w * 0.13);
@@ -929,38 +852,33 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
       : [{ cuts: [-half - FRAY, 0, half + FRAY], tone: paint.edge[l.k], up: lift - BORDER_DROP }, { cuts: [-inner - FRAY, 0, inner + FRAY], tone: paint.ribbon[l.k], up: lift }];
     /** Metres to the edge of a band. Those of the railway have none that would have to be found. */
     const inside = (cuts: readonly number[], c: number) => (rail ? 9 : cuts[cuts.length - 1] - Math.abs(c));
-    /** Half a disc that closes an open end; `way` leads out of the path. */
-    const cap = (p: Vec2, way: Vec2, f: number) => {
-      const turn = Math.atan2(way[1], way[0]) - Math.PI / 2;
+    /** Half a disc that closes an open end. */
+    const cap = (s: Section, f: number) => {
       for (const { cuts, tone, up } of bands) {
         const r = cuts[cuts.length - 1];
         const c = shade(tone, f);
-        const middle = corner(p[0], p[1], up, c, r, uneven);
-        const rim = Array.from({ length: 13 }, (_, k) => corner(p[0] + Math.cos(turn + (k / 12) * Math.PI) * r, p[1] + Math.sin(turn + (k / 12) * Math.PI) * r, up, c, 0, uneven));
+        const middle = corner(s.x, s.y, up, c, r, uneven);
+        const rim = capOf(s, r).map(([x, y]) => corner(x, y, up, c, 0, uneven));
         for (let k = 0; k < 12; k++) index.push(middle, rim[k], rim[k + 1]);
       }
     };
     let prev: number[][] | null = null;
-    pts.forEach((p, i) => {
-      const off = p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1 || world.lineDistance(p[0], p[1]) > 170;
-      // Over water there are bridges, those of the railway included.
-      if (off || world.waterAreaDistance(p[0], p[1]) < 0) return void (prev = null);
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(pts.length - 1, i + 1)];
-      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const nx = -(b[1] - a[1]) / len;
-      const ny = (b[0] - a[0]) / len;
-      const f = 0.985 + noise2(p[0] / 7, p[1] / 7, 37) * 0.03;
-      if (!rail && i === 0) cap(p, [a[0] - b[0], a[1] - b[1]], f);
-      if (!rail && i === pts.length - 1) cap(p, [b[0] - a[0], b[1] - a[1]], f);
-      const cur = bands.map(({ cuts, tone, up }) => cuts.map((c) => corner(p[0] + nx * c, p[1] + ny * c, up, shade(tone, f), inside(cuts, c), uneven)));
+    for (const s of sections(l, (x, y) => world.hasStrip(x, y))) {
+      if (!s) {
+        prev = null;
+        continue;
+      }
+      const { x, y, nx, ny } = s;
+      const f = 0.985 + noise2(x / 7, y / 7, 37) * 0.03;
+      if (s.out) cap(s, f);
+      const cur = bands.map(({ cuts, tone, up }) => cuts.map((c) => corner(x + nx * c, y + ny * c, up, shade(tone, f), inside(cuts, c), uneven)));
       if (prev)
         for (const [n, to] of cur.entries()) {
-          const from = prev[n];
+          const from: number[] = prev[n];
           for (let k = 0; k < to.length - 1; k++) index.push(from[k], to[k + 1], from[k + 1], from[k], to[k], to[k + 1]);
         }
       prev = cur;
-    });
+    }
   });
   const [position, faces] = [Float32Array.from(pos), Uint32Array.from(index)];
   return { position, normal: normals(position, faces), color: Float32Array.from(col), index: faces, edge: Float32Array.from(edge) };

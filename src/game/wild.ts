@@ -8,7 +8,7 @@
  * course, so the same grass is seen from every hole, and rounded so smoothly that no edge shows it.
  */
 import type { Area, CourseData, CourseLine, Theme } from "./course/types.ts";
-import { boxesTouch, clamp, distToSegment, inArea, noise2, ringArea, ringBox, smoothstep, type Box, type FlatRing } from "./geom.ts";
+import { boxesTouch, clamp, distToSegment, inArea, noise2, ringArea, ringBox, smoothstep, spline, type Box, type FlatRing } from "./geom.ts";
 
 const STEP = 4;
 /** Metres the grid knows, on both sides of the edge, and the numbers in it for one metre. */
@@ -68,7 +68,7 @@ export class Wild {
     let sum = 0;
     for (let q = -1; q <= 2; q++) {
       const row = (j + q) * w + i;
-      sum += weight(q, b) * (weight(-1, a) * data[row - 1] + weight(0, a) * data[row] + weight(1, a) * data[row + 1] + weight(2, a) * data[row + 2]);
+      sum += spline(q, b) * (spline(-1, a) * data[row - 1] + spline(0, a) * data[row] + spline(1, a) * data[row + 1] + spline(2, a) * data[row + 2]);
     }
     return sum / SCALE;
   }
@@ -156,10 +156,4 @@ export class Wild {
     }
     return data;
   }
-}
-
-/** Shares of the four neighbours in a row, those of a cubic spline: it runs past the numbers, but without any bend. */
-function weight(q: number, t: number): number {
-  const s = 1 - t;
-  return q === -1 ? (s * s * s) / 6 : q === 0 ? (3 * t * t * t - 6 * t * t + 4) / 6 : q === 1 ? (3 * s * s * s - 6 * s * s + 4) / 6 : (t * t * t) / 6;
 }

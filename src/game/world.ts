@@ -8,6 +8,7 @@ import { pavingOf, type Area, type CourseData, type CourseLine, type FenceKind, 
 import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
+import { Edges, Strips } from "./edges.ts";
 import { bridgeSolid, buildingSolid, fenceSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
 import { hillAt, spanOf } from "./hills.ts";
 import { jetties, type Pier } from "./jetty.ts";
@@ -75,6 +76,8 @@ const START = [TILE / 2 + 0.0371, TILE / 2 + 0.0713] as const;
 /** Edges of nearby lines: ax, ay, bx, by, half width. */
 type Tile = { shapes: Piece[]; streams: Float32Array; paths: Float32Array; /** Two waters touch here. */ seamed: boolean };
 
+/** Ground of which the outlines of the map are all there is to know. */
+const WILD: ReadonlySet<SurfId> = new Set([Surf.Rough, Surf.Forest, Surf.Wetland, Surf.Field, Surf.Tall]);
 const FAR = 99;
 /** So close behind its edge another water has to begin, for the two of them to be one. In metres. */
 const BEHIND = 0.35;
@@ -166,6 +169,10 @@ export class HoleWorld {
   private readonly hard = new Solids(8);
   private readonly barriers = new Map<Solid, Barrier>();
   private net: Ways | null = null;
+  /** The maps from which the edges of water, lawns and sand are drawn. */
+  readonly edges: Edges;
+  /** The paths as they are drawn. Made as soon as somebody asks, by then all of them are known. */
+  private laid: Strips | null = null;
   /** Ways and places that have been looked for on this hole, some of them by a worker. */
   readonly memo = new Memo();
 
@@ -200,6 +207,7 @@ export class HoleWorld {
     const cut = (k: (l: CourseLine) => boolean) =>
       course.lines.filter(k).map((l) => ({ line: l, box: ringBox(l.p) })).filter((s) => boxesTouch(s.box, this.view));
     this.streams = cut((l) => l.k === "stream");
+    this.edges = new Edges(this.view, this.shapes, (x, y) => this.waterDistance(x, y));
     this.paths = ready?.paths ?? this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
     this.wild = new Wild(course, this.view, this.seed, this.paths, (x, y) => this.base(x, y), ready?.wild);
     this.green = this.shapes.find((s) => s.area.k === "green" && inArea(hole.pin[0], hole.pin[1], s.area.r))!;
@@ -456,7 +464,7 @@ export class HoleWorld {
     // Nobody could get onto the bridge or the jetty behind the cart.
     if (this.decks.some((d) => Math.abs((x - d.x) * d.cos + (y - d.y) * d.sin) < d.half + 5 && Math.abs(-(x - d.x) * d.sin + (y - d.y) * d.cos) < d.side + 1.6)) return false;
     if (this.net) return !this.softGround(x, y, 1.9) && this.distanceTo("green", x, y) > 3.4 && this.net.parkable(p, region);
-    const k = this.surfaceAt(x, y);
+    const k = this.plannedAt(x, y);
     if (!this.inside(x, y) || k === Surf.Water || k === Surf.Ice || k === Surf.Wetland || this.softGround(x, y, 1.9)) return false;
     if (this.fences.some((f) => long(f.x - x, f.y - y) < 4.2)) return false;
     return this.distanceTo("green", x, y) > 3.4 && this.walls.distance(x, y, 3.5) >= 3.5 && !this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < (t.kind === 3 ? 2.6 : 2.2));
@@ -483,7 +491,7 @@ export class HoleWorld {
         const y = p[1] + Math.sin(yaw) * f + Math.cos(yaw) * s;
         // The camera stands behind the ball, a cart right next to it would fill the picture.
         const behind = f < -3 && Math.abs(s) < 9 ? 6 : 0;
-        const cost = r + behind + (f > 4 ? 2 : 0) + (this.surfaceAt(x, y) === Surf.Path ? -3 : 0) + (from ? dist([x, y], from) * 0.05 : 0);
+        const cost = r + behind + (f > 4 ? 2 : 0) + (this.plannedAt(x, y) === Surf.Path ? -3 : 0) + (from ? dist([x, y], from) * 0.05 : 0);
         if (cost < price && this.parkable([x, y], region) && !this.isOut(x, y)) {
           price = cost;
           best = [x, y];
@@ -494,7 +502,7 @@ export class HoleWorld {
   }
 
   private price(x: number, y: number): number {
-    const k = this.surfaceAt(x, y);
+    const k = this.plannedAt(x, y);
     if (k === Surf.Path) return 1;
     // Where a path of the map leads over a pond there is a bridge anyway.
     if (k === Surf.Water || k === Surf.Ice) return this.waterAreaDistance(x, y) >= 0 ? 30 : this.pathDistance(x, y) < 0 ? BLOCKED : BLOCKED * 5;
@@ -517,7 +525,7 @@ export class HoleWorld {
     const tee = this.parkNear(a, Math.atan2(b[1] - a[1], b[0] - a[0]));
     const green = this.parkNear(pin, Math.atan2(pin[1] - last[1], pin[0] - last[0]));
     const nav = new Nav(this.box, 4, 0.9, (x, y) => {
-      const k = this.surfaceAt(x, y);
+      const k = this.plannedAt(x, y);
       const lane = this.lineDistance(x, y);
       const mown = k === Surf.Fairway ? 9 : k === Surf.Semi ? 3 : 0;
       return this.price(x, y) + (k === Surf.Path ? 0 : mown + (lane < 16 ? 3.5 : 0) + (this.isOut(x, y) ? 6 : 0));
@@ -530,7 +538,7 @@ export class HoleWorld {
       run = [];
     };
     way.forEach((p, i) => {
-      if (this.surfaceAt(p[0], p[1]) !== Surf.Path) {
+      if (this.plannedAt(p[0], p[1]) !== Surf.Path) {
         if (!run.length && i > 0) run.push(snap(way[i - 1], this.paths.map((s) => s.line), 3) ?? way[i - 1]);
         run.push(p);
       } else if (run.length) {
@@ -610,7 +618,7 @@ export class HoleWorld {
         const len = s.line.w + 2.8;
         const banks = [-1, 1].flatMap((k) => [len / 2 + 0.6, len / 2 + 3].map((d): Vec2 => [x - Math.sin(flow) * d * k, y + Math.cos(flow) * d * k]));
         const firm = banks.every(([u, v]) => {
-          const k = this.surfaceAt(u, v);
+          const k = this.plannedAt(u, v);
           return this.inside(u, v) && (isOpen(k) || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => long(t.x - u, t.y - v) < 2);
         });
         if (firm) this.bridges.push({ x, y, z: this.height(x, y) + 0.05, yaw: flow + Math.PI / 2, len, w: CART_PATH, road: false, flat: true });
@@ -732,37 +740,75 @@ export class HoleWorld {
     ];
   }
 
-  /** What a ball lies on. Planks count as a path, whatever is under them. */
+  /**
+   * What a ball lies on: whatever the player sees there. The edges are those of the picture, which rounds the corners of
+   * the map, see edges.ts. What lies on top of something else counts, planks over water as well as a path across a fairway.
+   */
   surfaceAt(x: number, y: number): SurfId {
-    const k = this.groundAt(x, y);
+    if (this.deckNear(x, y)) return Surf.Path;
+    const { edges } = this;
+    if (!edges.covers(x, y)) return this.plannedAt(x, y);
+    if (this.strips.at(x, y)) return this.onPeg(x, y) ? Surf.Tee : Surf.Path;
+    if (edges.bankAt(x, y) < 0) return this.frozen && this.lineSide(this.tile(x, y).streams, x, y) >= 0 ? Surf.Ice : Surf.Water;
+    const lawns = edges.lawnsAt(x, y);
+    const green = lawns[1];
+    if (green < 0) return Surf.Green;
+    if (lawns[2] < 0) return Surf.Bunker;
+    if (lawns[3] < 0) return Surf.Tee;
+    if (green < FRINGE) return Surf.Fringe;
+    if (lawns[0] < 0) return Surf.Fairway;
+    if (lawns[0] < SEMI || green < FRINGE + SEMI) return Surf.Semi;
+    const k = this.evenAt(x, y);
+    return k !== null && WILD.has(k) ? k : this.openGround(this.tile(x, y), x, y);
+  }
+
+  /** Where the first ball of the hole stands on its peg. A few maps lead a road right over the tee. */
+  private onPeg(x: number, y: number): boolean {
+    const [tx, ty] = this.hole.line[0];
+    return long(tx - x, ty - y) < 0.3;
+  }
+
+  /**
+   * The same by the outlines of the map alone. Trees, furniture and the paths of the game are put down by it, and so is the
+   * way of the cart: all of that stands where it stands, however the edges are drawn.
+   */
+  plannedAt(x: number, y: number): SurfId {
+    const k = this.evenAt(x, y) ?? this.exactSurface(x, y);
     return (k === Surf.Water || k === Surf.Ice) && this.deckNear(x, y) ? Surf.Path : k;
+  }
+
+  private get strips(): Strips {
+    return (this.laid ??= new Strips(this.paths.map((p) => p.line), (x, y) => this.hasStrip(x, y)));
+  }
+
+  /** Whether a path that leads through a place is drawn there as a strip on the ground. Over water there are bridges, those of the railway included. */
+  hasStrip(x: number, y: number): boolean {
+    const [x0, y0, x1, y1] = this.view;
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1 && this.lineDistance(x, y) <= 170 && this.waterAreaDistance(x, y) >= 0;
   }
 
   /** What the path, the street or the deck at a place is made of, null away from them. */
   pavingAt(x: number, y: number): Paving | null {
     const on = this.deckNear(x, y);
     if (on) return on.deck.road ? "hard" : "wood";
-    let best: CourseLine | null = null;
-    for (const { line, box } of this.paths) {
-      const r = line.w / 2;
-      if (x < box[0] - r || x > box[2] + r || y < box[1] - r || y > box[3] + r || distToPath(x, y, line.p, false) > r) continue;
-      // Where a path meets a street, the street goes on.
-      if (!best || line.k === "road") best = line;
-      if (line.k === "road") break;
-    }
-    return best && pavingOf(best);
+    const line = this.strips.at(x, y);
+    return line && pavingOf(line);
   }
 
   /** Share of a puddle at a place while it rains, from 0 to 1. It is where the picture shows it, see puddles.ts. */
   puddleAt(x: number, y: number): number {
-    if (this.frozen || !this.inside(x, y) || !mayHold(x, y) || this.deckNear(x, y) || this.surfaceAt(x, y) === Surf.Water) return 0;
+    if (this.frozen || !this.inside(x, y) || !mayHold(x, y) || this.deckNear(x, y)) return 0;
+    const path = this.strips.at(x, y);
+    const bank = this.edges.bankAt(x, y);
+    if (!path && bank < 0) return 0;
     // Water runs off a slope.
     const even = smoothstep((1 / long(long(...this.slope(x, y)), 1) - 0.985) / 0.012);
     if (!even) return 0;
-    if (this.pathDistance(x, y) < 0) return puddleOn(x, y, even, true);
-    const tended = Math.min(this.distanceTo("green", x, y), this.distanceTo("tee", x, y), this.distanceTo("bunker", x, y));
+    if (path) return puddleOn(x, y, even, true);
+    const [, green, sand, tee] = this.edges.lawnsAt(x, y);
+    const tended = Math.min(green, sand, tee);
     const pools = smoothstep((tended - 0.6) / 1.6) * even;
-    return pools ? puddleOn(x, y, pools * bankPools(x, y, this.waterDistance(x, y)), false) : 0;
+    return pools ? puddleOn(x, y, pools * bankPools(x, y, bank), false) : 0;
   }
 
   /** The rock, the wall or the vine that somebody at this place and height would be in, null in the open. */
@@ -782,15 +828,14 @@ export class HoleWorld {
     return windUp(this.rules, z - low, high - low);
   }
 
-  private groundAt(x: number, y: number): SurfId {
-    if (!this.inside(x, y)) return this.exactSurface(x, y);
-    // Edges of greens and ponds matter, so look closer where neighbouring cells differ.
+  /** The kind of ground if it is the same all around a place, else somebody has to look closer. */
+  private evenAt(x: number, y: number): SurfId | null {
+    if (!this.inside(x, y)) return null;
     const i = Math.floor(x - this.box[0]);
     const j = Math.floor(y - this.box[1]);
     const at = j * this.w + i;
     const a = this.surf[at];
-    if (a === this.surf[at + 1] && a === this.surf[at + this.w] && a === this.surf[at + this.w + 1]) return a as SurfId;
-    return this.exactSurface(x, y);
+    return a === this.surf[at + 1] && a === this.surf[at + this.w] && a === this.surf[at + this.w + 1] ? (a as SurfId) : null;
   }
 
   isOut(x: number, y: number): boolean {
@@ -1078,6 +1123,7 @@ export class HoleWorld {
     return d;
   }
 
+  /** What the map says about a place. Where a ball lies, `surfaceAt` knows. */
   exactSurface(x: number, y: number): SurfId {
     const t = this.tile(x, y);
     const onPath = this.lineSide(t.paths, x, y) < 0;
@@ -1085,32 +1131,40 @@ export class HoleWorld {
     if (!onPath && (brook < 0 || (brook < MOUTH && this.waterDistance(x, y) < 0))) return Surf.Water;
     let fairway = FAR;
     let green = FAR;
-    let best: SurfId = Surf.Rough;
+    let bunker = false;
     let tee = false;
-    let sand = false;
     for (const p of t.shapes) {
       const k = p.s.area.k;
       if (k === "fairway") fairway = Math.min(fairway, this.signed(p, x, y, SEMI));
       else if (k === "green") green = Math.min(green, this.signed(p, x, y, FRINGE + SEMI));
-      else if (this.contains(p, x, y)) {
+      else if ((k === "water" || k === "bunker" || k === "tee") && this.contains(p, x, y)) {
         if (k === "water") return this.frozen ? Surf.Ice : Surf.Water;
-        if (k === "bunker") best = Surf.Bunker;
-        else if (k === "tee") tee = true;
-        else if (k === "sand") sand = true;
-        else if (best === Surf.Rough)
-          best = k === "wetland" ? Surf.Wetland : k === "field" ? Surf.Field : Surf.Forest;
+        if (k === "bunker") bunker = true;
+        else tee = true;
       }
     }
     if (t.seamed && this.pondSide(t, x, y) < 0) return this.frozen ? Surf.Ice : Surf.Water;
     if (green < 0) return Surf.Green;
-    if (best === Surf.Bunker) return best;
+    if (bunker) return Surf.Bunker;
     if (tee) return Surf.Tee;
     if (green < FRINGE) return Surf.Fringe;
     if (onPath) return Surf.Path;
     if (fairway < 0) return Surf.Fairway;
     if (fairway < SEMI || green < FRINGE + SEMI) return Surf.Semi;
-    // Open sand plays like that in a bunker.
-    return sand ? Surf.Bunker : best === Surf.Rough && this.wild.at(x, y) > 0 ? Surf.Tall : best;
+    return this.openGround(t, x, y);
+  }
+
+  /** What there is where nobody mows for the game. */
+  private openGround(t: Tile, x: number, y: number): SurfId {
+    let best: SurfId = Surf.Rough;
+    for (const p of t.shapes) {
+      const { k } = p.s.area;
+      if (k === "fairway" || k === "green" || k === "tee" || k === "bunker" || k === "water" || !this.contains(p, x, y)) continue;
+      // Open sand plays like that in a bunker.
+      if (k === "sand") return Surf.Bunker;
+      if (best === Surf.Rough) best = k === "wetland" ? Surf.Wetland : k === "field" ? Surf.Field : Surf.Forest;
+    }
+    return best === Surf.Rough && this.wild.at(x, y) > 0 ? Surf.Tall : best;
   }
 
   /** Metres to the edge of the next path, wood, marsh, field or beach, negative in it, `reach` at most. Up to there grass can grow. */

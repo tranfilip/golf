@@ -262,7 +262,7 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 
 ### Tráva
 
-Míček, fyzika i obraz se ptají stejných pravidel. Kde co roste, říká `exactSurface` v `src/game/world.ts`, šířky pásů a co která tráva s ránou udělá jsou v `src/game/surface.ts`. Vysokou trávu rozmisťuje `src/game/wild.ts`: v OSM ji ohraničuje zakreslený rough (`golf=rough`) a vřesoviště (`natural=heath`), jinde roste v ostrovech mezi jamkami a podél okraje hřiště. Od fairwayí, greenů, odpališť, bunkrů, cest a herní linie si vždycky drží odstup. Na strmých stráních a pod nimi neroste: rána z ní je tak slabá, že by se míček vracel pořád na stejné místo. Na linksech a útesech je jí hodně, na parkových hřištích málo.
+Míček, fyzika i obraz mají jeden společný tvar. Hrany vody, bunkrů, greenů, fairwayí, odpališť a cest drží `src/game/edges.ts`: zaoblené, jak je kreslí shader země. Co je pod míčkem, říká `surfaceAt` v `src/game/world.ts` a čte to z nich, takže podle téhož tvaru jde poloha míčku, odskok, zvuk, stopy i popisek v liště. Ostré obrysy z mapy (`plannedAt`) slouží už jen k rozmístění věcí, stromů a cest. Šířky pásů a co která tráva s ránou udělá jsou v `src/game/surface.ts`. Vysokou trávu rozmisťuje `src/game/wild.ts`: v OSM ji ohraničuje zakreslený rough (`golf=rough`) a vřesoviště (`natural=heath`), jinde roste v ostrovech mezi jamkami a podél okraje hřiště. Od fairwayí, greenů, odpališť, bunkrů, cest a herní linie si vždycky drží odstup. Na strmých stráních a pod nimi neroste: rána z ní je tak slabá, že by se míček vracel pořád na stejné místo. Na linksech a útesech je jí hodně, na parkových hřištích málo.
 
 Každý přechod je čistý řez a tráva se na něm zvedne o schod. First cut, rough i vysokou trávu kreslí shader země ve vrstvách nad sebou: pro každou spočítá, kudy jí prochází pohled, a jestli tam stojí stéblo. Hrana je proto vidět z boku, je zaoblená a vrhá na nižší trávu měkký stín. Obrys vede křivkou i tam, kde má mapa jen pár bodů.
 
@@ -270,7 +270,7 @@ Kolem kamery k tomu stojí skutečná stébla (`src/scene/blades.ts`, `src/scene
 
 Míček do trávy zapadne: ve first cutu jen lehce, v roughu asi do poloviny, ve vysoké trávě skoro celý. Stébla stojí kolem něj ze všech stran a rozhrnou se. Když je špatně vidět, ukazuje na něj žlutá šipka, která zmizí, jakmile začneš mířit. V zimě leží na trávě sníh a kouká z něj jen pár suchých stébel.
 
-Hlídá to `tests/grass.test.ts`.
+Hlídá to `tests/grass.test.ts`. Že se kreslené hrany a povrch pod míčkem nerozejdou o víc než 3 cm, hlídá `tests/edges.test.ts`.
 
 ### Věci
 

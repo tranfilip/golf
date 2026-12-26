@@ -5,7 +5,7 @@
  */
 import type { Decor } from "./decor.ts";
 import { distToPath, inArea, ringBox, smoothstep, type Vec2 } from "./geom.ts";
-import type { ShoreMap } from "./terrain.ts";
+import type { ShoreMap } from "./edges.ts";
 import type { HoleWorld } from "./world.ts";
 
 /** Radius of the shade under each kind of tree, for one of size 1. */

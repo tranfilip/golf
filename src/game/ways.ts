@@ -183,7 +183,7 @@ export class Ways {
           if (u >= 0 && u < w && v < h && firm[at + dj * gw + di] && firm[at + 2 * (dj * gw + di)]) bits |= 1 << bit;
         });
         const [x, y] = [x0 + 2 * i + 1, y0 + 2 * j + 1];
-        const k = world.surfaceAt(x, y);
+        const k = world.plannedAt(x, y);
         stand[j * w + i] = 1;
         net[j * w + i] = bits | ((world.pathDistance(x, y) < 0 ? 0 : k === Surf.Forest ? 2 : k === Surf.Wetland ? 3 : 1) << 4);
       }

@@ -5,12 +5,12 @@
  */
 import * as THREE from "three";
 import type { Theme } from "@/game/course/types";
+import { SHORE_SCALE, TURF_SCALE } from "@/game/edges";
 import { ROOM_SCALE, TALL_SCALE } from "@/game/lawn";
 import { live } from "@/game/live";
 import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
 import { APRON, FIRST_CUT } from "@/game/surface";
-import { SHORE_SCALE, TURF_SCALE } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import type { HoleWorld } from "@/game/world";
 import { SUN } from "./shadow";

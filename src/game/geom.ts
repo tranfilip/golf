@@ -9,6 +9,11 @@ export const smoothstep = (t: number) => {
   const c = clamp(t, 0, 1);
   return c * c * (3 - 2 * c);
 };
+/** Shares of the four neighbours in a row, from -1 to 2, those of a cubic spline: it runs past the numbers, but without any bend. */
+export function spline(q: number, t: number): number {
+  const s = 1 - t;
+  return q === -1 ? (s * s * s) / 6 : q === 0 ? (3 * t * t * t - 6 * t * t + 4) / 6 : q === 1 ? (3 * s * s * s - 6 * s * s + 4) / 6 : (t * t * t) / 6;
+}
 /** Length of a vector. Math.hypot does the same but is many times slower and leaves garbage behind. */
 export const long = (x: number, y: number) => Math.sqrt(x * x + y * y);
 export const dist = (a: Vec2, b: Vec2) => long(a[0] - b[0], a[1] - b[1]);

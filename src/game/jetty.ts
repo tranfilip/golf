@@ -23,7 +23,7 @@ export function jetties(world: HoleWorld): Pier[] {
       const at = (d: number): Vec2 => [p[0] + n[0] * d, p[1] + n[1] * d];
       const out = Math.min(9, -world.waterAreaDistance(...at(6)) + 2.5);
       if (out < 6 || world.waterAreaDistance(...at(out + 3)) > -3) return;
-      const ground = world.surfaceAt(...at(-2));
+      const ground = world.plannedAt(...at(-2));
       if (!isOpen(ground) && ground !== Surf.Semi && ground !== Surf.Wetland) return;
       // Neither its planks nor whoever comes to them stand on a fairway or on a path.
       for (let d = -2; d < out; d += 1.5) if (world.playDistance(...at(d), 2.6) < 2.6) return;

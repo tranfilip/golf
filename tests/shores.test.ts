@@ -4,7 +4,8 @@ import type { Area, CourseData, CourseSummary } from "../src/game/course/types.t
 import { distToPath, inArea, long, ringArea, ringBox, rng, type Vec2 } from "../src/game/geom.ts";
 import { shored, shoresOf, takeShores } from "../src/game/shores.ts";
 import { Surf } from "../src/game/surface.ts";
-import { planTerrain, SHORE_SCALE } from "../src/game/terrain.ts";
+import { SHORE_SCALE } from "../src/game/edges.ts";
+import { planTerrain } from "../src/game/terrain.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { foamOf, oval } from "../src/scene/foam.ts";
 import { loadCourse, worldOf } from "./helpers.ts";
