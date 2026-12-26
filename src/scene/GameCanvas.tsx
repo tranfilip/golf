@@ -17,6 +17,7 @@ import { Guide } from "./Guide";
 import { Lawn } from "./Lawn";
 import { Life } from "./Life";
 import { Flag, Props } from "./Props";
+import { Ripple } from "./Ripple";
 import { Sky } from "./Sky";
 import { sky } from "./skylight";
 import { Slopes } from "./Slopes";
@@ -77,6 +78,7 @@ function Hole({ real, ...place }: Place & { real: boolean }) {
       <Ball world={world} />
       <Tracer world={world} terrain={terrain} />
       <Effects />
+      <Ripple world={world} terrain={terrain} />
       <Strike world={world} terrain={terrain} />
       {real ? (
         <>
