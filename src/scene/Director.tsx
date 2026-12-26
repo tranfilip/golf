@@ -19,16 +19,14 @@ import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
-import { ballSize, drawnHeight, onTee, teeHeight } from "./lie";
+import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
 import { eyeOf, Sight } from "./sight";
 import { strikeGround } from "./Strike";
 import { TRACE_SECONDS } from "./trace";
 
-/** A ball rolls a little faster than a real one, so that nobody has to wait for it. Through the air it takes its true time. */
+/** Balls in games fly a little faster than real ones. */
 const PACE = 1.25;
-/** Seconds after the first bounce in which the one runs into the other. */
-const PICK_UP = 0.8;
 /** The cup is worth a closer look, so time slows down around it. */
 const SLOW = 0.42;
 /** Seconds before the ball reaches the cup when the camera starts to move in. */
@@ -45,7 +43,7 @@ const SEATED = 0.76;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
-  owed: 0, pace: PACE, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
+  owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
   /** When the camera set off from `hop` to the next stroke, how far from that pose it stood and how much less far ahead it looked, see `Sight`. */
   hopAt: -Infinity, hopOff: { x: 0, y: 0, z: 0 }, hopBack: 0, back: 0,
   swung: 0, foot: 0, board: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
@@ -121,9 +119,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     // A tap-in is only a formality, no slow motion and no close-up for it.
     const atCup = !game.auto && toCup < CLOSE_UP && (sim!.captured || toCup > -0.75);
     if (sim && phase === "flight") {
-      // As long as a struck ball is in the air its time is never touched, not even when it is about to fall straight into the hole.
-      r.pace = !sim.trail ? PACE : sim.landed ? lerp(1, PACE, clamp((now - r.landed) / PICK_UP, 0, 1)) : 1;
-      r.owed += dt * r.pace * (atCup && (sim.landed || !sim.trail) ? 1 - (1 - SLOW) * smoothstep((0.42 - toCup) / 0.3) : 1);
+      r.owed += dt * PACE * (atCup ? 1 - (1 - SLOW) * smoothstep((0.42 - toCup) / 0.3) : 1);
       while (r.owed >= STEP && !sim.done) {
         r.bx = sim.x;
         r.by = sim.y;
@@ -137,12 +133,12 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const y = lerp(r.by, sim.y, k);
       const z = lerp(r.bz, sim.z, k);
       const ground = terrain.topAt(x, y);
-      const real = world.topAt(x, y);
+      const above = z - world.topAt(x, y);
       const inside = long(x - px, y - py) < CUP_RADIUS + 0.02;
       const { ball } = live;
       ball.x = x;
       ball.y = y;
-      ball.z = drawnHeight(inside ? z : Math.max(z, real), real, ground);
+      ball.z = ground + (inside ? above : Math.max(0, above));
       ball.ground = ground;
       for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now);
       if (sim.landed && !r.landed) r.landed = now;
@@ -295,8 +291,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         const go = smoothstep((now - live.swungAt - 0.55) / 1.1);
         stiff = lerp(0.5, 4.6, go);
         if (s) {
-          r.move[0] = s.vx * r.pace * go;
-          r.move[1] = s.vy * r.pace * go;
+          r.move[0] = s.vx * PACE * go;
+          r.move[1] = s.vy * PACE * go;
         }
       }
       if (act === "pause" && !done) stiff = putting ? 4 : 2.6;

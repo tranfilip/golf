@@ -15,13 +15,9 @@ export type Club = {
   carry: number;
   /** Metres of bounces and roll after such a shot on a level fairway, about. */
   run: number;
-  /** Degrees the face leans back. No ball can leave the club any higher, and the sound of a stroke follows from it. */
+  /** Launch angle in degrees, it decides how high the ball flies. */
   loft: number;
-  /** Degrees above the ground at which the ball leaves the club. Together with the backspin it decides how high the ball flies and how steeply it comes down. */
-  launch: number;
-  /** Backspin: speed of the turning surface of the ball as a share of its own speed when it leaves the club. */
-  slip: number;
-  /** How much of the backspin the ground feels, 0 to 1. Takes away the run-out, from about 0.6 on it pulls the ball back on a green. */
+  /** Backspin, 0 to 1. Takes away the run-out, from about 0.6 on it pulls the ball back on a green. */
   spin: number;
   /** Largest error of the direction that comes on its own, in degrees. A perfect stroke has none. */
   spread: number;
@@ -35,21 +31,21 @@ export type Club = {
 };
 
 export const CLUBS: readonly Club[] = [
-  { id: "driver", kind: "wood", short: "DR", carry: 199, run: 14, loft: 18, launch: 11, slip: 0.1, spin: 0, spread: 1.7, push: -6.5, curve: 0.084 },
-  { id: "wood3", kind: "wood", short: "3W", carry: 183, run: 13, loft: 20, launch: 14.5, slip: 0.13, spin: 0.06, spread: 1.56, push: -6.4, curve: 0.081 },
-  { id: "wood5", kind: "wood", short: "5W", carry: 170, run: 12, loft: 22, launch: 16.5, slip: 0.16, spin: 0.1, spread: 1.44, push: -6.3, curve: 0.079 },
-  { id: "hybrid", kind: "wood", short: "HY", carry: 158, run: 11, loft: 24, launch: 18.5, slip: 0.2, spin: 0.15, spread: 1.33, push: -6, curve: 0.075 },
-  { id: "iron4", kind: "iron", short: "4i", carry: 147, run: 11, loft: 26, launch: 21.5, slip: 0.23, spin: 0.2, spread: 1.19, push: -5.6, curve: 0.07 },
-  { id: "iron5", kind: "iron", short: "5i", carry: 137, run: 10, loft: 28, launch: 23.5, slip: 0.27, spin: 0.24, spread: 1.12, push: -5.4, curve: 0.067 },
-  { id: "iron6", kind: "iron", short: "6i", carry: 128, run: 9, loft: 30.5, launch: 25.5, slip: 0.31, spin: 0.29, spread: 1.05, push: -5.2, curve: 0.065 },
-  { id: "iron7", kind: "iron", short: "7i", carry: 117, run: 8, loft: 33.5, launch: 28.5, slip: 0.35, spin: 0.34, spread: 0.99, push: -5, curve: 0.063 },
-  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, launch: 31, slip: 0.4, spin: 0.4, spread: 0.92, push: -4.7, curve: 0.061 },
-  { id: "iron9", kind: "iron", short: "9i", carry: 95, run: 6, loft: 40.5, launch: 33.5, slip: 0.45, spin: 0.47, spread: 0.85, push: -4.4, curve: 0.059 },
-  { id: "pw", kind: "wedge", short: "PW", carry: 83, run: 4, loft: 45, launch: 36.5, slip: 0.52, spin: 0.64, spread: 0.78, push: -3.8, curve: 0.05 },
-  { id: "gw", kind: "wedge", short: "GW", carry: 70, run: 3, loft: 50, launch: 38.5, slip: 0.65, spin: 0.74, spread: 0.75, push: -3.6, curve: 0.06 },
-  { id: "sw", kind: "wedge", short: "SW", carry: 56, run: 2, loft: 55, launch: 41, slip: 0.8, spin: 0.84, spread: 0.71, push: -3.4, curve: 0.08 },
-  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, launch: 43.5, slip: 1.05, spin: 0.94, spread: 0.71, push: -3.2, curve: 0.11 },
-  { id: "putter", kind: "putter", short: "PT", carry: 0, run: 0, loft: 0, launch: 0, slip: 0, spin: 0, spread: 0.2, push: 32.6, curve: 0 },
+  { id: "driver", kind: "wood", short: "DR", carry: 192, run: 21, loft: 18, spin: 0, spread: 1.7, push: -6.5, curve: 0.128 },
+  { id: "wood3", kind: "wood", short: "3W", carry: 177, run: 19, loft: 20, spin: 0.06, spread: 1.56, push: -6.4, curve: 0.131 },
+  { id: "wood5", kind: "wood", short: "5W", carry: 165, run: 17, loft: 22, spin: 0.1, spread: 1.44, push: -6.3, curve: 0.129 },
+  { id: "hybrid", kind: "wood", short: "HY", carry: 154, run: 15, loft: 24, spin: 0.15, spread: 1.33, push: -6, curve: 0.124 },
+  { id: "iron4", kind: "iron", short: "4i", carry: 144, run: 14, loft: 26, spin: 0.2, spread: 1.19, push: -5.6, curve: 0.118 },
+  { id: "iron5", kind: "iron", short: "5i", carry: 135, run: 12, loft: 28, spin: 0.24, spread: 1.12, push: -5.4, curve: 0.114 },
+  { id: "iron6", kind: "iron", short: "6i", carry: 126, run: 11, loft: 30.5, spin: 0.29, spread: 1.05, push: -5.2, curve: 0.109 },
+  { id: "iron7", kind: "iron", short: "7i", carry: 116, run: 9, loft: 33.5, spin: 0.34, spread: 0.99, push: -5, curve: 0.104 },
+  { id: "iron8", kind: "iron", short: "8i", carry: 106, run: 7, loft: 37, spin: 0.4, spread: 0.92, push: -4.7, curve: 0.097 },
+  { id: "iron9", kind: "iron", short: "9i", carry: 96, run: 5, loft: 40.5, spin: 0.47, spread: 0.85, push: -4.4, curve: 0.089 },
+  { id: "pw", kind: "wedge", short: "PW", carry: 84, run: 3, loft: 45, spin: 0.64, spread: 0.78, push: -3.8, curve: 0.071 },
+  { id: "gw", kind: "wedge", short: "GW", carry: 71, run: 2, loft: 50, spin: 0.74, spread: 0.75, push: -3.6, curve: 0.078 },
+  { id: "sw", kind: "wedge", short: "SW", carry: 57, run: 1, loft: 55, spin: 0.84, spread: 0.71, push: -3.4, curve: 0.092 },
+  { id: "lw", kind: "wedge", short: "LW", carry: 43, run: 0, loft: 61, spin: 0.94, spread: 0.71, push: -3.2, curve: 0.11 },
+  { id: "putter", kind: "putter", short: "PT", carry: 0, run: 0, loft: 0, spin: 0, spread: 0.2, push: 32.6, curve: 0 },
 ];
 
 const BY_ID = new Map(CLUBS.map((c) => [c.id, c]));
