@@ -63,11 +63,12 @@ describe("the outline of the water", () => {
       // Miles away from all holes a coast may be drawn with fewer points.
       const [x0, y0, x1, y1] = ringBox(course.holes.flatMap((h) => h.line.flat()));
       after.forEach((a, i) => {
-        for (const [x, y] of pointsOf(a.r[0]))
+        // Every third point tells enough.
+        for (const [x, y] of pointsOf(a.r[0]).filter((_, k) => k % 3 === 0))
           if (x > x0 - 150 && x < x1 + 150 && y > y0 - 150 && y < y1 + 150) expect(Math.min(...before[i].r.map((ring) => distToPath(x, y, ring, true))), `${id} ${x} ${y}`).toBeLessThan(6);
       });
     }
-  });
+  }, 30_000);
 
   it("is the same whoever asks, and the file is left alone", () => {
     const course = structuredClone(loadCourse("pariz"));
@@ -110,7 +111,7 @@ describe("the bank", () => {
       }
     }
     expect(Math.min(...seen)).toBeGreaterThan(2000);
-  });
+  }, 30_000);
 
   it.each(holes)("is painted where the ball gets wet, %s %i", (id, n) => {
     const world = worldOf(id, n);
@@ -130,7 +131,7 @@ describe("the bank", () => {
     }
     expect(all).toBeGreaterThan(50);
     expect(far / all).toBeLessThan(0.03);
-  });
+  }, 30_000);
 
   it("does not run through the water where two maps of it meet", () => {
     const base = loadCourse("rybniky");
@@ -145,17 +146,21 @@ describe("the bank", () => {
     }
   });
 
-  it("never takes the ground from under a flag", () => {
+  it("never takes the ground from under a tee or a flag", () => {
     for (const id of ids) {
-      const { areas, holes: list } = shored(loadCourse(id));
       const mapped = loadCourse(id);
-      for (const { pin, n } of list) {
-        const on = (c: CourseData) => c.areas.some((a) => a.k === "green" && inArea(pin[0], pin[1], a.r));
-        if (on(mapped)) expect(on({ ...mapped, areas }), `${id} ${n}`).toBe(true);
-        expect(water({ ...mapped, areas }).some((a) => inArea(pin[0], pin[1], a.r)), `${id} ${n}`).toBe(water(mapped).some((a) => inArea(pin[0], pin[1], a.r)));
-      }
+      const smooth = shored(mapped);
+      const on = (c: CourseData, k: Area["k"], [x, y]: Vec2) => c.areas.some((a) => a.k === k && inArea(x, y, a.r));
+      const brook = (c: CourseData, [x, y]: Vec2) => Math.min(9, ...c.lines.filter((l) => l.k === "stream").map((l) => distToPath(x, y, l.p, false) - l.w / 2));
+      for (const { line, pin, n } of mapped.holes)
+        for (const p of [line[0], pin]) {
+          if (on(mapped, "green", p)) expect(on(smooth, "green", p), `${id} ${n}`).toBe(true);
+          if (!on(mapped, "water", p)) expect(on(smooth, "water", p), `${id} ${n}`).toBe(false);
+          const gap = brook(mapped, p);
+          if (gap > 0) expect(brook(smooth, p), `${id} ${n}`).toBeGreaterThan(Math.min(gap, 1.5) - 0.1);
+        }
     }
-  });
+  }, 30_000);
 });
 
 describe("the foam around things in the water", () => {

@@ -21,6 +21,9 @@ const BULGE = 1.2;
 const FINE = 0.04;
 /** Far away from all holes the steps get longer: metres in which they double. */
 const COARSER = 60;
+/** Metres of dry ground that a curved brook leaves at a tee and at a cup, unless there was less of it on the map, and how far along the brook the detour begins. */
+const ROOM = 1.5;
+const DETOUR = 6;
 /** Two pieces of water that are closer than this belong together. */
 const JOINED = 0.6;
 /** Metres from the water in which lawns follow its curve, and where they begin to do so. */
@@ -329,10 +332,31 @@ function headlands(waters: Area[], exits: readonly Exit[][]): void {
   });
 }
 
+/** A curve that comes closer to a tee or to a cup than the line on the map did makes a little detour around it. */
+function around(p: Vec2[], mapped: Ring, half: number, spots: readonly Vec2[]): Vec2[] {
+  let out = p;
+  for (const s of spots) {
+    const want = Math.min(distToPath(...s, mapped, false), half + ROOM);
+    // On the map it runs right through there, so be it.
+    if (want <= half) continue;
+    for (let k = 0; k < 4; k++) {
+      const q = nearest(s, out.flat(), false);
+      const off = gapTo(q, s);
+      if (off >= want - 1e-3 || off < 1e-6) break;
+      const [u, v] = [(q[0] - s[0]) / off, (q[1] - s[1]) / off];
+      out = out.map(([x, y]) => {
+        const push = (want + 0.02 - off) * smoothstep(1 - gapTo([x, y], q) / DETOUR);
+        return [x + u * push, y + v * push];
+      });
+    }
+  }
+  return out;
+}
+
 /** Brooks bend softly as well, and they still reach whatever they flow into. */
-function streamsOf(lines: readonly CourseLine[], before: readonly Area[], after: readonly Area[], scale: Scale): Map<CourseLine, CourseLine> {
+function streamsOf(lines: readonly CourseLine[], spots: readonly Vec2[], before: readonly Area[], after: readonly Area[], scale: Scale): Map<CourseLine, CourseLine> {
   const streams = lines.filter((l) => l.k === "stream" && l.p.length >= 4);
-  const curves = new Map(streams.map((l) => [l, smooth(distinct(pointsOf(l.p), false), false, SOFT.stream, scale)]));
+  const curves = new Map(streams.map((l) => [l, around(smooth(distinct(pointsOf(l.p), false), false, SOFT.stream, scale), l.p, l.w / 2, spots)]));
   return new Map(streams.map((l) => {
     const p = [...curves.get(l)!];
     for (const [own, last] of [[l.p.slice(0, 2), false], [l.p.slice(-2), true]] as const) {
@@ -421,7 +445,8 @@ export function shored(course: CourseData): CourseData {
   const exits: Exit[][] = waters.map(() => []);
   const smoothed = waters.map((a, i) => waterOf(a, waters, scale, exits[i]));
   headlands(smoothed, exits);
-  const streams = streamsOf(course.lines, waters, smoothed, scale);
+  const spots = course.holes.flatMap((h): Vec2[] => [h.line[0], h.pin]);
+  const streams = streamsOf(course.lines, spots, waters, smoothed, scale);
   const lines = course.lines.map((l) => streams.get(l) ?? l);
   const banks = new Banks();
   for (const a of smoothed) banks.area(a);

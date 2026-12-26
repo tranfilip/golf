@@ -554,10 +554,14 @@ export class Ways {
         return { way: cells.length > 2 ? smooth(cells, 40, 2, (p, q) => open(p, q) && priceOf(p, q) < Infinity, (p, q, along) => priceOf(p, q) <= along * 1.002, priceOf) : cells, there };
       };
       const out = seek(from, to);
-      return out.there ? { parts: [out.way], there: true } : { parts: dig ? [out.way, seek(to, from).way.reverse()] : [], there: false };
+      return out.there ? { parts: [out.way], there: true } : { parts: [out.way, seek(to, from).way.reverse()], there: false };
     };
-    const first = search(sandy(from) || sandy(to));
-    return first.there || first.parts.length ? first.parts : search(true).parts;
+    const dig = sandy(from) || sandy(to);
+    const first = search(dig);
+    if (first.there || dig) return first.parts;
+    // Nobody trudges through a bunker that does not lead there either.
+    const second = search(true);
+    return second.there ? second.parts : first.parts;
   }
 }
 /** Price of the ground at the places of a walk, looked up when the search gets there. */
