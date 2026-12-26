@@ -7,6 +7,7 @@ import { atStart, type Stroke } from "./foresight.ts";
 import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { groundShade } from "./occlusion.ts";
+import { grassMap, lawnOf, type Lawn } from "./lawn.ts";
 import type { Outfit } from "./outfit.ts";
 import { planTerrain, terrainOf, type Terrain, type TerrainData } from "./terrain.ts";
 import type { Grounds } from "./weather.ts";
@@ -17,13 +18,14 @@ export type Site = {
   world: HoleWorld;
   terrain: Terrain;
   decor: Decor;
-  /** Two bytes for each metre of the shore map: distance to the bank and how much light reaches the ground. */
+  /** Four bytes for each metre of the shore map: distance to the bank, how much light reaches the ground, how far into the tall grass it is and how much room there is for grass. */
   banks: Uint8Array;
+  lawn: Lawn;
 };
 /** The same with all that can be seen of it, ready for the graphics chip. */
 export type Place = Site & { models: SceneModels };
 /** A site without a single function, so that it can be sent. `answers` are the ways the cart and the golfer will need first. */
-export type Packed = { world: WorldData; terrain: TerrainData; decor: Decor; banks: Uint8Array; answers: Answers };
+export type Packed = { world: WorldData; terrain: TerrainData; decor: Decor; banks: Uint8Array; lawn: Lawn; answers: Answers };
 
 /** Holes that are kept, here as well as in the worker: the one that is being played, the one after it and the one before. */
 export const KEPT = 3;
@@ -54,17 +56,20 @@ export function pack(course: CourseData, n: number, step: OnStep = () => {}): Pa
   world.furnish(decor);
   const { data } = terrain.shore;
   const shade = groundShade(world, decor, terrain.shore);
-  const banks = new Uint8Array(data.length * 2);
+  const grass = grassMap(world, terrain.shore);
+  const banks = new Uint8Array(data.length * 4);
   for (let i = 0; i < data.length; i++) {
-    banks[2 * i] = data[i];
-    banks[2 * i + 1] = shade[i];
+    banks[4 * i] = data[i];
+    banks[4 * i + 1] = shade[i];
+    banks[4 * i + 2] = grass[2 * i];
+    banks[4 * i + 3] = grass[2 * i + 1];
   }
   step(0.8);
-  return { world: world.pack(), terrain, decor, banks, answers: atStart(world) };
+  return { world: world.pack(), terrain, decor, banks, lawn: lawnOf(terrain, grass), answers: atStart(world) };
 }
 
 export function unpack(course: CourseData, n: number, packed: Packed): Site {
   const world = new HoleWorld(course, course.holes[n], packed.world).furnish(packed.decor, packed.world.ways);
   world.memo.learn(packed.answers);
-  return { world, terrain: terrainOf(world, packed.terrain), decor: packed.decor, banks: packed.banks };
+  return { world, terrain: terrainOf(world, packed.terrain), decor: packed.decor, banks: packed.banks, lawn: packed.lawn };
 }

@@ -558,8 +558,10 @@ function build(cfg: Config, src: FeatureCollection, dem: Heights, around: Around
   const rows: { pts: Vec2[]; kind: number }[] = [];
   const singles: { p: Vec2; kind: number }[] = [];
   const buildings: { id: string; r: Ring; h: number }[] = [];
-  /** Heather and gorse: bushes grow there, but the ground is plain rough. */
+  /** Heather and gorse, bushes grow there. */
   const heaths: Vec2[][][] = [];
+  /** Grass that is mapped as rough, and the heaths. Nothing here has to know about them, they only tell the game where the grass is tall. */
+  const grasses: Area[] = [];
   const byRef = new Map<number, { par: number; line: Vec2[] }>();
   const byName = new Map<string, Vec2[]>();
   const conifer = (t: Tags) => (t.leaf_type === "needleleaved" ? 0 : 1);
@@ -592,7 +594,12 @@ function build(cfg: Config, src: FeatureCollection, dem: Heights, around: Around
         if (Math.abs(ringArea(r)) > 14) buildings.push({ id: f.id, r, h: tallness(t, Math.abs(ringArea(r))) });
         continue;
       }
-      if (cfg.theme && t.natural === "heath") heaths.push(poly);
+      if (t.golf === "rough" || (cfg.theme && t.natural === "heath")) {
+        if (t.golf !== "rough") heaths.push(poly);
+        const r = poly.map((q) => flat(simplifyRing(q, 1.5))).filter((q) => q.length >= 6);
+        if (r.length && Math.abs(ringArea(r[0])) > 60) grasses.push({ k: t.golf === "rough" ? "rough" : "heath", r });
+        continue;
+      }
       const k = areaKind(t) ?? (cfg.theme && /^(sand|beach)$/.test(t.natural ?? "") ? "sand" : null);
       if (!k) continue;
       // A range with holes on it is a whole practice ground, not one large fairway.
@@ -802,7 +809,7 @@ function build(cfg: Config, src: FeatureCollection, dem: Heights, around: Around
     source: `${src.source}, ${src.fetchedAt}`,
     relief: 0,
     outline,
-    areas: shown,
+    areas: [...shown, ...grasses.filter((a) => visible(ringBox(a.r[0]), 60))],
     lines: ways,
     trees: trees.flatMap((t) => [round1(t.p[0]), round1(t.p[1]), t.kind, Math.round(t.s * 100) / 100]),
     buildings: closeBuildings.map((b) => ({ r: b.r, h: round1(b.h) })),

@@ -53,6 +53,8 @@ const BITE: Partial<Record<SurfId, readonly [soil: number, blades: number, turf:
   // Long grass holds the soil back and gets cut itself.
   [Surf.Rough]: [0.4, 2.3, 0.82],
   [Surf.Field]: [0.5, 2.1, 0.75],
+  // Hardly anything gets through to the soil.
+  [Surf.Tall]: [0.25, 2.6, 0.66],
   [Surf.Wetland]: [0.6, 2, 0.8],
   [Surf.Forest]: [1, 1.2, 0.7],
 };
@@ -119,6 +121,7 @@ export const TURF: Partial<Record<SurfId, readonly string[]>> = {
   [Surf.Semi]: [C.semi, C.rough, C.fairway, C.rough3],
   [Surf.Rough]: ["#82c955", C.semi, C.rough3, C.fairway, "#3f9a45"],
   [Surf.Field]: [C.field, C.outer, "#e6c95f"],
+  [Surf.Tall]: ["#b9bf5c", "#e2cd84", "#cfb468", C.rough3, "#efe0a6"],
   [Surf.Wetland]: [C.wetland, C.reed, C.rough3],
   [Surf.Forest]: [C.forest, C.rough3, C.outer2],
 };

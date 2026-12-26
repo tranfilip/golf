@@ -16,7 +16,10 @@ export type AreaKind =
   | "wetland"
   | "field"
   | "parking"
-  | "sand";
+  | "sand"
+  /** Grass that the map calls rough, that is one that somebody mows, and open heath. They only tell where tall grass stands, see game/wild.ts. */
+  | "rough"
+  | "heath";
 
 /** Flat ring: x0, y0, x1, y1, … without repeating the first point. */
 export type Ring = number[];

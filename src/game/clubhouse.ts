@@ -21,7 +21,7 @@ export function clubhouseOf(course: CourseData): House | null {
 function search(course: CourseData): House | null {
   const tee = course.holes[0].line[0];
   const home = course.holes[course.holes.length - 1].pin;
-  const areas = course.areas.filter((a) => a.k !== "field" && a.k !== "scrub").map((a) => ({ r: a.r[0], b: ringBox(a.r[0]) }));
+  const areas = course.areas.filter((a) => a.k !== "field" && a.k !== "scrub" && a.k !== "rough" && a.k !== "heath").map((a) => ({ r: a.r[0], b: ringBox(a.r[0]) }));
   const walls = course.buildings.map((b) => ({ r: b.r, b: ringBox(b.r) }));
   const lines = course.lines.map((l) => ({ l, b: ringBox(l.p) }));
   const marks = landmarksOf(course).flatMap(landmarkSolids);

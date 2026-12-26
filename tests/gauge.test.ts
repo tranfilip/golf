@@ -104,7 +104,7 @@ describe("the flag on the gauge", () => {
     expect(pinPower(at(110), [0, 0], Surf.Bunker, clubById("iron7"))).toBe(Infinity);
     expect(pinPower(at(110), [0, 0], Surf.Fairway, clubById("iron7"))).toBeLessThan(1);
   });
-  it("does so on real holes, unless sand right in front of the green lets no ball stop there", () => {
+  it("does so on real holes, unless sand or a path right in front of the green lets no ball stop there", () => {
     const course = loadCourse("hodkovicky");
     let [good, all] = [0, 0];
     const holes = course.holes.filter((h) => ALL || h.n % 3 === 0);
@@ -126,7 +126,7 @@ describe("the flag on the gauge", () => {
       }
     }
     expect(all).toBeGreaterThan(holes.length * 3.3);
-    expect(good / all).toBeGreaterThan(0.95);
+    expect(good / all).toBeGreaterThan(0.9);
   }, 30_000);
 });
 

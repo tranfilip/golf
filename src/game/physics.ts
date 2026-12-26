@@ -394,7 +394,8 @@ export class BallSim {
     }
     this.vz = 0;
     if (!w.inside(this.x, this.y)) return this.rest();
-    this.slow = long(this.vx, this.vy) < 0.06 && pull <= p.roll ? this.slow + 1 : 0;
+    // Grass so thick that it stops the ball on a steep bank stops it at every step, and the slope gives it only the speed of that one step.
+    this.slow = long(this.vx, this.vy) < Math.max(0.06, pull * STEP * 1.01) && pull <= p.roll ? this.slow + 1 : 0;
     if (this.slow > 4) this.rest();
   }
 

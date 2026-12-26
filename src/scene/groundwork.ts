@@ -4,14 +4,15 @@
  */
 import * as THREE from "three";
 import type { Theme } from "@/game/course/types";
-import type { SoftMesh, TerrainData } from "@/game/terrain";
+import type { Lawn } from "@/game/lawn";
+import type { ShoreMap, SoftMesh, TerrainData } from "@/game/terrain";
 import { borrow, forGood, madeOf } from "./chip";
 import { clump, type Clumps } from "./meadow";
 import { modelOut, type Model } from "./packed";
 import type { SceneModels } from "./scenemodels";
 
 /** The part of a hole that can be seen, as it comes from the worker. */
-export type Parts = { terrain: TerrainData; banks: Uint8Array; models: SceneModels; theme?: Theme };
+export type Parts = { terrain: TerrainData; banks: Uint8Array; lawn: Lawn; models: SceneModels; theme?: Theme };
 
 /** Models of furniture, rocks, plants and shadows. */
 export const shapeOf = madeOf((model: Model) => modelOut(model));
@@ -58,8 +59,11 @@ const dataTexture = madeOf((data: Uint8Array, w: number, h: number, format: THRE
 });
 /** Distances to the banks and to the edges of everything that is mown or raked. */
 export const mapsOf = ({ shore: { w, h }, turf }: TerrainData, banks: Uint8Array) => ({
-  shore: dataTexture(banks, w, h, THREE.RGFormat), turf: dataTexture(turf, w, h, THREE.RGBAFormat),
+  shore: dataTexture(banks, w, h, THREE.RGBAFormat), turf: dataTexture(turf, w, h, THREE.RGBAFormat),
 });
+
+/** Height of the ground under every metre of these maps, for all the grass that stands on it. */
+export const heightsOf = ({ heights }: Lawn, { w, h }: ShoreMap) => dataTexture(heights, w, h, THREE.RGFormat);
 
 /** One patch of long grass. All clumps are copies of one model. */
 export const tuftsOf = madeOf(({ foot, look, ball }: Clumps, theme?: Theme) => {
@@ -71,10 +75,10 @@ export const tuftsOf = madeOf(({ foot, look, ball }: Clumps, theme?: Theme) => {
 });
 
 /** All shapes and maps of a hole. */
-export function thingsOf({ terrain, banks, models, theme }: Parts): { shapes: THREE.BufferGeometry[]; maps: THREE.Texture[] } {
+export function thingsOf({ terrain, banks, lawn, models, theme }: Parts): { shapes: THREE.BufferGeometry[]; maps: THREE.Texture[] } {
   const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts, ground } = models;
   return {
     shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, foam, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), ...tufts.map((t) => tuftsOf(t, theme))],
-    maps: Object.values(mapsOf(terrain, banks)),
+    maps: [...Object.values(mapsOf(terrain, banks)), heightsOf(lawn, terrain.shore)],
   };
 }

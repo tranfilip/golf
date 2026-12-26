@@ -2,7 +2,7 @@
 import { hash2, noise2 } from "./geom.ts";
 import { bridgeSolid, buildingSolid, houseSolid } from "./footprints.ts";
 import { disc, Solids, type Solid } from "./solids.ts";
-import { Surf } from "./surface.ts";
+import { isOpen, Surf } from "./surface.ts";
 import type { HoleWorld, Tree } from "./world.ts";
 
 export type LookName = "spruce" | "fir" | "pine" | "round" | "oak" | "maple" | "cherry" | "poplar" | "willow" | "birch" | "olive" | "bush" | "blossom" | "gorse";
@@ -74,7 +74,7 @@ export function horizon(world: HoleWorld): Tree[] {
     const kind = noise2(x / 140, y / 140, 83) > 0 ? 0 : pick < 0.8 ? 1 : 2;
     const [look, s] = [lookOf(world, { x, y, kind }), 1 + hash2(i, 4, 81) * 0.7];
     const room = TREE_SIZE[look].wide * s + 0.3;
-    if (world.exactSurface(x, y) !== Surf.Rough || world.playDistance(x, y, room) < room || world.firmDistance(x, y) < 2) continue;
+    if (!isOpen(world.exactSurface(x, y)) || world.playDistance(x, y, room) < room || world.firmDistance(x, y) < 2) continue;
     const parts = treeSolids(look, x, y, s);
     if (!parts.every((p) => taken.fits(p))) continue;
     taken.add(...parts);

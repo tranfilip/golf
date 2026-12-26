@@ -18,18 +18,17 @@ import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { shored } from "./shores.ts";
 import { Memo } from "./memo.ts";
 import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
-import { Surf, SURFACES, type SurfId } from "./surface.ts";
+import { APRON as FRINGE, FIRST_CUT as SEMI, isOpen, Surf, SURFACES, type SurfId } from "./surface.ts";
 import { rulesOf, windUp, type ThemeRules } from "./themes.ts";
 import { CALM, groundIn, type Grounds, type Wind } from "./weather.ts";
 import { Ways, type WaysData } from "./ways.ts";
+import { Wild, type WildData } from "./wild.ts";
 import { horizon, lookOf, TREE_SIZE, treeSolids, type LookName } from "./woods.ts";
 
 /** Playable margin around the hole line. Anything beyond is out of bounds. */
 export const PLAY_MARGIN = 85;
 const VIEW_MARGIN = 240;
 const TILE = 16;
-const FRINGE = 1.6;
-const SEMI = 3;
 const BANK = 7;
 const STREAM_BANK = 3.5;
 /** Radius of the round corners where a brook flows into a pond. */
@@ -100,6 +99,7 @@ const treesOf = (n: Float64Array): Tree[] =>
 export type WorldData = {
   heights: Float32Array;
   surf: Uint8Array;
+  wild: WildData;
   paths: Stream[];
   /** Six numbers for each tree: place, kind, size, height of the ground and the model. */
   trees: Float64Array;
@@ -153,6 +153,8 @@ export class HoleWorld {
   private readonly h: number;
   private readonly heights: Float32Array;
   private readonly surf: Uint8Array;
+  /** Where nobody mows. */
+  private readonly wild: Wild;
   private readonly tiles = new Map<number, Tile>();
   private readonly seams = new Map<Shape, Uint8Array[] | null>();
   private readonly seed: number;
@@ -187,13 +189,14 @@ export class HoleWorld {
     if (course.theme) this.ground = groundIn("clear", course.theme);
 
     this.shapes = course.areas
-      .filter((a) => a.k !== "parking")
+      .filter((a) => a.k !== "parking" && a.k !== "rough" && a.k !== "heath")
       .map((area) => this.shape(area))
       .filter((s) => boxesTouch(s.box, this.view));
     const cut = (k: (l: CourseLine) => boolean) =>
       course.lines.filter(k).map((l) => ({ line: l, box: ringBox(l.p) })).filter((s) => boxesTouch(s.box, this.view));
     this.streams = cut((l) => l.k === "stream");
     this.paths = ready?.paths ?? this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
+    this.wild = new Wild(course, this.view, this.seed, this.paths, ready?.wild);
     this.green = this.shapes.find((s) => s.area.k === "green" && inArea(hole.pin[0], hole.pin[1], s.area.r))!;
     if (!this.green) throw new Error(`Hole ${hole.n} has no green under the pin`);
 
@@ -306,8 +309,8 @@ export class HoleWorld {
 
   /** Everything the constructor needs to put the same hole together again in no time. */
   pack(): WorldData {
-    const { heights, surf, paths, bridges, piers, parking } = this;
-    return { heights, surf, paths, trees: numbersOf(this.trees), far: numbersOf(this.far), bridges, piers, parking, ways: this.ways.pack() };
+    const { heights, surf, wild, paths, bridges, piers, parking } = this;
+    return { heights, surf, wild: wild.data, paths, trees: numbersOf(this.trees), far: numbersOf(this.far), bridges, piers, parking, ways: this.ways.pack() };
   }
 
   /** Footpaths of the map now and then run straight across a green or a tee. There they end at its edge, and at the walls of houses. */
@@ -395,7 +398,7 @@ export class HoleWorld {
     const spruces = c.trees.filter((_, i) => i % 4 === 2).filter((k) => k === 0).length / Math.max(1, c.trees.length / 4);
     const { groves = 1, bushes = 0.2, wood } = this.rules ?? {};
     const suits = (x: number, y: number, lane: number) =>
-      this.exactSurface(x, y) === Surf.Rough &&
+      isOpen(this.exactSurface(x, y)) &&
       !lines.some((l) => x > l.box[0] - lane && x < l.box[2] + lane && y > l.box[1] - lane && y < l.box[3] + lane && distToLine([x, y], l.line) < lane) &&
       !walls.some((b) => x > b[0] - 4 && x < b[2] + 4 && y > b[1] - 4 && y < b[3] + 4) &&
       this.pathDistance(x, y) >= 2.6 && this.firmDistance(x, y) >= 2.4 && !rails.some((l) => distToPath(x, y, l.p, false) < 6) &&
@@ -603,7 +606,7 @@ export class HoleWorld {
         const banks = [-1, 1].flatMap((k) => [len / 2 + 0.6, len / 2 + 3].map((d): Vec2 => [x - Math.sin(flow) * d * k, y + Math.cos(flow) * d * k]));
         const firm = banks.every(([u, v]) => {
           const k = this.surfaceAt(u, v);
-          return this.inside(u, v) && (k === Surf.Rough || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => long(t.x - u, t.y - v) < 2);
+          return this.inside(u, v) && (isOpen(k) || k === Surf.Semi || k === Surf.Fairway || k === Surf.Forest) && !this.treesNear(u, v).some((t) => long(t.x - u, t.y - v) < 2);
         });
         if (firm) this.bridges.push({ x, y, z: this.height(x, y) + 0.05, yaw: flow + Math.PI / 2, len, w: CART_PATH, road: false, flat: true });
       }
@@ -1056,7 +1059,7 @@ export class HoleWorld {
     for (const p of t.shapes) {
       const k = p.s.area.k;
       if (k === "fairway") fairway = Math.min(fairway, this.signed(p, x, y, SEMI));
-      else if (k === "green") green = Math.min(green, this.signed(p, x, y, FRINGE));
+      else if (k === "green") green = Math.min(green, this.signed(p, x, y, FRINGE + SEMI));
       else if (this.contains(p, x, y)) {
         if (k === "water") return this.frozen ? Surf.Ice : Surf.Water;
         if (k === "bunker") best = Surf.Bunker;
@@ -1073,9 +1076,25 @@ export class HoleWorld {
     if (green < FRINGE) return Surf.Fringe;
     if (onPath) return Surf.Path;
     if (fairway < 0) return Surf.Fairway;
-    if (fairway < SEMI) return Surf.Semi;
+    if (fairway < SEMI || green < FRINGE + SEMI) return Surf.Semi;
     // Open sand plays like that in a bunker.
-    return sand ? Surf.Bunker : best;
+    return sand ? Surf.Bunker : best === Surf.Rough && this.wild.at(x, y) > 0 ? Surf.Tall : best;
+  }
+
+  /** Metres to the edge of the next path, wood, marsh, field or beach, negative in it, `reach` at most. Up to there grass can grow. */
+  grassRoom(x: number, y: number, reach: number): number {
+    const t = this.tile(x, y);
+    let d = Math.min(reach, this.lineSide(t.paths, x, y));
+    for (const p of t.shapes) {
+      const { k } = p.s.area;
+      if (k === "forest" || k === "wetland" || k === "field" || k === "sand") d = Math.min(d, this.signed(p, x, y, reach));
+    }
+    return d;
+  }
+
+  /** Metres into the tall grass, negative where the rough is mown. It knows nothing about whatever else may be on the ground there. */
+  tallness(x: number, y: number): number {
+    return this.wild.at(x, y);
   }
 
   /** Undulation without any golf features. */

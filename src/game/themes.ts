@@ -41,6 +41,7 @@ export const THEMES: Record<Theme, ThemeRules> = {
       [Surf.Fairway]: { roll: 1.35, bounce: 0.36, grip: 0.62 },
       [Surf.Semi]: { roll: 1.9, bounce: 0.32, grip: 0.56 },
       [Surf.Rough]: { roll: 3.4, bounce: 0.26 },
+      [Surf.Tall]: { roll: 7.5 },
     },
   },
   // The ball slides over the ice and runs on icy greens, deep snow holds it.

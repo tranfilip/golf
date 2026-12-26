@@ -368,7 +368,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       // --- blades of grass
       const tones = turfOf(lie, world.frozen);
       const lush = 1 - 0.14 * wet;
-      const longer = lie === Surf.Rough || lie === Surf.Field || lie === Surf.Wetland ? 1.45 : 1;
+      const longer = lie === Surf.Rough || lie === Surf.Tall || lie === Surf.Field || lie === Surf.Wetland ? 1.45 : 1;
       for (let i = 0; i < spray.blades; i++) {
         const b = kit.blades[i];
         send(b, (1.8 + 2.9 * hard) * some(0.4, 1.1), some(-0.75, 0.75), some(0.6, 1.35), some(1.4, 2.5), 0.7, 0.09);

@@ -15,8 +15,17 @@ export const Surf = {
   Field: 11,
   /** A frozen pond. The ball does not sink, it slides. */
   Ice: 12,
+  /** Grass that nobody mows, far from the line of play. See wild.ts. */
+  Tall: 13,
 } as const;
 export type SurfId = (typeof Surf)[keyof typeof Surf];
+
+/** Open ground that is not cut for the game, whether somebody mows it now and then or nobody ever does. */
+export const isOpen = (k: SurfId): boolean => k === Surf.Rough || k === Surf.Tall;
+
+/** Width of the short apron around a green, and of the first cut around that and along every fairway, in metres. */
+export const APRON = 1.6;
+export const FIRST_CUT = 1.8;
 
 export type SurfaceProps = {
   /** Rolling deceleration in m/s². */
@@ -45,6 +54,7 @@ export const SURFACES: Record<SurfId, SurfaceProps> = {
   [Surf.Path]: { roll: 2, bounce: 0.5, grip: 0.7, power: 0.95, spray: 1.4 },
   [Surf.Field]: { roll: 5.6, bounce: 0.22, grip: 0.4, power: 0.82, spray: 1.9 },
   [Surf.Ice]: { roll: 0.42, bounce: 0.42, grip: 0.86, power: 0.88, spray: 1.7 },
+  [Surf.Tall]: { roll: 8.5, bounce: 0.12, grip: 0.3, power: 0.6, spray: 2.6 },
 };
 
 /** Keys of the surface names in the translation files. */
@@ -62,4 +72,5 @@ export const SURFACE_KEYS: Record<SurfId, string> = {
   [Surf.Path]: "path",
   [Surf.Field]: "rough",
   [Surf.Ice]: "ice",
+  [Surf.Tall]: "tall",
 };

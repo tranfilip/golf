@@ -1,5 +1,5 @@
 import { resample, type Vec2 } from "./geom.ts";
-import { Surf } from "./surface.ts";
+import { isOpen, Surf } from "./surface.ts";
 import type { HoleWorld } from "./world.ts";
 
 /** Jetty from the bank out over the water: its foot on land, the way it points and the top of its deck. */
@@ -24,7 +24,7 @@ export function jetties(world: HoleWorld): Pier[] {
       const out = Math.min(9, -world.waterAreaDistance(...at(6)) + 2.5);
       if (out < 6 || world.waterAreaDistance(...at(out + 3)) > -3) return;
       const ground = world.surfaceAt(...at(-2));
-      if (ground !== Surf.Rough && ground !== Surf.Semi && ground !== Surf.Wetland) return;
+      if (!isOpen(ground) && ground !== Surf.Semi && ground !== Surf.Wetland) return;
       // Neither its planks nor whoever comes to them stand on a fairway or on a path.
       for (let d = -2; d < out; d += 1.5) if (world.playDistance(...at(d), 2.6) < 2.6) return;
       if (world.treesNear(p[0], p[1]).some((t) => Math.hypot(t.x - p[0], t.y - p[1]) < 4)) return;

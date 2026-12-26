@@ -14,6 +14,7 @@ import { Effects } from "./Effects";
 import { Flora } from "./Flora";
 import { Ground } from "./Ground";
 import { Guide } from "./Guide";
+import { Lawn } from "./Lawn";
 import { Life } from "./Life";
 import { Flag, Props } from "./Props";
 import { Sky } from "./Sky";
@@ -26,12 +27,13 @@ import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
 
 /** Everything that belongs to one hole, shared by the game and the home page. */
-export function Scenery({ world, terrain, decor, banks, models }: Place) {
+export function Scenery({ world, terrain, decor, banks, lawn, models }: Place) {
   useEffect(() => onStage(models), [models]);
   return (
     <>
       <Sky world={world} terrain={terrain} decor={decor} />
       <Ground world={world} terrain={terrain} banks={banks} coarse={models.ground} />
+      <Lawn terrain={terrain} lawn={lawn} />
       <Trees world={world} terrain={terrain} />
       <Flora plants={models.plants} tufts={models.tufts} theme={world.course.theme} />
       <Props world={world} terrain={terrain} decor={decor} models={models} />

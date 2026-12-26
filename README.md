@@ -89,7 +89,7 @@ Hřiště v zahraničí mají v `data/config` pole `"theme"`, které určuje rá
 
 | Ráz | Kde | Co roste | Co je jinak |
 | --- | --- | --- | --- |
-| `links` | St Andrews, Carnoustie, Newcastle, Ballybunion, Bandon, Paříž | nažloutlá tráva, hlodáš a vřesoviště, stromy skoro žádné | mezi jamkami jsou duny, bunkry jsou hluboké 1,35 m a tvrdá fairway míček zbrzdí méně |
+| `links` | St Andrews, Carnoustie, Newcastle, Ballybunion, Bandon, Paříž | zelený rough a za ním zlatá vysoká tráva, hlodáš a vřesoviště, stromy skoro žádné | mezi jamkami jsou duny, bunkry jsou hluboké 1,35 m a tvrdá fairway míček zbrzdí méně |
 | `cliffs` | Kinsale, Te Awanga, Matauri Bay | sytě zelené louky a hlodáš | louky končí skalním útesem nad mořem, v Te Awanze a Matauri Bay jsou mezi jamkami rokle |
 | `maquis` | Sotogrande | korkové duby, olivy, borovice a kvetoucí keře | suchá tráva a světlý písek |
 
@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 ```
@@ -131,7 +131,7 @@ U putteru je 100 % vždy značka jamky. Hra si sílu najde stejnou simulací kut
 
 Ladicí režim funguje jen v `npm run dev`, v produkčním buildu vůbec není: s `?debug` v adrese hry (třeba `/hra/hodkovicky?debug`) se po každém puttu ukáže zaznamenaná hodnota jezdce, cílová a skutečná vzdálenost.
 
-Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míček náhodně do strany. Na greenu se hraje jen putterem.
+Horší lže čas násobí: first cut 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85), vysoká tráva 0,6. Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: first cut o 6 %, rough o 18 %, vysoká tráva o 40 %, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole i značka jamky na liště s tím už počítají, stejně jako s mokrou trávou. Z cesty odskočí míček náhodně do strany. Na greenu se hraje jen putterem.
 
 Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně stočí doprava. Hook letí zrcadlově. Dělá to boční rotace, která míček tlačí do strany po celý let, takže čím je pomalejší, tím víc zatáčí. Po dopadu odskočí ještě dál na stejnou stranu. Vítr se k oblouku přičítá. Na rovné fairwayi bez větru skončí rána stranou o tolik:
 
@@ -240,10 +240,26 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 | --- | --- |
 | Green | krátká rovná tráva, velmi jemný šum, bez pruhů |
 | Fairway | světlé a tmavé pruhy po délce jamky, stáčejí se s ní i v ohybu |
+| First cut (ve hře Semirough) | pruh široký 1,8 m podél fairwayí a kolem greenů, o odstín tmavší a o kousek vyšší |
 | Odpaliště | pruhy napříč, krátká tráva |
-| Rough | tmavší, skvrnitý, trsů trávy přibývá se vzdáleností od fairwaye |
+| Rough | souvislý hustý koberec, vyšší a sytě zelený, barva se mírně mění |
+| Vysoká tráva | daleko od herní linie, po pás postavičky, zlatá stébla s klasy a mezi nimi zelená, vlní se ve větru |
 | Bunkr | zrnitý písek s vlnkami, u kraje tmavší |
 | Cesty | drobné zrno a mírně nerovné okraje |
+
+### Tráva
+
+Míček, fyzika i obraz se ptají stejných pravidel. Kde co roste, říká `exactSurface` v `src/game/world.ts`, šířky pásů a co která tráva s ránou udělá jsou v `src/game/surface.ts`. Vysokou trávu rozmisťuje `src/game/wild.ts`: v OSM ji ohraničuje zakreslený rough (`golf=rough`) a vřesoviště (`natural=heath`), jinde roste v ostrovech mezi jamkami a podél okraje hřiště. Od fairwayí, greenů, odpališť, bunkrů, cest a herní linie si vždycky drží odstup. Na linksech a útesech je jí hodně, na parkových hřištích málo.
+
+Každý přechod je čistý řez a tráva se na něm zvedne o schod. First cut, rough i vysokou trávu kreslí shader země ve vrstvách nad sebou: pro každou spočítá, kudy jí prochází pohled, a jestli tam stojí stéblo. Hrana je proto vidět z boku, je zaoblená a vrhá na nižší trávu měkký stín. Obrys vede křivkou i tam, kde má mapa jen pár bodů.
+
+Kolem kamery k tomu stojí skutečná stébla (`src/scene/blades.ts`, `src/scene/Lawn.tsx`). Nikde nejsou uložená, shader si jejich místo, druh, výšku i odstín přečte z map jamky. Se vzdáleností jich ubývá, zbylá se rozšiřují a poslední zapadnou do vrstev, které mají stejný tón (`src/scene/sward.ts`), takže nic nenaskakuje. Kloní se směrem skutečného větru na jamce a běží jimi vlny, čím silnější vítr, tím víc.
+
+Míček do trávy zapadne: ve first cutu jen lehce, v roughu asi do poloviny, ve vysoké trávě skoro celý. Stébla stojí kolem něj ze všech stran a rozhrnou se. Když je špatně vidět, ukazuje na něj žlutá šipka, která zmizí, jakmile začneš mířit. V zimě leží na trávě sníh a kouká z něj jen pár suchých stébel.
+
+Hlídá to `tests/grass.test.ts`.
+
+### Věci
 
 Věci kolem hřiště mají stejně tak každá svůj povrch. Kreslí ho shader v `src/scene/finish.ts` ze stejné mapy šumu, další obrázky hra nestahuje:
 
@@ -260,7 +276,7 @@ Věci kolem hřiště mají stejně tak každá svůj povrch. Kreslí ho shader 
 
 Druh povrchu a místo na něm si nese každý vrchol modelu (`src/scene/surface.ts`). Z čeho díl je, se většinou pozná podle barvy z palety, jinak to má u sebe napsané v poli `finish`. Vzory jsou v metrech, takže mají všude stejné měřítko, a z dálky přejdou do klidného tónu, aby neblikaly. Materiály jsou sdílené a modely sloučené, takže hra kreslí jen o jedno volání víc než bez nich, kvůli průhledným sklům luceren. Květiny, tráva a stín mezi koulemi listí mají barvy přímo ve vrcholech.
 
-V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělají se v nich kroužky od kapek. O déšť, sníh a kaluže se stará `src/scene/skylight.ts`. Trsy jsou instancované a kreslí se jen ty poblíž kamery.
+V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělají se v nich kroužky od kapek. O déšť, sníh a kaluže se stará `src/scene/skylight.ts`. Trsy v lese, v mokřinách a na polích jsou instancované a kreslí se jen ty poblíž kamery.
 
 ## Co vyletí při odpalu
 
@@ -268,7 +284,7 @@ V dešti povrchy ztmavnou a lesknou se, v kalužích se odráží nebe a dělaj�
 | --- | --- |
 | Bunkr | vějíř písku, prach, který se rozplyne, a důlek v místě úderu |
 | Fairway, semirough, odpaliště | železa a wedge vyrazí drn se zeminou, hrudky hlíny a pár stébel, v trávě zůstane hnědá jizva |
-| Rough | totéž, jen víc stébel a míň hlíny |
+| Rough a vysoká tráva | totéž, jen víc stébel a míň hlíny |
 | Driver, dřeva a hybrid | žádný drn, jen pár stébel a z odpaliště týčko |
 | Putter a jemný chip | putter nic, chip jen pár stébel a hrudek |
 
@@ -313,7 +329,7 @@ Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mez
 
 ## Voda a břehy
 
-Mapa zná rybník jako pár bodů spojených rovnými čarami. Než se z hřiště cokoliv postaví, `src/game/shores.ts` těmi body proloží křivku (Catmull–Rom) a zbylé zlomy obrousí. Totéž udělá s potoky a mořem. Fairwaye, greeny a písek do 14 metrů od vody se přizpůsobí, takže mezi nimi a vodou nic nechybí. Soubory hřišť zůstávají tak, jak byly zmapované, a počítá se to při načtení, i pro Golfingers Originals.
+Mapa zná rybník jako pár bodů spojených rovnými čarami. Než se z hřiště cokoliv postaví, `src/game/shores.ts` těmi body proloží křivku (Catmull–Rom) a zbylé zlomy obrousí. Totéž udělá s potoky a mořem. Fairwaye a greeny dostanou křivku všude, písek do 14 metrů od vody, takže mezi nimi a vodou nic nechybí. Soubory hřišť zůstávají tak, jak byly zmapované, a počítá se to při načtení, i pro Golfingers Originals.
 
 Ze stejného obrysu vychází fyzika, pravidla i obraz: míček spadne do vody přesně tam, kde je voda nakreslená. Kde potok ústí do rybníka, je roh zaoblený, a kde se dvě vodní plochy z mapy dotýkají, žádný břeh mezi nimi není.
 
@@ -330,7 +346,10 @@ V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je �
 | Rozlišení (bodů na bod stránky, nejvýš) | 1× | 1,5× | 2× |
 | Stíny: mapa, stromy do vzdálenosti od hrací linie | 1024, 36 m, tvrdší okraj | 1536, 50 m | 2048, 62 m |
 | Les mimo hru, tráva, květiny | 50 %, 45 %, 45 % | 80 %, 70 %, 75 % | vše |
-| Tráva mizí v dálce | 38 m | 50 m | 66 m |
+| Trsy v lese a na polích mizí v dálce | 38 m | 50 m | 66 m |
+| Stébla v roughu: trsů na m², všechna do, poslední v | 30, 4 m, 18 m | 38, 5 m, 25 m | 46, 6,5 m, 32 m |
+| Klasy ve vysoké trávě mizí v dálce | 36 m | 56 m | 80 m |
+| Vrstvy trávy v shaderu země | 2 | 3 | 4 |
 | Model terénu | nejjednodušší | jednodušší | plný |
 | Kapky, vločky a odletující drny | 30 % | 60 % | vše |
 | Voda | barva oblohy | i záblesky slunce a kruhy od kapek | i mraky |
@@ -373,61 +392,61 @@ Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba s
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Black Bridge Golf Resort | −8,8 | −0,6 | +9,9 |
-| Golf Hodkovičky (9 jamek) | −5,4 | +0,8 | +4,4 |
-| Golf Hostivař | −14,3 | −6,0 | +1,1 |
-| Prague City Golf Zbraslav | −6,6 | +2,4 | +11,9 |
-| Zámecký Resort Hluboká | −13,1 | −4,4 | +3,6 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,4 | −3,4 | 0,0 |
-| Austerlitz Golf Resort | −10,1 | −2,1 | +8,9 |
-| Golf Resort Karlovy Vary | −10,9 | −0,4 | +11,0 |
-| Golf Resort Kynžvart | −12,0 | −2,6 | +7,5 |
-| Golf Sokolov | −10,1 | −1,3 | +9,1 |
-| Royal Golf Club Mariánské Lázně | −11,5 | −3,8 | +6,9 |
-| Golf Club Malevil | −14,8 | −6,4 | +3,6 |
-| Ypsilon Golf | −13,3 | −4,4 | +5,1 |
-| Golf Ostravice | −8,3 | +0,5 | +8,2 |
-| Golf Resort Čeladná, New Course | −8,1 | +1,1 | +11,5 |
-| Golf Resort Čeladná, Old Course | −8,0 | +1,9 | +13,1 |
-| Golf Resort Lipiny (9 jamek) | −4,9 | −1,1 | +4,3 |
-| Park Golf Club Ostrava, Šilheřovice | −12,4 | −3,7 | +6,6 |
-| Ropice Golf Resort | −9,2 | +0,4 | +10,6 |
-| Ropice Golf Resort, Akademie (6 jamek) | −3,9 | −0,9 | +0,9 |
-| Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,4 | −2,1 | +2,0 |
-| Rothschild Golf Club Šilheřovice (9 jamek) | −6,9 | −3,0 | −0,3 |
-| Golf Resort Lázně Bohdaneč | −10,9 | −2,4 | +8,1 |
-| Greensgate Golf Resort | −6,6 | +2,4 | +16,7 |
-| Greensgate Golf Resort, Akademie (6 jamek) | −5,0 | −3,1 | −1,1 |
-| Albatross Golf Resort | −4,7 | +4,4 | +16,6 |
-| Beroun Golf Resort | −10,9 | −2,1 | +10,1 |
-| Casa Serena Golf | −9,1 | +0,5 | +10,2 |
-| Golf & Country Club Mstětice | −10,5 | −2,1 | +6,9 |
-| Golf Club Beřovice | −8,3 | −0,4 | +9,8 |
-| Golf Club Beřovice, akademie (9 jamek) | −7,9 | −4,6 | −1,1 |
-| Golf Resort Karlštejn | −8,8 | +0,2 | +9,9 |
-| Golf Resort Konopiště, d'Este | −9,6 | −2,1 | +9,9 |
-| Golf Resort Konopiště, Radecký | −9,3 | +1,2 | +14,2 |
-| Golf Resort Konopiště, veřejné hřiště (9 jamek) | −6,4 | −2,7 | +0,8 |
-| Loreta Golf Club Pyšely | −13,1 | −5,2 | +3,0 |
-| Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
-| PGA National Czech Republic, Oaks Prague | −6,2 | +2,1 | +11,6 |
-| Golf Resort Ústí nad Labem | −10,8 | −2,1 | +8,0 |
-| Carnoustie, Skotsko | −9,6 | −0,6 | +8,6 |
-| St Andrews, Skotsko | −9,2 | −0,6 | +7,8 |
-| Newcastle, Severní Irsko | −8,4 | −0,5 | +7,9 |
-| Kinsale, Irsko | −8,7 | −1,7 | +6,9 |
-| Ballybunion, Irsko | −10,6 | −2,4 | +5,6 |
-| Sotogrande, Španělsko | −8,8 | +1,8 | +12,8 |
-| Te Awanga, Nový Zéland | −6,8 | +0,6 | +8,8 |
-| Matauri Bay, Nový Zéland | −7,5 | +0,3 | +7,5 |
-| Bandon, USA | −9,2 | −2,0 | +4,4 |
-| Paříž, Francie | −1,7 | +5,9 | +18,4 |
-| Skalní město (9 jamek) | −6,5 | −2,4 | +2,1 |
-| Rybníky (9 jamek) | −7,1 | −1,6 | +4,5 |
-| Vinice (9 jamek) | −7,9 | −3,4 | +0,6 |
-| Krkonoše v zimě (9 jamek) | −4,3 | −0,5 | +5,6 |
-| Halda (9 jamek) | −5,6 | −0,7 | +4,5 |
-| Hradní příkop (9 jamek) | −6,2 | −2,1 | +3,5 |
+| Black Bridge Golf Resort | −9,1 | −2,4 | +8,2 |
+| Golf Hodkovičky (9 jamek) | −5,6 | −2,2 | +2,4 |
+| Golf Hostivař | −15,7 | −8,4 | 0,0 |
+| Prague City Golf Zbraslav | −6,9 | +0,5 | +8,1 |
+| Zámecký Resort Hluboká | −12,9 | −5,9 | +2,3 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,9 | −4,4 | −0,4 |
+| Austerlitz Golf Resort | −10,6 | −3,0 | +5,6 |
+| Golf Resort Karlovy Vary | −10,9 | −2,6 | +9,6 |
+| Golf Resort Kynžvart | −12,5 | −2,9 | +5,2 |
+| Golf Sokolov | −10,0 | −2,1 | +8,1 |
+| Royal Golf Club Mariánské Lázně | −12,1 | −3,8 | +5,4 |
+| Golf Club Malevil | −15,2 | −7,8 | +2,4 |
+| Ypsilon Golf | −11,1 | −4,1 | +4,6 |
+| Golf Ostravice | −7,8 | −0,9 | +7,7 |
+| Golf Resort Čeladná, New Course | −7,5 | +0,4 | +9,1 |
+| Golf Resort Čeladná, Old Course | −5,0 | +1,6 | +13,1 |
+| Golf Resort Lipiny (9 jamek) | −5,2 | −2,5 | +2,0 |
+| Park Golf Club Ostrava, Šilheřovice | −12,4 | −5,4 | +3,8 |
+| Ropice Golf Resort | −9,8 | −1,3 | +6,7 |
+| Ropice Golf Resort, Akademie (6 jamek) | −4,6 | −1,7 | −0,1 |
+| Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,1 | −2,4 | +1,4 |
+| Rothschild Golf Club Šilheřovice (9 jamek) | −7,6 | −3,7 | −1,3 |
+| Golf Resort Lázně Bohdaneč | −12,6 | −4,6 | +4,1 |
+| Greensgate Golf Resort | −6,2 | +1,1 | +12,8 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −5,1 | −3,2 | −1,4 |
+| Albatross Golf Resort | −4,5 | +4,0 | +12,4 |
+| Beroun Golf Resort | −10,4 | −2,9 | +6,0 |
+| Casa Serena Golf | −9,1 | −1,4 | +7,4 |
+| Golf & Country Club Mstětice | −10,4 | −3,6 | +5,1 |
+| Golf Club Beřovice | −9,4 | −0,6 | +7,6 |
+| Golf Club Beřovice, akademie (9 jamek) | −7,6 | −4,7 | −1,9 |
+| Golf Resort Karlštejn | −10,5 | −0,9 | +7,9 |
+| Golf Resort Konopiště, d'Este | −11,3 | −3,8 | +4,9 |
+| Golf Resort Konopiště, Radecký | −9,9 | −0,6 | +9,9 |
+| Golf Resort Konopiště, veřejné hřiště (9 jamek) | −5,9 | −2,9 | +0,1 |
+| Loreta Golf Club Pyšely | −12,7 | −5,9 | +1,9 |
+| Panorama Golf Resort Kácov | −10,9 | −1,8 | +7,3 |
+| PGA National Czech Republic, Oaks Prague | −7,6 | +0,3 | +9,4 |
+| Golf Resort Ústí nad Labem | −10,7 | −2,9 | +4,6 |
+| Carnoustie, Skotsko | −9,9 | −1,1 | +8,7 |
+| St Andrews, Skotsko | −8,9 | −0,6 | +9,7 |
+| Newcastle, Severní Irsko | −7,6 | −0,4 | +9,2 |
+| Kinsale, Irsko | −4,7 | +1,9 | +12,7 |
+| Ballybunion, Irsko | −9,9 | −0,8 | +7,3 |
+| Sotogrande, Španělsko | −6,0 | +3,0 | +14,9 |
+| Te Awanga, Nový Zéland | −7,1 | +1,0 | +10,8 |
+| Matauri Bay, Nový Zéland | −6,5 | +1,6 | +11,0 |
+| Bandon, USA | −6,9 | +1,9 | +11,5 |
+| Paříž, Francie | −2,0 | +8,0 | +17,8 |
+| Skalní město (9 jamek) | −6,6 | −2,4 | +2,6 |
+| Rybníky (9 jamek) | −6,6 | −1,4 | +3,6 |
+| Vinice (9 jamek) | −8,4 | −3,9 | +0,6 |
+| Krkonoše v zimě (9 jamek) | −5,1 | −0,9 | +1,9 |
+| Halda (9 jamek) | −5,6 | −1,3 | +3,5 |
+| Hradní příkop (9 jamek) | −6,8 | −2,4 | +1,4 |
 
 ## Jak věrná hřiště jsou
 
@@ -565,6 +584,8 @@ Hodkovičky a Hostivař v repozitáři pocházejí z Overpassu, Ypsilon z Overtu
 Linie jamek (`golf=hole`) se berou z OSM. Podle `ref` stačí tam, kde jsou jednoznačně zakreslené všechny. Má-li klub víc okruhů nebo čáru pro každé odpaliště, určí ji v `data/config` pole `"osm"` podle názvu nebo čísla objektu, třeba `"Dvanáctka (1Y)"` nebo `"way/581996535"`. Když čára z odpaliště v mapě ústí do hlavní, patří do něj obě za sebou, třeba `["way/931984636", "way/931984635"]`. Jinak platí čára z `data/config`. Dvě hřiště jednoho areálu sdílejí stažená data, druhé na ně odkazuje polem `"source"`.
 
 Chybějící greeny, fairwaye a bunkry skript dokreslí jen tam, kde v OSM nejsou, a vypíše je. Bunkry bere z pole `"bunkers"`, bez něj je u nezmapovaných jamek rozmístí sám. Obkreslené greeny jsou v poli `"greens"`, jezírka v `"water"` a části hřiště, které obrys v OSM vynechává, v `"outline"`.
+
+Zakreslený rough a v zahraničí i vřesoviště jdou do hřiště jako plochy `rough` a `heath`. Samy se nekreslí, jen podle nich hra pozná, kde začíná vysoká tráva.
 
 Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` nebo `maquis`). S `"cliffs": true` se země u pobřežní čáry láme do moře, jinak se k němu svažuje. `"flat": true` srovná kopečky, které v rovině dělají nezmapované stromy. Klubovnu bez značky v OSM určí pole `"clubhouse"` číslem budovy nebo souřadnicemi. Moře vznikne samo z pobřežní čáry (`natural=coastline`) a pláže z ploch `natural=beach` a `natural=sand`. Pole `"tee"` u jamky vybere přednější ze zmapovaných odpališť. Když v OSM chybí hranice hřiště, vynechá se `"osmCourse"` a skript ji povede kolem jamek.
 
