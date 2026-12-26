@@ -1,7 +1,8 @@
 /**
  * Smooth banks. A map knows a pond as a few corners with straight lines between them. Before anything else is made from a
  * course, a curve is laid through these corners and its last kinks are ground off. The same goes for brooks and for the
- * coast, and whatever is mown or raked right beside them follows, so that nothing is left in between.
+ * coast, and whatever is mown or raked right beside them follows, so that nothing is left in between. Fairways and greens
+ * are cut along such a curve everywhere.
  *
  * The rules, the physics and the picture all start from what comes back here: a ball gets wet exactly where the water
  * is drawn. The files of the courses keep the outlines as they were mapped.
@@ -401,10 +402,14 @@ function nearest([x, y]: Vec2, r: Ring, closed: boolean): Vec2 {
   return best;
 }
 
-/** Lawns and beaches next to the water take over its curve. The rest of them stays as it was mapped. */
+/**
+ * Lawns and beaches next to the water take over its curve. Fairways and greens are cut along a curve everywhere, their
+ * edge is a clean step in the grass and every corner of the map would show. The rest of a beach stays as it was mapped.
+ */
 function besideOf(area: Area, banks: Banks, scale: Scale): Area {
   const soft = SOFT[area.k as "sand" | "fairway" | "green"];
   const fill = FILLED[area.k];
+  const mown = area.k !== "sand";
   let changed = false;
   const r = area.r.map((ring) => {
     const p = distinct(pointsOf(ring), true);
@@ -416,13 +421,13 @@ function besideOf(area: Area, banks: Banks, scale: Scale): Area {
       return Array.from({ length: parts }, (_, k) => [lerp(a[0], b[0], k / parts), lerp(a[1], b[1], k / parts)]);
     });
     const near = straight.map((q) => banks.near(...q));
-    if (!near.some((n) => n && n.d < BESIDE.from && n.d > -BESIDE.from)) return ring;
+    if (!mown && !near.some((n) => n && n.d < BESIDE.from && n.d > -BESIDE.from)) return ring;
     changed = true;
     const round = smooth(p, true, Math.min(soft, SMALL * Math.sqrt(Math.abs(ringArea(ring)))), scale);
     const moved = straight.map((q, i): Vec2 => {
       const n = near[i];
-      if (!n) return q;
-      const k = 1 - smoothstep((n.d - BESIDE.all) / (BESIDE.from - BESIDE.all));
+      if (!n) return mown ? round[i] : q;
+      const k = mown ? 1 : 1 - smoothstep((n.d - BESIDE.all) / (BESIDE.from - BESIDE.all));
       const s: Vec2 = [lerp(q[0], round[i][0], k), lerp(q[1], round[i][1], k)];
       const now = fill && banks.near(...s);
       if (!fill || !now || now.d >= fill.to || now.d <= -UNDER) return s;

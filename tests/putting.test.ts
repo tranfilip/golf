@@ -92,10 +92,14 @@ describe("rain and longer grass", () => {
     }
   });
   it("are in the gauge of a putt from off the green, up to where a putt gets at all", () => {
-    // The green ends 30 m from the hole, before it there is rough.
-    expect(flat.surfaceAt(0, -33)).toBe(Surf.Rough);
-    expect(cupPower(flat, [0, -33])).toBe(1);
-    expect(putt([0, -33]).captured).toBe(true);
+    // About 30 m from the hole the green ends, behind the apron and the first cut there is rough.
+    const way = Array.from({ length: 60 }, (_, i) => ({ y: -25 - i * 0.25, k: flat.surfaceAt(0, -25 - i * 0.25) }));
+    const starts = way.filter((p, i) => i && p.k !== way[i - 1].k);
+    expect(starts.map((p) => p.k)).toEqual([Surf.Fringe, Surf.Semi, Surf.Rough]);
+    for (const { y } of starts.slice(1)) {
+      expect(cupPower(flat, [0, y])).toBe(1);
+      expect(putt([0, y]).captured).toBe(true);
+    }
     expect(cupPower(flat, [0, -60])).toBe(Infinity);
     const { metres } = cupPutt(flat, [0, -60]);
     expect(Math.abs(putt([0, -60]).y + 60 - metres)).toBeLessThan(0.01);

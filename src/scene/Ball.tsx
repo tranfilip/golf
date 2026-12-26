@@ -12,7 +12,8 @@ import type { HoleWorld } from "@/game/world";
 import { useWardrobe } from "@/lib/wardrobe";
 import { throwsTee } from "./divot";
 import { facing, golfBall } from "./golfball";
-import { ballSize, blades, bladesOf, crater, flyTee, onTee, sinkOf, teeHeight, teePeg } from "./lie";
+import { nest } from "./blades";
+import { ballSize, blades, bladesOf, closesOver, crater, flyTee, isHidden, onTee, pointer, sinkOf, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
 import { sky } from "./skylight";
 
@@ -20,16 +21,22 @@ import { sky } from "./skylight";
 const BACKSPIN = 15;
 /** Radius of the ball in the hand of the golfer at the end of a round. */
 const IN_HAND = 0.06;
+/** Size of the arrow over a hidden ball as a share of its distance, and how far above the ball it floats, in sizes of its own. */
+const ARROW = 0.0125;
+const FLOATS = 0.55;
 
 /** Ball, what it lies on or in and its shadow on the ground. The ribbon behind it is in Tracer.tsx. */
 export function Ball({ world }: { world: HoleWorld }) {
   const ball = useRef<THREE.Mesh>(null);
   const shadow = useRef<THREE.Mesh>(null);
+  const arrow = useRef<THREE.Group>(null);
   const look = useWardrobe((s) => s.outfit.ball);
   const kit = useMemo(() => {
     const own = golfBall();
+    const { rim, core } = pointer();
+    const over = { depthTest: false, depthWrite: false, transparent: true, fog: false } as const;
     return {
-      own,
+      own, rim, core, rimMat: new THREE.MeshBasicMaterial({ color: C.white, ...over }), coreMat: new THREE.MeshBasicMaterial({ color: C.yellow, ...over }),
       peg: teePeg(), blades: blades("#7fd05a", "#4fa446"), flakes: blades("#ffffff", "#cfe0ec"), crater: crater(),
       props: brightMaterial(0.1),
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
@@ -41,11 +48,11 @@ export function Ball({ world }: { world: HoleWorld }) {
   const last = useRef<[number, number]>([0, 0]);
   const props = { peg: useRef<THREE.Mesh>(null), blades: useRef<THREE.Mesh>(null), crater: useRef<THREE.Mesh>(null) };
   /** How far the ball has settled: height of the tee, depth in the ground, height of the blades, size of the crater. */
-  const bed = useRef({ world: null as HoleWorld | null, up: 0, sink: 0, grass: 0, sand: 0, hit: 0, peg: null as null | { x: number; y: number; ground: number; z: number; r: number; yaw: number; thrown: boolean } });
+  const bed = useRef({ world: null as HoleWorld | null, up: 0, sink: 0, grass: 0, closed: 0, high: 0, sand: 0, arrow: 0, hit: 0, peg: null as null | { x: number; y: number; ground: number; z: number; r: number; yaw: number; thrown: boolean } });
   const axis = useMemo(() => new THREE.Vector3(), []);
   const front = useMemo(() => new THREE.Quaternion(), []);
 
-  useFrame((_, dt) => {
+  useFrame(({ clock, camera }, dt) => {
     const { x, y, ground } = live.ball;
     const { phase, outcome, club } = useGame.getState();
     const r = ballSize(x, y, live.ball.z);
@@ -68,7 +75,10 @@ export function Ball({ world }: { world: HoleWorld }) {
     const goal = (v: number) => (teed || inside ? 0 : v * calm);
     b.up += ((teed ? teeHeight(club) : 0) - b.up) * soft(sim ? 5 : 12);
     b.sink += (goal(sinkOf(lie)) - b.sink) * soft(sim && !sim.rolling ? 40 : 7);
-    b.grass += (goal(bladesOf(lie)) - b.grass) * soft(sim && !sim.rolling ? 30 : 7);
+    b.grass += (goal(bladesOf(lie, world.frozen)) - b.grass) * soft(sim && !sim.rolling ? 30 : 7);
+    const closes = world.frozen ? 0 : closesOver(lie);
+    if (closes) b.high += (closes - b.high) * (b.closed < 0.05 ? 1 : soft(7));
+    b.closed += (goal(closes ? 1 : 0) - b.closed) * soft(sim && !sim.rolling ? 30 : 7);
     b.sand += (goal(lie === Surf.Bunker ? 1 : 0) - b.sand) * soft(sim && !sim.rolling ? 30 : 9);
     b.world = world;
     // Over the hole it rests on the grass in full size, inside of it the drawn size counts.
@@ -106,6 +116,22 @@ export function Ball({ world }: { world: HoleWorld }) {
     };
     lay(props.blades.current, b.grass);
     lay(props.crater.current, b.sand);
+    // The grass around it is part of the lawn, see blades.ts.
+    nest.uNest.value.set(x, y, ground, r);
+    nest.uHeld.value.set(b.high, wet || hand ? 0 : b.closed);
+
+    // Nobody should have to look for the ball. As soon as he begins to aim, he has found it.
+    const lost = phase === "aim" && live.turnedAt === null && !live.still && !teed && isHidden(lie);
+    b.arrow += ((lost ? 1 : 0) - b.arrow) * (dt ? 1 - Math.exp(-9 * Math.min(dt, 0.05)) : lost ? 1 : 0);
+    if (arrow.current) {
+      const m = arrow.current;
+      m.visible = b.arrow > 0.02;
+      const size = ARROW * camera.position.distanceTo(m.position.set(x, z + r, -y)) * (0.6 + 0.4 * b.arrow);
+      m.position.y = z + 2 * r + size * (FLOATS + 0.16 * Math.sin(clock.elapsedTime * 3.2));
+      m.quaternion.copy(camera.quaternion);
+      m.scale.setScalar(size);
+      kit.rimMat.opacity = kit.coreMat.opacity = b.arrow;
+    }
 
     if (ball.current) {
       ball.current.visible = !wet;
@@ -145,6 +171,10 @@ export function Ball({ world }: { world: HoleWorld }) {
       <mesh ref={props.blades} geometry={world.frozen ? kit.flakes : kit.blades} material={kit.props} visible={false} />
       <mesh ref={props.crater} geometry={kit.crater} material={kit.props} visible={false} />
       <mesh ref={shadow} geometry={kit.disc} material={kit.discMat} renderOrder={2} />
+      <group ref={arrow} visible={false}>
+        <mesh geometry={kit.rim} material={kit.rimMat} renderOrder={6} />
+        <mesh geometry={kit.core} material={kit.coreMat} renderOrder={7} />
+      </group>
     </group>
   );
 }

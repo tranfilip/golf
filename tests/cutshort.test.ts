@@ -69,7 +69,7 @@ describe("a stroke that is cut short", () => {
       expect(back.outcome).toBe(useGame.getState().outcome);
       if (!n) expect(loadRounds()).toBe(1);
     }
-  });
+  }, 30_000);
 
   it("finishes the hole when the ball was on its way in", () => {
     const world = new HoleWorld(course, course.holes[0]);

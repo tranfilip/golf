@@ -24,22 +24,55 @@ export const teeHeight = (club: ClubId): number => (club === "driver" ? 2 : club
 /** How deep the ball sits. */
 export function sinkOf(lie: SurfId): number {
   switch (lie) {
-    case Surf.Rough: case Surf.Forest: case Surf.Wetland: case Surf.Field: return 0.85;
-    case Surf.Semi: return 0.5;
+    case Surf.Tall: return 0.5;
+    case Surf.Rough: return 0.3;
+    case Surf.Forest: case Surf.Wetland: case Surf.Field: return 0.85;
+    case Surf.Semi: return 0.12;
     case Surf.Bunker: return 0.75;
     case Surf.Fairway: return 0.22;
     case Surf.Ice: return 0;
     default: return 0.06;
   }
 }
-/** Height of the blades around the ball, 0 where the grass is too short for that. */
-export function bladesOf(lie: SurfId): number {
+/** Height of the ring of blades that the ball brings along, 0 where the grass is too short for that. */
+export function bladesOf(lie: SurfId, frozen: boolean): number {
   switch (lie) {
-    case Surf.Rough: case Surf.Forest: case Surf.Wetland: case Surf.Field: return 1;
-    case Surf.Semi: return 0.6;
+    case Surf.Forest: case Surf.Wetland: case Surf.Field: return 1;
+    case Surf.Rough: case Surf.Tall: return frozen ? 1 : 0;
+    case Surf.Semi: return frozen ? 0.6 : 0;
     case Surf.Fairway: return 0.28;
     default: return 0;
   }
+}
+/** How high the grass that stands there closes around the ball, 0 where there is none: up to its lower third, about to the middle of it, or almost over it. */
+export function closesOver(lie: SurfId): number {
+  switch (lie) {
+    case Surf.Semi: return 0.55;
+    case Surf.Rough: return 1.1;
+    case Surf.Tall: return 1.8;
+    default: return 0;
+  }
+}
+/** Whether a ball in this place is hard to find. */
+export const isHidden = (lie: SurfId): boolean => sinkOf(lie) + closesOver(lie) + bladesOf(lie, false) > 1;
+
+/** A small arrow that points down at a ball in the grass, its tip at the origin. White around, yellow inside. */
+export function pointer(): { rim: THREE.BufferGeometry; core: THREE.BufferGeometry } {
+  const arrow = (grow: number) => {
+    const s = new THREE.Shape();
+    // Three round corners.
+    const corners = [[0, 0.1], [0.62, 1.08], [-0.62, 1.08]] as const;
+    corners.forEach(([x, y], i) => {
+      const [bx, by] = corners[(i + 1) % 3];
+      const way = Math.atan2(by - y, bx - x) - Math.PI / 2;
+      const back = way - (Math.PI * 2) / 3;
+      const r = 0.13 + grow;
+      s.absarc(x, y, r, back, way, false);
+    });
+    s.closePath();
+    return new THREE.ShapeGeometry(s, 8);
+  };
+  return { rim: arrow(0.1), core: arrow(0) };
 }
 
 /** Wooden tee. Its dish is at the origin, the point far below. */

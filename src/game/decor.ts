@@ -6,7 +6,7 @@ import { bridgeSolid, buildingSolid, clumpAt, fenceSolid, houseSolid, pierSolid,
 import { boxesTouch, hash2, inArea, long, noise2, resample, ringBox, smoothstep, stringSeed, type Vec2 } from "./geom.ts";
 import { HEADROOM } from "./planting.ts";
 import { disc, gapTo, Solids, type Solid } from "./solids.ts";
-import { Surf } from "./surface.ts";
+import { isOpen, Surf } from "./surface.ts";
 import type { Pier } from "./jetty.ts";
 import { treeSolids } from "./woods.ts";
 import type { HoleWorld } from "./world.ts";
@@ -211,7 +211,7 @@ export function planDecor(world: HoleWorld): Decor {
       const t = Math.atan2(from[1] - pin[1], from[0] - pin[0]) + (a % 2 ? 1 : -1) * (a / 40) * 0.8;
       return spot([pin[0] + Math.cos(t) * metres, pin[1] + Math.sin(t) * metres], t);
     });
-    const post = layout.put("post", spots.filter((p) => world.surfaceAt(p.x, p.y) === Surf.Rough && world.lineDistance(p.x, p.y) <= 40));
+    const post = layout.put("post", spots.filter((p) => isOpen(world.surfaceAt(p.x, p.y)) && world.lineDistance(p.x, p.y) <= 40));
     if (post) posts.push({ ...post, metres });
   }
 
@@ -389,7 +389,7 @@ function planted(world: HoleWorld, layout: Layout, sign: Solid | null, bench: So
       while (gapTo(around, around.x + Math.cos(t) * r, around.y + Math.sin(t) * r) < gap) r += 0.05;
       const [x, y] = [around.x + Math.cos(t) * r, around.y + Math.sin(t) * r];
       const k = world.surfaceAt(x, y);
-      if (k !== Surf.Rough && k !== Surf.Semi && k !== Surf.Forest) continue;
+      if (!isOpen(k) && k !== Surf.Semi && k !== Surf.Forest) continue;
       const s = layout.sow((size) => plantAt({ kind: "flower", x, y, s: size }), 0.8 + hash2(i, 3, seed) * 0.35);
       if (s) list.push({ kind: "flower", x, y, turn: t * 3, s, tone: (i + seed) % 5 });
     }
@@ -452,7 +452,7 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       const y = (j + hash2(i, j, seed + 3)) * STEP;
       if (!world.inside(x, y)) continue;
       const k = world.surfaceAt(x, y);
-      if (k !== Surf.Rough && k !== Surf.Forest && k !== Surf.Wetland && k !== Surf.Field && k !== Surf.Water) continue;
+      if (!isOpen(k) && k !== Surf.Forest && k !== Surf.Wetland && k !== Surf.Field && k !== Surf.Water) continue;
       const off = world.lineDistance(x, y);
       if (k === Surf.Water) {
         // Neither reeds nor lilies grow in the sea.
@@ -483,10 +483,12 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
         if (bloom > 0.62 && !world.frozen) blooms.push([x, y]);
         continue;
       }
+      // The grass of the rough and the tall one are a carpet that follows the camera, see scene/blades.ts.
+      const carpet = isOpen(k) && !world.frozen;
       const tall = noise2(x / 21, y / 21, seed + 8);
-      if (tall > 0.36 && off > 17 && h < 0.85 * thick) add("tall", x, y, 0.8 + hash2(i, j, 11) * 0.6, hash2(i, j, 12));
+      if (!carpet && tall > 0.36 && off > 17 && h < 0.85 * thick) add("tall", x, y, 0.8 + hash2(i, j, 11) * 0.6, hash2(i, j, 12));
       else if (h > 0.955 && h < 0.99 && off > 7) add("flower", x, y, 0.7 + hash2(i, j, 9) * 0.4, hash2(i, j, 10) < 0.7 ? 0 : 1);
-      else if (h < 0.5 * thick) add("tuft", x, y, 0.75 + hash2(i, j, 13) * 0.85, hash2(i, j, 14));
+      else if (h < 0.5 * thick) carpet || add("tuft", x, y, 0.75 + hash2(i, j, 13) * 0.85, hash2(i, j, 14));
       else if (h > 0.991 && off > 15) stone(x, y, h * 900, 0.45 + hash2(i, j, 15) * 0.9, hash2(i, j, 16) < 0.5 ? 0 : 1);
       else if (h > 0.93 && wet < 3 && wet > 0) stone(x, y, h * 700, 0.35 + hash2(i, j, 17) * 0.8, 1);
     }
@@ -508,7 +510,7 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
   return { plants, rocks, beds };
 }
 
-/** Long grass in groups. Next to a fairway there is none of it, with every metre from there it gets more and taller. */
+/** Long grass in groups where there is no rough: in woods, marshes and fields, and what looks out of the snow. With every metre from the fairway it gets more and taller. */
 function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
   const out: number[] = [];
   const STEP = 1.15;
@@ -522,7 +524,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
       const off = world.lineDistance(x, y);
       if (off > 72 || !world.inside(x, y)) continue;
       const k = world.surfaceAt(x, y);
-      if (k !== Surf.Rough && k !== Surf.Field && k !== Surf.Wetland && k !== Surf.Forest) continue;
+      if (!(k === Surf.Rough && world.frozen) && k !== Surf.Field && k !== Surf.Wetland && k !== Surf.Forest) continue;
       const mown = Math.min(world.distanceTo("fairway", x, y) - 3, world.distanceTo("green", x, y) - 3, world.distanceTo("tee", x, y) - 1.5, world.distanceTo("bunker", x, y) - 0.7);
       const wild = smoothstep(mown / 8);
       const group = noise2(x / 5.5, y / 5.5, seed + 64) * 0.6 + noise2(x / 17, y / 17, seed + 65) * 0.5;

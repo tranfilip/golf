@@ -18,6 +18,8 @@ export type Detail = {
   woods: number; grass: number; plants: number;
   /** Metres at which clumps of grass and other plants begin to shrink and at which they are gone. */
   tufts: readonly [number, number]; flora: readonly [number, number];
+  /** Layers of the grass that the ground paints. The blades that stand on it: how many there are in a square metre, up to where there are that many, and where they are gone. The same for the stalks of the tall grass. */
+  shells: number; blades: readonly [many: number, near: number, far: number]; stalks: readonly [many: number, near: number, far: number];
   /** Share of the way from which on benches, stones and whatever lies in the water are left out. */
   small: number;
   /** Which model of the ground is drawn, 0 is the finest one. See coarser.ts. */
@@ -35,15 +37,15 @@ export type Detail = {
 export const DETAIL: Record<Level, Detail> = {
   low: {
     sharp: 1, millions: 1, shadow: { size: 1024, around: 30, trees: 36, soft: 0 }, reach: [0, 26, 80], woods: 0.5, grass: 0.45, plants: 0.45,
-    tufts: [22, 38], flora: [26, 44], small: 0.45, ground: 2, bits: 0.3, flocks: 1, butterflies: 5, pattern: 0, mirror: 0,
+    tufts: [22, 38], flora: [26, 44], shells: 2, blades: [30, 4, 18], stalks: [5, 6, 36], small: 0.45, ground: 2, bits: 0.3, flocks: 1, butterflies: 5, pattern: 0, mirror: 0,
   },
   medium: {
     sharp: 1.5, millions: 2.6, shadow: { size: 1536, around: 40, trees: 50, soft: 1.6 }, reach: [24, 80, 170], woods: 0.8, grass: 0.7, plants: 0.75,
-    tufts: [30, 50], flora: [40, 64], small: 0.7, ground: 1, bits: 0.6, flocks: 2, butterflies: 9, pattern: 0.5, mirror: 0.5,
+    tufts: [30, 50], flora: [40, 64], shells: 3, blades: [38, 5, 25], stalks: [6.5, 7.5, 56], small: 0.7, ground: 1, bits: 0.6, flocks: 2, butterflies: 9, pattern: 0.5, mirror: 0.5,
   },
   high: {
     sharp: 2, millions: 9, shadow: { size: 2048, around: 48, trees: 62, soft: 2.4 }, reach: [46, 120, 240], woods: 1, grass: 1, plants: 1,
-    tufts: [40, 66], flora: [52, 84], small: 1, ground: 0, bits: 1, flocks: 3, butterflies: 14, pattern: 1, mirror: 1,
+    tufts: [40, 66], flora: [52, 84], shells: 4, blades: [46, 6.5, 32], stalks: [8, 9, 80], small: 1, ground: 0, bits: 1, flocks: 3, butterflies: 14, pattern: 1, mirror: 1,
   },
 };
 /** The softest picture anybody gets, however large the screen. */
@@ -227,8 +229,8 @@ const mixed = (a: number, b: number, k: number) => a + (b - a) * k;
 /** Something between two levels. Whatever has no middle, such as the size of the shadow map, is already that of `b`. */
 function between(a: Detail, b: Detail, k: number): Detail {
   const both = <T extends readonly number[]>(from: T, to: T) => to.map((v, i) => mixed(from[i], v, k)) as unknown as T;
-  const now: Detail = { ...b, reach: both(a.reach, b.reach), tufts: both(a.tufts, b.tufts), flora: both(a.flora, b.flora) };
-  for (const key of ["woods", "grass", "plants", "small", "pattern", "mirror"] as const) now[key] = mixed(a[key], b[key], k);
+  const now: Detail = { ...b, reach: both(a.reach, b.reach), tufts: both(a.tufts, b.tufts), flora: both(a.flora, b.flora), blades: both(a.blades, b.blades), stalks: both(a.stalks, b.stalks) };
+  for (const key of ["woods", "grass", "plants", "small", "shells", "pattern", "mirror"] as const) now[key] = mixed(a[key], b[key], k);
   return now;
 }
 

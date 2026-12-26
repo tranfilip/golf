@@ -135,7 +135,7 @@ export async function prepare(course: CourseData, n: number, time: Daytime = "da
   }
   const { packed, models } = await made;
   let place: Place | null = null;
-  return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, models, theme: course.theme } };
+  return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, lawn: packed.lawn, models, theme: course.theme } };
 }
 
 /** Lets the worker find all that will be needed after a stroke. */

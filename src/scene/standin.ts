@@ -37,7 +37,7 @@ export function standIn(): Place {
   const small = [modelIn(thing())];
   const sun = SUN.toArray();
   made = {
-    world, terrain, decor, banks: new Uint8Array(8),
+    world, terrain, decor, banks: new Uint8Array(16), lawn: { heights: new Uint8Array(8), low: 0, unit: 1, plots: Uint8Array.of(3), across: 1 },
     models: {
       small, sun, large: [modelIn(thing())], deep: [modelIn(thing())], foam: [modelIn(foamOf([{ ...SPOT, z: 0, edge: oval(1), seed: 0 }], () => -9)!)], bright: [modelIn(thing())], houses: [modelIn(house)], marks: [modelIn(thing())],
       laid: shadowsOf(small, world, terrain, sun), plants: patchesOf([{ ...SPOT, kind: "tuft", tone: 0 }], terrain).map(modelIn), tufts: clumpsOf(Float32Array.of(0, 0, 1, 0, 0), terrain), ground: [],
