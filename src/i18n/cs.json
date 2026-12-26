@@ -358,7 +358,7 @@
   "tour.line": "Zastav ukazatel na čáře uprostřed, pak míč letí rovně. Vlevo zatočí do hooku, vpravo do slice a v červeném skončí mimo.",
   "tour.power.title": "Lišta síly",
   "tour.power": "Zastav ukazatel u praporku, tak míč doletí k jamce. Kde se zelená mění v červenou, je 100 %, tedy délka napsaná u hole.",
-  "tour.powerFar": "Kde se zelená mění v červenou, je 100 %, tedy délka napsaná u hole. Jamka je odtud mimo dosah, jinak by ji ukazoval praporek.",
+  "tour.powerFar": "Kde se zelená mění v červenou, je 100 %, tedy délka napsaná u hole. Jamka je odtud mimo dosah, čára s praporkem proto stojí na 100 %.",
   "tour.wind.title": "Vítr",
   "tour.wind": "Šipka ukazuje, kam fouká vítr, a čára s ním nepočítá. Zkus zamířit kousek proti němu.",
   "tour.putt.title": "Pat",
