@@ -196,7 +196,7 @@ export class HoleWorld {
       course.lines.filter(k).map((l) => ({ line: l, box: ringBox(l.p) })).filter((s) => boxesTouch(s.box, this.view));
     this.streams = cut((l) => l.k === "stream");
     this.paths = ready?.paths ?? this.offGreens(cut((l) => l.k === "path" || l.k === "road"));
-    this.wild = new Wild(course, this.view, this.seed, this.paths, ready?.wild);
+    this.wild = new Wild(course, this.view, this.seed, this.paths, (x, y) => this.base(x, y), ready?.wild);
     this.green = this.shapes.find((s) => s.area.k === "green" && inArea(hole.pin[0], hole.pin[1], s.area.r))!;
     if (!this.green) throw new Error(`Hole ${hole.n} has no green under the pin`);
 

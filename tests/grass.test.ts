@@ -3,12 +3,15 @@ import { describe, expect, it } from "vitest";
 import { clubById, CLUBS, isPutter } from "../src/game/clubs.ts";
 import { grassMap, lawnOf, MOWN, PLOT, ROOM_SCALE, TALL, TALL_SCALE } from "../src/game/lawn.ts";
 import { planTerrain, terrainOf } from "../src/game/terrain.ts";
+import { BallSim } from "../src/game/physics.ts";
 import { reachOf } from "../src/game/reach.ts";
+import { advise, strike, targetPower } from "../src/game/rules.ts";
 import { rhythmOf } from "../src/game/stroke.ts";
 import { APRON, FIRST_CUT, isOpen, Surf, type SurfId } from "../src/game/surface.ts";
 import { levelOf, nestOf, squareOf } from "../src/scene/blades.ts";
 import { bladesOf, closesOver, isHidden, sinkOf } from "../src/scene/lie.ts";
 import { DETAIL } from "../src/scene/quality.ts";
+import { dist, type Vec2 } from "../src/game/geom.ts";
 import { worldOf } from "./helpers.ts";
 
 const HOLES = [["newcastle", 12], ["albatross", 12], ["hodkovicky", 9], ["krkonose-v-zime", 3]] as const;
@@ -74,6 +77,27 @@ describe("the price of the grass", () => {
     expect(reach[1]).toBeGreaterThan(0.9);
     expect(reach[3]).toBeLessThan(0.7);
   });
+});
+
+// There are steep banks on these holes. From the tall grass below them no club got the ball up, it always came back to the same place.
+describe.each([["bandon", 6], ["greensgate", 7], ["greensgate", 15], ["sokolov", 15]] as const)("the tall grass of %s %i", (id, n) => {
+  it("is no trap: the usual stroke gets the ball away from everywhere", () => {
+    const world = worldOf(id, n);
+    const [x0, y0, x1, y1] = world.box;
+    let tall = 0;
+    for (let x = x0; x < x1; x += 9)
+      for (let y = y0; y < y1; y += 9) {
+        if (!world.inside(x, y) || world.surfaceAt(x, y) !== Surf.Tall || world.lineDistance(x, y) > 55) continue;
+        tall++;
+        const ball: Vec2 = [x, y];
+        const { club, yaw, target } = advise(world, ball, Surf.Tall);
+        const power = targetPower(world, ball, Surf.Tall, clubById(club), dist(ball, target));
+        const sim = new BallSim(world, ball, strike(world, ball, Surf.Tall, club, yaw, power, 0), { obstacles: false });
+        while (!sim.done) sim.step();
+        expect(dist([sim.x, sim.y], ball), `${x}, ${y}`).toBeGreaterThan(6);
+      }
+    expect(tall).toBeGreaterThan(10);
+  }, 30_000);
 });
 
 describe("a ball in the grass", () => {

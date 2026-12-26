@@ -249,7 +249,7 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 
 ### Tráva
 
-Míček, fyzika i obraz se ptají stejných pravidel. Kde co roste, říká `exactSurface` v `src/game/world.ts`, šířky pásů a co která tráva s ránou udělá jsou v `src/game/surface.ts`. Vysokou trávu rozmisťuje `src/game/wild.ts`: v OSM ji ohraničuje zakreslený rough (`golf=rough`) a vřesoviště (`natural=heath`), jinde roste v ostrovech mezi jamkami a podél okraje hřiště. Od fairwayí, greenů, odpališť, bunkrů, cest a herní linie si vždycky drží odstup. Na linksech a útesech je jí hodně, na parkových hřištích málo.
+Míček, fyzika i obraz se ptají stejných pravidel. Kde co roste, říká `exactSurface` v `src/game/world.ts`, šířky pásů a co která tráva s ránou udělá jsou v `src/game/surface.ts`. Vysokou trávu rozmisťuje `src/game/wild.ts`: v OSM ji ohraničuje zakreslený rough (`golf=rough`) a vřesoviště (`natural=heath`), jinde roste v ostrovech mezi jamkami a podél okraje hřiště. Od fairwayí, greenů, odpališť, bunkrů, cest a herní linie si vždycky drží odstup. Na strmých stráních a pod nimi neroste: rána z ní je tak slabá, že by se míček vracel pořád na stejné místo. Na linksech a útesech je jí hodně, na parkových hřištích málo.
 
 Každý přechod je čistý řez a tráva se na něm zvedne o schod. First cut, rough i vysokou trávu kreslí shader země ve vrstvách nad sebou: pro každou spočítá, kudy jí prochází pohled, a jestli tam stojí stéblo. Hrana je proto vidět z boku, je zaoblená a vrhá na nižší trávu měkký stín. Obrys vede křivkou i tam, kde má mapa jen pár bodů.
 

@@ -1,7 +1,8 @@
 /**
  * Where nobody mows: the tall golden grass far from every line of play. Around a few courses the map shows the rough that
  * is mown, there the tall grass begins right behind it, and on links it knows the heaths. Everywhere else it stands in
- * islands between the holes and along the edge of the course.
+ * islands between the holes and along the edge of the course. There is none on a steep bank or at its foot: a ball that is
+ * hit out of it is too slow to get up there and would come back to the same place again and again.
  *
  * It is worked out once on a coarse grid as metres to the edge of the tall grass, positive in it. The grid is fixed to the
  * course, so the same grass is seen from every hole, and rounded so smoothly that no edge shows it.
@@ -30,6 +31,9 @@ const WILD: Partial<Record<Theme, number>> = { links: 0.5, cliffs: 0.45, maquis:
 const USUAL = 0.12;
 /** On this much mown rough for each square metre of fairway the map is thought to know all of it. */
 const COMPLETE = 0.8;
+/** Metres the ground may climb for each metre of the way, looking at places about ten metres away. */
+const CLIMB = 0.29;
+const AROUND = [[2, 1], [1, 2], [2, 2], [3, 0]].flatMap(([a, b]) => [[a, b], [-b, a], [-a, -b], [b, -a]]).map(([i, j]) => ({ i, j, far: Math.hypot(i, j) * STEP }));
 
 /** Numbers of the grid, row by row from the south west. It can be prepared elsewhere and handed over. */
 export type WildData = Int8Array;
@@ -44,13 +48,14 @@ export class Wild {
   /**
    * @param box   the ground around the hole that can be seen
    * @param paths those that are really there, some of them were laid by the game
+   * @param base  height of the land
    */
-  constructor(course: CourseData, box: Box, seed: number, paths: readonly { line: CourseLine }[], ready?: WildData) {
+  constructor(course: CourseData, box: Box, seed: number, paths: readonly { line: CourseLine }[], base: (x: number, y: number) => number, ready?: WildData) {
     this.x = Math.floor(box[0] / STEP) - 2;
     this.y = Math.floor(box[1] / STEP) - 2;
     this.w = Math.ceil(box[2] / STEP) + 3 - this.x;
     this.h = Math.ceil(box[3] / STEP) + 3 - this.y;
-    this.data = ready ?? this.grow(course, seed, paths);
+    this.data = ready ?? this.grow(course, seed, paths, base);
   }
 
   /** Metres into the tall grass, negative where the grass is mown. */
@@ -68,7 +73,7 @@ export class Wild {
     return sum / SCALE;
   }
 
-  private grow(course: CourseData, seed: number, paths: readonly { line: CourseLine }[]): WildData {
+  private grow(course: CourseData, seed: number, paths: readonly { line: CourseLine }[], base: (x: number, y: number) => number): WildData {
     const { x, y, w, h } = this;
     const n = w * h;
     const most = ROOM.usual.line + KNOWN + 6;
@@ -118,6 +123,14 @@ export class Wild {
       for (let i = 0; i < n; i++) if (!inside[i] && inArea((x + (i % w)) * STEP, (y + Math.floor(i / w)) * STEP, [r])) inside[i] = 1;
     }
 
+    const land = Float32Array.from({ length: n }, (_, i) => base((x + (i % w)) * STEP, (y + Math.floor(i / w)) * STEP));
+    const climb = (i: number) => {
+      const [u, v] = [i % w, Math.floor(i / w)];
+      let most = 0;
+      for (const o of AROUND) if (u + o.i >= 0 && u + o.i < w && v + o.j >= 0 && v + o.j < h) most = Math.max(most, (land[i + o.j * w + o.i] - land[i]) / o.far);
+      return most;
+    };
+
     const mapped = size.rough > size.fairway * COMPLETE;
     const share = mapped ? 0.85 : ((course.theme && WILD[course.theme]) ?? USUAL);
     const data = new Int8Array(n);
@@ -138,6 +151,7 @@ export class Wild {
       if (heath[i] < KNOWN) d = Math.max(d, Math.min(free(ROOM.heath), -heath[i]));
       // Whatever is mapped as mown is mown.
       d = Math.min(d, rough[i], other[i]);
+      if (d > 0) d = Math.min(d, (CLIMB - climb(i)) * 40);
       data[i] = Math.round(clamp(d, -KNOWN, KNOWN) * SCALE);
     }
     return data;
