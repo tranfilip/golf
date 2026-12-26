@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
-import { APRON } from "@/game/surface";
+import { APRON, FIRST_CUT } from "@/game/surface";
 import { FRAY, SHORE_SCALE, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { forgetLaid, layShadows, readsLaid } from "./baked";
@@ -60,9 +60,6 @@ const STRAND = /* glsl */ `
   // Ground in the shade of bushes and trees.
   const vec3 SHADED = vec3(${SHADED});`;
 
-/** Layers of standing grass at the most, see `shells` in quality.ts. */
-const LAYERS = 4;
-
 /**
  * Everything on dry land. Fairways, greens, tees and bunkers are painted from the distance to their edges, on top of the
  * plain colours lie the stripes of the mower, patches and clumps or the waves and grains of the sand. A strip of sand runs
@@ -108,6 +105,8 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
             mix(textureLod(uTurf, high, 0.0), textureLod(uTurf, vec2(low.x, high.y), 0.0), k.x),
             mix(textureLod(uTurf, vec2(high.x, low.y), 0.0), textureLod(uTurf, low, 0.0), k.x), k.y);
         }
+        // For each kind of edge the middle of the strip in which it matters, and half of its width.
+        const vec4[2] NEAR_EDGE = vec4[2](vec4(${share(FIRST_CUT / 2)}, ${share((APRON + FIRST_CUT) / 2)}, -0.6, 0.0), vec4(${share(FIRST_CUT / 2 + 1.2)}, ${share((APRON + FIRST_CUT) / 2 + 1.2)}, 1.8, 1.2));
         // 1 past an edge and 0 before it. Clean, but never sharper than a pixel.
         float past(float d, float pixel) { float wide = max(0.022, pixel * 0.7); return smoothstep(-wide, wide, d); }
         // -1 and 1 in turns, fading to 0 where the stripes would be thinner than a pixel.
@@ -123,8 +122,11 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec2 at = vGround.xy;
         vec2 spot = (at - uArea.xy) / uArea.zw;
         float known = step(0.0, min(min(spot.x, spot.y), min(1.0 - spot.x, 1.0 - spot.y)));
-        // Metres to the edges of the fairway, the green, the sand and the tee.
-        vec4 turf = mix(vec4(6.0), metres(smoothly(at)), known);
+        // Metres to the edges of the fairway, the green, the sand and the tee. Only near one of them anybody could tell a
+        // spline from straight lines, everywhere else a single sample is enough.
+        vec4 turf = metres(textureLod(uTurf, spot, 0.0));
+        if (any(lessThan(abs(turf - NEAR_EDGE[0]), NEAR_EDGE[1]))) turf = metres(smoothly(at));
+        turf = mix(vec4(6.0), turf, known);
         vec4 edge = texture2D(uShore, spot);
         float bank = mix(2.0, bankOf(edge), known);
         float open = mix(1.0, edge.g, known);
@@ -142,33 +144,15 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec4 fine = vec4(0.0);
         if (uPattern > 0.0) fine = noise(way.yx, 2.4) * min(1.0, uPattern * 2.0);
 
-        // Woods, fields, marshes and the land beyond the map: coarse and uneven. Fields of corn, which are not green, less so.
-        float tone = broad.r * 0.9 + mid.r * 0.6;
-        float lush = clamp(0.35 + (diffuseColor.g - diffuseColor.r) * 6.0, 0.35, 1.0);
-        lush *= 1.0 - 0.75 * uFrozen;
-        vec3 c = diffuseColor.rgb * mix(vec3(1.0), mix(vec3(0.76, 0.92, 0.98), mix(vec3(1.08, 1.04, 0.84), vec3(1.0), uFrozen), clamp(0.5 + tone * 1.15, 0.0, 1.0)), lush);
-        c *= 0.95 + (tone * 0.62 + mid.g * 0.3) * lush + mid.a * 0.32 + fine.a * 0.36;
-
         // How much of the long grass there is here. It thins out towards paths, woods and the water, and at the rim of the map.
         vec2 rim = min(spot, 1.0 - spot) * uArea.zw;
         float grows = known * smoothstep(-0.1, 0.7, roomOf(edge)) * smoothstep(0.9, 1.7, bank) * smoothstep(0.0, 40.0, min(rim.x, rim.y));
         float rough = roughOf(turf);
         float cut = cutOf(turf);
-        float deep = tallOf(edge);
         float near = max(max(pixel.x, pixel.y), max(pixel.z, pixel.w));
+        float inRough_ = past(rough, near);
+        float tone = broad.r * 0.9 + mid.r * 0.6;
         vec3 meadow = roughTone(broad, mid);
-        float gust = gustAt(at);
-        // At the foot of the blades it is dark. Farther away one only sees them from above.
-        c = mix(c, meadow * mix(0.55, 0.86, smoothstep(0.04, 0.5, grid)), grows);
-        // Short grass: every kind has its own even tone and ends in a clean line.
-        c = mix(c, uSemi * (0.94 + tone * 0.13 + mid.a * 0.1 + fine.a * 0.2), 1.0 - past(rough, near));
-        if (turf.x < 0.6) {
-          vec3 lawn = uFairway * mix(vec3(0.89, 0.93, 0.9), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(vLay.x + fine.b * 0.1, 5.0, step_.z));
-          lawn *= 1.0 + tone * 0.12 + mid.a * 0.05 + fine.a * 0.17;
-          c = mix(c, lawn, 1.0 - past(turf.x, pixel.x));
-        }
-        if (turf.y < 2.2) c = mix(c, uFringe * (1.0 + tone * 0.08 + fine.a * 0.15), 1.0 - past(turf.y - ${APRON.toFixed(2)}, pixel.y));
-
         float grains = fine.b * 0.24 - 0.13 * smoothstep(0.24, 0.36, fine.b) + mid.r * 0.1;
         // Small waves that the wind has left in the sand.
         float waves = 0.0;
@@ -178,42 +162,11 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         }
         // Share of ground that is kept short and dry.
         float neat = 0.0;
-        if (turf.w < 0.6) {
-          vec3 deck = uTee * mix(vec3(0.91, 0.945, 0.91), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(way.x + fine.b * 0.05, 1.3, grid));
-          deck *= 1.0 + mid.r * 0.06 + fine.a * 0.13;
-          neat = 1.0 - past(turf.w, pixel.w);
-          c = mix(c, deck, neat);
-        }
 
-        // Sand: grains and waves, and a darker rim in the shade of the grass.
-        if (turf.z < 0.6) {
-          float shaded_ = 1.0 - smoothstep(0.0, 1.25, mid.r * 0.7 - turf.z);
-          vec3 sand = mix(uSand * (1.0 + grains + waves * 0.045 * (1.0 - shaded_ * 0.6)), uSandShade * (1.0 + grains * 1.2), shaded_ * 0.9);
-          // The lip of the turf, wherever the grass around it is short.
-          c = mix(c, uSandRim * (1.0 + fine.a * 0.24), 0.55 * (1.0 - past(turf.z - 0.16, pixel.z)));
-          c = mix(c, sand, 1.0 - past(turf.z, pixel.z));
-        }
-
-        // The green is the smoothest place of all: no stripes, only a breath of a second tone.
-        if (turf.y < 0.6) {
-          vec3 velvet = uGreen * (0.985 + broad.r * 0.08 + mid.r * 0.06 + fine.a * 0.075 + fine.b * 0.05);
-          velvet *= mix(vec3(0.985, 1.0, 1.0), vec3(1.015, 1.0, 0.97), 0.5 + broad.r + mid.r * 0.4);
-          float putt = 1.0 - past(turf.y, pixel.y);
-          c = mix(c, mix(velvet, uGreenRim, 0.3 * smoothstep(-0.3, -0.08, turf.y)), putt);
-          neat = max(neat, putt);
-        }
-
-        if (grows > 0.0) {
-          // Whatever stands higher takes the sun from the lawn next to it, and right at its foot it is always a little darker.
-          vec4 sunward = mix(vec4(6.0), metres(textureLod(uTurf, (at + uCast.xy * ROUGH_HIGH - uArea.xy) / uArea.zw, 0.0)), known);
-          float soft = 0.05 + near * 0.5;
-          float dark = max(smoothstep(-soft, soft, roughOf(sunward)) * (1.0 - past(rough, near)), smoothstep(-soft, soft, cutOf(mix(turf, sunward, SEMI_SHARE))) * (1.0 - past(cut, near)) * 0.8) * uCast.z * 0.42;
-          float foot = max(exp(min(0.0, rough) / 0.13) * (1.0 - past(rough, near)), 0.6 * exp(min(0.0, cut) / 0.07) * (1.0 - past(cut, near)));
-          // The light from the sky does not get everywhere either: along the rough the lawn is a little darker, even from far away.
-          float corner = max(0.0, 1.0 + rough * 0.4) * (1.0 - past(rough, near));
-          c *= 1.0 - grows * (max(dark, 0.0) + 0.2 * foot + 0.13 * corner * corner);
-        }
-        // From here to the eye the way leads through the layers of the grass.
+        // From here to the eye the way leads through the layers of the grass. They come first and from the top down: most of the
+        // time they hide all that lies below them, and nobody has to work that out. 'left' is the share that still shines through.
+        vec3 grass = vec3(0.0);
+        float left = 1.0;
         if (grows > 0.0 && cut > -1.4) {
           vec3 eye = cameraPosition - vec3(at.x, vUp.w, -at.y);
           vec3 up = normalize(vUp.xyz);
@@ -221,41 +174,114 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
           vec3 flat_ = eye - up * rise;
           float away = length(eye);
           vec2 lean = vec2(flat_.x, -flat_.z) / max(rise, 0.13 * away);
-          float wild = smoothstep(-0.25, 0.35, deep + mid.r * 0.8);
+          float wild = smoothstep(-0.25, 0.35, tallOf(edge) + mid.r * 0.8);
           float high = ROUGH_HIGH * (1.0 + 1.4 * wild);
           vec2 reach = lean * high;
           vec4 ahead = mix(vec4(6.0), metres(textureLod(uTurf, (at + reach - uArea.xy) / uArea.zw, 0.0)), known);
           vec3 straw = tallTone(broad, mid);
           // Between real blades it is dark, that is what makes them stand out.
           float dark = depthAt(away);
+          float gust = gustAt(at);
+          float swaying = 1.0 + (gust - 0.5) * length(uWind) * mix(0.1, 0.34, wild);
           // The edge of a layer reaches up to that of the next one, or all of them would be seen as thin lines.
-          float roughStep = max(near, abs(roughOf(ahead) - rough) / uShells * 0.75);
+          float roughAhead = roughOf(ahead);
+          float roughStep = max(near, abs(roughAhead - rough) / uShells * 0.75);
           float cutStep = max(near, abs(cutOf(ahead) - cut) / uShells * 0.75);
+          // On most of the way there is no edge anywhere near.
+          bool amid = min(rough, roughAhead) > max(0.6, roughStep * 0.7);
           // Far away the layers melt into one even tone.
           float blur = smoothstep(0.02, 0.3, grid);
           float size = mix(2.7, 4.6, wild);
           float level = log2(256.0 / size * sqrt(length(right) * length(down))) - 0.4;
           vec2 bend = uWind * (0.3 + 0.7 * gust) * high * mix(0.35, 0.9, wild);
-          for (int i = 0; i < ${LAYERS}; i++) {
-            if (float(i) >= uShells) break;
-            float t = min(1.0, (float(i) + 1.0) / uShells);
-            vec4 there = mix(turf, ahead, t);
-            float inRough = roughOf(there);
-            float inCut = cutOf(there);
-            // The edge of a thick lawn is round, not square.
-            float stand = max(past(inRough, roughStep) * (1.0 - 0.34 * exp(-max(inRough, 0.0) / 0.07)), past(inCut, cutStep) * SEMI_SHARE * (1.0 - 0.3 * exp(-max(inCut, 0.0) / 0.05))) * smoothstep(0.0, 0.8, grows);
+          float thick = smoothstep(0.0, 0.8, grows);
+          vec3 semi = uSemi * (0.96 + tone * 0.13);
+          for (float i = ceil(uShells) - 1.0; i > -0.5; i--) {
+            float t = min(1.0, (i + 1.0) / uShells);
+            float inRough = 1.0;
+            float stand = thick;
+            if (!amid) {
+              vec4 there = mix(turf, ahead, t);
+              float far = roughOf(there);
+              float inCut = cutOf(there);
+              inRough = past(far, roughStep);
+              // The edge of a thick lawn is round, not square.
+              stand *= max(inRough * (1.0 - 0.34 * exp(-max(far, 0.0) / 0.07)), past(inCut, cutStep) * SEMI_SHARE * (1.0 - 0.3 * exp(-max(inCut, 0.0) / 0.05)));
+            }
             vec2 q = at + reach * t - bend * t * t;
             vec4 blade = textureLod(uGrain, q / size, level) - 0.5;
             float tip = stand * (0.86 + blade.a * 0.75 + blade.b * 0.45 + mid.g * 0.12);
-            float cover = smoothstep(t - 0.5 / uShells - 0.3 * blur, t + 0.16 / uShells + 0.1 * blur, tip);
+            float cover = smoothstep(t - 0.5 / uShells - 0.3 * blur, t + 0.16 / uShells + 0.1 * blur, tip) * min(1.0, grows * 2.0);
+            if (cover <= 0.0) continue;
             float up_ = t / max(stand, 0.25);
-            vec3 tone_ = mix(uSemi * (0.96 + tone * 0.13), meadow, past(inRough, roughStep));
+            vec3 tone_ = mix(semi, meadow, inRough);
             // From afar one sees the ears and, in the clumps, the green between the stalks.
             tone_ = mix(tone_, mix(straw * (0.9 + blade.b * 0.5), uTall3, smoothstep(0.6, 1.0, up_) * (0.26 + 0.5 * blade.a)), wild * smoothstep(-0.05, 0.5, up_ + mid.r * 0.5));
-            tone_ *= mix(1.0, dark, mix(0.4, 1.0, past(inRough, roughStep))) * mix(0.7, 1.13, min(up_, 1.0)) * (1.0 + blade.a * 0.42 * (1.0 - 0.4 * blur)) * (1.0 + (gust - 0.5) * length(uWind) * mix(0.1, 0.34, wild));
-            c = mix(c, tone_, cover * min(1.0, grows * 2.0));
+            tone_ *= mix(1.0, dark, mix(0.4, 1.0, inRough)) * mix(0.7, 1.13, min(up_, 1.0)) * (1.0 + blade.a * 0.42 * (1.0 - 0.4 * blur)) * swaying;
+            grass += tone_ * cover * left;
+            left *= 1.0 - cover;
+            if (left < 0.004) break;
           }
         }
+
+        vec3 c = vec3(0.0);
+        if (left >= 0.004) {
+          if (inRough_ > 0.0) {
+            // Woods, fields, marshes and the land beyond the map: coarse and uneven. Fields of corn, which are not green, less so.
+            float lush = clamp(0.35 + (diffuseColor.g - diffuseColor.r) * 6.0, 0.35, 1.0);
+            lush *= 1.0 - 0.75 * uFrozen;
+            c = diffuseColor.rgb * mix(vec3(1.0), mix(vec3(0.76, 0.92, 0.98), mix(vec3(1.08, 1.04, 0.84), vec3(1.0), uFrozen), clamp(0.5 + tone * 1.15, 0.0, 1.0)), lush);
+            c *= 0.95 + (tone * 0.62 + mid.g * 0.3) * lush + mid.a * 0.32 + fine.a * 0.36;
+            // At the foot of the blades it is dark. Farther away one only sees them from above.
+            c = mix(c, meadow * mix(0.55, 0.86, smoothstep(0.04, 0.5, grid)), grows);
+          }
+          // Short grass: every kind has its own even tone and ends in a clean line.
+          c = mix(c, uSemi * (0.94 + tone * 0.13 + mid.a * 0.1 + fine.a * 0.2), 1.0 - inRough_);
+          if (turf.x < 0.6) {
+            vec3 lawn = uFairway * mix(vec3(0.89, 0.93, 0.9), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(vLay.x + fine.b * 0.1, 5.0, step_.z));
+            lawn *= 1.0 + tone * 0.12 + mid.a * 0.05 + fine.a * 0.17;
+            c = mix(c, lawn, 1.0 - past(turf.x, pixel.x));
+          }
+          if (turf.y < 2.2) c = mix(c, uFringe * (1.0 + tone * 0.08 + fine.a * 0.15), 1.0 - past(turf.y - ${APRON.toFixed(2)}, pixel.y));
+          if (turf.w < 0.6) {
+            vec3 deck = uTee * mix(vec3(0.91, 0.945, 0.91), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(way.x + fine.b * 0.05, 1.3, grid));
+            deck *= 1.0 + mid.r * 0.06 + fine.a * 0.13;
+            neat = 1.0 - past(turf.w, pixel.w);
+            c = mix(c, deck, neat);
+          }
+
+          // Sand: grains and waves, and a darker rim in the shade of the grass.
+          if (turf.z < 0.6) {
+            float shaded_ = 1.0 - smoothstep(0.0, 1.25, mid.r * 0.7 - turf.z);
+            vec3 sand = mix(uSand * (1.0 + grains + waves * 0.045 * (1.0 - shaded_ * 0.6)), uSandShade * (1.0 + grains * 1.2), shaded_ * 0.9);
+            // The lip of the turf, wherever the grass around it is short.
+            c = mix(c, uSandRim * (1.0 + fine.a * 0.24), 0.55 * (1.0 - past(turf.z - 0.16, pixel.z)));
+            c = mix(c, sand, 1.0 - past(turf.z, pixel.z));
+          }
+
+          // The green is the smoothest place of all: no stripes, only a breath of a second tone.
+          if (turf.y < 0.6) {
+            vec3 velvet = uGreen * (0.985 + broad.r * 0.08 + mid.r * 0.06 + fine.a * 0.075 + fine.b * 0.05);
+            velvet *= mix(vec3(0.985, 1.0, 1.0), vec3(1.015, 1.0, 0.97), 0.5 + broad.r + mid.r * 0.4);
+            float putt = 1.0 - past(turf.y, pixel.y);
+            c = mix(c, mix(velvet, uGreenRim, 0.3 * smoothstep(-0.3, -0.08, turf.y)), putt);
+            neat = max(neat, putt);
+          }
+
+          // Nothing of this reaches further than a few steps from the edge of the long grass.
+          if (grows > 0.0 && inRough_ < 1.0 && cut > -2.5 - near) {
+            // Whatever stands higher takes the sun from the lawn next to it, and right at its foot it is always a little darker.
+            vec4 sunward = mix(vec4(6.0), metres(textureLod(uTurf, (at + uCast.xy * ROUGH_HIGH - uArea.xy) / uArea.zw, 0.0)), known);
+            float soft = 0.05 + near * 0.5;
+            float inCut_ = past(cut, near);
+            float dark = max(smoothstep(-soft, soft, roughOf(sunward)) * (1.0 - inRough_), smoothstep(-soft, soft, cutOf(mix(turf, sunward, SEMI_SHARE))) * (1.0 - inCut_) * 0.8) * uCast.z * 0.42;
+            float foot = max(exp(min(0.0, rough) / 0.13) * (1.0 - inRough_), 0.6 * exp(min(0.0, cut) / 0.07) * (1.0 - inCut_));
+            // The light from the sky does not get everywhere either: along the rough the lawn is a little darker, even from far away.
+            float corner = max(0.0, 1.0 + rough * 0.4) * (1.0 - inRough_);
+            c *= 1.0 - grows * (max(dark, 0.0) + 0.2 * foot + 0.13 * corner * corner);
+          }
+        }
+        c = c * left + grass;
 
         // The bank comes last, whatever grows there ends at the water. The strip is wider here and narrower there, and next to a
         // green there is hardly any of it. Up a cliff there is rock instead.
@@ -453,13 +479,14 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float flecks(vec2 p, float size, float share, float pixel) {
           p += uTime * vec2(0.09, 0.04);
           vec2 id = floor(p / size);
+          if (hash(id + 23.0) > share) return 0.0;
           float own = hash(id);
           vec2 off = (vec2(hash(id + 3.0), hash(id + 11.0)) - 0.5) * 0.55;
           vec2 at = (fract(p / size) - 0.5 - off) * size;
           float wide = 0.05 + 0.09 * hash(id + 5.0);
           float life = smoothstep(0.35, 0.95, 0.5 + 0.5 * sin(uTime * (0.22 + 0.25 * own) + own * 40.0));
           float soft = max(0.06, pixel);
-          return (1.0 - smoothstep(wide * 0.35, wide + soft, length(at))) * life * step(hash(id + 23.0), share) * min(1.0, wide * 2.0 / soft);
+          return (1.0 - smoothstep(wide * 0.35, wide + soft, length(at))) * life * min(1.0, wide * 2.0 / soft);
         }`,
       )
       .replace(
@@ -472,11 +499,6 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float pixel = max(fwidth(vSpot.x), fwidth(vSpot.y));
         float soft = max(0.05, fwidth(bank));
         if (bank < 0.0) discard;
-        vec4 mid = grained(vec2(vSpot.x * 0.8 - vSpot.y * 0.6, vSpot.x * 0.6 + vSpot.y * 0.8) - uTime * vec2(0.045, 0.06), 6.3, pixel);
-        // The same without everything small, for waves that are long and round.
-        float round_ = max(pixel, 0.24);
-        float slow = grained(vSpot.yx - uTime * vec2(0.05, -0.03), 15.0, round_ * 2.0).r * 0.7 + grained(vSpot.xy + uTime * vec2(0.03, 0.05), 5.2, round_).r * 0.6;
-        float wide = grained(vSpot.xy * 0.9 - uTime * vec2(0.04, 0.02) + 40.0, 7.0, round_).r;
         // From far away one would see them repeat.
         vec2 calm = patches(vSpot.xy) * (1.0 - 0.85 * smoothstep(0.08, 0.3, pixel));
         // Close to the bank the depth follows it, further out the bottom goes up and down.
@@ -489,28 +511,35 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         // A breath of light that wanders over the water.
         diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, 0.14 * open * smoothstep(-0.2, 0.9, calm.y));
 
-        // The foam: one band along the whole bank. It sways to and fro and is a little wider here and narrower there.
-        float line = 0.29 + 0.3 * slow + 0.05 * sin(uTime * 0.6 + slow * 8.0);
-        float half_ = 0.095 + 0.13 * clamp(wide, -0.35, 0.5);
-        float foam = (1.0 - smoothstep(half_ * 0.5, half_ + soft, abs(bank - line))) * min(1.0, half_ * 3.0 / soft) * smoothstep(0.0, 0.1, bank);
-        foam *= 0.9 + 0.12 * mid.g;
-        if (uGloss > 0.25 && pixel < 0.5) foam = max(foam, 0.6 * flecks(vSpot.xy, 1.5, mix(0.3, 0.1, smoothstep(1.5, 5.0, bank)), pixel) * smoothstep(0.4, 0.8, bank) * (1.0 - smoothstep(0.15, 0.5, pixel)));
-        foam *= known;
-        if (uWet > 0.0 && uGloss > 0.25) {
-          // Every drop leaves a ring on the water.
-          vec2 cell = vSpot.xy * 1.15;
-          float own = hash(floor(cell));
-          float age = fract(uShower * 1.25 + own);
-          float ring = 1.0 - smoothstep(0.03, 0.09, abs(length(fract(cell) - 0.5 - (vec2(own, hash(floor(cell) + 9.0)) - 0.5) * 0.4) - age * 0.3));
-          ring *= (1.0 - age) * uWet * (1.0 - smoothstep(0.03, 0.22, pixel)) * smoothstep(0.0, 0.5, bank);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, ring * 0.55);
-          diffuseColor.a = max(diffuseColor.a, ring * 0.7);
-        }
-        diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
-        diffuseColor.a = mix(diffuseColor.a, 1.0, foam);
+        float foam = 0.0;
         if (uFrozen > 0.5) {
-          foam = 0.0;
           diffuseColor = vec4(frozen(vSpot.xy, deep, bank, pixel), smoothstep(0.0, 0.3 + soft * 0.5, bank));
+        } else {
+          // The foam: one band along the whole bank. It sways to and fro and is a little wider here and narrower there. Farther out than this there is never any of it.
+          if (bank < 0.7 + soft) {
+            // Without anything small, for waves that are long and round.
+            float round_ = max(pixel, 0.24);
+            float slow = grained(vSpot.yx - uTime * vec2(0.05, -0.03), 15.0, round_ * 2.0).r * 0.7 + grained(vSpot.xy + uTime * vec2(0.03, 0.05), 5.2, round_).r * 0.6;
+            float wide = grained(vSpot.xy * 0.9 - uTime * vec2(0.04, 0.02) + 40.0, 7.0, round_).r;
+            float line = 0.29 + 0.3 * slow + 0.05 * sin(uTime * 0.6 + slow * 8.0);
+            float half_ = 0.095 + 0.13 * clamp(wide, -0.35, 0.5);
+            foam = (1.0 - smoothstep(half_ * 0.5, half_ + soft, abs(bank - line))) * min(1.0, half_ * 3.0 / soft) * smoothstep(0.0, 0.1, bank);
+            foam *= 0.9 + 0.12 * grained(vec2(vSpot.x * 0.8 - vSpot.y * 0.6, vSpot.x * 0.6 + vSpot.y * 0.8) - uTime * vec2(0.045, 0.06), 6.3, pixel).g;
+          }
+          if (uGloss > 0.25 && pixel < 0.5 && bank > 0.4) foam = max(foam, 0.6 * flecks(vSpot.xy, 1.5, mix(0.3, 0.1, smoothstep(1.5, 5.0, bank)), pixel) * smoothstep(0.4, 0.8, bank) * (1.0 - smoothstep(0.15, 0.5, pixel)));
+          foam *= known;
+          if (uWet > 0.0 && uGloss > 0.25 && pixel < 0.22) {
+            // Every drop leaves a ring on the water.
+            vec2 cell = vSpot.xy * 1.15;
+            float own = hash(floor(cell));
+            float age = fract(uShower * 1.25 + own);
+            float ring = 1.0 - smoothstep(0.03, 0.09, abs(length(fract(cell) - 0.5 - (vec2(own, hash(floor(cell) + 9.0)) - 0.5) * 0.4) - age * 0.3));
+            ring *= (1.0 - age) * uWet * (1.0 - smoothstep(0.03, 0.22, pixel)) * smoothstep(0.0, 0.5, bank);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, ring * 0.55);
+            diffuseColor.a = max(diffuseColor.a, ring * 0.7);
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, uFoam, foam);
+          diffuseColor.a = mix(diffuseColor.a, 1.0, foam);
         }`,
       )
       .replace(
@@ -519,15 +548,18 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec3 eye = normalize(vViewPosition);
         vec3 sun = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
         float glint = 0.0;
-        if (uGloss > 0.25) {
-          vec2 cell = floor(vSpot.xy * vec2(0.9, 1.3));
+        // On a sea they would only be noise where they get smaller than a pixel.
+        float flashes = open * 0.9 * (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.5, 1.2, pixel));
+        if (uGloss > 0.25 && flashes > 0.0) {
           vec2 inside = fract(vSpot.xy * vec2(0.9, 1.3)) - 0.5;
-          float spark = hash(cell);
-          vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
-          glint = smoothstep(0.92, 0.95, dot(reflect(-sun, tilt), eye)) * smoothstep(0.2, 0.7, sin(uTime * (1.4 + spark) + spark * 50.0));
-          glint *= (1.0 - smoothstep(0.05, 0.19, length(inside * vec2(1.0, 1.3)))) * open * 0.9;
-          // On a sea they would only be noise where they get smaller than a pixel.
-          glint *= (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.5, 1.2, pixel));
+          float dot_ = 1.0 - smoothstep(0.05, 0.19, length(inside * vec2(1.0, 1.3)));
+          // Nine places in ten lie between them.
+          if (dot_ > 0.0) {
+            vec2 cell = floor(vSpot.xy * vec2(0.9, 1.3));
+            float spark = hash(cell);
+            vec3 tilt = normalize(normal + (viewMatrix * vec4(spark - 0.5, 0.0, hash(cell + 7.0) - 0.5, 0.0)).xyz * 0.42);
+            glint = smoothstep(0.92, 0.95, dot(reflect(-sun, tilt), eye)) * smoothstep(0.2, 0.7, sin(uTime * (1.4 + spark) + spark * 50.0)) * dot_ * flashes;
+          }
         }
         if (uFrozen > 0.5) {
           // It mirrors the sky towards the horizon and shines where the sun stands.
@@ -577,7 +609,7 @@ export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; te
     breeze.value += Math.min(dt, 0.1);
     blow(world, dt);
     const { ground, shells } = detail();
-    layers.uShells.value = Math.min(LAYERS, shells);
+    layers.uShells.value = shells;
     const { start, count } = parts.land.userData.levels[ground];
     parts.land.setDrawRange(start, count);
     layShadows(gl, parts.land, wet ? parts.bed : null, sky.still);

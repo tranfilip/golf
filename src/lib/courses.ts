@@ -13,11 +13,18 @@ const COUNTRIES: Record<string, Record<Lang, string>> = {
   US: { cs: "USA", en: "USA" },
 };
 const names = new Map<string, string>();
+/** Each of these takes a few milliseconds to make, and there are dozens of countries. */
+const speakers = new Map<Lang, Intl.DisplayNames>();
+function namesIn(lang: Lang): Intl.DisplayNames {
+  let speaker = speakers.get(lang);
+  if (!speaker) speakers.set(lang, (speaker = new Intl.DisplayNames([lang], { type: "region" })));
+  return speaker;
+}
 /** Name of a country from its code, "CZ" is Česko or Czechia. */
 export function countryName(code: string, lang: Lang): string {
   const key = `${lang} ${code}`;
   let name = names.get(key);
-  if (!name) names.set(key, (name = COUNTRIES[code]?.[lang] ?? new Intl.DisplayNames([lang], { type: "region" }).of(code) ?? code));
+  if (!name) names.set(key, (name = COUNTRIES[code]?.[lang] ?? namesIn(lang).of(code) ?? code));
   return name;
 }
 

@@ -4,10 +4,11 @@
  * game later asks the very same questions and finds the answers in the memo of its hole. Should they not be there in time,
  * it looks for them itself.
  */
+import { clubById } from "./clubs.ts";
 import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { BallSim, type Launch } from "./physics.ts";
-import { sizeUp } from "./reach.ts";
+import { gauge, sizeUp } from "./reach.ts";
 import { advise, settle } from "./rules.ts";
 import { atFlag, planArrival, planDeparture, planTrip, type CartState, type GolferState } from "./trip.ts";
 import type { Grounds, Wind } from "./weather.ts";
@@ -48,6 +49,14 @@ export function afterStroke(world: HoleWorld, s: Stroke): Answers {
 export function atBall(world: HoleWorld, ground: Grounds, ball: Vec2): Answers {
   world.ground = ground;
   sizeUp(world, ball);
+  return world.memo.take();
+}
+
+/** Only what is asked at the very first: how hard the club has to be swung that the golfer has in his hands. The picture stands still until that is known. */
+export function atFirst(world: HoleWorld, ground: Grounds, ball: Vec2): Answers {
+  world.ground = ground;
+  const lie = world.surfaceAt(ball[0], ball[1]);
+  gauge(world, ball, lie, clubById(advise(world, ball, lie).club));
   return world.memo.take();
 }
 

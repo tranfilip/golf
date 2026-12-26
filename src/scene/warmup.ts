@@ -275,6 +275,9 @@ export async function warmUp(get: Get, first: boolean, gone: () => boolean, onSt
   };
   // All the data, also of what stands behind the camera and of trees that are far away for now.
   touch(get(), new Set(drawn(get().scene)), 0);
+  // Two long pieces of work, but at least not one after the other.
+  await pause();
+  if (gone()) return;
   // Everybody finds their place, and the shadows are drawn.
   await picture();
   if (gone() || !first) return;

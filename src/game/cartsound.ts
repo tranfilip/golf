@@ -6,6 +6,7 @@ import { take } from "./bank";
 import type { Footing } from "./footing";
 import { clamp } from "./geom";
 import { mixer, type Mixer } from "./mixer";
+import { Glide, Loop } from "./voices";
 
 /** Hz of the motor at walking pace and how many more each m/s adds. */
 const TONE = [105, 25] as const;
@@ -28,67 +29,63 @@ export const motorAt = (speed: number) => {
   return { hz: TONE[0] + TONE[1] * v, loud: v < STILL ? 0 : 0.35 + 0.65 * (v / TOP) };
 };
 
+/** Motor and tyres. They are built for the first ride and stay for all others. */
 function build({ ctx, effects }: Mixer) {
-  const out = ctx.createGain();
-  out.connect(effects);
-  const silent = () => {
-    const g = ctx.createGain();
-    g.gain.value = 0;
-    return g;
-  };
+  const loop = new Loop(ctx, effects, 0.09);
   const soft = ctx.createBiquadFilter();
   soft.type = "lowpass";
   soft.Q.value = 0.4;
-  soft.frequency.value = 500;
-  const hum = silent();
-  soft.connect(hum).connect(out);
+  const hum = ctx.createGain();
+  soft.connect(hum).connect(loop.input);
   const tones = PARTS.map(([type, times, gain]) => {
     const osc = ctx.createOscillator();
     osc.type = type;
-    osc.frequency.value = TONE[0] * times;
     const g = ctx.createGain();
     g.gain.value = gain;
     osc.connect(g).connect(soft);
     osc.start();
-    return { osc, times };
+    return { pitch: new Glide(osc.frequency, 0.09), times };
   });
-  const tyre = (name: Tyre) => {
+  const tyres = TYRE_NAMES.map((name) => {
     const src = ctx.createBufferSource();
     src.buffer = take(name);
     src.loop = true;
-    const g = silent();
-    src.connect(g).connect(out);
+    const g = ctx.createGain();
+    src.connect(g).connect(loop.input);
     src.start();
-    return { name, src, g };
-  };
-  const tyres = TYRE_NAMES.map(tyre);
+    return { name, loud: new Glide(g.gain, 0.14), rate: new Glide(src.playbackRate, 0.14) };
+  });
+  const [bright, loudness] = [new Glide(soft.frequency, 0.09), new Glide(hum.gain, 0.1)];
   return {
+    start() {
+      if (!loop.start()) return;
+      loudness.set(0);
+      bright.set(500);
+      for (const { pitch, times } of tones) pitch.set(TONE[0] * times);
+      for (const { loud } of tyres) loud.set(0);
+    },
     /** Everything glides, so neither the pitch nor the change from one ground to the next ever jumps. */
     drive(speed: number, on: Footing) {
       const t = ctx.currentTime;
       const { hz: even, loud } = motorAt(speed);
       // The ground is never quite flat. Without this the motor would sound like a test tone.
       const hz = even * (1 + 0.006 * Math.sin(t * 4.3) + 0.004 * Math.sin(t * 11.7));
-      for (const { osc, times } of tones) osc.frequency.setTargetAtTime(hz * times, t, 0.09);
-      soft.frequency.setTargetAtTime(420 + hz * 2.2, t, 0.09);
-      hum.gain.setTargetAtTime(HUM * loud, t, 0.1);
+      for (const { pitch, times } of tones) pitch.to(hz * times, t);
+      bright.to(420 + hz * 2.2, t);
+      loudness.to(HUM * loud, t);
       const v = clamp(speed / TOP, 0, 1);
       const under = tyreOn(on);
-      for (const { name, src, g } of tyres) {
-        g.gain.setTargetAtTime(name === under ? TYRES[name] * v : 0, t, 0.14);
-        src.playbackRate.setTargetAtTime(0.7 + 0.5 * v, t, 0.14);
+      for (const { name, loud, rate } of tyres) {
+        loud.to(name === under ? TYRES[name] * v : 0, t);
+        if (name === under) rate.to(0.7 + 0.5 * v, t);
       }
     },
-    stop() {
-      const t = ctx.currentTime;
-      out.gain.setTargetAtTime(0, t, 0.09);
-      for (const node of [...tones.map((p) => p.osc), ...tyres.map((p) => p.src)]) node.stop(t + 0.8);
-      tones[0].osc.onended = () => out.disconnect();
-    },
+    stop: () => loop.stop(),
   };
 }
 
-let running: ReturnType<typeof build> | null = null;
+let cart: ReturnType<typeof build> | null = null;
+let running = false;
 
 /**
  * Called every frame.
@@ -100,15 +97,17 @@ export function driveCart(speed: number, on: Footing, aboard: boolean, click: (o
   const v = Math.abs(speed);
   if (v < STILL || !m || m.ctx.state !== "running") {
     if (!running) return;
-    running.stop();
-    running = null;
+    cart!.stop();
+    running = false;
     if (aboard) click(false);
     return;
   }
+  cart ??= build(m);
   if (!running) {
-    running = build(m);
+    running = true;
+    cart.start();
     // After a cut it is already on its way.
     if (v < 2) click(true);
   }
-  running.drive(v, on);
+  cart.drive(v, on);
 }

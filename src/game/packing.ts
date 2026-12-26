@@ -37,7 +37,8 @@ export type Job =
   | ({ url: string; n: number } & (
       | { job: "hole"; time: Daytime }
       | { job: "stroke"; stroke: Stroke }
-      | { job: "ball"; ground: Grounds; ball: Vec2 }
+      /** `first` leaves out all the clubs that the golfer does not have in his hands yet. */
+      | { job: "ball"; ground: Grounds; ball: Vec2; first?: boolean }
       | { job: "shadows"; sun: number[] }
     ));
 export type Order = { id: number } & Job;

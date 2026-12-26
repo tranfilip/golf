@@ -9,6 +9,7 @@ import { clamp } from "./geom";
 import { isHeard, mixer } from "./mixer";
 import { rollBall } from "./rollsound";
 import type { SoundName } from "./synth";
+import { speak } from "./voices";
 
 /** The take of each sound that was heard last, so that the same one never comes twice in a row. */
 const last = new Map<SoundName, number>();
@@ -35,19 +36,13 @@ function play(name: SoundName, { gain, at = 0, rate = 1, top, loose = 0.025 }: H
   let n = Math.floor(Math.random() * count);
   if (count > 1 && n === last.get(name)) n = (n + 1) % count;
   last.set(name, n);
-  const src = a.createBufferSource();
-  src.buffer = take(name, n);
+  const { src, tone, g } = speak(m.effects, take(name, n), !!top);
   src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * loose);
-  const g = a.createGain();
   g.gain.value = Math.min(1, gain);
   if (top) {
-    const f = a.createBiquadFilter();
-    f.type = "lowpass";
-    f.Q.value = 0.5;
-    f.frequency.value = Math.min(top, a.sampleRate * 0.45);
-    src.connect(f).connect(g);
-  } else src.connect(g);
-  g.connect(m.effects);
+    tone.Q.value = 0.5;
+    tone.frequency.value = Math.min(top, a.sampleRate * 0.45);
+  }
   src.start(a.currentTime + Math.max(0, at));
 }
 

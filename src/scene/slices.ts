@@ -53,14 +53,19 @@ export function inSlices(model: Model, [ax, ay]: Vec2, [bx, by]: Vec2): Model {
   return { ...model, index: sorted, slices };
 }
 
-const [BOX, EDGES, VIEW] = [new THREE.Box3(), new THREE.Frustum(), new THREE.Matrix4()];
-/** Draws only the piece of a model that is in the picture. The model has to stand in the scene as it is, without a place of its own. */
-export function drawsSlices(mesh: THREE.Mesh): void {
+const [BOX, EDGES, VIEW, EYE] = [new THREE.Box3(), new THREE.Frustum(), new THREE.Matrix4(), new THREE.Vector3()];
+/**
+ * Draws only the piece of a model that is in the picture. The model has to stand in the scene as it is, without a place of its own.
+ * @param far metres to which it can be seen at all, see fading.ts. Beyond that not a single pixel is left of it, so there is nothing to draw.
+ */
+export function drawsSlices(mesh: THREE.Mesh, far?: { value: number }): void {
   const seen = (edges: THREE.Frustum | THREE.FrustumArray, slices: Float32Array, s: number) => {
     BOX.min.fromArray(slices, s * EACH + 1);
     BOX.max.fromArray(slices, s * EACH + 4);
     return edges.intersectsBox(BOX);
   };
+  /** To be asked right after `seen`, which has put the box there. */
+  const near = () => !far || BOX.distanceToPoint(EYE) < far.value;
   const sphere = mesh.intersectsFrustum;
   mesh.intersectsFrustum = (edges) => {
     if (!sphere.call(mesh, edges)) return false;
@@ -74,9 +79,11 @@ export function drawsSlices(mesh: THREE.Mesh): void {
     // Whoever wants all of it to be drawn does not ask for the frustum, see warmup.ts.
     if (!slices || !mesh.frustumCulled) return;
     EDGES.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    let [first, last] = [0, slices.length / EACH - 1];
-    while (first < last && !seen(EDGES, slices, first)) first++;
-    while (last > first && !seen(EDGES, slices, last)) last--;
+    EYE.setFromMatrixPosition(camera.matrixWorld);
+    let first = 0;
+    let last = slices.length / EACH - 1;
+    while (first < last && !(seen(EDGES, slices, first) && near())) first++;
+    while (last > first && !(seen(EDGES, slices, last) && near())) last--;
     const start = first ? slices[(first - 1) * EACH] : 0;
     geometry.setDrawRange(start, slices[last * EACH] - start);
   };

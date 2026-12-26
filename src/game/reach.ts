@@ -233,11 +233,14 @@ export function pinPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club):
   return found.power;
 }
 
+/** Looks for what the gauge will want to know about a ball and a club. The strip of clubs shows the length of a putt with every club that is there beside the putter. */
+export function gauge(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): void {
+  if (clubChoice(lie).includes("putter")) cupPutt(world, ball);
+  if (!isPutter(club)) pinPower(world, ball, lie, club);
+}
+
 /** Looks for everything the strip of clubs and the gauge will want to know about a ball. All clubs together take longer than one picture may take. */
 export function sizeUp(world: HoleWorld, ball: Vec2): void {
   const lie = world.surfaceAt(ball[0], ball[1]);
-  for (const id of clubChoice(lie)) {
-    if (id === "putter") cupPutt(world, ball);
-    else pinPower(world, ball, lie, clubById(id));
-  }
+  for (const id of clubChoice(lie)) gauge(world, ball, lie, clubById(id));
 }

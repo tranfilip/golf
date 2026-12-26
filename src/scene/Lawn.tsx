@@ -27,8 +27,11 @@ const kit = () => {
   return { blades: field("blades"), stalks: field("stalks"), around, group: new THREE.Group() };
 };
 
-/** Puts a mesh on every square within reach that has such grass. */
-function spread(f: Field, group: THREE.Group, [many, near, far]: readonly [number, number, number], grass: Grass, terrain: Terrain, kind: number): void {
+/** Puts a mesh on every square within reach that has such grass. Goes through all of them for every picture, so it must not leave anything behind. */
+function spread(f: Field, group: THREE.Group, amount: readonly [number, number, number], grass: Grass, terrain: Terrain, kind: number): void {
+  const many = amount[0];
+  const near = amount[1];
+  const far = amount[2];
   const { shore: { x: x0, y: y0 } } = terrain;
   const { plots, across } = grass;
   const { side, pool } = f;
@@ -39,15 +42,19 @@ function spread(f: Field, group: THREE.Group, [many, near, far]: readonly [numbe
   const full = near * Math.sqrt(many / f.most);
   f.reach.value.set(full, far);
   let used = 0;
-  const [i0, i1] = [Math.max(0, Math.floor((x - far - x0) / side)), Math.min(Math.ceil(across / wide) - 1, Math.floor((x + far - x0) / side))];
-  const [j0, j1] = [Math.max(0, Math.floor((y - far - y0) / side)), Math.min(Math.ceil(rows / wide) - 1, Math.floor((y + far - y0) / side))];
+  const i0 = Math.max(0, Math.floor((x - far - x0) / side));
+  const i1 = Math.min(Math.ceil(across / wide) - 1, Math.floor((x + far - x0) / side));
+  const j0 = Math.max(0, Math.floor((y - far - y0) / side));
+  const j1 = Math.min(Math.ceil(rows / wide) - 1, Math.floor((y + far - y0) / side));
   for (let j = j0; j <= j1; j++)
     for (let i = i0; i <= i1; i++) {
       let grows = 0;
       for (let v = j * wide; v < Math.min(rows, (j + 1) * wide); v++) for (let u = i * wide; u < Math.min(across, (i + 1) * wide); u++) grows |= plots[v * across + u];
       if (!(grows & kind)) continue;
-      const [px, py] = [x0 + i * side, y0 + j * side];
-      const [dx, dy] = [x - clamp(x, px, px + side), y - clamp(y, py, py + side)];
+      const px = x0 + i * side;
+      const py = y0 + j * side;
+      const dx = x - clamp(x, px, px + side);
+      const dy = y - clamp(y, py, py + side);
       const flat = dx * dx + dy * dy;
       if (flat > far * far) continue;
       const ground = terrain.heightAt(px + side / 2, py + side / 2);

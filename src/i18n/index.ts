@@ -8,10 +8,18 @@ export { translate, type Key } from "./text";
 const YARDS = 1.0936133;
 const MPH = 2.2369363;
 
+/** Making one of these takes longer than a whole picture may take on a phone, and distances change with every picture while the player aims. */
+const numbers = new Map<Lang, Intl.NumberFormat>();
+function numberIn(lang: Lang): Intl.NumberFormat {
+  let format = numbers.get(lang);
+  if (!format) numbers.set(lang, (format = new Intl.NumberFormat(lang)));
+  return format;
+}
+
 export function formatDistance(metres: number, units: Units, lang: Lang): string {
   const v = units === "yd" ? metres * YARDS : metres;
   const n = v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
-  return `${n.toLocaleString(lang)} ${units}`;
+  return `${numberIn(lang).format(n)} ${units}`;
 }
 
 /** Language of the address. A page is built in it and shows it until the settings of the player are known. */

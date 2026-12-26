@@ -206,6 +206,7 @@ function spreadClouds({ places, moved }: Crowd, cover: number): void {
 
 // ---- rain and snow ---------------------------------------------------------------
 
+const KINDS = ["rain", "snow"] as const;
 /** Room around the camera that is full of drops or flakes. Whatever leaves it on one side comes back on the other. */
 const ROOM = { rain: new THREE.Vector3(24, 16, 24), snow: new THREE.Vector3(24, 15, 24) };
 
@@ -431,7 +432,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     // --- rain and snow ------------------------------------------------------------
     camera.getWorldDirection(ahead);
     const [wx, wy] = windVector(world.wind);
-    for (const kind of ["rain", "snow"] as const) {
+    for (const kind of KINDS) {
       const mesh = kit[kind];
       const amount = sky[kind];
       mesh.visible = amount > 0.01;

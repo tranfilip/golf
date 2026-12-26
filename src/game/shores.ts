@@ -440,10 +440,34 @@ function besideOf(area: Area, banks: Banks, scale: Scale): Area {
 }
 
 const made = new WeakMap<CourseData, CourseData>();
+/** What is different on a course with smooth banks, by the numbers of its areas and lines. */
+export type Shores = { areas: { i: number; r: Float64Array[]; c: Vec2 }[]; lines: { i: number; p: Float64Array }[] };
+/** Curves for a page that does not want to work them out itself. On a course with many ponds that would hold up its picture for a tenth of a second. */
+export function shoresOf(course: CourseData): Shores {
+  const { areas, lines } = shored(course);
+  return {
+    areas: areas.flatMap((a, i) => (a === course.areas[i] ? [] : [{ i, r: a.r.map((ring) => Float64Array.from(ring)), c: a.c! }])),
+    lines: lines.flatMap((l, i) => (l === course.lines[i] ? [] : [{ i, p: Float64Array.from(l.p) }])),
+  };
+}
+/** From now on `shored` knows the answer for this course. */
+export function takeShores(course: CourseData, shores: Shores): void {
+  if (made.has(course)) return;
+  const [areas, lines] = [[...course.areas], [...course.lines]];
+  for (const { i, r, c } of shores.areas) areas[i] = { ...areas[i], r: r.map((ring) => Array.from(ring)), c };
+  for (const { i, p } of shores.lines) lines[i] = { ...lines[i], p: Array.from(p) };
+  keep(course, { ...course, areas, lines });
+}
+function keep(course: CourseData, out: CourseData): CourseData {
+  made.set(course, out);
+  made.set(out, out);
+  return out;
+}
+
 /** The course with smooth banks. It is worked out once, and whoever asks for the banks of one that has them already gets the same again. */
 export function shored(course: CourseData): CourseData {
-  let out = made.get(course);
-  if (out) return out;
+  const known = made.get(course);
+  if (known) return known;
   const [x0, y0, x1, y1] = grown(ringBox(course.holes.flatMap((h) => h.line.flat())), 150);
   const scale: Scale = (x, y) => 1 + Math.max(x0 - x, x - x1, y0 - y, y - y1, 0) / COARSER;
   const waters = course.areas.filter((a) => a.k === "water");
@@ -458,8 +482,5 @@ export function shored(course: CourseData): CourseData {
   for (const l of streams.values()) banks.line(l);
   const water = new Map(waters.map((a, i) => [a, smoothed[i]]));
   const areas = course.areas.map((a) => water.get(a) ?? (a.k === "fairway" || a.k === "green" || a.k === "sand" ? besideOf(a, banks, scale) : a));
-  out = { ...course, areas, lines };
-  made.set(course, out);
-  made.set(out, out);
-  return out;
+  return keep(course, { ...course, areas, lines });
 }

@@ -1,11 +1,11 @@
 /** The worker has to find the same answers as the page would, and all of them, or the picture stands still while the page looks for them itself. */
 import { describe, expect, it, vi } from "vitest";
-import { clubById, clubChoice } from "../src/game/clubs.ts";
-import { afterStroke, atBall } from "../src/game/foresight.ts";
-import type { Vec2 } from "../src/game/geom.ts";
+import { clubById, clubChoice, isPutter } from "../src/game/clubs.ts";
+import { afterStroke, atBall, atFirst } from "../src/game/foresight.ts";
+import { dist, type Vec2 } from "../src/game/geom.ts";
 import { BallSim } from "../src/game/physics.ts";
 import { cupPutt, pinPower } from "../src/game/reach.ts";
-import { advise, settle, strike } from "../src/game/rules.ts";
+import { advise, settle, strike, targetPower } from "../src/game/rules.ts";
 import { Surf } from "../src/game/surface.ts";
 import { parkFor, stance } from "../src/game/trip.ts";
 import { CALM, groundIn } from "../src/game/weather.ts";
@@ -37,6 +37,25 @@ describe("what the worker finds out about a ball", () => {
       search.mockRestore();
       expect(told).toEqual(numbers(askAll(alone, ball)));
     }
+  });
+
+  it.each([["on the tee", 0, null], ["on the tee of a short hole", 1, null], ["next to the green", 0, [8, 3]], ["on the green", 0, [5, 2]]] as const)("%s is enough for the first picture", (_, n, off) => {
+    const [page, worker, alone] = [0, 1, 2].map(() => new HoleWorld(course, course.holes[n]));
+    const { pin, line } = page.hole;
+    const ball: Vec2 = off ? [pin[0] + off[0], pin[1] + off[1]] : line[0];
+    const lie = page.surfaceAt(...ball);
+    /** What the page looks up as soon as the hole is there. */
+    const first = (world: HoleWorld) => {
+      const club = clubById(advise(world, ball, lie).club);
+      return [clubChoice(lie).includes("putter") && { ...cupPutt(world, ball) }.metres, targetPower(world, ball, lie, club, dist(ball, pin)), isPutter(club) || pinPower(world, ball, lie, club)];
+    };
+    page.ground = alone.ground = groundIn("rain");
+    page.memo.learn(sent(atFirst(worker, sent(page.ground), ball)));
+    const search = vi.spyOn(BallSim.prototype, "step");
+    const told = first(page);
+    expect(search).not.toHaveBeenCalled();
+    search.mockRestore();
+    expect(told).toEqual(first(alone));
   });
 
   it("is there after a stroke as well", () => {

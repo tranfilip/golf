@@ -63,6 +63,32 @@ describe("models in slices", () => {
     }
     expect(drawn).toBeLessThan(0.55);
   });
+  it("leave out what is too far away to be seen, and nothing else", () => {
+    const mesh = new THREE.Mesh(modelOut(model));
+    const far = { value: 90 };
+    drawsSlices(mesh, far);
+    const at = mesh.geometry.getAttribute("position");
+    const index = mesh.geometry.index!;
+    const camera = new THREE.PerspectiveCamera(50, 0.5, 0.4, 11000);
+    camera.position.set(110, 12, 0);
+    camera.lookAt(-200, 0, 0);
+    camera.updateMatrixWorld();
+    camera.updateProjectionMatrix();
+    const edges = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const draw = () => {
+      mesh.onBeforeRender({} as never, {} as never, camera, mesh.geometry, mesh.material as THREE.Material, {} as never);
+      return { ...mesh.geometry.drawRange };
+    };
+    const near = draw();
+    const [corner, box] = [new THREE.Vector3(), new THREE.Box3()];
+    for (let i = 0; i < index.count; i += 3) {
+      if (i >= near.start && i < near.start + near.count) continue;
+      const corners = [0, 1, 2].map((k) => corner.fromBufferAttribute(at, index.getX(i + k)).clone());
+      if (edges.intersectsBox(box.setFromPoints(corners))) expect(Math.min(...corners.map((c) => c.distanceTo(camera.position))), `face ${i / 3}`).toBeGreaterThanOrEqual(far.value);
+    }
+    far.value = Infinity;
+    expect(near.count).toBeLessThan(draw().count * 0.6);
+  });
   it("are drawn as a whole into the shadow map", () => {
     const mesh = new THREE.Mesh(modelOut(model));
     drawsSlices(mesh);
