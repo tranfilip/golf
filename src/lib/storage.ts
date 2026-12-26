@@ -148,6 +148,8 @@ export const loadLast = (): string | null => read<string>(KEY.last);
 export const saveLast = (courseId: string) => write(KEY.last, courseId);
 /** Whether nothing says that somebody has ever played here, and the tutorial has not been seen either. */
 export function isNewPlayer(): boolean {
+  // It has been offered, but the page was closed before the first ball was reached.
+  if (read(KEY.tutorial) === false) return true;
   try {
     const names = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? "");
     const traces = [KEY.best, KEY.last, KEY.tutorial, KEY.round("")];
@@ -157,8 +159,8 @@ export function isNewPlayer(): boolean {
     return false;
   }
 }
-/** The tutorial has been shown, it does not come again by itself. */
-export const saveTutorial = () => write(KEY.tutorial, true);
+/** Once the tutorial has been shown, it does not come again by itself. Until then a new player stays one, although a course has been opened. */
+export const saveTutorial = (shown = true) => write(KEY.tutorial, shown);
 
 /** A round counts as started after the first stroke. */
 export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
