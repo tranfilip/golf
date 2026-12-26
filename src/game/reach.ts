@@ -4,7 +4,7 @@
  */
 import { clubById, clubChoice, isPutter, liePower, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { dist, long, type Vec2 } from "./geom.ts";
-import { BallSim, fullLength, launch, lengthOn, levelField, speedFor, struck, type Field, type Launch } from "./physics.ts";
+import { BallSim, fullLength, launch, lengthOn, levelField, overBank, speedFor, struck, type Field, type Launch } from "./physics.ts";
 import { POWER_MAX } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import type { Grounds } from "./weather.ts";
@@ -171,7 +171,7 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   };
   const field = world.land ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y));
   const play = (power: number, l: Launch): Try => {
-    const sim = new BallSim(field, ball, l, { obstacles: false });
+    const sim = new BallSim(field, ball, overBank(field, ball, club, l, power * reach), { obstacles: false });
     while (!sim.done) sim.step();
     const [dx, dy] = [sim.x - pin[0], sim.y - pin[1]];
     return { power, past: dx * c + dy * s, off: sim.events.at(-1)?.type === "splash" ? Infinity : long(dx, dy) };
