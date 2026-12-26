@@ -44,8 +44,8 @@ if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
 
 type Panel = "card" | "settings" | null;
 
-/** Milliseconds in which the hole comes out from behind the loading screen, a little more than in globals.css. */
-const FADE = 450;
+/** Milliseconds in which the cup on the loading screen opens up to the whole screen, a little more than in globals.css. */
+const OPENING = 550;
 
 export function Play({ courseId, titles }: { courseId: string; titles: Record<Lang, string> }) {
   const { t, lang } = useText();
@@ -79,11 +79,11 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   }, [loaded]);
 
   const waiting = phase === "loading" || (!drawn && !curtain);
-  /** The loading screen stays until it has faded away. */
-  const [fading, setFading] = useState(true);
+  /** The loading screen stays until the game has opened up all over it. */
+  const [opening, setOpening] = useState(true);
   useEffect(() => {
-    if (waiting) return setFading(true);
-    const gone = setTimeout(() => setFading(false), FADE);
+    if (waiting) return setOpening(true);
+    const gone = setTimeout(() => setOpening(false), OPENING);
     return () => clearTimeout(gone);
   }, [waiting]);
 
@@ -92,43 +92,45 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   if (error) return <Notice text={t("error.title")} action={t("error.retry")} onAction={() => void open(courseId)} />;
 
   return (
-    <main className="play" data-phase={phase}>
-      <div className="canvas">
-        <GameCanvas paused={panel !== null} />
-      </div>
-      <div className={curtain ? "curtain closed" : "curtain"} />
-      <Touch />
-      <Labels />
-      {!waiting && (
-        <>
-          <Hud onPanel={setPanel} />
-          <Tutorial opened={panel !== null} />
-        </>
-      )}
-      {(waiting || fading) && <Loading gone={!waiting} />}
-      {PuttDebug && <PuttDebug />}
-      {phase === "holed" && <HoleResult />}
-      {phase === "done" && <RoundResult onLeave={leave} />}
-      {panel === "card" && course && round && (
-        <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
-          <p className="sheet-sub">{titleOf(course, lang)}</p>
-          <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
-        </Sheet>
-      )}
-      {panel === "settings" && (
-        <Settings
-          onClose={() => setPanel(null)} onLeave={leave}
-          onRestart={() => {
-            setPanel(null);
-            restart();
-          }}
-          onTutorial={() => {
-            setPanel(null);
-            startTutorial();
-          }}
-        />
-      )}
-    </main>
+    <>
+      {(waiting || opening) && <Loading />}
+      <main className={waiting ? "play waiting" : opening ? "play opening" : "play"} data-phase={phase}>
+        <div className="canvas">
+          <GameCanvas paused={panel !== null} />
+        </div>
+        <div className={curtain ? "curtain closed" : "curtain"} />
+        <Touch />
+        <Labels />
+        {!waiting && (
+          <>
+            <Hud onPanel={setPanel} />
+            <Tutorial opened={panel !== null} />
+          </>
+        )}
+        {PuttDebug && <PuttDebug />}
+        {phase === "holed" && <HoleResult />}
+        {phase === "done" && <RoundResult onLeave={leave} />}
+        {panel === "card" && course && round && (
+          <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
+            <p className="sheet-sub">{titleOf(course, lang)}</p>
+            <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
+          </Sheet>
+        )}
+        {panel === "settings" && (
+          <Settings
+            onClose={() => setPanel(null)} onLeave={leave}
+            onRestart={() => {
+              setPanel(null);
+              restart();
+            }}
+            onTutorial={() => {
+              setPanel(null);
+              startTutorial();
+            }}
+          />
+        )}
+      </main>
+    </>
   );
 }
 
@@ -141,30 +143,31 @@ function Notice({ text, action, onAction }: { text: string; action: string; onAc
   );
 }
 
-/** Pixels from the tee to the middle of the hole, to where the ball waits in front of it until all is ready, and the radius of the ball. */
-const ROLL = { hole: 220, lip: 200, radius: 8 };
+/** Pixels from where the ball starts to the middle of the hole, and to where it waits in front of the hole until all is ready. Its place on the screen is in globals.css. */
+const ROLL = { hole: 220, lip: 184 };
 
-/** The ball rolls by transitions of the style, so it runs smoothly from step to step even while the page is busy. */
-function Loading({ gone }: { gone: boolean }) {
+/** Seen from above. The ball rolls by transitions of the style, so it runs smoothly from step to step even while the page is busy. */
+function Loading() {
   const { t } = useText();
   const done = useLoading((s) => s.done);
   const x = done < 1 ? ROLL.lip * done : ROLL.hole;
   return (
-    <div className={gone ? "loading gone" : "loading"} role="status" aria-hidden={gone}>
+    <div className="loading" role="status">
       <div
         className={done < 1 ? "roll" : "roll holed"} role="progressbar" aria-label={t("loading")}
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
       >
-        <svg width="260" height="72" aria-hidden>
-          <path className="pin" d="M230 68V4" />
-          <path className="flag" d="M231 4l-24 8 24 8z" />
-          <path className="turf" d="M2 48H218V70H242V48H258" />
-        </svg>
-        <span style={{ transform: `translateX(${x}px)` }}>
-          <svg width="16" height="16" aria-hidden style={{ rotate: `${x / ROLL.radius}rad` }}>
-            <circle cx="8" cy="8" r="8" />
-            <path d="M8 3.5h0M4.5 9.5h0M11 10.5h0" />
-          </svg>
+        <i className="cup" />
+        <span className="ball" style={{ transform: `translateX(${x}px)` }}>
+          <span>
+            {/* The top of a rolling ball runs ahead of its middle by as much as the ball has moved. */}
+            <svg width="240" height="20" aria-hidden style={{ transform: `translateX(${x - ROLL.hole}px)` }}>
+              <pattern id="dimples" width="7" height="8" patternUnits="userSpaceOnUse">
+                <path d="M1.75 2h0M5.25 6h0" />
+              </pattern>
+              <rect width="240" height="20" fill="url(#dimples)" />
+            </svg>
+          </span>
         </span>
       </div>
       <p>{t("loading")}</p>

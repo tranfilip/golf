@@ -53,7 +53,7 @@ export const INTRO_SECONDS = 4;
 /** The screen is covered for at least this long while one hole is swapped for the next, in milliseconds. */
 export const CURTAIN = 260;
 /** The ball on the loading screen gets this long to roll up to the hole and drop into it before the hole is shown, in milliseconds. */
-const FILL = 460;
+const FILL = 600;
 /** A hole is shown when all of it is ready, however long that takes. Only when nothing at all has happened for this many milliseconds it is shown as it is. */
 const STUCK = 8000;
 const LOOK = 500;
