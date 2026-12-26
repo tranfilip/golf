@@ -9,6 +9,7 @@ import type { OnStep } from "@/game/packing";
 import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
 import { layDesk } from "./ahead";
+import { layPainter } from "./baked";
 import { WEATHER } from "./chip";
 import { DETAIL, fitting, levelNow, sharpnessOf, useQuality } from "./quality";
 
@@ -79,6 +80,7 @@ async function compile({ gl, scene, camera }: Stage, gone: () => boolean, onStep
   const breathe = breather();
   const textures = new Set<THREE.Texture>();
   layDesk(gl);
+  layPainter(gl);
   for (const [i, o] of first.entries()) {
     if (gone()) return;
     gl.compile(o, camera, scene);

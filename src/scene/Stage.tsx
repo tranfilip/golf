@@ -8,9 +8,11 @@ import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
 import { crew } from "@/game/prepare";
 import { sound } from "@/game/sound";
+import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { renderer } from "./chip";
+import { pace } from "./pace";
 import { cover, DETAIL, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
 import { rehearse, warmUp } from "./warmup";
 
@@ -19,7 +21,8 @@ extend({ Mesh: THREE.Mesh, Group: THREE.Group });
 
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
- * warmup.ts, from here on it is only ever lowered. On the home page nothing is tried out. See `Judge`.
+ * warmup.ts, from here on it is only ever lowered. On the home page nothing is tried out. See `Judge`. Before it comes to
+ * that, a few pixels less may be enough, see pace.ts.
  */
 function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   const auto = useSettings((s) => s.quality === "auto");
@@ -29,7 +32,7 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   // Before everybody else, they all want to know how much there is to be drawn.
   useFrame((_, dt) => soften(paused ? 0 : dt), -2);
   useFrame((_, dt) => {
-    if (!auto || isCovered()) return;
+    if (!auto || isCovered() || !pace.full || pace.open) return;
     const { measured, found } = useQuality.getState();
     const now = levelNow();
     const j = (judge.current ??= new Judge(now, measure && !measured, now));
@@ -37,6 +40,60 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
     const done = measure && !measured && j.settled;
     if (level !== now || done) found(level, done);
   });
+  return null;
+}
+
+/** Everything a player can do reaches the game through one of these. */
+const INPUTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "wheel", "keydown", "keyup"] as const;
+/** The camera has come to rest when in a second it moves by less than so many metres, turns by less than so many radians and slides the picture by less than this share of it. */
+const REST = { move: 0.02, turn: 0.004, slide: 0.004 };
+
+/**
+ * Draws one picture after the other. While the player only looks at the scene there are fewer of them, but as soon as
+ * anybody touches anything the very next turn of the display brings a new one. See pace.ts.
+ * @param sharp pixels of the picture for one pixel of the page when the device can keep up
+ * @param calm  whether nothing in the scene moves but what moves all the time: wind, water and birds
+ */
+function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?(): boolean }) {
+  const get = useThree((s) => s.get);
+  const level = useLevel();
+  useLayoutEffect(() => pace.reset(), [level]);
+  const full = useRef(sharp);
+  useLayoutEffect(() => void (full.current = sharp), [sharp]);
+  useLayoutEffect(() => {
+    if (paused) return;
+    const stir = () => pace.stir();
+    stir();
+    for (const kind of INPUTS) window.addEventListener(kind, stir, { capture: true, passive: true });
+    const quiet = useGame.subscribe(stir);
+    let before = performance.now();
+    let moving = true;
+    const from = new THREE.Vector3(Infinity, 0, 0);
+    const way = new THREE.Quaternion();
+    const slid = new THREE.Vector2();
+    const turn = (now: number) => {
+      id = requestAnimationFrame(turn);
+      if (!pace.turn(now / 1000, moving)) return;
+      const { clock, camera, viewport, setDpr, advance } = get();
+      // Right before a picture, so that nobody ever sees the empty canvas.
+      const dots = full.current * pace.scale;
+      if (viewport.dpr !== dots) setDpr(dots);
+      const dt = Math.max(0, now - before) / 1000;
+      before = now;
+      advance(clock.elapsedTime + dt);
+      const { elements: e } = camera.projectionMatrix;
+      moving = !calm?.() || from.distanceTo(camera.position) > REST.move * dt || way.angleTo(camera.quaternion) > REST.turn * dt || Math.abs(slid.x - e[8]) + Math.abs(slid.y - e[9]) > REST.slide * dt;
+      from.copy(camera.position);
+      way.copy(camera.quaternion);
+      slid.set(e[8], e[9]);
+    };
+    let id = requestAnimationFrame(turn);
+    return () => {
+      cancelAnimationFrame(id);
+      quiet();
+      for (const kind of INPUTS) window.removeEventListener(kind, stir, { capture: true });
+    };
+  }, [paused, calm, get]);
   return null;
 }
 
@@ -136,8 +193,9 @@ function useSize(box: { current: HTMLElement | null }): Size | null {
  * Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still.
  * The canvas and its renderer go from scene to scene, see chip.ts.
  * @param measure whether this is the game itself, where the level of detail is watched closely in the first seconds
+ * @param calm    whether nothing moves that would need every picture, see `Run`. Without it all of them are drawn.
  */
-export function Stage({ paused, measure = false, children }: { paused: boolean; measure?: boolean; children: ReactNode }) {
+export function Stage({ paused, measure = false, calm, children }: { paused: boolean; measure?: boolean; calm?(): boolean; children: ReactNode }) {
   useEffect(() => {
     const hold = () => holdClock(paused || document.hidden);
     hold();
@@ -181,11 +239,13 @@ export function Stage({ paused, measure = false, children }: { paused: boolean; 
       gl.domElement.style.display = "none";
       box.current!.appendChild(gl.domElement);
     }
+    const sharp = sharpnessOf(DETAIL[level], area, window.devicePixelRatio);
     void root.current.configure({
       gl, size, flat: true,
       shadows: { type: THREE.PCFShadowMap },
-      dpr: sharpnessOf(DETAIL[level], area, window.devicePixelRatio),
-      frameloop: paused || !warm ? "never" : "always",
+      dpr: sharp * pace.scale,
+      // `Run` tells when it is time for a picture.
+      frameloop: "never",
       camera: { near: 0.4, far: 11000, fov: 50 },
       onCreated: ({ scene }) => {
         scene.background = new THREE.Color(C.sky);
@@ -198,6 +258,7 @@ export function Stage({ paused, measure = false, children }: { paused: boolean; 
         <Warm value={stage}>{children}</Warm>
         <Pacer measure={measure} paused={paused} />
         <Repaint paused={paused && warm} onArea={setArea} />
+        <Run paused={paused || !warm} sharp={sharp} calm={calm} />
       </Net>,
     );
   });

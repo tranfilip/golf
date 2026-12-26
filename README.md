@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 ```
@@ -329,6 +329,21 @@ V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je �
 | Kresba trávy, písku a kůry | jen základní | vše | vše |
 
 Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostřed jamky: mění se jen počty, vzdálenosti a uniformy, žádný shader se nepřekládá znovu. Stromy, do kterých jde trefit míčkem, jsou na všech úrovních stejné, takže se na nich hraje stejně. Když se úroveň změní během hry, vzdálenosti a počty se přelijí během necelé vteřiny (`soften`). Jednodušší terén počítá `src/game/coarser.ts` ve workeru z plného: ubírá body tam, kde se tím povrch skoro nezmění, a greeny, cesty a břehy nechává být.
+
+### Tempo a rozlišení
+
+O tom, kdy se kreslí a s kolika body, rozhoduje `src/scene/pace.ts`. Nic se tím nezpomalí, všechno se hýbe podle času, ne podle počtu snímků.
+
+- **Míření v klidu.** Když se kromě větru, vody a ptáků nic nehýbe, stačí 30 snímků za sekundu. Dotyk, klávesa nebo změna ve hře vrátí plné tempo hned s příštím snímkem a to pak drží ještě 0,6 s po tom, co se všechno zastaví. Lišta síly, švih, let, jízda, déšť, sníh i úvodní stránka běží pořád naplno.
+- **Rozlišení.** Když snímky nestíhají, zmenší se obraz na 92 % a pak nejvýš na 85 % na každé straně. Po deseti plynulých vteřinách se zkusí vrátit, po každém nezdařeném pokusu čeká dvakrát déle. Když menší obraz nepomůže, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
+- **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet.
+
+### Co se nekreslí
+
+- **Stíny na zemi** jsou zapečené (`src/scene/baked.ts`). Jakmile slunce stojí, spočítají se pro celou jamku z ptačí perspektivy stejnými řádky shaderu a ze stejné stínové mapy, jen dvakrát jemněji. Terén pak místo pěti vzorků čte jeden. Na příkrých svazích, a než se po změně světla dopečou, se čte přímo stínová mapa. Postavička, vozítko, míček a vlajka mají vlastní stíny přitisknuté k zemi.
+- **Modely kolem jamky** (domy, ploty, kameny) jsou seřazené tam a zpátky podél hrací linie, takže z každého stačí nakreslit souvislý úsek, který je v záběru (`src/scene/slices.ts`). Řadí je worker.
+- **Mraky a kachny** mimo záběr se na grafický čip vůbec neposílají (`crowd` v `src/scene/shapes.ts`), postavička, vozítko a krytky holí taky ne.
+- **Stromy** se kreslí odpředu dozadu, zakryté se tak nemalují zbytečně.
 
 ### Příprava jamky
 

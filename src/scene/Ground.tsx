@@ -7,12 +7,13 @@ import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
 import { FRAY, SHORE_SCALE, TURF_SCALE, type Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { forgetLaid, layShadows, readsLaid } from "./baked";
 import { forGood, takeOff } from "./chip";
 import { grain } from "./grain";
 import { groundOf, mapsOf } from "./groundwork";
 import { detail } from "./quality";
 import { SUN } from "./shadow";
-import { groundWeather, shared, SHOWER } from "./skylight";
+import { groundWeather, shared, SHOWER, sky } from "./skylight";
 import { breeze } from "./wind";
 
 /** What differs from hole to hole. The materials stay, so that nothing has to be compiled again in the middle of a round. */
@@ -172,6 +173,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
       )
       .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(at);")
       .replace("#include <opaque_fragment>", "if (uWet > 0.0) outgoingLight = glossy(outgoingLight, at, mix(0.42, 0.3, neat) * (1.0 - vGround.w), fine, normal, normalize(vViewPosition), grid);\n#include <opaque_fragment>");
+    readsLaid(s, "vLay.y");
     // Last, so that it stands before everything that makes use of it.
     groundWeather(s);
   };
@@ -392,13 +394,15 @@ export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; te
       turf.dispose();
     };
   }, [world, terrain, banks, maps, inks]);
-  useFrame((_, dt) => {
+  const wet = terrain.water.position.length > 0;
+  useFrame(({ gl }, dt) => {
     breeze.value += Math.min(dt, 0.1);
     const { start, count } = parts.land.userData.levels[detail().ground];
     parts.land.setDrawRange(start, count);
+    layShadows(gl, parts.land, wet ? parts.bed : null, sky.still);
   });
+  useEffect(() => forgetLaid, []);
 
-  const wet = terrain.water.position.length > 0;
   return (
     <group>
       {/* After all that stands on it: whatever is hidden behind a tree or a wall does not have to be painted. */}

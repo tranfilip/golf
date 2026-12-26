@@ -189,6 +189,8 @@ export function pinShadow(): PinShadow {
   const material = (cloth: boolean) => {
     const mat = shadowMaterial();
     mat.side = THREE.DoubleSide;
+    // The stencil lets every pixel through only once, whichever side comes first.
+    mat.forceSinglePass = true;
     mat.customProgramCacheKey = () => `pin shadow ${cloth}`;
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, uniforms, cloth ? flagWind : {});

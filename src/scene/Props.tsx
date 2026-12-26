@@ -26,6 +26,7 @@ import { brightMaterial, build, turned } from "./shapes";
 import { shadowMaterial, SUN } from "./shadow";
 import { signFace } from "./signface";
 import { shared, sky } from "./skylight";
+import { drawsSlices } from "./slices";
 import { breeze } from "./wind";
 
 /** Rows of windows and a door, drawn on walls by the shader. A wall knows its own length and height, see furniture.ts. */
@@ -139,6 +140,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
+      drawsSlices(mesh);
       list.push(mesh);
       if (reach) faint.push({ mesh, reach });
       return mesh;
@@ -183,7 +185,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       void newShadows(world, sun).then((fresh) => {
         objects.asked = false;
         if (objects.gone) return;
-        (fresh ?? shadowsOf(models.small, terrain, sun)).forEach((g, i) => {
+        (fresh ?? shadowsOf(models.small, world, terrain, sun)).forEach((g, i) => {
           objects.laid[i].geometry.dispose();
           objects.laid[i].geometry = modelOut(g);
         });

@@ -54,7 +54,7 @@ async function work(order: Order, step: OnStep): Promise<unknown> {
   if (!place) return undefined;
   if (order.job === "stroke") return afterStroke(place.site.world, order.stroke);
   if (order.job === "ball") return atBall(place.site.world, order.ground, order.ball);
-  return shadowsOf(place.small, place.site.terrain, order.sun);
+  return shadowsOf(place.small, place.site.world, place.site.terrain, order.sun);
 }
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);

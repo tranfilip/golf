@@ -588,3 +588,41 @@ export function drawAlways(mesh: THREE.InstancedMesh | THREE.SkinnedMesh): void 
   mesh.frustumCulled = false;
   mesh.boundingSphere = new THREE.Sphere();
 }
+/** The same for those that never get out of a ball around a place, given in their own frame. They are drawn only while a part of it is in the picture. */
+export function drawWithin(mesh: THREE.InstancedMesh | THREE.SkinnedMesh, middle: readonly [number, number, number], reach: number): THREE.Sphere {
+  mesh.frustumCulled = true;
+  return (mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(...middle), reach));
+}
+
+/** Copies of one model that are spread all around the camera. */
+export type Crowd<T extends THREE.InstancedMesh = THREE.InstancedMesh> = {
+  mesh: T;
+  /** Where all of them are, in the frame of the mesh. */
+  places: THREE.Matrix4[];
+  /** To be called after some of them have moved. */
+  moved(): void;
+};
+const REACHED = new THREE.Sphere();
+/** Hands only those over to the graphics chip that are in the picture. */
+export function crowd<T extends THREE.InstancedMesh>(mesh: T): Crowd<T> {
+  const places: THREE.Matrix4[] = [];
+  /** Those that the graphics chip knows, in its order. */
+  const sent: THREE.Matrix4[] = [];
+  mesh.geometry.computeBoundingSphere();
+  mesh.frustumCulled = true;
+  mesh.intersectsFrustum = (edges) => {
+    let n = 0;
+    for (const place of places) {
+      if (!edges.intersectsSphere(REACHED.copy(mesh.geometry.boundingSphere!).applyMatrix4(place).applyMatrix4(mesh.matrixWorld))) continue;
+      if (sent[n] !== place) {
+        sent[n] = place;
+        mesh.setMatrixAt(n, place);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      n++;
+    }
+    mesh.count = n;
+    return n > 0;
+  };
+  return { mesh, places, moved: () => void (sent.length = 0) };
+}

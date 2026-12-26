@@ -11,7 +11,7 @@ import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { duck } from "./models";
 import { detail } from "./quality";
-import { brightMaterial, drawAlways } from "./shapes";
+import { brightMaterial, crowd, drawAlways } from "./shapes";
 import { sky } from "./skylight";
 import { breeze } from "./wind";
 
@@ -111,13 +111,17 @@ function wingMaterial(speed: number, reach: number, glide: boolean): THREE.MeshB
 /** The model of a duck and a drake, built once and kept for the next pond. */
 const ducklings: THREE.BufferGeometry[] = [];
 const dummy = new THREE.Object3D();
-function place(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, yaw: number, bank: number, s: number): void {
+function place(to: THREE.Matrix4, x: number, y: number, z: number, yaw: number, bank: number, s: number): THREE.Matrix4 {
   dummy.position.set(x, z, -y);
   dummy.rotation.set(bank, yaw, 0, "YXZ");
   dummy.scale.setScalar(s);
   dummy.updateMatrix();
-  mesh.setMatrixAt(i, dummy.matrix);
+  return to.copy(dummy.matrix);
 }
+const PLACE = new THREE.Matrix4();
+/** Puts the flower beds next to the camera first. */
+const toCamera = (b: readonly number[]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
+const byCamera = (a: readonly number[], b: readonly number[]) => toCamera(a) - toCamera(b);
 
 /** Birds in loose flocks, ducks on the ponds and butterflies over the flower beds. */
 export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
@@ -137,9 +141,9 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     return [true, false].map((drake) => {
       const list = swimmers.filter((s) => (s.i % 2 === 0) === drake);
       const mesh = new THREE.InstancedMesh((ducklings[drake ? 1 : 0] ??= duck(drake)), wings.material, Math.max(1, list.length));
-      mesh.count = list.length;
-      drawAlways(mesh);
-      return { mesh, list };
+      const flock = crowd(mesh);
+      for (const _ of list) flock.places.push(new THREE.Matrix4());
+      return { ...flock, list };
     });
   }, [decor, terrain, wings]);
   useEffect(
@@ -194,27 +198,28 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
         const row = Math.ceil(i / 2);
         const s = (i % 2 ? 1 : -1) * row * 2.1 + Math.sin(t * 0.9 + i * 1.7) * 0.5;
         const back = -row * 1.9 + Math.sin(t * 0.7 + i * 2.1) * 0.6;
-        place(
-          wings.birds, f * PER_FLOCK + i,
+        wings.birds.setMatrixAt(f * PER_FLOCK + i, place(
+          PLACE,
           c[0] + Math.cos(a) * rx + Math.cos(yaw) * back - Math.sin(yaw) * s,
           c[1] + Math.sin(a) * ry + Math.sin(yaw) * back + Math.cos(yaw) * s,
           height + Math.sin(t * 1.1 + i * 1.3) * 0.5, yaw, -way * 0.24, 1 + hash2(i, f, 5) * 0.25,
-        );
+        ));
       }
     }
     wings.birds.instanceMatrix.needsUpdate = true;
 
-    for (const { mesh, list } of ducks) {
-      list.forEach(({ p, i, level }, k) => {
+    for (const { places, moved, list } of ducks) {
+      for (let k = 0; k < list.length; k++) {
+        const { p, i, level } = list[k];
         // A family in a row: everybody swims the same slow loop a little later.
         const a = t * (0.9 / Math.max(3, p.r)) + p.seed - i * (1.05 / Math.max(2.4, p.r));
         const r = p.r * (0.78 + 0.18 * Math.sin(a * 3 + p.seed));
         const x = p.x + Math.cos(a) * r;
         const y = p.y + Math.sin(a) * r * 0.86;
         const yaw = Math.atan2(Math.cos(a) * 0.86, -Math.sin(a));
-        place(mesh, k, x, y, level + 0.02 + Math.sin(t * 2.1 + i * 2) * 0.035, yaw, Math.sin(t * 1.7 + i) * 0.05, i > 1 ? 0.72 : 1.05);
-      });
-      if (list.length) mesh.instanceMatrix.needsUpdate = true;
+        place(places[k], x, y, level + 0.02 + Math.sin(t * 2.1 + i * 2) * 0.035, yaw, Math.sin(t * 1.7 + i) * 0.05, i > 1 ? 0.72 : 1.05);
+      }
+      moved();
     }
 
     const beds = decor.beds;
@@ -222,8 +227,8 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     if (wings.flies.visible) {
       // Only the beds near the camera are worth visiting.
       if (near.current.at < 0 || t - near.current.at > 1) {
-        const far = (b: readonly number[]) => (b[0] - live.camera.x) ** 2 + (b[1] - live.camera.y) ** 2;
-        near.current = { at: t, beds: [...beds].sort((a, b) => far(a) - far(b)).slice(0, 3) };
+        near.current.at = t;
+        near.current.beds = [...beds].sort(byCamera).slice(0, 3);
       }
       const visited = near.current.beds;
       for (let i = 0; i < butterflies; i++) {
@@ -239,7 +244,7 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
           (Math.cos(next * 0.9 + i) - Math.cos(q * 0.9 + i)) * wide + (Math.cos(next * 2.7) - Math.cos(q * 2.7)) * small,
           (Math.sin(next * 1.3) - Math.sin(q * 1.3)) * wide + (Math.sin(next * 3.1 + i) - Math.sin(q * 3.1 + i)) * small,
         );
-        place(wings.flies, i, x, y, terrain.heightAt(x, y) + 0.75 + Math.sin(q * 4.3) * 0.28 + Math.sin(q * 1.1) * 0.25, yaw, 0, 1);
+        wings.flies.setMatrixAt(i, place(PLACE, x, y, terrain.heightAt(x, y) + 0.75 + Math.sin(q * 4.3) * 0.28 + Math.sin(q * 1.1) * 0.25, yaw, 0, 1));
       }
       wings.flies.instanceMatrix.needsUpdate = true;
     }

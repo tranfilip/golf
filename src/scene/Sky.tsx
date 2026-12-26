@@ -13,10 +13,11 @@ import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
+import { shadowsMoved } from "./baked";
 import { forGood, WEATHER } from "./chip";
 import { bulbs, CART_LAMPS, halos, haloSpots, lanternGlass, lightMap } from "./lamps";
 import { detail, type Detail } from "./quality";
-import { blob, build } from "./shapes";
+import { blob, build, crowd, type Crowd } from "./shapes";
 import { SUN } from "./shadow";
 import { advance, moonAt, shared, SHOWER, sightOf, sky } from "./skylight";
 
@@ -181,27 +182,26 @@ function clouds(): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMa
   const puff = (r: number, at: [number, number, number]) => ({ geo: blob(3), color: C.cloud, at, scale: [1.3 * r, 0.62 * r, r] as [number, number, number] });
   const geo = build([puff(12, [0, 0, 0]), puff(9, [13, -1, 3]), puff(8, [-12, -1.5, -2]), puff(6.5, [4, 4, -3])]);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#e4f4fa", emissiveIntensity: 0.5, color: "#d6dde0", fog: false });
-  const mesh = new THREE.InstancedMesh(geo, mat, CLOUDS.all);
-  mesh.frustumCulled = false;
-  return mesh;
+  return new THREE.InstancedMesh(geo, mat, CLOUDS.all);
 }
 const CLOUD = { color: new THREE.Color("#d6dde0"), own: new THREE.Color("#e4f4fa") };
 const o = new THREE.Object3D();
 /** Lets the later clouds grow or shrink with the cover of the sky. */
-function spreadClouds(mesh: THREE.InstancedMesh, cover: number): void {
+function spreadClouds({ places, moved }: Crowd, cover: number): void {
   const many = CLOUDS.few + (CLOUDS.all - CLOUDS.few) * clamp((cover - 0.2) / 0.7, 0, 1);
-  mesh.count = Math.min(CLOUDS.all, Math.ceil(many));
-  for (let i = 0; i < mesh.count; i++) {
+  places.length = Math.min(CLOUDS.all, Math.ceil(many));
+  for (let i = 0; i < places.length; i++) {
     const a = i < CLOUDS.few ? (i / CLOUDS.few) * Math.PI * 2 + hash2(i, 3) * 0.5 : i * 2.4 + hash2(i, 3) * 0.6;
     const r = 520 + hash2(i, 5) * 220;
     o.position.set(Math.cos(a) * r, i < CLOUDS.few ? 150 + hash2(i, 9) * 70 : 70 + hash2(i, 9) * 110, Math.sin(a) * r);
     o.rotation.y = a * 2;
     o.scale.setScalar((1.6 + hash2(i, 7) * 1.6) * (i < CLOUDS.few ? 1 : 1.35) * smoothstep(many - i));
     o.updateMatrix();
-    mesh.setMatrixAt(i, o.matrix);
+    (places[i] ??= new THREE.Matrix4()).copy(o.matrix);
   }
-  mesh.instanceMatrix.needsUpdate = true;
+  moved();
 }
+
 
 // ---- rain and snow ---------------------------------------------------------------
 
@@ -315,7 +315,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
   const scene = useThree((s) => s.scene);
   const kit = useMemo(
     () => ({
-      sun: sunlight(), soft: new THREE.HemisphereLight(), dome: again("dome", dome), stars: again("stars", stars), clouds: again("clouds", clouds),
+      sun: sunlight(), soft: new THREE.HemisphereLight(), dome: again("dome", dome), stars: again("stars", stars), clouds: crowd(again("clouds", clouds)),
       rain: again("rain", () => falling("rain")), snow: again("snow", () => falling("snow")), rings: again("rings", rings),
       seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, shadow: null as Detail["shadow"] | null,
     }),
@@ -326,7 +326,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     return () => {
       kit.sun.shadow.map?.dispose();
       kit.sun.dispose();
-      kit.clouds.dispose();
+      kit.clouds.mesh.dispose();
       kit.seen = null;
       kit.drawn = -1;
     };
@@ -368,6 +368,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       kit.shadow = now.shadow;
       frameShadow(kit.sun, world, now.shadow, gl.capabilities.maxTextureSize);
       gl.shadowMap.needsUpdate = true;
+      shadowsMoved(kit.sun);
     }
     kit.seen = world;
     kit.sun.color.copy(sky.sun);
@@ -397,13 +398,13 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     kit.stars.material.uniforms.uSharp.value = gl.getPixelRatio();
     if (kit.cover !== sky.cover) spreadClouds(kit.clouds, (kit.cover = sky.cover));
     kit.drift += dt * (0.0015 + world.wind.speed * 0.0004);
-    kit.clouds.rotation.y = kit.drift;
-    kit.clouds.position.set((world.view[0] + world.view[2]) / 2, world.land ? kit.level : 0, -(world.view[1] + world.view[3]) / 2);
-    kit.clouds.scale.setScalar(world.land ? OVER_LAND : 1);
-    kit.clouds.material.color.copy(CLOUD.color).multiply(sky.cloud);
-    kit.clouds.material.emissive.copy(CLOUD.own).multiply(sky.cloud).multiplyScalar(1 + 0.45 * closed);
+    kit.clouds.mesh.rotation.y = kit.drift;
+    kit.clouds.mesh.position.set((world.view[0] + world.view[2]) / 2, world.land ? kit.level : 0, -(world.view[1] + world.view[3]) / 2);
+    kit.clouds.mesh.scale.setScalar(world.land ? OVER_LAND : 1);
+    kit.clouds.mesh.material.color.copy(CLOUD.color).multiply(sky.cloud);
+    kit.clouds.mesh.material.emissive.copy(CLOUD.own).multiply(sky.cloud).multiplyScalar(1 + 0.45 * closed);
     // Under thick fog there is nothing left of them.
-    kit.clouds.visible = sky.fog < 0.35;
+    kit.clouds.mesh.visible = sky.fog < 0.35;
 
     // --- fog --------------------------------------------------------------------
     const { focus, ball } = live;
@@ -496,7 +497,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
       <primitive object={kit.soft} />
       <primitive object={kit.dome} />
       <primitive object={kit.stars} />
-      <primitive object={kit.clouds} />
+      <primitive object={kit.clouds.mesh} />
       <primitive object={kit.rain} />
       <primitive object={kit.snow} />
       <primitive object={kit.rings} />
