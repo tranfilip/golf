@@ -36,6 +36,7 @@ export const DYES = listOf<Dye>()({
   yellow: dye(C.yellow, C.white, "#f2ae14"),
   green: dye(C.leaf[0]),
   teal: dye(C.teal, C.shirt, C.tealDark),
+  blue: dye(C.blue),
   sky: dye(C.glass, C.white),
   navy: dye(C.trousers),
   violet: dye(C.petals[3]),
@@ -184,6 +185,77 @@ export function capOf(id: CoverId, coat: CoatId, keys: Keys = NO_KEYS): Cap {
   return { id, coat: !coats.length || coats.includes(coat) ? coat : (coats.find((c) => isOpen(COATS[c], keys)) ?? coats[0]) };
 }
 
+// ---- ball -------------------------------------------------------------------
+
+/** Colours of a ball and of whatever is printed on it. They are locked apart from the colours of the clothes with the same names. */
+export type BallDye = Entry & { base: string };
+export const BALL_DYES = listOf<BallDye>()({
+  white: { base: C.white },
+  yellow: { base: C.yellow },
+  orange: { base: C.orange },
+  pink: { base: C.petals[2] },
+  // The green of the leaves would be lost in the rough.
+  green: { base: C.spruce[0] },
+  blue: { base: C.blue },
+  red: { base: C.red },
+  ink: { base: C.ink },
+});
+export type BallDyeId = keyof typeof BALL_DYES;
+const BALL_DYE_IDS = Object.keys(BALL_DYES) as BallDyeId[];
+
+export const FINISHES = listOf<Entry>()({ gloss: {}, matte: {} });
+export type FinishId = keyof typeof FINISHES;
+
+/** What is printed on a ball, `src/scene/ballskin.ts` knows how to draw each of them. `inked` ones come in one or two colours of the player's choice. */
+export type Pattern = Entry & { inked: boolean };
+const pattern = (inked = true): Pattern => ({ inked });
+export const PATTERNS = listOf<Pattern>()({
+  mark: pattern(),
+  football: pattern(),
+  clovers: pattern(),
+  stars: pattern(),
+  dots: pattern(),
+  stripe: pattern(),
+  cross: pattern(),
+  camo: pattern(),
+  checks: pattern(),
+  czech: pattern(false),
+  smiley: pattern(),
+  none: pattern(false),
+});
+export type PatternId = keyof typeof PATTERNS;
+
+/** The ball the player plays with. The three colours always differ, `second` is null for a print in one colour. */
+export type BallLook = {
+  dye: BallDyeId; finish: FinishId; pattern: PatternId; ink: BallDyeId; second: BallDyeId | null;
+  /** Small print: a number from 0 to 99 and up to three letters. */
+  number: number | null; initials: string;
+};
+
+export const INITIALS = 3;
+export const asInitials = (text: string): string => [...text.normalize("NFC").toUpperCase()].filter((c) => /\p{L}/u.test(c)).slice(0, INITIALS).join("");
+/** The number somebody has typed in, null if there is none. */
+export const asNumber = (text: string): number | null => {
+  const digits = text.replace(/\D/g, "").slice(0, 2);
+  return digits ? Number(digits) : null;
+};
+
+/** The first colour that is still free, for a print next to these. */
+export const freeDye = (taken: readonly (BallDyeId | null)[], keys: Keys = NO_KEYS): BallDyeId => {
+  const free = [...BALL_DYE_IDS].reverse().filter((id) => !taken.includes(id));
+  return free.find((id) => isOpen(BALL_DYES[id], keys)) ?? free[0];
+};
+/** Changes something about a ball. A colour that is already somewhere else on it changes places with the one it replaces. */
+export function changeBall(ball: BallLook, patch: Partial<BallLook>): BallLook {
+  const next = { ...ball, ...patch };
+  for (const part of ["dye", "ink", "second"] as const) {
+    const now = patch[part];
+    if (!now || now === ball[part]) continue;
+    for (const other of ["dye", "ink", "second"] as const) if (other !== part && next[other] === now) next[other] = ball[part] ?? freeDye([next.dye, next.ink, now]);
+  }
+  return next;
+}
+
 // ---- all of it --------------------------------------------------------------
 
 export type Outfit = {
@@ -193,6 +265,7 @@ export type Outfit = {
   hair: { man: HairOf<"man">; woman: HairOf<"woman">; dye: HairDyeId };
   /** Every club has a headcover of its own. */
   covers: Record<CappedClub, Cap>;
+  ball: BallLook;
 } & { [S in Slot]: Worn<S> };
 
 /** What the golfer has always been wearing. */
@@ -201,6 +274,7 @@ export const CLASSIC: Outfit = {
   head: { id: "flatcap", dye: "yellow" }, top: { id: "sweater", dye: "teal" }, bottom: { id: "knickers", dye: "navy" },
   shoes: { id: "golf", dye: "brown" }, glove: { id: "glove", dye: "white" }, bag: { id: "bag", dye: "red" }, cart: { id: "cart", dye: "white" },
   covers: { driver: { id: "dog", coat: "ginger" }, wood3: { id: "duck", coat: "mallard" }, wood5: { id: "none", coat: "red" }, hybrid: { id: "none", coat: "orange" } },
+  ball: { dye: "white", finish: "gloss", pattern: "mark", ink: "ink", second: "red", number: null, initials: "" },
 };
 
 const own = <T extends object>(all: T, id: unknown): id is keyof T => typeof id === "string" && Object.hasOwn(all, id);
@@ -210,6 +284,25 @@ const pick = <K extends string>(all: Record<K, Entry>, id: unknown, rest: K, key
 export function change<S extends Slot>(slot: S, id: ThingId<S>, dye: DyeId): Worn<S> {
   const { dyes } = (WEAR[slot] as Record<string, Thing>)[id];
   return { id, dye: !dyes.length || dyes.includes(dye) ? dye : dyes[0] };
+}
+
+function mendBall(saved: unknown, keys: Keys): BallLook {
+  const s = (saved && typeof saved === "object" ? saved : {}) as { [K in keyof BallLook]?: unknown };
+  const { ball } = CLASSIC;
+  const other = (id: unknown, rest: BallDyeId, taken: BallDyeId[]) => {
+    const got = pick(BALL_DYES, id, rest, keys);
+    return taken.includes(got) ? freeDye(taken, keys) : got;
+  };
+  const dye = pick(BALL_DYES, s.dye, ball.dye, keys);
+  const ink = other(s.ink, ball.ink, [dye]);
+  return {
+    dye, ink,
+    finish: pick(FINISHES, s.finish, ball.finish, keys),
+    pattern: pick(PATTERNS, s.pattern, ball.pattern, keys),
+    second: s.second === null ? null : other(s.second, ball.second!, [dye, ink]),
+    number: Number.isInteger(s.number) && (s.number as number) >= 0 && (s.number as number) <= 99 ? (s.number as number) : null,
+    initials: typeof s.initials === "string" ? asInitials(s.initials) : "",
+  };
 }
 
 /** Makes a complete outfit of whatever was saved. Things that do not exist or are still locked are replaced by the classic ones. */
@@ -232,6 +325,7 @@ export function mend(saved: unknown, keys: Keys = NO_KEYS): Outfit {
     skin: pick(SKINS, s.skin, CLASSIC.skin, keys),
     hair: { man: pick(HAIRS.man, hair.man, CLASSIC.hair.man, keys), woman: pick(HAIRS.woman, hair.woman, CLASSIC.hair.woman, keys), dye: pick(HAIR_DYES, hair.dye, CLASSIC.hair.dye, keys) },
     covers: Object.fromEntries(covers) as Outfit["covers"],
+    ball: mendBall(s.ball, keys),
     ...(Object.fromEntries(slots) as { [S in Slot]: Worn<S> }),
   };
 }

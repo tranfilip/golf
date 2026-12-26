@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BODIES, change, CLASSIC, DYES, HAIR_DYES, HAIRS, isOpen, mend, sameOutfit, SKINS, SLOTS, WEAR, type Body, type Entry, type Outfit, type Slot, type Thing, type ThingId } from "../src/game/outfit.ts";
+import { asInitials, asNumber, BALL_DYES, BODIES, change, changeBall, CLASSIC, DYES, FINISHES, HAIR_DYES, HAIRS, isOpen, mend, PATTERNS, sameOutfit, SKINS, SLOTS, WEAR, type BallDyeId, type BallLook, type Body, type Entry, type PatternId, type Outfit, type Slot, type Thing, type ThingId } from "../src/game/outfit.ts";
 import type { Act, GolferState } from "../src/game/trip.ts";
 import cs from "../src/i18n/cs.json";
 import en from "../src/i18n/en.json";
 import { loadOutfit, saveOutfit } from "../src/lib/storage.ts";
+import { inksOf, paintSkin, placeOn, type Canvas2D } from "../src/scene/ballskin.ts";
 import { cartModels } from "../src/scene/cartmodel.ts";
 import { headOf } from "../src/scene/clubheads.ts";
+import { facing, skin } from "../src/scene/golfball.ts";
 import { dressed, golferGeometry } from "../src/scene/golfer/body.ts";
 import { BONES } from "../src/scene/golfer/figure.ts";
 import { applyPose, poseOf } from "../src/scene/golfer/pose.ts";
@@ -35,7 +37,7 @@ describe("outfits", () => {
 
   it("start with the clothes the golfer has always had and are remembered", () => {
     expect(loadOutfit()).toEqual(CLASSIC);
-    const mine: Outfit = { ...wearing(wearing({ ...CLASSIC, body: "woman" }, "bottom", "skirt", "pink"), "head", "none"), skin: "deep", hair: { man: "bob", woman: "bun", dye: "silver" } };
+    const mine: Outfit = { ...wearing(wearing({ ...CLASSIC, body: "woman" }, "bottom", "skirt", "pink"), "head", "none"), skin: "deep", hair: { man: "bob", woman: "bun", dye: "silver" }, ball: { dye: "pink", finish: "matte", pattern: "camo", ink: "white", second: null, number: 0, initials: "ŽŘ" } };
     saveOutfit(mine);
     expect(loadOutfit()).toEqual(mine);
     expect([...kept.keys()]).toEqual(["golfingers.outfit"]);
@@ -56,7 +58,7 @@ describe("outfits", () => {
     expect(sameOutfit(CLASSIC, wearing(CLASSIC, "cart", "cart", "red"))).toBe(false);
   });
   it("are all free, and can be locked later", () => {
-    const entries: Entry[] = [BODIES, SKINS, HAIR_DYES, HAIRS.man, HAIRS.woman, DYES, ...SLOTS.map((s) => WEAR[s])].flatMap((it) => Object.values(it));
+    const entries: Entry[] = [BODIES, SKINS, HAIR_DYES, HAIRS.man, HAIRS.woman, DYES, BALL_DYES, FINISHES, PATTERNS, ...SLOTS.map((s) => WEAR[s])].flatMap((it) => Object.values(it));
     expect(entries.every((e) => isOpen(e))).toBe(true);
     const cap = WEAR.head.cap as Thing;
     const mine = wearing(CLASSIC, "head", "cap");
@@ -72,7 +74,8 @@ describe("outfits", () => {
   it("offer several colours of everything, all of them with a name", () => {
     const names = [
       ...Object.keys(BODIES).map((id) => `body.${id}`), ...Object.keys(SKINS).map((id) => `skin.${id}`), ...Object.keys(HAIR_DYES).map((id) => `hairDye.${id}`),
-      ...bodies.flatMap((b) => Object.keys(HAIRS[b])).map((id) => `hair.${id}`), ...Object.keys(DYES).map((id) => `dye.${id}`),
+      ...bodies.flatMap((b) => Object.keys(HAIRS[b])).map((id) => `hair.${id}`), ...Object.keys({ ...DYES, ...BALL_DYES }).map((id) => `dye.${id}`),
+      ...Object.keys(FINISHES).map((id) => `finish.${id}`), ...Object.keys(PATTERNS).map((id) => `pattern.${id}`),
       // There is only one kind of these, so only its colours are shown.
       ...SLOTS.filter((s) => things(s).length > 1).flatMap((s) => things(s).map(([id]) => `${s}.${id}`)),
     ];
@@ -82,6 +85,118 @@ describe("outfits", () => {
       if (id !== "none") expect(dyes.length, `${slot} ${id}`).toBeGreaterThan(4);
     }
     for (const body of bodies) expect(Object.keys(HAIRS[body]).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("balls", () => {
+  const ball = CLASSIC.ball;
+  const colours = Object.keys(BALL_DYES) as BallDyeId[];
+  it("come back whole from whatever was saved", () => {
+    // Somebody who has played before there was a choice keeps the ball he knows.
+    expect(mend({ body: "man" }).ball).toEqual(ball);
+    for (const bad of [null, 3, "x", { dye: "toString", pattern: "__proto__", number: "7", initials: 5 }, { number: 100 }, { number: -1 }, { number: 1.5 }]) expect(mend({ ball: bad }).ball).toEqual(ball);
+    expect(mend({ ball: { number: 99, initials: "abcd" } }).ball).toEqual({ ...ball, number: 99, initials: "ABC" });
+    // Nothing is printed in the colour of the ball.
+    for (const id of colours) {
+      const { dye, ink, second } = mend({ ball: { dye: id, ink: id, second: id } }).ball;
+      expect(new Set([dye, ink, second]).size).toBe(3);
+      expect(dye).toBe(id);
+    }
+  });
+  it("can be locked piece by piece", () => {
+    const [stars, blue] = [PATTERNS.stars as Entry, BALL_DYES.blue as Entry];
+    const mine: Outfit = { ...CLASSIC, ball: { ...ball, pattern: "stars", dye: "blue" } };
+    stars.lock = { key: "birdie" };
+    blue.lock = { key: "eagle" };
+    try {
+      expect(mend(mine).ball).toEqual(ball);
+      expect(mend(mine, new Set(["birdie", "eagle"])).ball).toEqual(mine.ball);
+    } finally {
+      delete stars.lock;
+      delete blue.lock;
+    }
+  });
+  it("never have the same colour twice", () => {
+    for (const second of ["red", null] as const) for (const part of ["dye", "ink", "second"] as const) for (const id of colours) {
+      const next = changeBall({ ...ball, second }, { [part]: id });
+      expect(next[part]).toBe(id);
+      const used = [next.dye, next.ink, next.second].filter(Boolean);
+      expect(new Set(used).size, `${part} ${id}`).toBe(used.length);
+    }
+    expect(changeBall(ball, { second: null })).toEqual({ ...ball, second: null });
+  });
+  it("take only what fits on them", () => {
+    expect([asInitials("fž"), asInitials("a. b. c. d."), asInitials("1 2"), asInitials("Straße")]).toEqual(["FŽ", "ABC", "", "STR"]);
+    expect([asNumber("7"), asNumber("07"), asNumber("123"), asNumber("a"), asNumber("0")]).toEqual([7, 7, 12, null, 0]);
+  });
+
+  /** Notes down what is painted. */
+  const painted = (look: BallLook, winter = false) => {
+    const fills: string[] = [];
+    const texts: string[] = [];
+    const wrong: number[] = [];
+    let now = "";
+    const point = (...at: number[]) => void wrong.push(...at.filter((v) => !Number.isFinite(v)));
+    const nothing = () => {};
+    const ctx = {
+      set fillStyle(v: string) { now = v; }, strokeStyle: "", lineWidth: 1, font: "", textAlign: "center", textBaseline: "alphabetic",
+      fillRect: (...at: number[]) => (point(...at), fills.push(now)), fill: () => fills.push(now), stroke: nothing, beginPath: nothing, closePath: nothing,
+      moveTo: point, lineTo: point, save: nothing, restore: nothing, translate: point, rotate: point,
+      fillText: (text: string) => texts.push(text), measureText: (text: string) => ({ width: text.length * 10 }),
+    } as unknown as Canvas2D;
+    paintSkin(ctx, 1024, look, winter, { at: [[0, 0, 1], [1, 0, 0]], r: 0.128 });
+    expect(wrong).toEqual([]);
+    return { fills: new Set(fills), texts };
+  };
+  it.each(Object.keys(PATTERNS) as PatternId[])("%s is painted in the chosen colours", (pattern) => {
+    const look: BallLook = { ...ball, dye: "yellow", pattern, ink: "blue", second: "pink" };
+    const { inked } = PATTERNS[pattern];
+    const [two, one] = [painted(look), painted({ ...look, second: null })];
+    expect(two.fills.has(BALL_DYES.yellow.base)).toBe(true);
+    if (inked) {
+      expect(two.fills.has(BALL_DYES.blue.base) && two.fills.has(BALL_DYES.pink.base)).toBe(true);
+      expect(one.fills.has(BALL_DYES.blue.base)).toBe(true);
+    }
+    expect(one.fills.has(BALL_DYES.pink.base)).toBe(false);
+    expect(two.texts).toEqual([]);
+    const { texts } = painted({ ...look, number: 0, initials: "FŽ" });
+    expect(texts.filter((t) => t === "0")).toHaveLength(pattern === "smiley" ? 1 : 2);
+    expect(texts.filter((t) => t.startsWith("F"))).toHaveLength(pattern === "smiley" ? 1 : 2);
+  });
+  it("can be found in the snow", () => {
+    expect(inksOf(ball, true).base).not.toBe(BALL_DYES.white.base);
+    for (const id of colours) {
+      const { base, ink } = inksOf({ ...ball, ink: id === "white" ? "ink" : id }, true);
+      expect(ink).not.toBe(base);
+      if (id !== "white") expect(inksOf({ ...ball, dye: id, ink: "white" }, true).base).toBe(BALL_DYES[id].base);
+    }
+  });
+  it("have dimples all over that fit the picture", () => {
+    const [w, h] = [128, 64];
+    const normal = skin(w);
+    expect(normal).toHaveLength(w * h * 4);
+    let hollow = 0;
+    for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) {
+      const n = [0, 1, 2].map((c) => normal[(j * w + k) * 4 + c] / 127.5 - 1);
+      expect(Math.hypot(...n)).toBeCloseTo(1, 1);
+      const p = placeOn((k + 0.5) / w, 1 - (j + 0.5) / h);
+      const along = n[0] * p[0] + n[1] * p[1] + n[2] * p[2];
+      expect(along).toBeGreaterThan(0.75);
+      if (along < 0.99) hollow++;
+    }
+    expect(hollow / (w * h)).toBeGreaterThan(0.3);
+  });
+  it("show their front to the player and roll along their line", () => {
+    for (const yaw of [0, 1, 2.5, -2]) {
+      const q = facing(new THREE.Quaternion(), yaw);
+      const front = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+      const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+      const shot = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+      expect(front.dot(shot)).toBeLessThan(-0.7);
+      expect(front.y).toBeGreaterThan(0.5);
+      expect(Math.abs(side.dot(shot))).toBeLessThan(1e-6);
+      expect(side.y).toBeCloseTo(0);
+    }
   });
 });
 
@@ -123,6 +238,7 @@ describe("models of the golfer", () => {
     expect(dressed({ ...CLASSIC })).toBe(first);
     expect(dressed(wearing(CLASSIC, "bag", "bag", "teal"))).toBe(first);
     expect(dressed({ ...CLASSIC, covers: { ...CLASSIC.covers, driver: { id: "owl", coat: "tawny" } } })).toBe(first);
+    expect(dressed({ ...CLASSIC, ball: { ...CLASSIC.ball, dye: "blue" } })).toBe(first);
     expect(dressed(wearing(CLASSIC, "top", "polo"))).not.toBe(first);
   });
   it("leave the shape of the cart alone", () => {

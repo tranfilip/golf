@@ -194,8 +194,11 @@ Ramínko na úvodní stránce otevře šatník. Postava stojí na podstavci, ta�
 | Spodní díl | golfové pumpky, kalhoty, kraťasy, sukně |
 | Headcovery | pes, chlupatý pes, liška, tygr, koala, kachna, orel, žirafa, ježek, sova, každý ve dvou barvách, nebo bez headcoveru, zvlášť pro driver, 3-dřevo, 5-dřevo a hybrid |
 | Doplňky | golfové boty, rukavice, golfový bag a vozítko |
+| Míček | osm barev, lesklý nebo matný povrch, dvanáct vzorů v jedné nebo dvou barvách, číslo 0–99 a až tři iniciály |
 
 Všechno je v seznamech v `src/game/outfit.ts`, každá věc má sedm nebo osm barev. Nová barva věci je jedno slovo v seznamu, nová věc potřebuje i tvar v `src/scene/golfer/clothes.ts` nebo `heads.ts` a název v `src/i18n`.
+
+Míček má v šatníku vlastní náhled, tažením se otáčí i naklání. Vzory kreslí `src/scene/ballskin.ts` do jedné textury, která se ovine kolem koule, důlky jsou zvlášť v normálové mapě v `golfball.ts`. Ať je na míčku cokoliv, kreslí se stejně rychle a textura vznikne znovu, jen když si hráč míček změní. Nový vzor potřebuje položku v `PATTERNS`, funkci v `DRAW` a název v `src/i18n`. Na odpališti a na greenu se míček natočí potiskem k hráči a pruhem po směru rány. Ve sněhu je bílý míček oranžový, ostatní barvy zůstávají.
 
 Zatím je všechno odemčené. Věc se zamkne tím, že její položka dostane `lock: { key: "…" }`: v šatníku pak má zámek a nejde vybrat, dokud její klíč není v sadě `earned` v `src/lib/wardrobe.ts`.
 

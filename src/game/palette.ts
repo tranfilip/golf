@@ -74,6 +74,7 @@ export const C = {
   red: "#ea4f35",
   yellow: "#ffc425",
   orange: "#ff8a2a",
+  blue: "#2f7fc4",
   teal: "#13a5a0",
   tealDark: "#0d7f88",
   wood: "#d99a5b",

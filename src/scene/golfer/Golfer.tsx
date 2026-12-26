@@ -13,12 +13,14 @@ import type { Hold } from "../Headcovers";
 import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { dressed } from "./body";
-import { BONES } from "./figure";
+import { B, BONES } from "./figure";
 import { A, applyPose, inHand, mix, newPose, poseOf, twirl, uncovering, type Pose } from "./pose";
 
 /** Seconds of the passage from one act to the next. */
 const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, address: 0.32, walk: 0.24, climb: 0.2, ride: 0.2, draw: 0.24, stow: 0.24, unveil: 0.2 };
 const UP = new THREE.Vector3(0, 1, 0);
+/** Middle of a ball in the hand, seen from the wrist. The fingers point down the arm. */
+const PALM = new THREE.Vector3(0, -0.12, 0.02);
 
 type Props = {
   state: GolferState; cart: CartState; floor(x: number, y: number): number; outfit: Outfit;
@@ -47,7 +49,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
-    return { geometry, outline, material, shadow, root, bones, skeleton, tilt, still: new THREE.Quaternion(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
+    return { geometry, outline, material, shadow, root, bones, skeleton, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
   }, [outfit]);
   useEffect(
     () => () => {
@@ -133,6 +135,10 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     rig.root.position.set(g.x, y + (g.up ?? 0), -g.y);
     rig.root.quaternion.setFromAxisAngle(UP, g.face + Math.PI / 2 + twirl(g, body)).premultiply(rig.tilt);
     pressAt(rig.shadow, g.x, g.y, floor);
+    if (g.hand) {
+      const { position, quaternion } = rig.bones[B.handL];
+      Object.assign(g.hand, rig.palm.copy(PALM).applyQuaternion(quaternion).add(position).applyQuaternion(rig.root.quaternion).add(rig.root.position));
+    }
   });
 
   return <primitive object={rig.root} />;

@@ -610,7 +610,7 @@ a { color: inherit; }
 .fitting-stage:focus-visible { outline-offset: -5px; border-radius: var(--r-panel); }
 .fitting-hint { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 40px; height: 36px; border-radius: 12px; background: var(--white); opacity: 0.85; pointer-events: none; transition: opacity 0.4s; }
 .fitting-hint.gone { opacity: 0; }
-.wardrobe-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(9, 1fr); gap: 7px; padding: 4px 20px 16px; }
+.wardrobe-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; padding: 4px 20px 16px; }
 .wardrobe-tabs .icon-btn { width: auto; background: var(--mist); }
 .wardrobe-tabs .icon-btn:is(:hover, [data-pressed]) { background: #dcebe0 !important; }
 .wardrobe-tabs .icon-btn[aria-selected="true"] { --edge: var(--yellow-edge); background: var(--yellow) !important; }
@@ -627,6 +627,14 @@ a { color: inherit; }
 .choice-row.dyes button .icon { margin: 0; }
 .choice-row.dyes button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 3px; }
 .choice-row.dyes button:focus-visible { outline-width: 4px; }
+.prints { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.prints label { font-weight: 700; }
+.prints input {
+  appearance: none; display: block; width: 100%; height: 46px; margin: 7px 0 0; padding: 0 14px; border: 0; border-radius: 12px;
+  background: var(--mist); color: var(--ink); font: 700 17px/1.2 var(--body); user-select: text; -webkit-user-select: text;
+  scroll-margin: 40px;
+}
+.prints input:focus-visible { outline-offset: -3px; }
 .covers .choice-row.things { grid-template-columns: repeat(4, 1fr); }
 /* A bare club takes the last two places, so that no gap is left. */
 .covers .choice-row.things button:last-child { grid-column: span 2; }
@@ -645,7 +653,7 @@ a { color: inherit; }
   .wardrobe-tabs { padding-top: 14px; }
 }
 @media (max-width: 599px) {
-  .wardrobe-tabs { gap: 5px; padding-left: 14px; padding-right: 14px; }
+  .wardrobe-tabs { gap: 3px; padding-left: 10px; padding-right: 10px; }
   .split .sheet-head { justify-content: end; }
   .split .sheet-head h2 { display: none; }
   .split .sheet-scroll, .sheet-foot { padding-left: 14px; padding-right: 14px; }

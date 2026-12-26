@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import * as THREE from "three";
 import type { CourseData } from "@/game/course/types";
 import { clamp, lerp, smoothstep } from "@/game/geom";
@@ -19,7 +19,7 @@ import { Duo } from "./Duo";
 import { throwsTee } from "./divot";
 import { distanceFor, slide, type Room } from "./frame";
 import { Scenery } from "./GameCanvas";
-import { dyeBall, golfBall } from "./golfball";
+import { facing, golfBall } from "./golfball";
 import { strikeDelay } from "./golfer/pose";
 import { flyTee, teeHeight, teePeg } from "./lie";
 import { climb, copyView, dive, DOWN, face, glide, lifted, newView, skyPitch, UP } from "./overflight";
@@ -44,6 +44,7 @@ const windowSize = (): Size => ({ width: window.innerWidth, height: window.inner
 /** One round of practice: a waggle, a swing, a look after the ball, a little joy. */
 const BEAT = { back: 3.4, top: 4.35, watch: 5.7, cheer: 8, end: 9.6 };
 const POWER = 0.92;
+const SPIN = new THREE.Vector3();
 
 /** Everybody on the tee. At the start the cart waits behind the golfer for the picture, later in its usual place next to the tee. */
 function crewOf(world: HoleWorld, start: boolean) {
@@ -71,11 +72,11 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
   const kit = useMemo(() => ({ ball: golfBall(), peg: teePeg(), pegMat: brightMaterial(0.1) }), []);
   useEffect(
     () => () => {
-      for (const it of [kit.ball.geometry, kit.ball.material, kit.peg, kit.pegMat]) it.dispose();
+      for (const it of [kit.ball, kit.peg, kit.pegMat]) it.dispose();
     },
     [kit],
   );
-  useEffect(() => dyeBall(kit.ball.material, winter), [kit, winter]);
+  useLayoutEffect(() => kit.ball.dress(outfit.ball, winter), [kit, outfit.ball, winter]);
   const began = useRef<number | null>(null);
   useFrame(() => {
     // The first frame is the picture the visitor has been looking at until now.
@@ -96,6 +97,9 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
       ball.current.visible = fly < 3.2 || again;
       ball.current.position.set(at[0] + Math.cos(yaw) * 46 * s, ground + up + BALL_RADIUS + 17 * s - 4.9 * s * s, -(at[1] + Math.sin(yaw) * 46 * s));
       ball.current.scale.setScalar(BALL_RADIUS);
+      // Its front looks at the camera, in the air it spins backwards.
+      facing(ball.current.quaternion, crew.view, 0.3);
+      if (s) ball.current.rotateOnWorldAxis(SPIN.set(Math.sin(yaw), 0, Math.cos(yaw)), 15 * s);
     }
     if (peg.current) {
       peg.current.scale.setScalar(BALL_RADIUS);
