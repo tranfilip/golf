@@ -58,7 +58,7 @@
   "hud.hintWind": "Čára nepočítá s větrem, miř proti němu",
   "hud.hintPutt": "Šipky ukazují sklon, čára jen směr puttu",
   "hud.hintLine": "Zastav čáru uprostřed, jinak míč zatočí",
-  "hud.hintPower": "Zastav ukazatel u praporku. Přetažení kazí směr",
+  "hud.hintPower": "Zastav u praporku. Přetažení kazí směr",
   "hud.hintFar": "100 % je plná délka hole. Přetažení kazí směr",
   "hud.fullShot": "plná délka",
   "hud.lessShot": "{n} % délky",
