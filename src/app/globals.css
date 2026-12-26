@@ -354,6 +354,8 @@ a { color: inherit; }
 /* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
 .controls.idle .slot { opacity: 0; transition: opacity 0.3s 0.9s; }
 .hint { width: max-content; max-width: 100%; margin: 0 auto 32px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
+/* Its upper edge is always just below the ball. A second line fits in above the clubs, over the gauge there is the flag instead. */
+.controls:has(.clubs) .hint { position: absolute; top: -65px; left: 50%; transform: translateX(-50%); margin: 0; }
 
 /* Clubs, or one of the two gauges. All of them are equally high, so nothing jumps between the taps. */
 .slot { display: grid; align-items: end; height: 59px; }
@@ -735,7 +737,7 @@ a { color: inherit; }
   .slot { grid-column: 2; grid-row: 1; min-width: 0; }
   .swing { grid-column: 3; grid-row: 1; height: 58px; min-width: 0; padding: 0 8px 2px; }
   .swing.long { font-size: 21px; }
-  .hint { position: absolute; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
+  .hint, .controls:has(.clubs) .hint { position: absolute; top: auto; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 330px; padding: 18px 20px 20px; }
   /* The controls fill the whole bottom, so it sits above them. */
   .sources.on-map { bottom: calc(var(--bottom) + 74px); }

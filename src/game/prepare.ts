@@ -9,13 +9,14 @@ import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
 import type { Daytime } from "./daylight.ts";
 import type { Stroke } from "./foresight.ts";
+import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { KEPT, pack, unpack, type Job, type OnStep, type Order, type Packed, type Place, type Reply } from "./packing.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type { Place };
 
-/** Longest wait for the worker in milliseconds. After that the hole is made here after all. */
+/** Longest silence of a worker that has something to do, in milliseconds. After that the hole is made here after all. */
 const PATIENCE = 20_000;
 
 let worker: Worker | null = null;
@@ -24,9 +25,17 @@ let last = 0;
 const waiting = new Map<number, (done: unknown) => void>();
 /** Whoever wants to know how far a job has got. */
 const watching = new Map<number, OnStep>();
+let silence: ReturnType<typeof setTimeout> | undefined;
+
+/** An old phone needs longer than that for one hole, and jobs wait for each other. As long as something still comes, the worker is only slow, and so would this page be. */
+function heard(): void {
+  clearTimeout(silence);
+  silence = waiting.size ? setTimeout(giveUp, PATIENCE) : undefined;
+}
 
 function giveUp(): void {
   broken = true;
+  clearTimeout(silence);
   worker?.terminate();
   worker = null;
   for (const done of waiting.values()) done(undefined);
@@ -41,10 +50,13 @@ function ask<T>(job: Job, onStep?: OnStep): Promise<T | undefined> {
     if (!worker) {
       worker = new Worker(new URL("./prepare.worker.ts", import.meta.url), { type: "module" });
       worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-        if (data.step !== undefined) return watching.get(data.id)?.(data.step);
-        waiting.get(data.id)?.(data.done);
-        waiting.delete(data.id);
-        watching.delete(data.id);
+        if (data.step !== undefined) watching.get(data.id)?.(data.step);
+        else {
+          waiting.get(data.id)?.(data.done);
+          waiting.delete(data.id);
+          watching.delete(data.id);
+        }
+        heard();
       };
       worker.onerror = giveUp;
     }
@@ -52,11 +64,8 @@ function ask<T>(job: Job, onStep?: OnStep): Promise<T | undefined> {
     if (onStep) watching.set(id, onStep);
     worker.postMessage({ id, ...job } satisfies Order);
     return new Promise((done) => {
-      const late = setTimeout(giveUp, PATIENCE);
-      waiting.set(id, (answer) => {
-        clearTimeout(late);
-        done(answer as T | undefined);
-      });
+      waiting.set(id, (answer) => done(answer as T | undefined));
+      silence ??= setTimeout(giveUp, PATIENCE);
     });
   } catch {
     giveUp();
@@ -129,9 +138,15 @@ export async function prepare(course: CourseData, n: number, time: Daytime = "da
   return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, models, theme: course.theme } };
 }
 
-/** Lets the worker find the ways that will be needed after a stroke. */
+/** Lets the worker find all that will be needed after a stroke. */
 export async function lookAhead(world: HoleWorld, stroke: Stroke): Promise<void> {
   const answers = await ask<Answers>({ job: "stroke", stroke, ...holeOf(world) });
+  if (answers) world.memo.learn(answers);
+}
+
+/** Lets the worker find out how hard each club has to be swung from here, before the player looks through his bag. */
+export async function lookAround(world: HoleWorld, ball: Vec2): Promise<void> {
+  const answers = await ask<Answers>({ job: "ball", ground: world.ground, ball, ...holeOf(world) });
   if (answers) world.memo.learn(answers);
 }
 

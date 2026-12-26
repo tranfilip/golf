@@ -2,7 +2,7 @@
 import { modelsOf, shadowsOf, type SceneModels } from "@/scene/scenemodels";
 import { makeStock } from "@/scene/stock";
 import type { CourseData } from "./course/types.ts";
-import { afterStroke } from "./foresight.ts";
+import { afterStroke, atBall } from "./foresight.ts";
 import { KEPT, pack, unpack, type OnStep, type Order, type Reply, type Site } from "./packing.ts";
 
 let known: { url: string; course: Promise<CourseData> } | null = null;
@@ -52,7 +52,9 @@ async function work(order: Order, step: OnStep): Promise<unknown> {
   }
   const place = kept.get(key);
   if (!place) return undefined;
-  return order.job === "stroke" ? afterStroke(place.site.world, order.stroke) : shadowsOf(place.small, place.site.terrain, order.sun);
+  if (order.job === "stroke") return afterStroke(place.site.world, order.stroke);
+  if (order.job === "ball") return atBall(place.site.world, order.ground, order.ball);
+  return shadowsOf(place.small, place.site.terrain, order.sun);
 }
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);

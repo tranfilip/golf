@@ -1,11 +1,13 @@
 /**
- * Finding a way around a whole hole takes longer than one picture may take. So the ways that will be needed after a stroke
- * are looked for in a worker while the ball is still in the air. The game later plans the very same trip and finds the
- * answers in the memo of its hole. Should they not be there in time, it looks for them itself.
+ * Finding a way around a whole hole takes longer than one picture may take, and so does finding out how hard each club has
+ * to be swung. So all that will be needed after a stroke is looked for in a worker while the ball is still in the air. The
+ * game later asks the very same questions and finds the answers in the memo of its hole. Should they not be there in time,
+ * it looks for them itself.
  */
 import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { BallSim, type Launch } from "./physics.ts";
+import { sizeUp } from "./reach.ts";
 import { advise, settle } from "./rules.ts";
 import { atFlag, planArrival, planDeparture, planTrip, type CartState, type GolferState } from "./trip.ts";
 import type { Grounds, Wind } from "./weather.ts";
@@ -37,7 +39,15 @@ export function afterStroke(world: HoleWorld, s: Stroke): Answers {
   } else {
     const { yaw, club } = advise(world, ball, world.surfaceAt(ball[0], ball[1]));
     planTrip({ world, golfer: s.golfer, cart: s.cart, ball, yaw, club, mood: 0 });
+    sizeUp(world, ball);
   }
+  return world.memo.take();
+}
+
+/** All that has to be known about a ball that nobody has played here: on the tee, or where the round goes on. */
+export function atBall(world: HoleWorld, ground: Grounds, ball: Vec2): Answers {
+  world.ground = ground;
+  sizeUp(world, ball);
   return world.memo.take();
 }
 

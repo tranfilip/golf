@@ -57,7 +57,9 @@ function finishStrokes(): void {
 
 /** Somebody who has never played gets the tutorial without asking for it. */
 export function offerTutorial(): void {
-  if (isNewPlayer()) useTutorial.setState({ wanted: true });
+  if (!isNewPlayer()) return;
+  saveTutorial(false);
+  useTutorial.setState({ wanted: true });
 }
 
 /** Shows the tutorial from its beginning. A stroke that is on its way is played to its end first, it belongs to the round. */

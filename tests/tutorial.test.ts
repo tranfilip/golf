@@ -109,6 +109,19 @@ describe("a player is new", () => {
     arrive(FRESH);
     expect(step()).toBe(null);
   });
+  it("and still gets it after leaving before the first ball was reached", () => {
+    offerTutorial();
+    // The course was opened, but the page was closed while the hole was being made.
+    saved.set("golfingers.last", '"hodkovicky"');
+    useTutorial.setState({ step: null, tried: false, wanted: false });
+    offerTutorial();
+    arrive(FRESH);
+    expect(step()).toBe("aim");
+    endTutorial();
+    offerTutorial();
+    arrive(FRESH);
+    expect(step()).toBe(null);
+  });
 });
 
 describe("the tutorial", () => {
