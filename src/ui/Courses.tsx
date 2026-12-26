@@ -20,7 +20,7 @@ export type Saved = { best: Record<string, Best>; rounds: Record<string, Round |
 
 const NOWHERE = { country: null, region: null, series: null };
 
-/** A card counts as picked once it has been in the middle for this long, in milliseconds. Whoever only passes by loads nothing. */
+/** A card counts as picked once it has been the first on the left for this long, in milliseconds. Whoever only passes by loads nothing. */
 const SETTLE = 350;
 /** A mouse wheel moves the strip by one card for each notch: pixels it has to turn by and the shortest time between two cards. */
 const NOTCH = 30;
@@ -28,7 +28,7 @@ const NEXT_NOTCH = 150;
 
 type CardProps = { course: CourseSummary; best?: Best; round?: Round | null; active: boolean; near: boolean; onPick(id: string): void };
 
-/** Any card can be picked, only the one in the middle can be played. */
+/** Any card can be picked, only the picked one can be played. */
 const CourseCard = memo(function CourseCard({ course, best, round, active, near, onPick }: CardProps) {
   const { t, count, lang } = useText();
   const going = isStarted(round ?? null);
@@ -154,7 +154,8 @@ function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filt
 }
 
 /**
- * Strip of cards like the choice of a level. It is moved by a finger, by the wheel and by arrows and always stops with a card in the middle.
+ * Strip of cards like the choice of a level. It is moved by a finger, by the wheel and by arrows and always stops with a card at the left edge.
+ * At its end the last cards stay where they are and only the choice moves on, so that no gap opens on the right.
  * @param asleep a panel lies over the page, so keys and the wheel belong to it
  * @param onPick called when the player has stayed with a course, not for the one that the page begins with
  */
@@ -172,16 +173,20 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
   const touched = useRef(false);
   const refocus = useRef(false);
 
-  /** Pixels from the middle of one card to the middle of the next. */
-  const step = () => {
-    const [a, b] = (strip.current?.children ?? []) as unknown as HTMLElement[];
-    return a && b ? b.offsetLeft - a.offsetLeft : 1;
+  /** How far the strip is scrolled for each card, in pixels. The last ones share the end of the strip. */
+  const stops = () => {
+    const el = strip.current;
+    if (!el) return [];
+    const cards = [...el.children] as HTMLElement[];
+    const end = el.scrollWidth - el.clientWidth;
+    return cards.map((card) => Math.min(end, card.offsetLeft - cards[0].offsetLeft));
   };
   const scroll = (n: number, smooth: boolean) => {
     const el = strip.current;
-    const left = n * step();
-    if (!el || Math.abs(el.scrollLeft - left) < 2) return;
-    goal.current = smooth ? n : null;
+    const left = stops()[n];
+    goal.current = null;
+    if (!el || left === undefined || Math.abs(el.scrollLeft - left) < 2) return;
+    if (smooth) goal.current = n;
     el.scrollTo({ left, behavior: smooth ? "smooth" : "instant" });
   };
   const go = (n: number) => {
@@ -202,12 +207,17 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
     touched.current = true;
     setFilter((f) => ({ ...f, ...patch }));
   };
+  /** Another place begins with its first course. */
+  const changePlace = (patch: Partial<Filter>) => {
+    change(patch);
+    setWanted(findCourses(courses, { ...filter, ...patch })[0]?.id ?? null);
+  };
 
   const latest = useRef({ go, move, scroll, at, list });
   useLayoutEffect(() => {
     latest.current = { go, move, scroll, at, list };
   });
-  // Another list, another start or another size of the window: the same card is in the middle again, without any running.
+  // Another list, another start or another size of the window: the same card is at the left edge again, without any running.
   useLayoutEffect(() => {
     latest.current.scroll(latest.current.at, false);
   }, [list, saved.last]);
@@ -263,12 +273,15 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
 
   const onScroll = () => {
     const el = strip.current!;
-    const wide = step();
+    const off = stops().map((left) => Math.abs(el.scrollLeft - left));
     if (goal.current !== null) {
-      if (Math.abs(el.scrollLeft - goal.current * wide) < 2) goal.current = null;
+      if (off[goal.current] < 2) goal.current = null;
       return;
     }
-    const now = list[Math.round(el.scrollLeft / wide)];
+    const nearest = Math.min(...off);
+    // Of the cards that share the end of the strip, the picked one stays picked.
+    if (off[at] === nearest) return;
+    const now = list[off.indexOf(nearest)];
     if (!now || now.id === active) return;
     touched.current = true;
     setWanted(now.id);
@@ -280,7 +293,7 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
     <section className="courses" aria-label={t("home.pick")}>
       <div className="filters">
         <Search filter={filter} onChange={(query) => change({ query })} />
-        <Pills filter={filter} onChange={change} />
+        <Pills filter={filter} onChange={changePlace} />
         <div className="steps">
           <button type="button" className="icon-btn" disabled={at === 0} onClick={() => move(-1)} aria-label={t("home.previous")}>
             <Icon name="back" />
@@ -299,7 +312,7 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
         {!list.length && (
           <>
             <p>{t("home.nothing")}</p>
-            <button type="button" className="btn" onClick={() => change(NO_FILTER)}>{t("home.all")}</button>
+            <button type="button" className="btn" onClick={() => changePlace(NO_FILTER)}>{t("home.all")}</button>
           </>
         )}
       </div>

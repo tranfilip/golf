@@ -177,17 +177,19 @@ a { color: inherit; }
   .pills { margin-right: 0; padding-right: 3px; }
 }
 
-/* The strip always stops with a card in the middle. Its padding leaves room for the first and the last one to get there. */
+/* The strip always stops with a card at the left edge. The 4px are the frame of the picked card, which lines up with the filters. */
 .strip {
-  display: flex; margin: 0; padding: 7px calc(50% - var(--card) / 2) var(--under); list-style: none;
+  display: flex; margin: 0; padding: 7px calc(var(--right) + 4px) var(--under) calc(var(--left) + 4px); scroll-padding-left: calc(var(--left) + 4px); list-style: none;
   overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x;
 }
 .strip[hidden] { display: none; }
 .strip::-webkit-scrollbar { display: none; }
 .course {
-  --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall); scroll-snap-align: center;
+  --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall); scroll-snap-align: start;
   border-radius: var(--r-panel); background: var(--mist); color: var(--ink-soft); overflow: hidden;
-  transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
+  transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, scroll-margin 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
+  /* Snapping goes by the shrunk card, this gives back what it lacks on the left. */
+  scroll-margin-left: calc(var(--card) * (1 - var(--size)) / 2);
 }
 .course[data-active] { --size: 1; z-index: 1; background: var(--white); color: var(--ink); box-shadow: 0 0 0 4px var(--yellow), 0 5px 0 4px var(--yellow-edge); }
 .course[data-pressed]:not([data-active]) { --up: -3px !important; transition-duration: 0.04s; }
@@ -264,6 +266,7 @@ a { color: inherit; }
   .home-head { top: 34px; left: 40px; right: 40px; }
   .home-name p { margin-top: 14px; font-size: 20px; }
   .filters { padding: 0 40px; margin-bottom: 4px; }
+  .strip { padding-inline: 44px; scroll-padding-left: 44px; }
   .course-body { padding: 13px 16px 16px; }
   .course h3 { font-size: 26px; }
   .course-meta { font-size: 15px; }
@@ -277,6 +280,7 @@ a { color: inherit; }
   .home-name { flex-basis: 720px; }
   .home-name p { font-size: 24px; }
   .filters { padding: 0 64px; margin-bottom: 8px; }
+  .strip { padding-inline: 68px; scroll-padding-left: 68px; }
   .course h3 { font-size: 30px; }
   .course-foot { min-height: 62px; }
   .course-foot .btn { flex-basis: 220px; min-height: 58px; font-size: 28px; }
