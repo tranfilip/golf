@@ -105,25 +105,27 @@ export function sprayOf({ lie, club, power, wet, teed }: Blow, share: number): S
 
 // ---- colours -----------------------------------------------------------------------
 
-export const SAND = [C.sand, C.sand, C.beach, C.sand2, C.beach, "#e9c88a"] as const;
+/** Whatever flies up has the tones of the ground it comes from. */
+const GROUND = tonesOf(undefined);
+export const SAND = [GROUND.sand, GROUND.sand, GROUND.beach, GROUND.sand2, GROUND.beach, "#dcb97a"] as const;
 /** Sand that has soaked up the rain. */
 export const WET_SAND = ["#b9a271", "#a68e5f", "#947c51", "#c2ad7d"] as const;
 export const SOIL = [C.soil, C.soilDark, C.soilLight] as const;
 export const DROPS = [C.foam, C.sky, "#d8f4f6"] as const;
-export const GRAVEL = [C.path, C.pathEdge, C.sandShade] as const;
+export const GRAVEL = [GROUND.path, GROUND.pathEdge, GROUND.sandShade] as const;
 /** Darker and brighter than the lawn they come from, or nobody would see them in front of it. */
-const GRASS = [C.fairway, C.rough, C.fairwayRim, "#4fa446"] as const;
+const GRASS = [GROUND.fairway, GROUND.rough, GROUND.fairwayRim, "#3f8838"] as const;
 /** Turf first, then the blades. */
 export const TURF: Partial<Record<SurfId, readonly string[]>> = {
   [Surf.Fairway]: GRASS,
-  [Surf.Fringe]: [C.fringe, C.rough, C.fairwayRim, "#4fa446"],
-  [Surf.Tee]: [C.tee, C.rough, C.teeRim, "#4fa446"],
-  [Surf.Semi]: [C.semi, C.rough, C.fairway, C.rough3],
-  [Surf.Rough]: ["#82c955", C.semi, C.rough3, C.fairway, "#3f9a45"],
-  [Surf.Field]: [C.field, C.outer, "#e6c95f"],
-  [Surf.Tall]: ["#b9bf5c", "#e2cd84", "#cfb468", C.rough3, "#efe0a6"],
-  [Surf.Wetland]: [C.wetland, C.reed, C.rough3],
-  [Surf.Forest]: [C.forest, C.rough3, C.outer2],
+  [Surf.Fringe]: [GROUND.fringe, GROUND.rough, GROUND.fairwayRim, "#3f8838"],
+  [Surf.Tee]: [GROUND.tee, GROUND.rough, GROUND.teeRim, "#3f8838"],
+  [Surf.Semi]: [GROUND.semi, GROUND.rough, GROUND.fairway, GROUND.rough3],
+  [Surf.Rough]: ["#6aa845", GROUND.semi, GROUND.rough3, GROUND.fairway, "#357c3a"],
+  [Surf.Field]: [GROUND.field, GROUND.outer, "#c9a94c"],
+  [Surf.Tall]: ["#959b48", "#c9b26c", "#b39850", GROUND.rough3, "#d8c68c"],
+  [Surf.Wetland]: [GROUND.wetland, GROUND.reed, GROUND.rough3],
+  [Surf.Forest]: [GROUND.forest, GROUND.rough3, GROUND.outer2],
 };
 /** On a course in winter it is snow that flies up. */
 export const SNOW = ["#ffffff", "#e6f0f7", "#f4f9fd", "#cfdfea"] as const;

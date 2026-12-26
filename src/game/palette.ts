@@ -1,7 +1,6 @@
 /** One palette for the whole 3D world. Colours sit directly on the faces, no textures. */
 export const C = {
   sky: "#a6e6ea",
-  haze: "#cdeed6",
   rough: "#56a93f",
   rough2: "#68b747",
   rough3: "#46983b",

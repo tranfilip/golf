@@ -10,6 +10,7 @@ import { C } from "@/game/palette";
 import { isAiming, useGame } from "@/game/store";
 import { drift } from "@/game/stroke";
 import type { Terrain } from "@/game/terrain";
+import { UNTOUCHED } from "./film";
 import { drawAlways } from "./shapes";
 
 const DOTS = 24;
@@ -28,11 +29,11 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const ring = useRef<THREE.Group>(null);
   const small = useRef<THREE.Mesh>(null);
   const kit = useMemo(() => {
-    const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false });
+    const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false, ...UNTOUCHED });
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
     drawAlways(dots);
     // On ground that falls away from the camera the ring is seen from below.
-    const over = { depthTest: false, transparent: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
+    const over = { depthTest: false, transparent: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true, ...UNTOUCHED } as const;
     return {
       dots, dotMat,
       ring: new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2),

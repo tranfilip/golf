@@ -18,8 +18,10 @@ const NAMES = Object.keys(TREE_SIZE) as LookName[];
 
 /** Trees closer to the hole than this throw a shadow. On lower levels of detail it is less, see quality.ts. */
 const CASTING = DETAIL.high.shadow.trees;
-const MAX_CASTING = 420;
+const MAX_CASTING = 900;
 const MAX_TREES = 1500;
+/** Trees so close to the hole that they may stand in the way of the view, wherever the course ends, and how many of them at most. */
+const CLOSE = { reach: 62, most: 420 };
 /** What is left of a tree that stands in the way. Right in front of the lens there is nothing left of it. */
 const GLASS = 0.17;
 /** Trees of one model that can be glass at the same time. */
@@ -102,8 +104,10 @@ class Woods {
 
   constructor(world: HoleWorld, terrain: Terrain, { mat, unseen, deep, clear, fading }: Kit) {
     const ranked = world.trees.map((tree) => ({ tree, d: world.lineDistance(tree.x, tree.y) })).sort((a, b) => a.d - b.d);
-    const casting = ranked.slice(0, MAX_CASTING).filter((t) => t.d < CASTING).length;
-    const trees = [...ranked.slice(0, casting + MAX_TREES - 620).map((t) => t.tree), ...world.far];
+    const close = ranked.slice(0, CLOSE.most).filter((t) => t.d < CLOSE.reach).length;
+    const near = ranked.slice(0, close + MAX_TREES - 620);
+    const casting = near.slice(0, MAX_CASTING).filter((t) => t.d < CASTING).length;
+    const trees = [...near.map((t) => t.tree), ...world.far];
     const n = (this.n = trees.length);
     this.place = new Float32Array(n * 3);
     this.tint = new Float32Array(n * 3);
@@ -125,7 +129,7 @@ class Woods {
     const throwing = new Int32Array(NAMES.length);
     trees.forEach((tree, i) => {
       const h = hash2(Math.round(tree.x * 3), Math.round(tree.y * 3));
-      const v = 0.88 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.22;
+      const v = 0.72 + hash2(Math.round(tree.x), Math.round(tree.y), 4) * 0.22;
       // Some are a little more yellow, others a little more blue.
       const warm = hash2(Math.round(tree.x), Math.round(tree.y), 7) - 0.5;
       this.place.set([tree.x, terrain.heightAt(tree.x, tree.y) - 0.05, -tree.y], i * 3);
@@ -135,7 +139,7 @@ class Woods {
       this.kind[i] = NAMES.indexOf(tree.look);
       this.bush[i] = tree.kind === 3 ? 1 : 0;
       // Woods beyond the course are never in the way of anything.
-      this.inPlay[i] = i < casting || world.inside(tree.x, tree.y) ? 1 : 0;
+      this.inPlay[i] = i < close || world.inside(tree.x, tree.y) ? 1 : 0;
       if (!this.inPlay[i]) this.from[i] = hash2(Math.round(tree.x * 2), Math.round(tree.y * 2), 9);
       count[this.kind[i]]++;
       if (i < casting) throwing[this.kind[i]]++;

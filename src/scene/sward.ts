@@ -46,6 +46,9 @@ export const wind = { uWind: { value: new THREE.Vector2() }, uBlown: { value: ne
 /** Way towards the sun over the ground for each metre of height, and how dark its shadows are. */
 export const cast = { uCast: { value: new THREE.Vector3() } };
 
+/** What is left of the light on the ground where hardly any of the sky can be seen, see occlusion.ts. */
+export const SHADED = "0.26, 0.37, 0.42";
+
 /** Metres a second at which the grass lies as low as it ever gets. */
 const STORM = 10;
 /** After so many metres the gusts start all over, before the numbers get coarse. */
@@ -65,7 +68,7 @@ export function blow(world: HoleWorld, dt: number): void {
   if (uBlown.value.lengthSq() > ROUND * ROUND) uBlown.value.set(0, 0);
   uFlutter.value = (uFlutter.value + (2 + 5 * force) * step) % (Math.PI * 2000);
   const up = Math.max(SUN.y, 0.24);
-  cast.uCast.value.set(SUN.x / up, -SUN.z / up, Math.min(1, sky.strength / 2.2) * sky.shade);
+  cast.uCast.value.set(SUN.x / up, -SUN.z / up, sky.shade);
 }
 
 const f = (n: number) => n.toFixed(3);

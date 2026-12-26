@@ -4,68 +4,80 @@ import { C } from "./palette.ts";
 
 const KEYS = [
   "rough", "rough2", "rough3", "outer", "outer2", "semi", "fairway", "fairwayRim", "fringe", "green", "greenRim", "tee", "teeRim",
-  "sand", "sand2", "sandShade", "sandRim", "beach", "beachRim", "haze", "forest", "forest2", "wetland", "field", "path", "pathEdge", "road", "roadEdge", "rail",
+  "sand", "sand2", "sandShade", "sandRim", "beach", "beachRim", "forest", "forest2", "wetland", "field", "path", "pathEdge", "road", "roadEdge", "rail",
   "tall", "tall2", "tall3",
   "water", "waterShallow", "waterDeep", "bed", "bed2", "bed3", "foam", "hill", "hill2", "cliff", "cliff2", "cliff3", "reed", "soil", "soilDark", "soilLight",
 ] as const;
 export type Tone = (typeof KEYS)[number];
 export type Tones = Record<Tone, string>;
 
-const PLAIN = Object.fromEntries(KEYS.map((k) => [k, C[k]])) as Tones;
+/**
+ * What grows and lies on the ground: deep rough, a fairway that is a little lighter, greens lighter still, warm sand and
+ * dark clear water. The light and the film of the scene are made for these tones, see skylight.ts and film.ts. Every
+ * landscape below keeps to the same steps from one to the next, so that no course looks paler than another.
+ */
+const PLAIN: Tones = {
+  ...(Object.fromEntries(KEYS.map((k) => [k, C[k]])) as Tones),
+  rough: "#437f35", rough2: "#528c3b", rough3: "#346f31", tall: "#a19246", tall2: "#667c38", tall3: "#d2bc7c", outer: "#568c40", outer2: "#4a7f3c",
+  semi: "#5d9a3e", fairway: "#6dab3e", fairwayRim: "#93c45c", fringe: "#82bd48", green: "#a0d05a", greenRim: "#bbdf80", tee: "#77b443", teeRim: "#a0cd69",
+  sand: "#ecd29a", sand2: "#dfba7c", sandShade: "#b98f5a", sandRim: "#adcb70", beach: "#e4cf98", beachRim: "#8fb75e",
+  forest: "#397b3d", forest2: "#32713a", wetland: "#4d8f5e", field: "#cfb157", path: "#dbc08a", pathEdge: "#bda972", road: "#9ca3a3", roadEdge: "#b9beb9",
+  water: "#1d8a90", waterShallow: "#58baa6", waterDeep: "#0e5568", bed: "#d5c795", bed2: "#94ab7e", bed3: "#4c7760", hill: "#4f8447", hill2: "#437741", reed: "#6f9c44",
+};
 const OWN: Record<Theme, Partial<Tones>> = {
   // Thin grass on sandy ground between pines.
   rocks: {
-    rough: "#68a542", rough2: "#7bb34a", rough3: "#55933c", outer: "#9db257", outer2: "#8ca54f", semi: "#8fc650",
-    sand: "#f4d6a0", sand2: "#e6bd80", sandShade: "#c08f5a", path: "#edd0a0", pathEdge: "#dfc08c", forest: "#7ba552", forest2: "#6c9a4d",
-    hill: "#8fbf86", hill2: "#7fb27c", soil: "#a06c3e", soilLight: "#c08a54",
+    rough: "#4f7f36", rough2: "#5e8b3b", rough3: "#406f32", outer: "#6f8541", outer2: "#61783c", semi: "#669a40",
+    sand: "#e8c48a", sand2: "#d6a76a", sandShade: "#a87a48", path: "#d6b47c", pathEdge: "#bf9c68", forest: "#547c3c", forest2: "#497038",
+    hill: "#597f49", hill2: "#4d7343", soil: "#935f35", soilLight: "#b07c49",
   },
   // Lush meadows, green water that carp have stirred up.
   ponds: {
-    rough: "#4ea341", rough2: "#5eb047", rough3: "#3f913e", outer: "#7cba58", outer2: "#6dad52",
-    water: "#3aa99b", waterShallow: "#6fcfa6", waterDeep: "#1b7a80", bed: "#dfd39a", bed2: "#a9b97f", bed3: "#5f8a63", beach: "#e9dca8", beachRim: "#a9cf72",
+    rough: "#3d7d38", rough2: "#4b8a3d", rough3: "#306d33", outer: "#4f8a42", outer2: "#447d3e",
+    water: "#2a8a80", waterShallow: "#5fb78f", waterDeep: "#155f66", bed: "#c9bd85", bed2: "#8fa067", bed3: "#4f7853", beach: "#d6c890", beachRim: "#86ae5a",
   },
   // Late summer, the grass between the vineyards has dried up.
   vines: {
-    rough: "#8fae47", rough2: "#a3b94f", rough3: "#7a9c42", outer: "#cfba62", outer2: "#bfab57", semi: "#a5c753", fairway: "#bfdd66", fairwayRim: "#dbe993",
-    tee: "#c0dd6c", teeRim: "#dfeb9c", sandRim: "#dcdc8c", path: "#f5dfae", pathEdge: "#e8cb90", forest: "#8fae50", forest2: "#a2a94c",
-    hill: "#b9c07a", hill2: "#a6b571", reed: "#b8b35a", soil: "#9a6236",
+    rough: "#657f36", rough2: "#758b3d", rough3: "#546f32", outer: "#988d42", outer2: "#877e3c", semi: "#74983e", fairway: "#7ca83f", fairwayRim: "#a1c160",
+    tee: "#85b045", teeRim: "#a8c76c", sandRim: "#b3bb6c", path: "#dcc088", pathEdge: "#c4a66c", forest: "#66803a", forest2: "#757c38",
+    hill: "#7f8849", hill2: "#6f7c43", reed: "#928e44", soil: "#8c562e",
   },
   // Snow everywhere. Fairways are rolled flat, greens are ice.
   winter: {
-    rough: "#e8f0f7", rough2: "#f4f8fc", rough3: "#dbe7f1", tall: "#ded2ae", tall2: "#dde6ec", tall3: "#efe2bb", outer: "#eaf1f7", outer2: "#dde8f1", semi: "#d9e8ef",
-    fairway: "#c9e8dc", fairwayRim: "#f2fbf7", fringe: "#c4e8da", green: "#9be3c8", greenRim: "#e2faf1", tee: "#bfe6d8", teeRim: "#f0fbf7",
-    sand: "#eed9ae", sandRim: "#ffffff", beach: "#e6eff6", beachRim: "#f6fafd", haze: "#e3eef6",
-    forest: "#dfe9f1", forest2: "#d3e0ea", wetland: "#d5e5e8", field: "#eef2f2", path: "#d8c8ae", pathEdge: "#e6e2da",
-    water: "#a5d5e6", waterShallow: "#cfeaf3", waterDeep: "#6fb2cf", bed: "#b9dbe6", bed2: "#a3cbd9", bed3: "#82b3c8",
-    hill: "#d5e5ee", hill2: "#c6dae6", reed: "#c9b98a", soil: "#d3e0ea", soilDark: "#b3c7d6", soilLight: "#ffffff",
+    rough: "#dfe9f3", rough2: "#ecf3fa", rough3: "#cfdeeb", tall: "#cfc094", tall2: "#d3dfe8", tall3: "#e2d2a4", outer: "#dfe9f3", outer2: "#d0dfeb", semi: "#c9dde8",
+    fairway: "#b2dace", fairwayRim: "#e4f5ef", fringe: "#a9dac8", green: "#7ed0b2", greenRim: "#cdf0e3", tee: "#a6d8c6", teeRim: "#e2f4ee",
+    sand: "#e2c58f", sandRim: "#f4f7fa", beach: "#d9e6f0", beachRim: "#ebf2f8",
+    forest: "#cfdeea", forest2: "#c0d3e2", wetland: "#c2d8de", field: "#e2e8ea", path: "#c8b392", pathEdge: "#d8d1c4",
+    water: "#86c2da", waterShallow: "#b8deec", waterDeep: "#4f98bd", bed: "#a2cbd9", bed2: "#8abacb", bed3: "#6aa0b7",
+    hill: "#c4d8e6", hill2: "#b2cbdc", reed: "#b5a372", soil: "#c3d4e1", soilDark: "#a0b8ca", soilLight: "#f4f8fb",
   },
   // Birches and thin grass on black slag.
   heap: {
-    rough: "#6b974c", rough2: "#7ba455", rough3: "#588344", tall: "#c4b072", tall2: "#8a8f52", tall3: "#e0d2a0", outer: "#8a9860", outer2: "#788656", semi: "#93be5c",
-    sand: "#77716d", sand2: "#625d5b", sandShade: "#46444a", sandRim: "#a5bd6c", path: "#9a9189", pathEdge: "#b0a89e", forest: "#6f9455", forest2: "#7f9a58",
-    hill: "#8db08a", hill2: "#7fa27f", soil: "#4a4442", soilDark: "#35312f", soilLight: "#6b6360",
+    rough: "#4f7738", rough2: "#5d823f", rough3: "#406633", tall: "#a29157", tall2: "#6d7340", tall3: "#c8b684", outer: "#66743f", outer2: "#576538", semi: "#6a9642",
+    sand: "#69625e", sand2: "#55504e", sandShade: "#3a383d", sandRim: "#839c50", path: "#857b72", pathEdge: "#978c81", forest: "#4f7440", forest2: "#5d783f",
+    hill: "#5d7f55", hill2: "#51714c", soil: "#413b39", soilDark: "#2e2a28", soilLight: "#5e5653",
   },
   // Old parkland around the walls, dark water in the moat.
   castle: {
-    rough: "#52a645", rough2: "#61b34c", rough3: "#42943f", outer: "#82b45a", outer2: "#73a852", path: "#e0d3b8", pathEdge: "#cabd9f",
-    water: "#2f9c92", waterShallow: "#62c3a4", waterDeep: "#125f6c", bed: "#d8cc9e", bed2: "#9fb487", bed3: "#557f66", beach: "#e2d8b4", beachRim: "#a4cb74",
+    rough: "#417d38", rough2: "#4f8a3d", rough3: "#326e33", outer: "#588a43", outer2: "#4c7e3e", path: "#cbbb99", pathEdge: "#b1a27f",
+    water: "#23857f", waterShallow: "#54ac8e", waterDeep: "#0e505d", bed: "#c3b683", bed2: "#869c6e", bed3: "#456d56", beach: "#d0c497", beachRim: "#86ad5b",
   },
-  // Tall fescue that the wind and the salt have bleached, fairways on old dunes.
+  // Tall fescue that the wind and the salt have dried, fairways on old dunes.
   links: {
-    rough: "#6fa646", rough2: "#83b44e", rough3: "#5b933f", tall: "#cbb55f", tall2: "#8f9c46", tall3: "#f1e0a5", outer: "#b9b768", outer2: "#a6a95d", semi: "#95c553", fairway: "#b4dd69", fairwayRim: "#d3ec94",
-    fringe: "#bfe772", tee: "#b9e06e", sand: "#f5e4b8", sand2: "#e8cf9b", sandShade: "#c9a673", sandRim: "#d9e298", beach: "#f3e6bd", beachRim: "#d0d18a",
-    forest: "#7fa44f", forest2: "#8fae57", field: "#e6d080", path: "#eedfb4", pathEdge: "#ded0a0", hill: "#a3bd7f", hill2: "#94b178", soil: "#8f6a42",
-    water: "#25b0bd", waterShallow: "#62d3cd", waterDeep: "#0c7d99",
+    rough: "#4f7f38", rough2: "#5f8b3e", rough3: "#406f33", tall: "#a89548", tall2: "#6f7f3a", tall3: "#d6c080", outer: "#728646", outer2: "#637a40", semi: "#669a40", fairway: "#72ab3f", fairwayRim: "#97c35d",
+    fringe: "#85bd49", tee: "#7bb344", sand: "#ead29d", sand2: "#dab97f", sandShade: "#b18c59", sandRim: "#b3c26f", beach: "#dfcb97", beachRim: "#a2ac62",
+    forest: "#557c3c", forest2: "#638441", field: "#c2a955", path: "#d3be8b", pathEdge: "#b8a774", hill: "#66834a", hill2: "#587643", soil: "#80592f",
+    water: "#1c8598", waterShallow: "#55b8b4", waterDeep: "#0b5774",
   },
   // Green pastures up to the edge, dark rock below.
   cliffs: {
-    rough: "#63a843", rough2: "#76b64b", rough3: "#50963d", outer: "#98b95c", outer2: "#86ab54", semi: "#8dc852", fairway: "#aee066", fairwayRim: "#d0ee90",
-    forest: "#66a850", forest2: "#5c9d4d", hill: "#86b978", hill2: "#79ae70", water: "#1fa9bf", waterShallow: "#58cfd2", waterDeep: "#0a7396",
+    rough: "#477f36", rough2: "#568c3c", rough3: "#377032", outer: "#5f8942", outer2: "#527d3d", semi: "#62993f", fairway: "#6fab3e", fairwayRim: "#95c45c",
+    forest: "#437d3c", forest2: "#3a7239", hill: "#548349", hill2: "#487642", water: "#16819a", waterShallow: "#4fb6ba", waterDeep: "#085272",
   },
-  // Dry grass in the shade of cork oaks and olives, white sand.
+  // Dry grass in the shade of cork oaks and olives, pale sand.
   maquis: {
-    rough: "#79a745", rough2: "#8eb54e", rough3: "#649540", outer: "#c0b566", outer2: "#ada65b", semi: "#95c552", sand: "#fdf6e4", sand2: "#efe3c6", sandShade: "#d2bd94",
-    sandRim: "#dfe79c", path: "#f3dcae", pathEdge: "#e3c896", forest: "#8aa550", forest2: "#a39f58", hill: "#a5b578", hill2: "#94a86e", soil: "#9a6238", soilLight: "#bd8553",
+    rough: "#567f37", rough2: "#66893d", rough3: "#456f33", outer: "#7f8443", outer2: "#6f773d", semi: "#6a983f", sand: "#efe0bd", sand2: "#deca9f", sandShade: "#b99c6c",
+    sandRim: "#b5c572", path: "#d9bb84", pathEdge: "#c2a26c", forest: "#5f7c3a", forest2: "#727a3f", hill: "#6d8049", hill2: "#5e7342", soil: "#8c5730", soilLight: "#ad7546",
   },
 };
 const kept = new Map<Theme, Tones>();

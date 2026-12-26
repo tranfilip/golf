@@ -25,7 +25,7 @@ export function fadeShadows(strength: number): void {
 
 export const shadowMaterial = () =>
   fadesWithSun(new THREE.MeshBasicMaterial({
-    color: C.ink, transparent: true, opacity: 0.27, depthWrite: false,
+    color: C.ink, transparent: true, opacity: 0.46, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
     stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp,
   }));
