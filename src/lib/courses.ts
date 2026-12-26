@@ -22,7 +22,15 @@ export function countryName(code: string, lang: Lang): string {
 }
 
 /** Places whose Czech name is not the one that English has. */
-const ENGLISH: Record<string, string> = { Paříž: "Paris", Andalusie: "Andalusia" };
+const ENGLISH: Record<string, string> = {
+  Paříž: "Paris", Andalusie: "Andalusia",
+  Praha: "Prague", "Středočeský kraj": "Central Bohemia", "Jihočeský kraj": "South Bohemia", "Jihomoravský kraj": "South Moravia",
+  "Moravskoslezský kraj": "Moravia-Silesia", "Karlovarský kraj": "Karlovy Vary Region", "Liberecký kraj": "Liberec Region",
+  "Pardubický kraj": "Pardubice Region", "Plzeňský kraj": "Plzeň Region", "Ústecký kraj": "Ústí nad Labem Region",
+  // Where the made up courses lie.
+  "Jižní Čechy": "South Bohemia", "Jižní Morava": "South Moravia", Ostravsko: "Ostrava Region",
+  "Pískovcové skály": "Sandstone rocks", "Hradní zřícenina": "Castle ruins",
+};
 export const placeName = (place: string, lang: Lang): string => (lang === "en" && ENGLISH[place]) || place;
 
 type Named = Pick<CourseSummary, "name" | "city" | "country" | "region">;
@@ -30,7 +38,7 @@ type Named = Pick<CourseSummary, "name" | "city" | "country" | "region">;
 const byPlace = (c: Named) => c.name === c.city;
 export const titleOf = (c: Named, lang: Lang): string => (byPlace(c) ? `${placeName(c.city, lang)}, ${countryName(c.country, lang)}` : c.name);
 /** Where a course lies, without what its title says already. */
-export const whereOf = (c: Named, lang: Lang): string => (byPlace(c) ? placeName(c.region, lang) : `${c.city}, ${countryName(c.country, lang)}`);
+export const whereOf = (c: Named, lang: Lang): string => (byPlace(c) ? placeName(c.region, lang) : `${placeName(c.city, lang)}, ${countryName(c.country, lang)}`);
 
 type Placed = Pick<CourseSummary, "name" | "city" | "country" | "region" | "series">;
 /** Courses of a series are made up. They have a filter of their own, those of the countries and regions are for places one can go to. */

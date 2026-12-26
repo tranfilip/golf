@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { CourseSummary } from "../src/game/course/types.ts";
-import { countriesOf, countryName, findCourses, NO_FILTER, regionsOf, seriesOf, titleOf, whereOf } from "../src/lib/courses.ts";
+import { countriesOf, countryName, findCourses, NO_FILTER, placeName, regionsOf, seriesOf, titleOf, whereOf } from "../src/lib/courses.ts";
 
 const index = json as CourseSummary[];
 const czech = index.filter((c) => !c.series && c.country === "CZ");
@@ -79,6 +79,19 @@ describe("the courses on the home page", () => {
     expect(found("paris")).toEqual(["pariz"]);
     expect(found("novy zeland")).toEqual(["matauri-bay", "te-awanga"]);
     expect(found("usa")).toEqual(["bandon"]);
+  });
+
+  it("lie in places that have English names in the English game", () => {
+    const where = (id: string) => whereOf(index.find((c) => c.id === id)!, "en");
+    expect(where("hostivar")).toBe("Prague, Czechia");
+    expect(["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop"].map(where)).toEqual([
+      "Sandstone rocks, Czechia", "South Bohemia, Czechia", "South Moravia, Czechia", "Krkonoše, Czechia", "Ostrava Region, Czechia", "Castle ruins, Czechia",
+    ]);
+    // No Czech region keeps its Czech name, and in Czech nothing changes.
+    const regions = regionsOf(index, "CZ");
+    for (const r of regions) expect(placeName(r, "en"), r).not.toMatch(/kraj|Praha/);
+    expect(regions.map((r) => placeName(r, "cs"))).toEqual(regions);
+    expect(found("prague")).toEqual(expect.arrayContaining(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]));
   });
 
   it("may lie in any country without anything being written down for it", () => {

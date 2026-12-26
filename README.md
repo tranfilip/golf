@@ -547,7 +547,7 @@ Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` 
 
 Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš všechny čtyři skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Popis formátu je v `src/game/course/types.ts`.
 
-Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu. Jen Skotsko a Severní Irsko mají kód části země podle ISO 3166-2 (`"GB-SCT"`, `"GB-NIR"`), jejich názvy a zkratka USA jsou v `src/lib/courses.ts`. Tam je i anglické jméno Paříže a Andalusie.
+Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu. Jen Skotsko a Severní Irsko mají kód části země podle ISO 3166-2 (`"GB-SCT"`, `"GB-NIR"`), jejich názvy a zkratka USA jsou v `src/lib/courses.ts`. Tam jsou i anglická jména míst a krajů, která se od českých liší, třeba Prahy nebo Andalusie.
 
 Hřiště v zahraničí nemají pole `"name"`. Hra je pak ukazuje jako místo a zemi, „St Andrews, Skotsko“, a na druhém řádku karty je region.
 
