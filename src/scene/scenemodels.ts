@@ -16,6 +16,8 @@ export type SceneModels = {
   large: Model[];
   small: Model[];
   deep: Model[];
+  /** Bands of foam around whatever stands in the water. */
+  foam: Model[];
   bright: Model[];
   houses: Model[];
   /** Rocks, walls and vines. */
@@ -38,7 +40,7 @@ export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneM
   const placed = spread(world);
   const small = all.small.map(placed);
   return {
-    large: all.large.map(placed), small, deep: all.deep.map(placed), bright: all.bright.map(placed), houses: all.houses.map(placed), marks: all.marks.map(placed),
+    large: all.large.map(placed), small, deep: all.deep.map(placed), foam: all.foam.map(placed), bright: all.bright.map(placed), houses: all.houses.map(placed), marks: all.marks.map(placed),
     laid: shadowsOf(small, world, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain), ground: coarser(world, terrain),
   };
 }

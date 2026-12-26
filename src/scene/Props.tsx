@@ -17,6 +17,7 @@ import { forGood, takeOff } from "./chip";
 import { fadesAway } from "./fading";
 import { HOUSE, YARD } from "./finish";
 import { CLOTH_HIGH, CLOTH_TOP, clothGeometry, clothIn, clothMaterial, FLAG_GROWS, flagWind, pinShadow } from "./flagcloth";
+import { foamMaterial } from "./foam";
 import { shapeOf } from "./groundwork";
 import { at } from "./lamps";
 import { modelOut, type Model } from "./packed";
@@ -115,15 +116,15 @@ function houseMaterial(): THREE.MeshLambertMaterial {
 }
 
 /** Small things further from the camera than this are not worth drawing, those under water even less. */
-const REACH = { small: 190, deep: 110 };
+const REACH = { small: 190, deep: 110, foam: 260 };
 
 const materials = () => {
   /** Metres to which they can be seen right now. */
-  const far = { small: { value: REACH.small }, deep: { value: REACH.deep } };
+  const far = { small: { value: REACH.small }, deep: { value: REACH.deep }, foam: { value: REACH.foam } };
   const plain = () => brightMaterial(0.08, true, YARD);
   return {
     far, mat: plain(), small: fadesAway(plain(), far.small), deep: fadesAway(plain(), far.deep), shadow: fadesAway(shadowMaterial(), far.small),
-    bright: brightMaterial(0.2, true, HOUSE), hewn: brightMaterial(0.12, true, HOUSE), brick: houseMaterial(),
+    bright: brightMaterial(0.2, true, HOUSE), hewn: brightMaterial(0.12, true, HOUSE), brick: houseMaterial(), froth: fadesAway(foamMaterial(), far.foam),
   };
 };
 
@@ -131,7 +132,7 @@ const materials = () => {
 export function Props({ world, terrain, decor, models }: { world: HoleWorld; terrain: Terrain; decor: Decor; models: SceneModels }) {
   const { far, ...mats } = forGood("props", materials);
   const objects = useMemo(() => {
-    const { mat, small, deep, bright, hewn, brick, shadow } = mats;
+    const { mat, small, deep, bright, hewn, brick, froth, shadow } = mats;
     const list: THREE.Mesh[] = [];
     /** Things that fade away when the camera is far from them. Those that are gone are not drawn at all. */
     const faint: { mesh: THREE.Mesh; reach: keyof typeof REACH }[] = [];
@@ -148,6 +149,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
     for (const g of models.large) add(g, mat, true);
     for (const g of models.deep) add(g, deep, false, "deep");
     for (const g of models.small) add(g, small, false, "small");
+    for (const g of models.foam) add(g, froth, false, "foam").receiveShadow = false;
     for (const g of models.bright) add(g, bright, false);
     for (const g of models.houses) add(g, brick, true);
     for (const g of models.marks) add(g, hewn, true);

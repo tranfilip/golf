@@ -272,20 +272,6 @@ export function sunken(kind: 0 | 1 | 2 | 3): THREE.BufferGeometry {
       ]);
 }
 
-/** Wavy rim of foam around whatever stands in the water. Flat, a hand's breadth above the surface. */
-export function foam(r: number, seed: number, long = 1): THREE.BufferGeometry {
-  const n = 32;
-  const at = (i: number) => {
-    const a = ((i % n) / n) * 6.283;
-    const q = r * (1.06 + 0.13 * Math.sin(a * 3 + seed) + 0.09 * Math.sin(a * 5 + seed * 2.3));
-    return [Math.cos(a) * q * long, 0, Math.sin(a) * q];
-  };
-  const pos = Array.from({ length: n }, (_, i) => [0, 0, 0, ...at(i + 1), ...at(i)]).flat();
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  return build([{ geo: g, color: C.foam, finish: "plain" }]);
-}
-
 /** Deck along x with its top at y = 0.02. Wood for walkers and carts, stone for roads. */
 export function bridge(len: number, width: number, road: boolean, flat: boolean): THREE.BufferGeometry {
   const w = width + (road ? 1.2 : 1.1);

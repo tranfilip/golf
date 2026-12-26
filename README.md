@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 ```
@@ -310,6 +310,14 @@ Hlídají to testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá
 Jamek je 849 a jedna zabere i s postavením kolem sekundy. `npm test` proto z každého hřiště vezme čtyři, na kterých se toho může pokazit nejvíc: nejvíc cest kolem vody, nejvíc domů a zdí, nejhustší bunkery a odpaliště, nejužší průseky lesem. Vybírá je `tests/sample.ts` podle mapy, vždycky stejně, a přidává k nim ty, na kterých se průměrnému hráči hraje nejhůř. Po zásahu do skládání jamek nebo do dat hřišť spusť `npm run test:all`, který projde všechny.
 
 Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mezi hřišti vystoupá, až je v obraze jen nebe, tam se jedno hřiště vymění za druhé a nad ním zase klesne. Domy přelétává shora.
+
+## Voda a břehy
+
+Mapa zná rybník jako pár bodů spojených rovnými čarami. Než se z hřiště cokoliv postaví, `src/game/shores.ts` těmi body proloží křivku (Catmull–Rom) a zbylé zlomy obrousí. Totéž udělá s potoky a mořem. Fairwaye, greeny a písek do 14 metrů od vody se přizpůsobí, takže mezi nimi a vodou nic nechybí. Soubory hřišť zůstávají tak, jak byly zmapované, a počítá se to při načtení, i pro Golfingers Originals.
+
+Ze stejného obrysu vychází fyzika, pravidla i obraz: míček spadne do vody přesně tam, kde je voda nakreslená. Kde potok ústí do rybníka, je roh zaoblený, a kde se dvě vodní plochy z mapy dotýkají, žádný břeh mezi nimi není.
+
+Barvy u břehu míchá shader v `src/scene/Ground.tsx` podle vzdálenosti od břehu, kterou má v mapě s bodem na každý metr: tráva, úzký pruh písku, světlá mělčina a tyrkysová hloubka. Pěna je jeden tenký pruh podél břehu, šum mu mění šířku a pomalu jím pohybuje. Pěnu kolem kamenů, loděk a kůlů kreslí `src/scene/foam.ts`. Na všech úrovních kvality je břeh stejný. Hlídá to `tests/shores.test.ts`.
 
 ## Plynulost
 

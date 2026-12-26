@@ -5,7 +5,7 @@
  * Frame: x east, y north, z up, all in metres.
  */
 import type { Area, CourseData, CourseLine, FenceKind, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
-import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
+import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
 import { bridgeSolid, buildingSolid, fenceSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
@@ -15,6 +15,7 @@ import { reliefOf, type Relief } from "./land.ts";
 import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
+import { shored } from "./shores.ts";
 import { Memo } from "./memo.ts";
 import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
@@ -31,6 +32,8 @@ const FRINGE = 1.6;
 const SEMI = 3;
 const BANK = 7;
 const STREAM_BANK = 3.5;
+/** Radius of the round corners where a brook flows into a pond. */
+const MOUTH = 2.5;
 /** How far a cliff reaches back from its foot, and how much of the ground along its edge belongs to it. */
 export const CLIFF = 5;
 const LEDGE = 6;
@@ -61,12 +64,20 @@ export type Barrier = { solid: Solid; z: number; stuff: Stuff };
 const FAMOUS = new Set<LandmarkKind>(["headframe", "wall", "tower", "gate", "palace"]);
 /** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only. */
 type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean };
-/** Part of a shape next to a tile. No edges means that the whole tile lies inside. */
-type Piece = { s: Shape; edges: Float32Array | null };
+/**
+ * Part of a shape next to a tile. No edges means that the whole tile lies inside. `ring` is the bit of the ring that each
+ * edge belongs to, `mid` holds the bits of the rings around `START` in the tile. No `ring` for a shape with too many holes.
+ * `seams` is 1 for every edge of a water that has another water right behind it.
+ */
+type Piece = { s: Shape; edges: Float32Array | null; ring: Int32Array | null; mid: number; seams: Uint8Array | null };
+/** Where the way to a place in a tile begins. A little beside its middle, where no corner of a map ever lies. */
+const START = [TILE / 2 + 0.0371, TILE / 2 + 0.0713] as const;
 /** Edges of nearby lines: ax, ay, bx, by, half width. */
-type Tile = { shapes: Piece[]; streams: Float32Array; paths: Float32Array };
+type Tile = { shapes: Piece[]; streams: Float32Array; paths: Float32Array; /** Two waters touch here. */ seamed: boolean };
 
 const FAR = 99;
+/** So close behind its edge another water has to begin, for the two of them to be one. In metres. */
+const BEHIND = 0.35;
 /** No feature shapes the ground further away than this. */
 const REACH = 9;
 /** Grid of the trees planted on top of the mapped ones. It is fixed to the course, so every hole sees the same trees. */
@@ -143,6 +154,7 @@ export class HoleWorld {
   private readonly heights: Float32Array;
   private readonly surf: Uint8Array;
   private readonly tiles = new Map<number, Tile>();
+  private readonly seams = new Map<Shape, Uint8Array[] | null>();
   private readonly seed: number;
   private readonly treeGrid = new Map<number, Tree[]>();
   private readonly decks: Deck[] = [];
@@ -156,8 +168,9 @@ export class HoleWorld {
   readonly course: CourseData;
   readonly hole: HoleData;
 
-  constructor(course: CourseData, hole: HoleData, ready?: WorldData) {
-    this.course = course;
+  /** @param mapped the course as it comes from its file, its banks are smoothed here */
+  constructor(mapped: CourseData, hole: HoleData, ready?: WorldData) {
+    const course = (this.course = shored(mapped));
     this.hole = hole;
     const line = ringBox(hole.line.flat());
     this.box = [
@@ -186,7 +199,7 @@ export class HoleWorld {
 
     this.w = this.box[2] - this.box[0] + 1;
     this.h = this.box[3] - this.box[1] + 1;
-    this.house = clubhouseOf(course);
+    this.house = clubhouseOf(mapped);
     for (const b of course.buildings) if (boxesTouch(ringBox(b.r), this.view)) this.walls.add(buildingSolid(b));
     if (this.house) this.walls.add(houseSolid(this.house));
     this.marks = landmarksOf(course)
@@ -475,7 +488,8 @@ export class HoleWorld {
   private price(x: number, y: number): number {
     const k = this.surfaceAt(x, y);
     if (k === Surf.Path) return 1;
-    if (k === Surf.Water || k === Surf.Ice) return this.distanceTo("water", x, y) < 0 ? BLOCKED * 5 : 30;
+    // Where a path of the map leads over a pond there is a bridge anyway.
+    if (k === Surf.Water || k === Surf.Ice) return this.waterAreaDistance(x, y) >= 0 ? 30 : this.pathDistance(x, y) < 0 ? BLOCKED : BLOCKED * 5;
     if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
     if (this.distanceTo("green", x, y) < 3 || this.firmDistance(x, y) < 1.2) return BLOCKED * 0.4;
     // Corners of the path are cut a little afterwards.
@@ -560,7 +574,9 @@ export class HoleWorld {
         if (wet && !start) start = prev ?? q;
         if (!wet && start) {
           const len = dist(start, q);
-          if (len > 3 && len < 46)
+          // Between two places on dry land there may be a puddle or a brook that needs a bridge.
+          const wide = len > 3.2 || resample([...start, ...q], 0.25, false).filter((o) => this.waterAreaDistance(o[0], o[1]) < 0).length > 6;
+          if (wide && len < 46)
             this.bridges.push({
               x: (start[0] + q[0]) / 2, y: (start[1] + q[1]) / 2, z: Math.max(this.height(...start), this.height(...q)) + 0.35,
               yaw: Math.atan2(q[1] - start[1], q[0] - start[0]), len: len + 1.6, w: line.w, road, flat: false,
@@ -829,11 +845,21 @@ export class HoleWorld {
       for (const s of this.shapes) {
         if (!boxesTouch(s.box, b)) continue;
         const near: number[] = [];
-        for (const r of s.area.r)
+        const ring: number[] = [];
+        const seams = this.seamsOf(s);
+        const joined: number[] = [];
+        let mid = 0;
+        s.area.r.forEach((r, k) => {
           for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2)
-            if (squareToSegment(tx, ty, r[j], r[j + 1], r[i], r[i + 1]) < reach * reach) near.push(r[j], r[j + 1], r[i], r[i + 1]);
-        if (near.length) shapes.push({ s, edges: new Float32Array(near) });
-        else if (inArea(tx, ty, s.area.r)) shapes.push({ s, edges: null });
+            if (squareToSegment(tx, ty, r[j], r[j + 1], r[i], r[i + 1]) < reach * reach) {
+              near.push(r[j], r[j + 1], r[i], r[i + 1]);
+              ring.push(1 << k);
+              if (seams) joined.push(seams[k][i >> 1]);
+            }
+          if (k < 31 && inRing(tx - TILE / 2 + START[0], ty - TILE / 2 + START[1], r)) mid |= 1 << k;
+        });
+        if (near.length) shapes.push({ s, edges: new Float32Array(near), ring: s.area.r.length < 31 ? Int32Array.from(ring) : null, mid, seams: seams && Uint8Array.from(joined) });
+        else if (inArea(tx, ty, s.area.r)) shapes.push({ s, edges: null, ring: null, mid, seams: null });
       }
       const cut = (list: Stream[]) => {
         const near: number[] = [];
@@ -846,16 +872,69 @@ export class HoleWorld {
         }
         return new Float32Array(near);
       };
-      t = { shapes, streams: cut(this.streams), paths: cut(this.paths) };
+      t = { shapes, streams: cut(this.streams), paths: cut(this.paths), seamed: shapes.some((p) => p.seams?.includes(1)) };
       this.tiles.set(key, t);
     }
     return t;
   }
 
+  /** Which edges of a water have another one right behind them, ring by ring. Null where it touches none. */
+  private seamsOf(s: Shape): Uint8Array[] | null {
+    if (s.area.k !== "water") return null;
+    let all = this.seams.get(s);
+    if (all !== undefined) return all;
+    all = null;
+    const reach: Box = [s.box[0] - BEHIND, s.box[1] - BEHIND, s.box[2] + BEHIND, s.box[3] + BEHIND];
+    const others = this.shapes.filter((o) => o !== s && o.area.k === "water" && boxesTouch(o.box, reach));
+    const [x0, y0, x1, y1] = this.view;
+    for (const [k, r] of others.length ? s.area.r.entries() : []) {
+      // Away from the water, that is out of the outline and into the holes.
+      const out = (ringArea(r) > 0 ? 1 : -1) * (k ? -1 : 1);
+      for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+        const [dx, dy] = [r[i] - r[j], r[i + 1] - r[j + 1]];
+        const l = long(dx, dy) || 1;
+        const [mx, my] = [(r[i] + r[j]) / 2, (r[i + 1] + r[j + 1]) / 2];
+        if (mx < x0 || my < y0 || mx > x1 || my > y1) continue;
+        const water = (off: number) => {
+          const [x, y] = [mx + (dy / l) * out * off, my - (dx / l) * out * off];
+          return others.some(({ box: b, area }) => x > b[0] && x < b[2] && y > b[1] && y < b[3] && inArea(x, y, area.r));
+        };
+        // There may be a crack in between, or only a narrow strip of the other one.
+        if (!water(BEHIND) && !water(BEHIND / 4)) continue;
+        all ??= s.area.r.map((ring) => new Uint8Array(ring.length / 2));
+        all[k][i >> 1] = 1;
+      }
+    }
+    this.seams.set(s, all);
+    return all;
+  }
+
   private contains(p: Piece, x: number, y: number): boolean {
-    if (!p.edges) return true;
+    const { edges: e, ring } = p;
+    if (!e) return true;
     const b = p.s.box;
-    return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inArea(x, y, p.s.area.r);
+    if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) return false;
+    if (!ring) return inArea(x, y, p.s.area.r);
+    // On the way from the start in the tile, first along x and then along y, every edge that is crossed turns inside into outside.
+    const tx = Math.floor(x / TILE) * TILE + START[0];
+    const ty = Math.floor(y / TILE) * TILE + START[1];
+    let within = p.mid;
+    for (let i = 0; i < e.length; i += 4) {
+      const ax = e[i];
+      const ay = e[i + 1];
+      const bx = e[i + 2];
+      const by = e[i + 3];
+      if (ay > ty !== by > ty) {
+        const at = ((ax - bx) * (ty - by)) / (ay - by) + bx;
+        if (tx < at !== x < at) within ^= ring[i >> 2];
+      }
+      if (ax > x !== bx > x) {
+        const at = ((ay - by) * (x - bx)) / (ax - bx) + by;
+        if (ty < at !== y < at) within ^= ring[i >> 2];
+      }
+    }
+    // In the outline and in none of its holes.
+    return within === 1;
   }
 
   /** Signed distance to a shape, negative inside, cut off at `reach` outside. */
@@ -870,7 +949,31 @@ export class HoleWorld {
       if (near < d) d = near;
     }
     d = Math.sqrt(d);
-    return x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3] && inArea(x, y, p.s.area.r) ? -d : d;
+    return this.contains(p, x, y) ? -d : d;
+  }
+
+  /** Distance to the bank of ponds, rivers and the sea, negative in the water. Where two of them touch there is no bank. */
+  private pondSide(t: Tile, x: number, y: number): number {
+    let bank = FAR * FAR;
+    let seam = FAR * FAR;
+    let within = false;
+    for (const p of t.shapes) {
+      if (p.s.area.k !== "water") continue;
+      const { edges: e, seams } = p;
+      if (!e) within = true;
+      if (!e) continue;
+      const b = p.s.box;
+      if (x < b[0] - REACH || x > b[2] + REACH || y < b[1] - REACH || y > b[3] + REACH) continue;
+      for (let i = 0; i < e.length; i += 4) {
+        const near = squareToSegment(x, y, e[i], e[i + 1], e[i + 2], e[i + 3]);
+        if (seams && seams[i >> 2]) {
+          if (near < seam) seam = near;
+        } else if (near < bank) bank = near;
+      }
+      within ||= this.contains(p, x, y);
+    }
+    // A crack between two maps of one and the same water is water too.
+    return within || (seam < bank && seam < BEHIND * BEHIND) ? -Math.sqrt(bank) : Math.sqrt(Math.min(bank, seam));
   }
 
   private lineSide(e: Float32Array, x: number, y: number): number {
@@ -884,9 +987,12 @@ export class HoleWorld {
 
   waterDistance(x: number, y: number): number {
     const t = this.tile(x, y);
-    let d = this.lineSide(t.streams, x, y);
-    for (const p of t.shapes) if (p.s.area.k === "water") d = Math.min(d, this.signed(p, x, y, REACH));
-    return d;
+    const brook = this.lineSide(t.streams, x, y);
+    const pond = this.pondSide(t, x, y);
+    const d = Math.min(brook, pond);
+    if (brook >= MOUTH || pond >= MOUTH) return d;
+    // Both are close: the land between them ends in a round corner.
+    return Math.max(MOUTH, d) - long(MOUTH - brook, MOUTH - pond);
   }
 
   /** Distance to the edge of firm ground: to water, or to the face of a cliff. */
@@ -912,7 +1018,7 @@ export class HoleWorld {
 
   /** Same for ponds and rivers only, without the streams. */
   waterAreaDistance(x: number, y: number): number {
-    return this.distanceTo("water", x, y);
+    return this.pondSide(this.tile(x, y), x, y);
   }
 
   /** Distance to the edge of the nearest path or road, negative on it. */
@@ -940,7 +1046,8 @@ export class HoleWorld {
   exactSurface(x: number, y: number): SurfId {
     const t = this.tile(x, y);
     const onPath = this.lineSide(t.paths, x, y) < 0;
-    if (!onPath && this.lineSide(t.streams, x, y) < 0) return Surf.Water;
+    const brook = this.lineSide(t.streams, x, y);
+    if (!onPath && (brook < 0 || (brook < MOUTH && this.waterDistance(x, y) < 0))) return Surf.Water;
     let fairway = FAR;
     let green = FAR;
     let best: SurfId = Surf.Rough;
@@ -959,6 +1066,7 @@ export class HoleWorld {
           best = k === "wetland" ? Surf.Wetland : k === "field" ? Surf.Field : Surf.Forest;
       }
     }
+    if (t.seamed && this.pondSide(t, x, y) < 0) return this.frozen ? Surf.Ice : Surf.Water;
     if (green < 0) return Surf.Green;
     if (best === Surf.Bunker) return best;
     if (tee) return Surf.Tee;
@@ -1046,7 +1154,7 @@ export class HoleWorld {
 
   private shape(area: Area): Shape {
     const r = area.r[0];
-    const [cx, cy] = ringCentroid(r);
+    const [cx, cy] = area.c ?? ringCentroid(r);
     const s: Shape = { area, box: ringBox(r), level: 0, gx: 0, gy: 0, cx, cy, gz: 0, wide: area.k === "green" ? APRON.green : APRON.tee, wave: 0.17 };
     if (area.lie) {
       // Laid onto the measured heights when the course was made.

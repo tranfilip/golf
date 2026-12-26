@@ -72,9 +72,9 @@ export const tuftsOf = madeOf(({ foot, look, ball }: Clumps, theme?: Theme) => {
 
 /** All shapes and maps of a hole. */
 export function thingsOf({ terrain, banks, models, theme }: Parts): { shapes: THREE.BufferGeometry[]; maps: THREE.Texture[] } {
-  const { large, deep, small, bright, houses, marks, laid, plants, tufts, ground } = models;
+  const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts, ground } = models;
   return {
-    shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), ...tufts.map((t) => tuftsOf(t, theme))],
+    shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, foam, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), ...tufts.map((t) => tuftsOf(t, theme))],
     maps: Object.values(mapsOf(terrain, banks)),
   };
 }
