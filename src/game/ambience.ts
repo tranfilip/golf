@@ -8,6 +8,7 @@ import { clamp } from "./geom";
 import { mixer, type Mixer } from "./mixer";
 import type { Surroundings } from "./surround";
 import type { SoundName } from "./synth";
+import { speak } from "./voices";
 
 const GUST = 0.32;
 /** Loudness of everything that goes on for a while, where it is loudest. */
@@ -50,27 +51,22 @@ const last = new Map<Animal, number>();
 const between = ([a, b]: readonly [number, number]) => a + Math.random() * (b - a);
 
 /** One call, from somewhere unless it is known from where. `near` goes from 0 to 1. */
-function call({ ctx }: Mixer, name: Animal, out: AudioNode, near = Math.random() ** 1.5, from = Math.random() * 1.6 - 0.8): void {
+function call(name: Animal, out: AudioNode, near = Math.random() ** 1.5, from = Math.random() * 1.6 - 0.8): void {
   const { gain, loose, top } = CALLS[name];
   let n = Math.floor(Math.random() * takes(name));
   if (n === last.get(name)) n = (n + 1) % takes(name);
   last.set(name, n);
-  const src = ctx.createBufferSource();
-  src.buffer = take(name, n);
+  const { src, tone, g, side } = speak(out, take(name, n), true, true);
   src.playbackRate.value = 1 + (Math.random() * 2 - 1) * loose;
-  const dull = ctx.createBiquadFilter();
-  dull.type = "lowpass";
-  dull.frequency.value = top[0] + near * (top[1] - top[0]);
-  const g = ctx.createGain();
+  tone.Q.value = 1;
+  tone.frequency.value = top[0] + near * (top[1] - top[0]);
   g.gain.value = gain * (0.3 + 0.7 * near);
-  const side = ctx.createStereoPanner();
-  side.pan.value = from;
-  src.connect(dull).connect(g).connect(side).connect(out);
+  side!.pan.value = from;
   src.start();
 }
 
 /** One bird somewhere around the player, sometimes near, mostly far away. */
-export const chirp = (m: Mixer): void => call(m, "bird", m.ambience);
+export const chirp = (m: Mixer): void => call("bird", m.ambience);
 
 /** Whether an animal feels like calling right now. */
 const calls: Record<Animal, () => boolean> = {
@@ -81,29 +77,24 @@ const calls: Record<Animal, () => boolean> = {
 };
 
 /** The wind rises, holds for a moment and dies down again. */
-function blow({ ctx }: Mixer, out: AudioNode): void {
+function blow(out: AudioNode): void {
   const strength = clamp((air.wind - CALM) / 5.5, 0.15, 1);
-  const t = ctx.currentTime;
+  const t = out.context.currentTime;
   const rise = 1.8 + Math.random() * 1.4;
   const fall = 2.6 + Math.random() * 2;
-  const src = ctx.createBufferSource();
-  src.buffer = take("wind");
+  const wind = take("wind");
+  const { src, tone, g, side } = speak(out, wind, true, true);
   src.loop = true;
-  const tone = ctx.createBiquadFilter();
-  tone.type = "lowpass";
   tone.Q.value = 1.2;
   tone.frequency.setValueAtTime(220, t);
   tone.frequency.linearRampToValueAtTime(340 + 220 * strength, t + rise);
   tone.frequency.linearRampToValueAtTime(200, t + rise + fall);
-  const g = ctx.createGain();
   g.gain.setValueCurveAtTime(swell(GUST * strength), t, rise);
   g.gain.setValueCurveAtTime(swell(GUST * strength).reverse(), t + rise + 0.05, fall);
-  const side = ctx.createStereoPanner();
   const from = Math.random() - 0.5;
-  side.pan.setValueAtTime(from, t);
-  side.pan.linearRampToValueAtTime(-from, t + rise + fall);
-  src.connect(tone).connect(g).connect(side).connect(out);
-  src.start(t, Math.random() * src.buffer.duration);
+  side!.pan.setValueAtTime(from, t);
+  side!.pan.linearRampToValueAtTime(-from, t + rise + fall);
+  src.start(t, Math.random() * wind.duration);
   src.stop(t + rise + fall + 0.1);
 }
 const swell = (top: number) => Float32Array.from({ length: 33 }, (_, i) => (top * (1 - Math.cos((Math.PI * i) / 32))) / 2);
@@ -171,13 +162,13 @@ function listen(): void {
     if (t < next[name]) continue;
     const { near, side } = around.ducks;
     if (calls[name]()) {
-      if (name === "duck") call(m, name, gate, near, side);
-      else call(m, name, gate);
+      if (name === "duck") call(name, gate, near, side);
+      else call(name, gate);
     }
     next[name] = t + between(CALLS[name].apart);
   }
   if (t >= gust) {
-    if (air.wind > CALM) blow(m, gate);
+    if (air.wind > CALM) blow(gate);
     gust = t + between(GUSTS_APART);
   }
 }
@@ -208,7 +199,10 @@ export const wetness = () => air.rain;
 
 /** Called every frame with the weather and the hour of the picture. `night` goes from 0 to 1, no cricket sings while it is `cold`. */
 export function weather(rain: number, birds: number, wind: number, night: number, cold: boolean): void {
-  [air.rain, air.birds, air.wind, air.night] = [rain, birds, wind, night];
+  air.rain = rain;
+  air.birds = birds;
+  air.wind = wind;
+  air.night = night;
   air.crickets = cold ? 0 : clamp((night - 0.35) / 0.5, 0, 1) * (1 - 0.9 * clamp(rain * 1.5, 0, 1));
 }
 

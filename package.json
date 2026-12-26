@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:all": "ALL=1 vitest run",
+    "bench": "NEXT_PUBLIC_BENCH=1 next build && node scripts/bench.mjs",
     "courses:fetch": "node scripts/fetch-osm.ts",
     "courses:heights": "node scripts/fetch-dem.ts",
     "courses:around": "node scripts/fetch-around.ts",

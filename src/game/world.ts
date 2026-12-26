@@ -16,7 +16,7 @@ import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { bankPools, mayHold, puddleOn } from "./puddles.ts";
-import { shored } from "./shores.ts";
+import { shored, shoresOf, takeShores, type Shores } from "./shores.ts";
 import { Memo } from "./memo.ts";
 import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
 import { APRON as FRINGE, FIRST_CUT as SEMI, isOpen, Surf, SURFACES, type SurfId } from "./surface.ts";
@@ -98,6 +98,7 @@ const treesOf = (n: Float64Array): Tree[] =>
 
 /** What takes long to work out about a hole. It can be prepared elsewhere and handed to the constructor. */
 export type WorldData = {
+  shores: Shores;
   heights: Float32Array;
   surf: Uint8Array;
   wild: WildData;
@@ -169,11 +170,14 @@ export class HoleWorld {
   readonly memo = new Memo();
 
   readonly course: CourseData;
+  private readonly mapped: CourseData;
   readonly hole: HoleData;
 
   /** @param mapped the course as it comes from its file, its banks are smoothed here */
   constructor(mapped: CourseData, hole: HoleData, ready?: WorldData) {
+    if (ready) takeShores(mapped, ready.shores);
     const course = (this.course = shored(mapped));
+    this.mapped = mapped;
     this.hole = hole;
     const line = ringBox(hole.line.flat());
     this.box = [
@@ -311,7 +315,7 @@ export class HoleWorld {
   /** Everything the constructor needs to put the same hole together again in no time. */
   pack(): WorldData {
     const { heights, surf, wild, paths, bridges, piers, parking } = this;
-    return { heights, surf, wild: wild.data, paths, trees: numbersOf(this.trees), far: numbersOf(this.far), bridges, piers, parking, ways: this.ways.pack() };
+    return { shores: shoresOf(this.mapped), heights, surf, wild: wild.data, paths, trees: numbersOf(this.trees), far: numbersOf(this.far), bridges, piers, parking, ways: this.ways.pack() };
   }
 
   /** Footpaths of the map now and then run straight across a green or a tee. There they end at its edge, and at the walls of houses. */

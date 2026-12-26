@@ -763,14 +763,17 @@ function sortFacets(xy: Float64Array, tri: Uint32Array, z: Float32Array, depth: 
   return { xy, tri, z, depth, x: x0, y: y0, w, h, start, ids };
 }
 
-/** Numbers of the corners, `at`, spread over the facet under a place. NaN where there is none. */
+/** Numbers of the corners, `at`, spread over the facet under a place. NaN where there is none. Asked dozens of times per frame, so it must not leave anything behind. */
 function facet({ xy, tri, x: x0, y: y0, w, h, start, ids }: Facets, at: Float32Array, x: number, y: number): number {
-  const [i, j] = [Math.floor(x / SQUARE) - x0, Math.floor(y / SQUARE) - y0];
+  const i = Math.floor(x / SQUARE) - x0;
+  const j = Math.floor(y / SQUARE) - y0;
   if (i < 0 || j < 0 || i >= w || j >= h) return NaN;
   const s = j * w + i;
   for (let k = start[s]; k < start[s + 1]; k++) {
     const t = ids[k];
-    const [a, b, c] = [tri[t] * 2, tri[t + 1] * 2, tri[t + 2] * 2];
+    const a = tri[t] * 2;
+    const b = tri[t + 1] * 2;
+    const c = tri[t + 2] * 2;
     const d = (xy[b + 1] - xy[c + 1]) * (xy[a] - xy[c]) + (xy[c] - xy[b]) * (xy[a + 1] - xy[c + 1]);
     const u = ((xy[b + 1] - xy[c + 1]) * (x - xy[c]) + (xy[c] - xy[b]) * (y - xy[c + 1])) / d;
     const v = ((xy[c + 1] - xy[a + 1]) * (x - xy[c]) + (xy[a] - xy[c]) * (y - xy[c + 1])) / d;

@@ -108,6 +108,7 @@ npm run build      # produkční build
 npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
+npm run bench      # změří hru na osmi pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
 ```
 
 Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení ani proměnné prostředí, všechny stránky jsou statické.
@@ -341,7 +342,7 @@ Na úvodní stránce má kamera vlastní dráhu (`src/scene/overflight.ts`). Mez
 
 ## Voda a břehy
 
-Mapa zná rybník jako pár bodů spojených rovnými čarami. Než se z hřiště cokoliv postaví, `src/game/shores.ts` těmi body proloží křivku (Catmull–Rom) a zbylé zlomy obrousí. Totéž udělá s potoky a mořem. Fairwaye a greeny dostanou křivku všude, písek do 14 metrů od vody, takže mezi nimi a vodou nic nechybí. Soubory hřišť zůstávají tak, jak byly zmapované, a počítá se to při načtení, i pro Golfingers Originals.
+Mapa zná rybník jako pár bodů spojených rovnými čarami. Než se z hřiště cokoliv postaví, `src/game/shores.ts` těmi body proloží křivku (Catmull–Rom) a zbylé zlomy obrousí. Totéž udělá s potoky a mořem. Fairwaye a greeny dostanou křivku všude, písek do 14 metrů od vody, takže mezi nimi a vodou nic nechybí. Soubory hřišť zůstávají tak, jak byly zmapované. Křivky počítá worker, i pro Golfingers Originals, a stránka je od něj převezme hotové.
 
 Ze stejného obrysu vychází fyzika, pravidla i obraz: míček spadne do vody přesně tam, kde je voda nakreslená. Kde potok ústí do rybníka, je roh zaoblený, a kde se dvě vodní plochy z mapy dotýkají, žádný břeh mezi nimi není.
 
@@ -380,13 +381,15 @@ O tom, kdy se kreslí a s kolika body, rozhoduje `src/scene/pace.ts`. Nic se tí
 ### Co se nekreslí
 
 - **Stíny na zemi** jsou zapečené (`src/scene/baked.ts`). Jakmile slunce stojí, spočítají se pro celou jamku z ptačí perspektivy stejnými řádky shaderu a ze stejné stínové mapy, jen dvakrát jemněji. Terén pak místo pěti vzorků čte jeden. Na příkrých svazích, a než se po změně světla dopečou, se čte přímo stínová mapa. Postavička, vozítko, míček a vlajka mají vlastní stíny přitisknuté k zemi. Stínová mapa sahá 44 až 70 metrů kolem jamky, za ní stíny stromů a domů odhadne shader z mapy zastínění.
-- **Modely kolem jamky** (domy, ploty, kameny) jsou seřazené tam a zpátky podél hrací linie, takže z každého stačí nakreslit souvislý úsek, který je v záběru (`src/scene/slices.ts`). Řadí je worker.
+- **Modely kolem jamky** (domy, ploty, kameny) jsou seřazené tam a zpátky podél hrací linie, takže z každého stačí nakreslit souvislý úsek, který je v záběru (`src/scene/slices.ts`). U drobností, které se v dálce ztrácejí, se vynechá i to, co je za hranicí, kde z nich nezbude ani jeden bod. Řadí je worker.
 - **Mraky a kachny** mimo záběr se na grafický čip vůbec neposílají (`crowd` v `src/scene/shapes.ts`), postavička, vozítko a krytky holí taky ne.
 - **Stromy** se kreslí odpředu dozadu, zakryté se tak nemalují zbytečně.
+- **Tráva** v shaderu země se počítá odshora. Jakmile je bod zakrytý horní vrstvou, spodní vrstvy ani půda pod nimi se už nepočítají. Přesný tvar okrajů se dopočítává jen těsně u nich.
+- **Voda** počítá pěnu jen u břehu a záblesky slunce jen v místech, kde nějaký může být.
 
 ### Příprava jamky
 
-Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Zatímco míček letí, hledá i cestu k němu a značky jamky na stupnici pro všechny hole. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
+Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Zatímco míček letí, hledá i cestu k němu a značky jamky na stupnici pro všechny hole. Značku pro první ránu na jamce zjistí ještě předtím, než se jamka ukáže. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
 
 Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
 
@@ -397,6 +400,35 @@ Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže
 Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
 
 Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba se kreslí zároveň a každý vynechá body, které má ten druhý (`src/scene/Trees.tsx`). Drobnosti se stejným sítem ztrácejí v dálce (`src/scene/fading.ts`).
+
+### Zvuky
+
+Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale až když je jamka spočítaná, aby ji nezdržovaly. Každý zvuk projde filtrem, hlasitostí a někdy i umístěním v prostoru. Tyhle řetězy uzlů se po dohrání vracejí do zásoby a používají znovu (`src/game/voices.ts`), nový je pokaždé jen samotný přehrávač, protože ten jde podle Web Audio spustit jen jednou. Kutálení a jízda mění hlasitost, jen když se opravdu změnila.
+
+### Výkonový rozpočet
+
+`npm run bench` sestaví hru zvlášť do `.next-bench`, projede osm scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi dvě minuty a potřebuje Playwright: `npm i --no-save playwright`.
+
+| Limit | Nejvýš | Naměřeno |
+|---|---|---|
+| Volání grafického čipu na snímek | 110 | 98 |
+| Trojúhelníky na snímek | 580 000 | 525 000 |
+| Práce procesoru na snímek (medián na počítači) | 4 ms | 1,5 ms |
+| Odpad v paměti na snímek (průměr scény) | 240 kB | 166 kB |
+| Změny Reactu na snímek při míření, letu a kutálení | 0,2 | 0,02 |
+| Textury | 60 MB | 54 MB |
+| Modely | 65 MB | 59 MB |
+| Paměť stránky | 170 MB | 143 MB |
+| Shadery | 75 | 70 |
+| Shadery přeložené až během hry | 0 | 0 |
+| Nejdelší zásek při změně jamky | 150 ms | pod 50 ms |
+| Co zůstane v paměti po šesti jamkách: textury, modely, počet modelů | 1 MB, 1 MB, 5 | 0, 0,02 MB, 1 |
+
+Platí vždy nejhorší ze všech scén. Jsou mezi nimi česká, ikonická i vymyšlená hřiště, den, noc, západ slunce a déšť, na každém míření, otáčení, let, jízda, kutálení a změna jamky, k tomu celé kolo a úvodní stránka. Seznam je v `scripts/bench.mjs`.
+
+Počítač bez grafické karty by při malování měřil jen sám sebe. Benchmark proto na čip nic neposílá a jen počítá, co by poslal. Hodiny stránky se s každým snímkem posunou přesně o šedesátinu vteřiny, takže volání a trojúhelníky vyjdou všude stejně. Na skutečné snímky za sekundu je přepínač `--live`, k němu `--slow 4` zpomalí procesor zhruba na telefon. `--paint` navíc změří, jak dlouho scénu maluje softwarový renderer. To číslo má smysl jen vedle jiného ze stejného počítače.
+
+Limity jsou asi o desetinu nad tím, co hra potřebuje dnes. Když je změna překročí, hledej nejdřív, čím hru zpomalila.
 
 ## Obtížnost
 

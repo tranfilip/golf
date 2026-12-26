@@ -57,6 +57,9 @@ const p = new THREE.Vector3();
 const a = new THREE.Vector3();
 const b = new THREE.Vector3();
 
+/** Puts a point of the line into the frame of the camera. */
+const place = (v: THREE.Vector3, at: Float32Array, i: number, view: THREE.Matrix4) => v.set(at[3 * i], at[3 * i + 2], -at[3 * i + 1]).applyMatrix4(view);
+
 /** Metres that one pixel of the page covers at a distance of one metre in front of the camera. */
 const perPixel = (camera: THREE.PerspectiveCamera, height: number): number => (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
 
@@ -73,19 +76,23 @@ export function ribbon(out: THREE.BufferAttribute, trace: Trace, start: number, 
   const { at, n } = trace;
   const first = Math.min(Math.floor(start), Math.max(0, n - 2));
   const view = camera.matrixWorldInverse;
-  const point = (v: THREE.Vector3, i: number) => v.set(at[3 * i], at[3 * i + 2], -at[3 * i + 1]).applyMatrix4(view);
   const half = (WIDTH / 2) * perPixel(camera, height);
-  let [sx, sy] = [1, 0];
+  let sx = 1;
+  let sy = 0;
   for (let i = first; i < n; i++) {
-    point(p, i);
-    point(a, Math.max(0, i - 1));
-    point(b, Math.min(n - 1, i + 1));
+    place(p, at, i, view);
+    place(a, at, Math.max(0, i - 1), view);
+    place(b, at, Math.min(n - 1, i + 1), view);
     if (i === first) p.lerp(b, clamp(start - first, 0, 1));
     // Which way the line runs on the screen. Seen exactly from behind it has no way at all, then the last one holds.
     b.sub(a);
-    const [dx, dy] = [p.x * b.z - b.x * p.z, p.y * b.z - b.y * p.z];
+    const dx = p.x * b.z - b.x * p.z;
+    const dy = p.y * b.z - b.y * p.z;
     const way = long(dx, dy);
-    if (way > 1e-6) [sx, sy] = [-dy / way, dx / way];
+    if (way > 1e-6) {
+      sx = -dy / way;
+      sy = dx / way;
+    }
     // Behind the camera nothing is seen, there it only must not turn inside out.
     const side = half * Math.max(0.1, -p.z);
     out.setXYZ(2 * i, p.x + sx * side, p.y + sy * side, p.z);

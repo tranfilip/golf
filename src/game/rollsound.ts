@@ -7,6 +7,7 @@ import type { Footing } from "./footing";
 import { clamp } from "./geom";
 import { mixer, type Mixer } from "./mixer";
 import type { SoundName } from "./synth";
+import { Glide, Loop } from "./voices";
 
 type Voice = { name: SoundName; /** Loudness of a fast ball. */ gain: number; /** Hz above which nothing is left of it, for a slow and for a fast ball. */ top: readonly [number, number] };
 const GRASS = [900, 4200] as const;
@@ -35,42 +36,49 @@ export const rollAt = (speed: number) => {
   return { loud: s ** 0.75, rate: 0.72 + 0.55 * s ** 0.6, bright: s ** 0.7 };
 };
 
-function start({ ctx, effects }: Mixer, { name }: Voice) {
+/** One for every kind of ground, made when a ball rolls there for the first time. */
+function make({ ctx, effects }: Mixer, name: SoundName) {
+  const loop = new Loop(ctx, effects, FADE);
   const src = ctx.createBufferSource();
   src.buffer = take(name);
   src.loop = true;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
   tone.Q.value = 0.4;
-  tone.frequency.value = 600;
   const g = ctx.createGain();
-  g.gain.value = 0;
-  src.connect(tone).connect(g).connect(effects);
-  // Never the same piece of it again, or short putts would all sound alike.
+  src.connect(tone).connect(g).connect(loop.input);
+  // It stands still while nobody hears it and goes on from there. Never the same piece of it again, or short putts would all sound alike.
   src.start(0, Math.random() * src.buffer.duration);
-  return { name, src, tone, g };
+  return { name, loop, loud: new Glide(g.gain, FOLLOW), rate: new Glide(src.playbackRate, FOLLOW), bright: new Glide(tone.frequency, FOLLOW) };
+}
+type Rolling = ReturnType<typeof make>;
+const made = new Map<SoundName, Rolling>();
+
+function start(m: Mixer, { name }: Voice): Rolling {
+  let r = made.get(name);
+  if (!r) made.set(name, (r = make(m, name)));
+  if (r.loop.start()) {
+    r.loud.set(0);
+    r.bright.set(600);
+  }
+  return r;
 }
 
-let running: ReturnType<typeof start> | null = null;
+let running: Rolling | null = null;
 
 /** Called every frame while a ball is on its way, with null whenever it does not roll. */
 export function rollBall(on: Footing | null, speed = 0): void {
   const m = mixer();
   const voice = on && on !== "water" && speed > STILL ? VOICES[on] : null;
   if (running && (!m || running.name !== voice?.name)) {
-    const { src, g } = running;
+    running.loop.stop();
     running = null;
-    if (m) {
-      g.gain.setTargetAtTime(0, m.ctx.currentTime, FADE);
-      src.stop(m.ctx.currentTime + FADE * 7);
-      src.onended = () => g.disconnect();
-    }
   }
   if (!m || !voice || m.ctx.state !== "running") return;
   running ??= start(m, voice);
   const { loud, rate, bright } = rollAt(speed);
   const t = m.ctx.currentTime;
-  running.g.gain.setTargetAtTime(voice.gain * loud, t, FOLLOW);
-  running.src.playbackRate.setTargetAtTime(rate, t, FOLLOW);
-  running.tone.frequency.setTargetAtTime(voice.top[0] + (voice.top[1] - voice.top[0]) * bright, t, FOLLOW);
+  running.loud.to(voice.gain * loud, t);
+  running.rate.to(rate, t);
+  running.bright.to(voice.top[0] + (voice.top[1] - voice.top[0]) * bright, t);
 }

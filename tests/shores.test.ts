@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { Area, CourseData, CourseSummary } from "../src/game/course/types.ts";
 import { distToPath, inArea, long, ringArea, ringBox, rng, type Vec2 } from "../src/game/geom.ts";
-import { shored } from "../src/game/shores.ts";
+import { shored, shoresOf, takeShores } from "../src/game/shores.ts";
 import { Surf } from "../src/game/surface.ts";
 import { planTerrain, SHORE_SCALE } from "../src/game/terrain.ts";
 import { HoleWorld } from "../src/game/world.ts";
@@ -78,6 +78,17 @@ describe("the outline of the water", () => {
     expect(shored(course)).toBe(smooth);
     expect(shored(smooth)).toBe(smooth);
     expect(shored(copy)).toEqual(smooth);
+  });
+
+  it("is the same on a page that gets it from the worker", () => {
+    for (const id of ["pariz", "rybniky", "matauri-bay", "hodkovicky"]) {
+      const [worker, page] = [loadCourse(id), loadCourse(id)].map((c) => structuredClone(c));
+      takeShores(page, structuredClone(shoresOf(worker)));
+      expect(shored(page), id).toEqual(shored(worker));
+      expect(shored(shored(page))).toBe(shored(page));
+      // Whatever has not been changed is still the very same thing.
+      page.areas.forEach((a, i) => expect(shored(page).areas[i] === a).toBe(shored(worker).areas[i] === worker.areas[i]));
+    }
   });
 
   it("leaves no gap to a fairway or a beach at the bank", () => {

@@ -1,0 +1,16 @@
+{
+  "calls": 110,
+  "faces": 580000,
+  "cpu": 4,
+  "garbage": 240,
+  "commits": 0.2,
+  "textures": 60,
+  "buffers": 65,
+  "heap": 170,
+  "programs": 75,
+  "late": 0,
+  "blocked": 150,
+  "leftTextures": 1,
+  "leftBuffers": 1,
+  "leftModels": 5
+}

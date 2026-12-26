@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // The build for scripts/bench.mjs must not take the place of the real one.
+  distDir: process.env.NEXT_PUBLIC_BENCH ? ".next-bench" : ".next",
+  // Written into the files even when it is not set, see src/lib/inside.ts.
+  env: { NEXT_PUBLIC_BENCH: process.env.NEXT_PUBLIC_BENCH ?? "" },
   poweredByHeader: false,
   devIndicators: false,
   agentRules: false,

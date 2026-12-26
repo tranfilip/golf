@@ -1,0 +1,325 @@
+/**
+ * Measures how the game runs, always with the same scenes and the same dice, and fails when it takes more than
+ * perf-budget.json allows.
+ *
+ *   npm i --no-save playwright && npm run bench
+ *   npm run bench -- --only standrews,home --json result.json
+ *
+ * --only   names of scenes, "round" is a whole round and "home" the home page
+ * --json   file for all the numbers
+ * --root   directory with the build, its own by default
+ * --live   waits for the display between two pictures, and only then there are pictures a second to be counted
+ * --slow   how many times slower than this machine the processor has to be, 1 by default
+ * --paint  also times the painting by software, in milliseconds that only mean something next to others from the same machine
+ * --no-check  only measures
+ *
+ * Nothing is painted while the pictures are being counted: a machine without a graphics chip would measure nothing but
+ * itself. What goes to the chip is counted instead, call by call and face by face. The clock of the page goes on by a
+ * sixtieth of a second with every picture, so every machine sees the same ones.
+ */
+import { spawn } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { watchPage } from "./bench-page.js";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const option = (name, plain) => {
+  const at = process.argv.indexOf(`--${name}`);
+  return at < 0 ? plain : (process.argv[at + 1] ?? "").startsWith("--") || at + 1 === process.argv.length ? true : process.argv[at + 1];
+};
+const own = fileURLToPath(new URL("..", import.meta.url));
+const root = option("root", own);
+const only = option("only", null)?.split(",");
+const slow = Number(option("slow", 1));
+const port = Number(option("port", 3199));
+const base = `http://localhost:${port}`;
+
+/** A phone held upright. On the lower level of detail that phones begin with, see quality.ts. */
+const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
+
+/** Holes of all three kinds, at every hour and in the weather that costs the most. `hole` counts from 1. */
+export const SCENES = [
+  { name: "hodkovicky", course: "hodkovicky", hole: 9, daytime: "day", weather: "clear", quality: "medium" },
+  { name: "karlstejn", course: "karlstejn", hole: 14, daytime: "night", weather: "clear", quality: "medium" },
+  { name: "standrews", course: "st-andrews", hole: 1, daytime: "day", weather: "rain", quality: "medium" },
+  { name: "matauri", course: "matauri-bay", hole: 7, daytime: "day", weather: "clear", quality: "high" },
+  { name: "castle", course: "hradni-prikop", hole: 4, daytime: "night", weather: "rain", quality: "medium" },
+  { name: "ponds", course: "rybniky", hole: 3, daytime: "sunset", weather: "clear", quality: "high" },
+];
+
+const savedFor = (s) => ({
+  settings: { lang: "cs", realWeather: false, daytime: s.daytime ?? "day", weather: s.weather ?? "clear", quality: s.quality ?? "medium", skipMoves: false },
+  tutorial: true,
+  ...(s.course && { [`round.${s.course}`]: { v: 1, courseId: s.course, scores: Array(s.hole - 1).fill(4), strokes: 1, ball: s.ball ?? null } }),
+});
+
+async function pageFor(browser, s, dry) {
+  const context = await browser.newContext({ ...PHONE, serviceWorkers: "block", locale: "cs" });
+  const page = await context.newPage();
+  await page.addInitScript(`(${watchPage.toString()})(${JSON.stringify({ dry, saved: savedFor(s), seed: 7 })})`);
+  page.on("pageerror", (e) => console.error(s.name, e.message));
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
+  await cdp.send("HeapProfiler.enable");
+  return { page, cdp, close: () => context.close() };
+}
+const live = !!option("live", false);
+/** Lets time go by until the game has come to one of these phases, or for so many seconds. */
+const wait = (page, seconds, name) =>
+  live
+    ? name ? phase(page, name) : page.waitForTimeout(seconds * 1000)
+    : page.evaluate(
+        async ({ seconds, names }) => {
+          const { game } = window.golfingers;
+          await window.bench.rush(seconds, () => !!names?.includes(game.getState().phase));
+          if (names && !names.includes(game.getState().phase)) throw new Error(`still ${game.getState().phase} after ${seconds} s instead of ${names}`);
+        },
+        { seconds, names: name && [name].flat() },
+      );
+const phase = (page, name, timeout = 60_000) => page.waitForFunction((n) => n.includes(window.golfingers.game.getState().phase), [name].flat(), { timeout, polling: 30 });
+const drawn = (page) => page.waitForFunction(() => window.golfingers?.game?.getState().drawn && !document.querySelector(".loading"), null, { timeout: 120_000, polling: 50 });
+const place = (page) => page.evaluate(() => window.bench.pictures.length - 1);
+const since = (page, from) => page.evaluate((n) => window.bench.sum(n), from);
+const during = async (page, seconds, name) => {
+  const from = await place(page);
+  await wait(page, seconds, name);
+  return since(page, from);
+};
+const holds = async (page, cdp) => {
+  await cdp.send("HeapProfiler.collectGarbage");
+  return page.evaluate(() => {
+    const { memory, programs } = window.bench;
+    const canvas = document.querySelector("canvas");
+    // The canvas itself: four samples of colour and of depth, and two pictures without.
+    const picture = canvas ? canvas.width * canvas.height * (4 * 8 + 8) : 0;
+    const mb = (n) => n / 2 ** 20;
+    return { heap: mb(performance.memory.usedJSHeapSize), textures: mb(memory.textures), buffers: mb(memory.buffers), targets: mb(memory.targets), picture: mb(picture), programs: programs.count, geometries: window.golfingers.chip().info.memory.geometries };
+  });
+};
+
+/** Lets the ball be struck like a player would, without waiting for the gauges. */
+const hit = async (page, power) => {
+  await page.evaluate(() => window.golfingers.game.getState().startStroke());
+  await wait(page, 5, "line");
+  await page.evaluate(() => window.golfingers.game.getState().lockDirection(0));
+  await wait(page, 5, "power");
+  await page.evaluate((p) => window.golfingers.game.getState().hit(p), power);
+};
+
+async function playScene(browser, s) {
+  const { page, cdp, close } = await pageFor(browser, s, true);
+  const from = Date.now();
+  await page.goto(`${base}/hra/${s.course}`);
+  await drawn(page);
+  const out = { load: Date.now() - from };
+  // The first key switches the sound on.
+  await page.keyboard.press("Shift");
+  out.intro = await during(page, 2.5);
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await wait(page, 5, "aim");
+  await wait(page, 1.5);
+  out.holds = await holds(page, cdp);
+  // Everything that can be seen in this very moment, always from the same place.
+  out.aim = await during(page, 2);
+  await page.evaluate(() => {
+    let left = 150;
+    const turn = () => {
+      window.golfingers.game.getState().turn(left > 75 ? 0.006 : -0.006);
+      if (--left) requestAnimationFrame(turn);
+    };
+    turn();
+  });
+  out.turn = await during(page, 2.3);
+  await wait(page, 0.3);
+  await hit(page, 0.93);
+  await wait(page, 5, "flight");
+  out.flight = await during(page, 60, "pause");
+  await wait(page, 10, ["travel", "holed"]);
+  out.ride = await during(page, 6);
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await wait(page, 5, ["aim", "tap"]);
+  // Onto the green for a long putt.
+  await page.evaluate(() => {
+    const { game } = window.golfingers;
+    const { world, practise } = game.getState();
+    const [x, y] = world.hole.pin;
+    let spot = [x + 1.5, y];
+    for (let r = 9; r > 1.5; r -= 0.5)
+      for (let a = 0; a < 6.28; a += 0.4) {
+        const p = [x + Math.cos(a) * r, y + Math.sin(a) * r];
+        if (world.surfaceAt(...p) === world.surfaceAt(x, y)) return practise(p);
+      }
+    practise(spot);
+  });
+  await wait(page, 0.7);
+  await hit(page, 0.8);
+  await wait(page, 5, "flight");
+  out.roll = await during(page, 60, "pause");
+  await page.evaluate(() => window.golfingers.game.getState().endPractice());
+  await wait(page, 5, ["aim", "tap"]);
+  await wait(page, 3);
+  // A shader that was missing until now has held up the picture.
+  out.late = (await holds(page, cdp)).programs - out.holds.programs;
+  // On to the next hole, or back to the first one.
+  const at = await place(page);
+  out.change = await hop(page, s.next ?? 0);
+  out.change = { ms: out.change, ...(await since(page, at)) };
+  await close();
+  return out;
+}
+
+/** Leaves for hole `n`, counted from 0, and tells how many milliseconds it took until it could be seen. */
+const hop = (page, n) =>
+  page.evaluate(async (n) => {
+    const { game } = window.golfingers;
+    const { round, arrive } = game.getState();
+    const before = game.getState().place;
+    const from = performance.now();
+    game.setState({ phase: "leave", curtain: false, kept: null, round: { ...round, scores: Array(n).fill(4), strokes: 0, ball: null } });
+    arrive();
+    await new Promise((done) => {
+      const look = () => (game.getState().place !== before && game.getState().drawn ? done() : setTimeout(look, 10));
+      look();
+    });
+    return performance.now() - from;
+  }, n);
+
+/** Whoever plays a whole round must not have more and more in memory. */
+async function playRound(browser) {
+  const s = { name: "round", course: "hodkovicky", hole: 1 };
+  const { page, cdp, close } = await pageFor(browser, s, true);
+  await page.goto(`${base}/hra/${s.course}`);
+  await drawn(page);
+  const all = [];
+  for (const n of [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6]) {
+    await hop(page, n);
+    await page.evaluate(() => window.golfingers.game.getState().skip());
+    await page.waitForTimeout(200);
+    all.push(await holds(page, cdp));
+  }
+  await close();
+  // The same holes once more.
+  const mean = (list, k) => list.reduce((n, h) => n + h[k], 0) / list.length;
+  const grown = Object.fromEntries(["heap", "textures", "buffers", "targets", "geometries", "programs"].map((k) => [k, mean(all.slice(6), k) - mean(all.slice(0, 6), k)]));
+  return { all, grown };
+}
+
+async function visitHome(browser) {
+  const s = { name: "home" };
+  const { page, cdp, close } = await pageFor(browser, s, true);
+  const from = Date.now();
+  await page.goto(base);
+  await page.waitForSelector(".backdrop.ready", { timeout: 120_000 });
+  const out = { load: Date.now() - from };
+  await wait(page, 1.5);
+  out.rest = await during(page, 4);
+  // The camera flies to another course.
+  const at = await place(page);
+  await page.locator(".course-pick").nth(2).click({ force: true });
+  await page.waitForTimeout(9000);
+  out.fly = await since(page, at);
+  out.holds = await holds(page, cdp);
+  await close();
+  return out;
+}
+
+/** Milliseconds a software renderer needs for one picture. No phone paints like that, but more work is more work. */
+async function paintScene(browser, s) {
+  const { page, cdp, close } = await pageFor(browser, s, false);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await page.goto(`${base}/hra/${s.course}`);
+  await drawn(page);
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await page.waitForTimeout(4000);
+  const ms = await page.evaluate(async () => {
+    const chip = window.golfingers.chip();
+    const { render } = chip;
+    const view = await new Promise((done) => {
+      chip.render = (scene, camera) => {
+        render.call(chip, scene, camera);
+        if (camera.isPerspectiveCamera) done({ scene, camera });
+      };
+    });
+    delete chip.render;
+    if (chip.render !== render) chip.render = render;
+    const gl = chip.getContext();
+    const pixel = new Uint8Array(4);
+    const all = [];
+    for (let i = 0; i < 9; i++) {
+      const from = performance.now();
+      chip.render(view.scene, view.camera);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      all.push(performance.now() - from);
+    }
+    return all.sort((a, b) => a - b)[2];
+  });
+  await close();
+  return ms;
+}
+
+const server = spawn(process.execPath, [`${root}/node_modules/next/dist/bin/next`, "start", "-p", String(port)], { cwd: root, env: { ...process.env, NEXT_PUBLIC_BENCH: "1" }, stdio: "ignore" });
+const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required"];
+let browser;
+const results = {};
+try {
+  for (let i = 0; i < 100; i++) {
+    if (await fetch(base).then((r) => r.ok, () => false)) break;
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  browser = await chromium.launch({ args });
+  const jobs = [
+    ...SCENES.map((s) => [s.name, async () => ({ ...(await playScene(browser, s)), ...(option("paint", false) && { paint: await paintScene(browser, s) }) })]),
+    ["round", () => playRound(browser)],
+    ["home", () => visitHome(browser)],
+  ];
+  for (const [name, job] of jobs) {
+    if (only && !only.includes(name)) continue;
+    const from = Date.now();
+    results[name] = await job();
+    console.error(name, `${((Date.now() - from) / 1000).toFixed(0)} s`);
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+}
+if (option("json", null)) await writeFile(option("json"), JSON.stringify(results, null, 1));
+
+/** What is looked at, see perf-budget.json: how to find it in the numbers of a scene, and how to write it down. The highest one of all scenes counts. */
+const PLAY = ["intro", "aim", "turn", "flight", "ride", "roll", "rest"];
+const most = (key) => (s) => Math.max(...PLAY.filter((p) => s[p]).map((p) => s[p][key]));
+/** Over all pictures of a scene. A single phase is too short for that, the browser only looks at every few KB. */
+const mean = (key) => (s) => {
+  const all = PLAY.filter((p) => s[p]).map((p) => s[p]);
+  return all.reduce((n, p) => n + p[key] * p.pictures, 0) / all.reduce((n, p) => n + p.pictures, 0);
+};
+const LIMITS = {
+  calls: [most("callsMost"), "draw calls in one picture", 0],
+  faces: [most("facesMost"), "triangles in one picture", 0],
+  cpu: [most("cpuHalf"), "ms of the processor for one picture", 2],
+  garbage: [(s) => mean("garbage")(s) / 1024, "KB of garbage for one picture", 0],
+  commits: [(s) => Math.max(...["aim", "turn", "flight", "roll"].filter((p) => s[p]).map((p) => s[p].commits / s[p].pictures)), "changes by React for one picture", 2],
+  textures: [(s) => s.holds?.textures, "MB of textures", 1],
+  buffers: [(s) => s.holds?.buffers, "MB of models", 1],
+  heap: [(s) => s.holds?.heap, "MB in the memory of the page", 1],
+  programs: [(s) => s.holds?.programs, "shaders", 0],
+  late: [(s) => s.late, "shaders that were made in the middle of the game", 0],
+  blocked: [(s) => s.change?.longest, "ms without a sign of life when the hole changes", 0],
+  leftTextures: [(s) => s.grown?.textures, "MB of textures left behind after six holes", 2],
+  leftBuffers: [(s) => s.grown?.buffers, "MB of models left behind after six holes", 2],
+  leftModels: [(s) => s.grown?.geometries, "models left behind after six holes", 1],
+};
+const budget = JSON.parse(await readFile(new URL("../perf-budget.json", import.meta.url), "utf8"));
+let over = 0;
+for (const [key, [find, what, digits]] of Object.entries(LIMITS)) {
+  const all = Object.entries(results).map(([name, s]) => ({ name, value: find(s) })).filter((s) => Number.isFinite(s.value)).sort((a, b) => b.value - a.value);
+  if (!all.length) continue;
+  const [{ name, value }] = all;
+  const fine = value <= budget[key];
+  if (!fine) over++;
+  console.log(`${fine ? "  " : "✗ "}${value.toFixed(digits).padStart(8)} of ${String(budget[key]).padEnd(8)} ${what} (${name})`);
+}
+if (over && !option("no-check", false)) {
+  console.error(`${over} ${over > 1 ? "limits are" : "limit is"} exceeded. Find out what has made the game slower before you think of raising ${over > 1 ? "them" : "it"}.`);
+  process.exitCode = 1;
+}

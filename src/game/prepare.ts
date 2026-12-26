@@ -12,6 +12,7 @@ import type { Stroke } from "./foresight.ts";
 import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { KEPT, pack, unpack, type Job, type OnStep, type Order, type Packed, type Place, type Reply } from "./packing.ts";
+import type { Grounds } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
 export type { Place };
@@ -109,6 +110,11 @@ type Made = { packed: Packed; models: SceneModels };
 export type Ready = {
   /** Puts it together. That takes a moment too, so it is left to whoever knows when nobody is looking. */
   build(): Place;
+  /**
+   * Lets the worker find out before that what the page would otherwise have to look for in the middle of `build`, for a ball on this ground.
+   * @param soon somebody waits for it. If the worker has other things to do first, the page is faster on its own.
+   */
+  look(ground: Grounds, ball: Vec2 | null, soon?: boolean): Promise<void>;
   /** What can be sent to the graphics chip long before that, see ahead.ts. */
   parts: Parts;
 };
@@ -135,7 +141,22 @@ export async function prepare(course: CourseData, n: number, time: Daytime = "da
   }
   const { packed, models } = await made;
   let place: Place | null = null;
-  return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, lawn: packed.lawn, models, theme: course.theme } };
+  const seen = new Map<string, Promise<void>>();
+  const known: Answers = [];
+  const build = () => {
+    place ??= { ...unpack(course, n, packed), models };
+    place.world.memo.learn(known.splice(0));
+    return place;
+  };
+  const look = async (ground: Grounds, ball: Vec2 | null, soon = false) => {
+    const at = ball ?? course.holes[n].line[0];
+    const key = `${at} ${JSON.stringify(ground)}`;
+    let asked = seen.get(key);
+    if (!asked && soon && waiting.size) return;
+    if (!asked) seen.set(key, (asked = ask<Answers>({ job: "ball", ground, ball: at, first: true, ...hole(course, n) }).then((answers) => void known.push(...(answers ?? [])))));
+    return asked;
+  };
+  return { build, look, parts: { terrain: packed.terrain, banks: packed.banks, lawn: packed.lawn, models, theme: course.theme } };
 }
 
 /** Lets the worker find all that will be needed after a stroke. */

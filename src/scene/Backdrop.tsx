@@ -33,8 +33,6 @@ import { standIn } from "./standin";
  */
 const PLACE = { course: "hodkovicky", wide: { hole: 6, yaw: 0.42, pitch: 0.03 }, tall: { hole: 8, yaw: 0.05, pitch: 0.07 } };
 
-if (process.env.NODE_ENV !== "production" && typeof window !== "undefined") Object.assign(window, { golfingers: { live } });
-
 type Size = { width: number; height: number };
 const isWide = (size: Size) => size.width > size.height * 1.1;
 const windowSize = (): Size => ({ width: window.innerWidth, height: window.innerHeight });

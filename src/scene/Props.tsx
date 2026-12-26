@@ -141,7 +141,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
-      drawsSlices(mesh);
+      drawsSlices(mesh, reach && far[reach]);
       list.push(mesh);
       if (reach) faint.push({ mesh, reach });
       return mesh;

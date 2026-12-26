@@ -228,11 +228,14 @@ export const useGame = create<Game>((set, get) => {
     const { world, round, weather } = get();
     if (!world || !round) return;
     underfoot = weather.kind;
-    world.ground = groundIn(underfoot, world.course.theme);
+    world.ground = soil(world.course);
     world.wind = windOver(world.rules, weather.wind ?? inventedWind(world.course, roundWind(round)));
     // What the player reads is the wind around the ball.
     set({ wind: { ...world.wind, speed: world.wind.speed * world.gust(live.ball.z) } });
   };
+
+  /** What the ball will meet on this course in the weather that there is now. */
+  const soil = (course: CourseData) => groundIn(get().weather.kind, course.theme);
 
   /** Sky as it is over the course right now or as it was picked in the settings. */
   const setSky = () => {
@@ -317,7 +320,9 @@ export const useGame = create<Game>((set, get) => {
       if (!get().drawn) return void setTimeout(make, AHEAD_AFTER);
       // Whatever goes wrong here will be told when the hole is really needed.
       const made = await ready(course, next).catch(() => null);
-      if (made && same()) await (await import("@/scene/ahead")).sendAhead(made.parts);
+      if (!made || !same()) return;
+      void made.look(soil(course), null);
+      await (await import("@/scene/ahead")).sendAhead(made.parts);
     };
     setTimeout(make, AHEAD_AFTER);
   };
@@ -430,7 +435,11 @@ export const useGame = create<Game>((set, get) => {
     if (!course) return;
     const ticket = request;
     set({ curtain: true });
-    void Promise.all([ready(course, round.scores.length), wait(CURTAIN)]).then(([place]) => {
+    const made = ready(course, round.scores.length).then(async (place) => {
+      await place.look(soil(course), round.ball, true);
+      return place;
+    });
+    void Promise.all([made, wait(CURTAIN)]).then(([place]) => {
       if (ticket !== request) return;
       loadHole(place.build(), round);
       void askSky(course);
@@ -500,6 +509,7 @@ export const useGame = create<Game>((set, get) => {
           ready(course, round.scores.length),
           Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)]).then(() => ticket === request && loaded("sky")),
         ]);
+        await place.look(soil(course), round.ball, true);
         if (ticket !== request) return;
         loaded("hole");
         comeBack(place.build(), round);
