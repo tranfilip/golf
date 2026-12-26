@@ -1,7 +1,7 @@
 /** Everything the game remembers lives in localStorage, there are no accounts. */
 import { DAYTIMES, type Daytime } from "@/game/daylight";
 import { mend, type Keys, type Outfit } from "@/game/outfit";
-import type { Round } from "@/game/rules";
+import type { Round, Shot } from "@/game/rules";
 import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
 import { langOf } from "./address";
 
@@ -128,6 +128,14 @@ export function recordBest(courseId: string, strokes: number): boolean {
   return true;
 }
 
+function isShot(s: Shot | undefined): s is Shot {
+  const { launch: l, wind: w } = s ?? {};
+  return (
+    !!s && !!l && !!w && WEATHER_KINDS.includes(s.weather) && typeof l.rolling === "boolean" &&
+    [l.vx, l.vy, l.vz, l.spin, l.curve, w.speed, w.to].every(Number.isFinite)
+  );
+}
+
 export function loadRound(courseId: string, holes: number): Round | null {
   const r = read<Round>(KEY.round(courseId));
   const ok =
@@ -139,7 +147,9 @@ export function loadRound(courseId: string, holes: number): Round | null {
     Number.isInteger(r.strokes) &&
     (r.seed === undefined || Number.isInteger(r.seed)) &&
     (r.ball === null || (Array.isArray(r.ball) && r.ball.length === 2 && r.ball.every(Number.isFinite)));
-  return ok ? r : null;
+  if (!ok) return null;
+  const { shot, ...round } = r;
+  return isShot(shot) ? { ...round, shot } : round;
 }
 export const saveRound = (r: Round) => write(KEY.round(r.courseId), r);
 export const clearRound = (courseId: string) => write(KEY.round(courseId), null);
@@ -162,8 +172,8 @@ export function isNewPlayer(): boolean {
 /** Once the tutorial has been shown, it does not come again by itself. Until then a new player stays one, although a course has been opened. */
 export const saveTutorial = (shown = true) => write(KEY.tutorial, shown);
 
-/** A round counts as started after the first stroke. */
-export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0);
+/** A round counts as started after the first stroke, also when nobody has seen where that one ended. */
+export const isStarted = (r: Round | null): r is Round => !!r && (r.scores.length > 0 || r.strokes > 0 || !!r.shot);
 /**
  * How many rounds have been started here so far. Whoever played before the game counted them has at least those that
  * can still be seen: one for each best score and for each round that waits to be finished.

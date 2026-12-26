@@ -154,7 +154,12 @@ export function Wardrobe({ onClose }: { onClose(): void }) {
   const [tab, setTab] = useState<View>("body");
   const [club, setClub] = useState<CappedClub>("driver");
   const [turned, setTurned] = useState(false);
+  const [asking, setAsking] = useState(false);
   const tabs = useRef<HTMLDivElement>(null);
+  const save = () => {
+    wear(now);
+    onClose();
+  };
   const put = (patch: Partial<Outfit>) => setNow((o) => ({ ...o, ...patch }));
 
   const things = <S extends Slot>(slot: S, label: Key) => (
@@ -214,37 +219,49 @@ export function Wardrobe({ onClose }: { onClose(): void }) {
     (tabs.current?.children[next] as HTMLElement).focus();
   };
   return (
-    <Sheet
-      title={t("wardrobe.title")} onClose={onClose} firm={!sameOutfit(now, outfit)}
-      split={{
-        shown: tab,
-        aside: (
-          <div className="fitting">
-            {hasWebGL() ? <Fitting outfit={now} view={tab} club={club} label={t(tab === "covers" ? "wardrobe.turnBag" : tab === "ball" ? "wardrobe.turnBall" : "wardrobe.turn")} onTurn={() => setTurned(true)} /> : <p>{t("error.webgl")}</p>}
-            <span className={turned ? "fitting-hint gone" : "fitting-hint"} aria-hidden="true"><Icon name="turn" size={26} /></span>
+    <>
+      <Sheet
+        title={t("wardrobe.title")} onClose={() => (sameOutfit(now, outfit) ? onClose() : setAsking(true))}
+        split={{
+          shown: tab,
+          aside: (
+            <div className="fitting">
+              {hasWebGL() ? <Fitting outfit={now} view={tab} club={club} label={t(tab === "covers" ? "wardrobe.turnBag" : tab === "ball" ? "wardrobe.turnBall" : "wardrobe.turn")} onTurn={() => setTurned(true)} /> : <p>{t("error.webgl")}</p>}
+              <span className={turned ? "fitting-hint gone" : "fitting-hint"} aria-hidden="true"><Icon name="turn" size={26} /></span>
+            </div>
+          ),
+          tabs: (
+            <div className="wardrobe-tabs" role="tablist" aria-label={t("wardrobe.parts")} ref={tabs} onKeyDown={walk}>
+              {TABS.map(({ id, icon }) => (
+                <button
+                  key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="wardrobe-panel" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1}
+                  className="icon-btn" aria-label={t(`wardrobe.${id}`)} title={t(`wardrobe.${id}`)} onClick={() => setTab(id)}
+                >
+                  <Icon name={icon} />
+                </button>
+              ))}
+            </div>
+          ),
+          foot: (
+            <>
+              <button type="button" className="btn plain" onClick={onClose}>{t("wardrobe.cancel")}</button>
+              <button type="button" className="btn" onClick={save}>{t("wardrobe.save")}</button>
+            </>
+          ),
+        }}
+      >
+        <div role="tabpanel" id="wardrobe-panel" aria-labelledby={`tab-${tab}`}>{panels[tab]}</div>
+      </Sheet>
+      {asking && (
+        <Sheet title={t("wardrobe.ask")} onClose={() => setAsking(false)}>
+          <p>{t("wardrobe.askText")}</p>
+          <div className="stack">
+            <button type="button" className="btn" onClick={save}>{t("wardrobe.save")}</button>
+            <button type="button" className="btn danger" onClick={onClose}>{t("wardrobe.discard")}</button>
+            <button type="button" className="btn plain" onClick={() => setAsking(false)}>{t("wardrobe.back")}</button>
           </div>
-        ),
-        tabs: (
-          <div className="wardrobe-tabs" role="tablist" aria-label={t("wardrobe.parts")} ref={tabs} onKeyDown={walk}>
-            {TABS.map(({ id, icon }) => (
-              <button
-                key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="wardrobe-panel" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1}
-                className="icon-btn" aria-label={t(`wardrobe.${id}`)} title={t(`wardrobe.${id}`)} onClick={() => setTab(id)}
-              >
-                <Icon name={icon} />
-              </button>
-            ))}
-          </div>
-        ),
-        foot: (
-          <>
-            <button type="button" className="btn plain" onClick={onClose}>{t("wardrobe.cancel")}</button>
-            <button type="button" className="btn" onClick={() => { wear(now); onClose(); }}>{t("wardrobe.save")}</button>
-          </>
-        ),
-      }}
-    >
-      <div role="tabpanel" id="wardrobe-panel" aria-labelledby={`tab-${tab}`}>{panels[tab]}</div>
-    </Sheet>
+        </Sheet>
+      )}
+    </>
   );
 }

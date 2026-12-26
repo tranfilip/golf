@@ -2,9 +2,9 @@
 
 3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
-![Deváté odpaliště v Hodkovičkách](public/img/hero.webp)
+![Deváté odpaliště v Hodkovičkách](public/img/preview.webp)
 
-Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města i země a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 330 kB.
+Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města, kraje nebo regionu i země, na slovo „Originals“ ukáže všechna vymyšlená hřiště a diakritika v ní není potřeba. Když u karty chvíli zůstaneš, kamera na pozadí odletí nad první jamku toho hřiště. Data hřiště se stahují až v tu chvíli a mají 25 až 330 kB.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
@@ -68,12 +68,12 @@ Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrn�
 
 | Hřiště | Par | Délka | Jak vypadá | Co je jinak |
 | --- | --- | --- | --- | --- |
-| Skalní město | 35 | 2 637 m | fairwaye mezi pískovcovými věžemi, borovice | skály blokují výhled a míč se od nich odráží |
+| Skalní město | 35 | 2 637 m | fairwaye mezi pískovcovými věžemi, borovice | skály blokují výhled a míček se od nich odráží |
 | Rybníky | 35 | 2 485 m | sedm z devíti greenů na ostrůvcích, dřevěné lávky, rybáři na hrázích | na ostrůvky se hraje přes vodu |
-| Vinice | 35 | 2 712 m | svahy s řádky révy, sklípky u greenů | suchá půda je rychlá a míč se kutálí z kopce, réva ho zpomalí |
-| Krkonoše v zimě | 35 | 2 547 m | sníh, smrky, roubenky, zamrzlé rybníky | po ledu míč klouže, zledovatělé greeny jsou o třetinu rychlejší, ve sněhu míč skoro zapadne |
+| Vinice | 35 | 2 712 m | svahy s řádky révy, sklípky u greenů | suchá půda je rychlá a míček se kutálí z kopce, réva ho zpomalí |
+| Krkonoše v zimě | 35 | 2 547 m | sníh, smrky, roubenky, zamrzlé rybníky | po ledu míček klouže, zledovatělé greeny jsou o třetinu rychlejší, ve sněhu míček skoro zapadne |
 | Halda | 35 | 2 778 m | zelená halda s břízami a výhledem na těžní věže, bunkry z černé strusky | odpaliště jsou nahoře, greeny dole a nahoře fouká třikrát víc než u paty |
-| Hradní příkop | 34 | 2 563 m | zřícenina s věžemi, palácem a bránou | hraje se přes příkop a hradby, které míč zastaví, jeden green je na nádvoří |
+| Hradní příkop | 34 | 2 563 m | zřícenina s věžemi, palácem a bránou | hraje se přes příkop a hradby, které míček zastaví, jeden green je na nádvoří |
 
 Krajinu každého hřiště skládá skript v `scripts/originals`, vždy stejně:
 
@@ -89,7 +89,7 @@ Hřiště v zahraničí mají v `data/config` pole `"theme"`, které určuje rá
 
 | Ráz | Kde | Co roste | Co je jinak |
 | --- | --- | --- | --- |
-| `links` | St Andrews, Carnoustie, Newcastle, Ballybunion, Bandon, Paříž | nažloutlá tráva, hlodáš a vřesoviště, stromy skoro žádné | mezi jamkami jsou duny, bunkry jsou hluboké 1,35 m a tvrdá fairway míč zbrzdí méně |
+| `links` | St Andrews, Carnoustie, Newcastle, Ballybunion, Bandon, Paříž | nažloutlá tráva, hlodáš a vřesoviště, stromy skoro žádné | mezi jamkami jsou duny, bunkry jsou hluboké 1,35 m a tvrdá fairway míček zbrzdí méně |
 | `cliffs` | Kinsale, Te Awanga, Matauri Bay | sytě zelené louky a hlodáš | louky končí skalním útesem nad mořem, v Te Awanze a Matauri Bay jsou mezi jamkami rokle |
 | `maquis` | Sotogrande | korkové duby, olivy, borovice a kvetoucí keře | suchá tráva a světlý písek |
 
@@ -116,8 +116,8 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 
 Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš zaměřovací kroužek). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
-1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
-2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Kde se mění barva mezi posledními dvěma, je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Přetažení až dvakrát zvětší chybu směru. Žlutá čára s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, stojí čára na 100 % a je nad ní napsáno „jamka mimo dosah“.
+1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míček zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míček vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
+2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Kde se mění barva mezi posledními dvěma, je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Přetažení až dvakrát zvětší chybu směru. Žlutá čára s praporkem ukazuje sílu, po které míček po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, stojí čára na 100 % a je nad ní napsáno „jamka mimo dosah“.
 
 U směru i síly platí místo, kde jezdec byl v okamžiku dotyku, ne v posledním ani v dalším snímku. Hra ho dopočítá z času události, jezdec na něm hned zůstane stát, ozve se ťuknutí a telefon, který to umí, krátce zavibruje.
 
@@ -131,9 +131,9 @@ U putteru je 100 % vždy značka jamky. Hra si sílu najde stejnou simulací kut
 
 Ladicí režim funguje jen v `npm run dev`, v produkčním buildu vůbec není: s `?debug` v adrese hry (třeba `/hra/hodkovicky?debug`) se po každém puttu ukáže zaznamenaná hodnota jezdce, cílová a skutečná vzdálenost.
 
-Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míč náhodně do strany. Na greenu se hraje jen putterem.
+Horší lže čas násobí: semirough 0,9, rough 0,8, cesta, les a mokřina 0,75, bunkr 0,65 (sand wedge jen 0,85). Všechny tyto hodnoty i šířka pruhu a okrajů jsou v `src/game/strokeconfig.ts`. Horší lže ránu také zkrátí: rough trochu, bunkr hodně. Sand wedge si s pískem poradí. Délka napsaná u hole s tím už počítá, stejně jako s mokrou trávou. Z cesty odskočí míček náhodně do strany. Na greenu se hraje jen putterem.
 
-Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně stočí doprava. Hook letí zrcadlově. Dělá to boční rotace, která míč tlačí do strany po celý let, takže čím je pomalejší, tím víc zatáčí. Po dopadu odskočí ještě dál na stejnou stranu. Vítr se k oblouku přičítá. Na rovné fairwayi bez větru skončí rána stranou o tolik:
+Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně stočí doprava. Hook letí zrcadlově. Dělá to boční rotace, která míček tlačí do strany po celý let, takže čím je pomalejší, tím víc zatáčí. Po dopadu odskočí ještě dál na stejnou stranu. Vítr se k oblouku přičítá. Na rovné fairwayi bez větru skončí rána stranou o tolik:
 
 | Jezdec zastavený | Driver | Železo 7 | Pitching wedge |
 | --- | --- | --- | --- |
@@ -153,7 +153,7 @@ Během letu odpočítává hra vzdálenost k jamce, po zastavení přidá i dél
 
 Na klávesnici: šipky vlevo a vpravo míří (se Shiftem jemně), nahoru a dolů mění hůl a na greenu posouvají kroužek, mezerník odpaluje, zastavuje čáru i ukazatel a přeskakuje. Esc vrací k míření, dokud směr není zamčený.
 
-Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míč se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
+Jamka se chová jako skutečná. Pomalý míček přepadne přes hranu, rychlejší ji objede nebo přeskočí. Tyč s praporkem je pevná, míček se od ní odrazí a podle rychlosti spadne do jamky, nebo odletí pryč. Do jamky se dá trefit i přímo ze vzduchu.
 
 ### Tutoriál
 
@@ -183,7 +183,7 @@ Doménu dodá Vercel v proměnné `VERCEL_PROJECT_PRODUCTION_URL`. Jinde se pou�
 
 ## Šatník
 
-Ramínko na úvodní stránce otevře šatník. Postava stojí na podstavci, tažením nebo šipkami se otáčí a každá změna je na ní hned vidět. Uloží ji až tlačítko **Uložit**, **Zrušit** i Esc nechají všechno při starém.
+Ramínko na úvodní stránce otevře šatník. Postava stojí na podstavci, tažením nebo šipkami se otáčí a každá změna je na ní hned vidět. Uloží ji až tlačítko **Uložit**, **Zrušit** nechá všechno při starém. Esc, křížek i ťuknutí vedle okna se nejdřív zeptají, co s neuloženými změnami.
 
 | Co | Z čeho se vybírá |
 | --- | --- |
@@ -287,7 +287,7 @@ V dešti k tomu létají kapky vody, písek je tmavší, těžší a skoro nepr�
 | Železo 6 | 126 m | 11 m | | Putter | | podle vzdálenosti |
 | Železo 7 | 116 m | 9 m | | | | |
 
-Délky platí pro 100 % síly na rovné suché fairwayi bez větru. Let a kutálení jsou přibližné, jejich součet je přesný: tolik ukazuje hra u hole a tam míč zastaví. Na greenu se kutálí dál, v roughu míň. Z délek vychází `src/game/reach.ts`. Wedge mají zpětnou rotaci a na greenu se míč může i vrátit. Výška letu, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
+Délky platí pro 100 % síly na rovné suché fairwayi bez větru. Let a kutálení jsou přibližné, jejich součet je přesný: tolik ukazuje hra u hole a tam míček zastaví. Na greenu se kutálí dál, v roughu míň. Z délek vychází `src/game/reach.ts`. Wedge mají zpětnou rotaci a na greenu se míček může i vrátit. Výška letu, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
 
 ## Překážky a přesuny
 
@@ -337,7 +337,7 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
 
 1. **Zkouška nanečisto.** Zatímco worker skládá jamku, přeloží se všechny shadery na malé náhradní jamce, na které stojí od každého druhu věcí jedna (`src/scene/standin.ts`).
-2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a nakreslí se první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa.
+2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a nakreslí se první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
 3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po kouscích, když má prohlížeč volno (`src/scene/ahead.ts`).
 
 Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
@@ -554,7 +554,7 @@ Hřiště v zahraničí nemají pole `"name"`. Hra je pak ukazuje jako místo a 
 ## Kde co je
 
 ```
-src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míče, hole, rytmus úderu, vítr a počasí, denní světlo, pravidla, přesuny, zvuky, stav
+src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míčku, hole, rytmus úderu, vítr a počasí, denní světlo, pravidla, přesuny, zvuky, stav
 src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objekty, zvířata, golfista, vozítko, kamera
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
@@ -563,6 +563,8 @@ tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts
 ```
 
 Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+
+Rána se ke kolu uloží už ve chvíli, kdy hůl trefí míček: rychlost, rotace, vítr a počasí. Kdo stránku zavře nebo obnoví, než se míček zastaví, tomu ji hra po návratu dopočítá stejnou simulací (`playOut` v `src/game/rules.ts`), míček položí tam, kde by skončil, a ránu započítá.
 
 ## Zvuky
 
@@ -590,7 +592,7 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 ## Obrázky
 
-`node scripts/render-images.mjs http://localhost:3000` vyfotí ze spuštěné hry pozadí úvodní stránky i obrázky hřišť do `public/img`.
+`node scripts/render-images.mjs http://localhost:3000` vyfotí ze spuštěné hry pozadí úvodní stránky, obrázek pro náhledy odkazů (`preview`) i obrázky hřišť do `public/img`.
 
 ## Licence
 

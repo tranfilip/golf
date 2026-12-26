@@ -52,6 +52,8 @@ export const live = {
   focus: { x: 0, y: 0, z: 0 },
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
+  /** Nobody is on the tee of the home page. The still that comes before the scene is made that way, it cannot know what the player wears. */
+  empty: false,
   landing: null as Vec2 | null,
   labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null, /** Writes how far the ball flies. */ carry: null as (() => void) | null },
   golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0, hand: { x: 0, y: 0, z: 0 } } as GolferState,
