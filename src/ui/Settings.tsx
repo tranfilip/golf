@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { DAYTIMES } from "@/game/daylight";
+import { GIMME } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
@@ -63,7 +64,7 @@ function Volume({ channel }: { channel: Channel }) {
 }
 
 export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(): void; onTutorial(): void; onRestart?(): void; onLeave?(): void }) {
-  const { t } = useText();
+  const { t, distance } = useText();
   const s = useSettings();
   const [sure, setSure] = useState(false);
   const install = usePwa((p) => p.install);
@@ -90,7 +91,7 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
         {CHANNELS.map((c) => <Volume key={c} channel={c} />)}
       </fieldset>
       <Choice
-        label={t("settings.gimme")} note={t("settings.gimmeNote")} value={s.gimme} onChange={(gimme) => s.set({ gimme })}
+        label={t("settings.gimme")} note={t("settings.gimmeNote", { d: distance(GIMME) })} value={s.gimme} onChange={(gimme) => s.set({ gimme })}
         options={[{ value: true, text: t("settings.on") }, { value: false, text: t("settings.off") }]}
       />
       <Choice
