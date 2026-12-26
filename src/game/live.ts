@@ -59,7 +59,7 @@ export const live = {
   trip: null as Trip | null,
   /** Time when the trip begins. May lie in the future while the camera still flies over the hole. */
   tripAt: 0,
-  /** Last knock on the flag: strength and time in seconds. */
+  /** Last knock of the ball on the pole: strength from 0 to 1 and time in seconds. */
   knock: { power: 0, at: -10 },
 };
 

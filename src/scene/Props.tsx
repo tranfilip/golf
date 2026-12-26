@@ -228,7 +228,16 @@ const POLE_WIDE = 0.029;
 const POLE_DEEP = 0.7;
 const BLACK = "#1d2226";
 
-/** Pin with a white cloth that blows in the wind of the hole and shivers when the ball hits the pole or drops, and a cup that is really hollow. */
+/** The hardest hit moves the top of the pole this far, in metres, and after so many seconds it stands still again. */
+const POLE_SWING = 0.003;
+const POLE_CALM = 0.3;
+/** The same for the free end of the cloth, which takes a little longer to settle. */
+const CLOTH_SWING = 0.05;
+const CLOTH_CALM = 0.6;
+/** What is left of a knock after `age` seconds, from 1 down to nothing at `calm`. */
+const fading = (age: number, calm: number) => Math.max(0, 1 - age / calm) ** 2;
+
+/** Pin with a white cloth that blows in the wind of the hole and stirs a little when the ball hits the pole, and a cup that is really hollow. */
 export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const [x, y] = world.hole.pin;
   const h = terrain.heightAt(x, y);
@@ -293,7 +302,6 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
 
     const t = breeze.value;
     const age = nowSeconds() - live.knock.at;
-    const shiver = age < 2.2 ? live.knock.power * Math.exp(-2.6 * age) : 0;
     const fresh = air.world !== world;
     const [wx, wy] = windVector(world.wind);
     const share = world.gust(h);
@@ -308,10 +316,13 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     // All waves of the shader fit into this many turns, so the number never gets coarse.
     air.run = (air.run + pace * step) % (40 * Math.PI);
     flagWind.uBlow.value.set(air.fall, flap, air.run);
-    flagWind.uShiver.value.set(shiver, age * 34);
+    // It takes a moment until the knock has climbed up to the cloth, so nothing jumps.
+    flagWind.uShiver.value.set(live.knock.power * CLOTH_SWING * Math.min(1, age / 0.08) * fading(age, CLOTH_CALM), age * 34);
     // The cloth streams with the wind, in a calm it only swings lazily.
     cloth.current.rotation.y = Math.atan2(air.y, air.x) + Math.sin(t * 0.7) * (0.06 + 0.22 / (1 + speed));
-    pole.current.rotation.set(Math.sin(age * 41) * shiver * 0.16, 0, Math.cos(age * 37) * shiver * 0.13);
+    // Drawn larger from far away, the pole still swings no further.
+    const swing = (Math.sin(age * 75) * live.knock.power * POLE_SWING * fading(age, POLE_CALM)) / (POLE_HEIGHT * pole.current.scale.x);
+    pole.current.rotation.set(swing * 0.8, 0, swing * 0.6);
     // Seen from far away the flag grows, otherwise nobody would find it on a phone.
     const d = Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - h);
     const { sim } = live;
