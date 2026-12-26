@@ -12,7 +12,7 @@ import { holdClock, live, nowSeconds } from "./live";
 import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
 import { BallSim, foresee, preview, type Preview } from "./physics";
-import { courseUrl, lookAhead, prepare, stockUp, type Place, type Ready } from "./prepare";
+import { courseUrl, lookAhead, lookAround, prepare, stockUp, type Place, type Ready } from "./prepare";
 import { cupPutt, pinPower } from "./reach";
 import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
@@ -352,6 +352,7 @@ export const useGame = create<Game>((set, get) => {
     set({ place, world, terrain, drawn: false, round, learning: isLearning(round), outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
+    void lookAround(world, ballPos());
     const { club } = get();
     const { yaw } = live;
     if (round.ball) {

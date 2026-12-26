@@ -9,6 +9,7 @@ import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
 import type { Daytime } from "./daylight.ts";
 import type { Stroke } from "./foresight.ts";
+import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { KEPT, pack, unpack, type Job, type OnStep, type Order, type Packed, type Place, type Reply } from "./packing.ts";
 import type { HoleWorld } from "./world.ts";
@@ -137,9 +138,15 @@ export async function prepare(course: CourseData, n: number, time: Daytime = "da
   return { build: () => (place ??= { ...unpack(course, n, packed), models }), parts: { terrain: packed.terrain, banks: packed.banks, models, theme: course.theme } };
 }
 
-/** Lets the worker find the ways that will be needed after a stroke. */
+/** Lets the worker find all that will be needed after a stroke. */
 export async function lookAhead(world: HoleWorld, stroke: Stroke): Promise<void> {
   const answers = await ask<Answers>({ job: "stroke", stroke, ...holeOf(world) });
+  if (answers) world.memo.learn(answers);
+}
+
+/** Lets the worker find out how hard each club has to be swung from here, before the player looks through his bag. */
+export async function lookAround(world: HoleWorld, ball: Vec2): Promise<void> {
+  const answers = await ask<Answers>({ job: "ball", ground: world.ground, ball, ...holeOf(world) });
   if (answers) world.memo.learn(answers);
 }
 

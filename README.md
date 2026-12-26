@@ -332,7 +332,7 @@ Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostře
 
 ### Příprava jamky
 
-Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
+Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a trasami vozítka. Zatímco míček letí, hledá i cestu k němu a značky jamky na stupnici pro všechny hole. Další jamka se připravuje na pozadí, zatímco se hraje ta současná. Herní smyčka přepisuje objekty, které už existují, a stav Reactu mění jen při změně fáze. `npm run dev` zpřístupní v konzoli `window.golfingers`.
 
 Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
 

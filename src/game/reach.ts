@@ -90,6 +90,10 @@ function lineField(world: HoleWorld, c: number, s: number, surfaceAt: Field["sur
   };
 }
 
+/** The answers for a ball are looked for ahead of time in a worker, see foresight.ts. They hold for the ground they were found on. */
+const ahead = <T>(world: HoleWorld, what: string, ball: Vec2, search: () => T): T =>
+  world.memo.ask(`${what} ${ball} ${JSON.stringify(world.ground)}`, search);
+
 let cup = { world: null as HoleWorld | null, ground: null as Grounds | null, x: 0, y: 0, load: 0, metres: 0 };
 
 /**
@@ -100,7 +104,13 @@ let cup = { world: null as HoleWorld | null, ground: null as Grounds | null, x: 
  */
 export function cupPutt(world: HoleWorld, ball: Vec2): { load: number; metres: number } {
   const [x, y] = ball;
-  if (cup.world === world && cup.ground === world.ground && cup.x === x && cup.y === y) return cup;
+  if (cup.world !== world || cup.ground !== world.ground || cup.x !== x || cup.y !== y)
+    cup = { world, ground: world.ground, x, y, ...ahead(world, "cup", ball, () => searchPutt(world, ball)) };
+  return cup;
+}
+
+function searchPutt(world: HoleWorld, ball: Vec2): { load: number; metres: number } {
+  const [x, y] = ball;
   const { pin } = world.hole;
   const far = dist(ball, pin);
   const yaw = Math.atan2(pin[1] - y, pin[0] - x);
@@ -125,8 +135,7 @@ export function cupPutt(world: HoleWorld, ball: Vec2): { load: number; metres: n
       if (roll(mid) < far + PUTT_PAST) lo = mid;
       else hi = mid;
     }
-  cup = { world, ground: world.ground, x, y, load: hi, metres: Math.min(far, longest) };
-  return cup;
+  return { load: hi, metres: Math.min(far, longest) };
 }
 
 // ---- the hole on the gauge -----------------------------------------------------
@@ -214,6 +223,15 @@ export function pinPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club):
   const [x, y] = ball;
   const f = found;
   if (f.world !== world || f.ground !== world.ground || f.club !== club || f.lie !== lie || f.x !== x || f.y !== y)
-    found = { world, ground: world.ground, club, lie, x, y, power: search(world, ball, lie, club) };
+    found = { world, ground: world.ground, club, lie, x, y, power: ahead(world, `mark ${club.id} ${lie}`, ball, () => search(world, ball, lie, club)) };
   return found.power;
+}
+
+/** Looks for everything the strip of clubs and the gauge will want to know about a ball. All clubs together take longer than one picture may take. */
+export function sizeUp(world: HoleWorld, ball: Vec2): void {
+  const lie = world.surfaceAt(ball[0], ball[1]);
+  for (const id of clubChoice(lie)) {
+    if (id === "putter") cupPutt(world, ball);
+    else pinPower(world, ball, lie, clubById(id));
+  }
 }

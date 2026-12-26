@@ -4,10 +4,12 @@ import type { CourseData } from "./course/types.ts";
 import type { Daytime } from "./daylight.ts";
 import { planDecor, type Decor } from "./decor.ts";
 import { atStart, type Stroke } from "./foresight.ts";
+import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { groundShade } from "./occlusion.ts";
 import type { Outfit } from "./outfit.ts";
 import { planTerrain, terrainOf, type Terrain, type TerrainData } from "./terrain.ts";
+import type { Grounds } from "./weather.ts";
 import { HoleWorld, type WorldData } from "./world.ts";
 
 /** A hole with everything on it. */
@@ -33,6 +35,7 @@ export type Job =
   | ({ url: string; n: number } & (
       | { job: "hole"; time: Daytime }
       | { job: "stroke"; stroke: Stroke }
+      | { job: "ball"; ground: Grounds; ball: Vec2 }
       | { job: "shadows"; sun: number[] }
     ));
 export type Order = { id: number } & Job;
