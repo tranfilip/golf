@@ -132,7 +132,7 @@ function isShot(s: Shot | undefined): s is Shot {
   const { launch: l, wind: w } = s ?? {};
   return (
     !!s && !!l && !!w && WEATHER_KINDS.includes(s.weather) && typeof l.rolling === "boolean" &&
-    [l.vx, l.vy, l.vz, l.spin, l.curve, w.speed, w.to].every(Number.isFinite)
+    [l.vx, l.vy, l.vz, l.spin, l.backspin ?? 0, l.curve, w.speed, w.to].every(Number.isFinite)
   );
 }
 

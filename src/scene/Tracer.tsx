@@ -10,7 +10,7 @@ import { zoneOf, type Zone } from "@/game/stroke";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
-import { ballSize } from "./lie";
+import { drawnHeight } from "./lie";
 import { POINTS, ribbon, Trace } from "./trace";
 
 const COLOR: Record<Zone, string> = { perfect: C.trail, hook: C.yellow, slice: C.yellow, wildLeft: C.red, wildRight: C.red };
@@ -28,7 +28,8 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
   const trace = useMemo(() => new Trace(), []);
-  const now = useRef({ world: null as HoleWorld | null, sim: null as typeof live.sim });
+  /** `taken` counts the numbers of the trail of the ball that are in the line already. */
+  const now = useRef({ world: null as HoleWorld | null, sim: null as typeof live.sim, taken: 0 });
 
   useFrame(({ camera, size }) => {
     const m = mesh.current;
@@ -44,8 +45,9 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       kit.material.color.set(COLOR[zoneOf(useGame.getState().sway)]);
       trace.clear();
       // A putt never flies.
-      if (live.sim.rolling) trace.land(0, 0, 0, 0);
+      if (!live.sim.trail) trace.land(0);
       was.sim = live.sim;
+      was.taken = 0;
     }
     // A shot that has been called off in the middle of its flight never lands.
     if (was.sim && !live.sim && trace.landed === null && isAiming(useGame.getState().phase)) {
@@ -54,14 +56,14 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     }
     const { sim } = was;
     const time = nowSeconds();
-    if (sim && trace.landed === null) {
-      const { ball } = live;
-      // Through the middle of the ball as it is drawn.
-      if (sim.landed) {
-        const [x, y] = sim.landed;
-        const z = terrain.topAt(x, y);
-        trace.land(x, y, z + ballSize(x, y, z), time);
-      } else if (live.sim) trace.follow(ball.x, ball.y, ball.z + ballSize(ball.x, ball.y, ball.z));
+    if (sim?.trail && trace.landed === null) {
+      const { trail } = sim;
+      for (; was.taken < trail.length; was.taken += 3) {
+        const [x, y, z] = [trail[was.taken], trail[was.taken + 1], trail[was.taken + 2]];
+        trace.pass(x, y, drawnHeight(z, world.topAt(x, y), terrain.topAt(x, y)));
+      }
+      if (sim.landed) trace.land(time);
+      else if (live.sim) trace.follow(live.ball.x, live.ball.y, live.ball.z);
     }
     const start = trace.start(time);
     m.visible = trace.n > 1 && start < trace.n - 1 && useSettings.getState().tracer && !live.still;
