@@ -22,6 +22,7 @@ import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
 import { inventedWind, rulesOf, weatherOver, windOver } from "./themes";
 import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
+import { footingAt } from "./footing";
 import { CALM, groundIn, PRESETS, type Weather, type WeatherKind, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
@@ -219,6 +220,8 @@ export const useGame = create<Game>((set, get) => {
     live.stale = false;
     live.labels.carry?.();
   };
+
+  const snowy = () => get().weather.snow > 0.1;
 
   /** Lets the weather act on the hole. Never while a stroke is on its way, the ball must meet what the player has seen. */
   const settleWeather = () => {
@@ -662,7 +665,8 @@ export const useGame = create<Game>((set, get) => {
         golfer: { ...live.golfer }, cart: { ...live.cart }, next: course.holes[round.scores.length + 1]?.line[0] ?? null,
       });
       live.pending = null;
-      sound.hit(club, live.golfer.back, lie);
+      const { x, y } = live.ball;
+      sound.hit(club, live.golfer.back, footingAt(world, x, y, snowy()), !!world.ground.puddles && world.puddleAt(x, y) > 0.5);
       enter("flight");
     },
 

@@ -23,7 +23,8 @@
  * clubhouse, the wider coast and the woods on the hills come from data/around. Nothing stands where the map has nothing.
  */
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, Fence, HoleData, Landscape, Ring } from "../src/game/course/types.ts";
+import type { Area, AreaKind, CourseData, CourseLine, CourseSummary, Fence, HoleData, Landscape, Paving, Ring } from "../src/game/course/types.ts";
+import { pavingOf } from "../src/game/course/types.ts";
 import {
   boxesTouch, dist, distToLine, distToPath, inArea, inRing, lineLength, noise2, pointOnLine, resample, ringArea,
   ringBox, ringCentroid, rng, stringSeed, type Box, type Vec2,
@@ -107,13 +108,31 @@ function tallness(t: Tags, area: number): number {
   return 3.2 + Math.min(9, Math.sqrt(area) * 0.22);
 }
 
-function lineKind(t: Tags): Pick<CourseLine, "k" | "w"> | null {
+/** What a way is made of: its surface as mapped, else its quality, else what is usual for one of its kind. */
+function paving(t: Tags): Paving | null {
+  const surface = (t.surface ?? "").split(/[;:]/)[0];
+  if (/^(asphalt|chipseal|concrete|paved|paving_stones|sett|unhewn_cobblestone|cobblestone|bricks?|metal|rubber|tartan|acrylic)$/.test(surface)) return "hard";
+  if (/^(gravel|fine_gravel|compacted|pebblestone|unpaved|stone|rock)$/.test(surface)) return "gravel";
+  if (/^(dirt|ground|earth|mud|sand|woodchips)$/.test(surface)) return "dirt";
+  if (/^(grass|grass_paver)$/.test(surface)) return "grass";
+  if (surface === "wood") return "wood";
+  if (t.tracktype) return t.tracktype === "grade1" ? "hard" : t.tracktype === "grade2" ? "gravel" : "dirt";
+  return t.highway === "bridleway" || (t.highway === "path" && !t.golf) ? "dirt" : null;
+}
+
+function lineKind(t: Tags): Pick<CourseLine, "k" | "w" | "s"> | null {
   if (t.tunnel && t.tunnel !== "no") return null;
   if (t.waterway && /^(stream|ditch|canal|river|drain)$/.test(t.waterway)) return { k: "stream", w: 2.6 };
   if (t.railway) return { k: "rail", w: 3.4 };
   if (!t.highway) return null;
-  if (/^(path|footway|track|cycleway|pedestrian|bridleway|steps)$/.test(t.highway)) return { k: "path", w: 2.2 };
-  return { k: "road", w: /^(service|living_street)$/.test(t.highway) ? 4 : 7 };
+  if (/^(path|footway|track|cycleway|pedestrian|bridleway|steps)$/.test(t.highway)) return paved({ k: "path", w: 2.2 }, t);
+  return paved({ k: "road", w: /^(service|living_street)$/.test(t.highway) ? 4 : 7 }, t);
+}
+
+/** Adds what the way is made of, unless it is the usual thing. */
+function paved(line: Pick<CourseLine, "k" | "w">, t: Tags): Pick<CourseLine, "k" | "w" | "s"> {
+  const s = paving(t);
+  return s && s !== pavingOf(line) ? { ...line, s } : line;
 }
 
 /** Sutherland–Hodgman against an axis aligned box. */

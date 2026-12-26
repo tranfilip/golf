@@ -24,11 +24,14 @@ const LIFT = 0.02;
 const LASTS = 0.6;
 const APART = 0.15;
 
-const run = { at: -Infinity, rings: 0 };
+/** `at` is the time, `x` and `y` the place, null for the cup. `size` is that of the rings compared to those around the cup. */
+const run = { at: -Infinity, rings: 0, x: null as number | null, y: 0, size: 1 };
 /** Sends rings out of the cup over the green, the first one in this very picture. */
-export const ripple = (rings: number) => void Object.assign(run, { at: nowSeconds(), rings });
+export const ripple = (rings: number) => void Object.assign(run, { at: nowSeconds(), rings, x: null, size: 1 });
+/** The same on the water of a puddle, where the ball has met it. */
+export const rippleAt = (x: number, y: number, rings: number, size: number) => void Object.assign(run, { at: nowSeconds(), rings, x, y, size });
 
-/** Thin rings that spread from the cup like on water when the ball drops. They are there from the start and only wait, hidden, for their moment. */
+/** Thin rings that spread from the cup like on water when the ball drops, or over a puddle. They are there from the start and only wait, hidden, for their moment. */
 export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const { group, rings } = useMemo(() => {
     const index: number[] = [];
@@ -62,14 +65,14 @@ export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain 
 
   useFrame(() => {
     const age = nowSeconds() - run.at;
-    const [px, py] = world.hole.pin;
+    const [px, py] = run.x === null ? world.hole.pin : [run.x, run.y];
     rings.forEach(({ mesh, at, material }, n) => {
       const t = (age - n * APART) / LASTS;
       mesh.visible = n < run.rings && t >= 0 && t < 1;
       if (!mesh.visible) return;
-      material.opacity = 1 - t;
+      material.opacity = (1 - t) * (run.x === null ? 1 : 0.6);
       // Quick at first, then slower and slower.
-      const r = lerp(FROM, TO, 1 - (1 - t) ** 2);
+      const r = lerp(FROM, TO, 1 - (1 - t) ** 2) * run.size;
       // Every corner lies on the ground as it is drawn, so the ring follows the slope of the green.
       for (let i = 0; i < CORNERS; i++) {
         const a = (i / CORNERS) * Math.PI * 2;

@@ -200,7 +200,10 @@ export function Stage({ paused, measure = false, calm, children }: { paused: boo
   useEffect(() => {
     const hold = () => holdClock(paused || document.hidden);
     hold();
-    if (paused) sound.cart(0);
+    if (paused) {
+      sound.cart(0);
+      sound.roll(null);
+    }
     document.addEventListener("visibilitychange", hold);
     return () => {
       document.removeEventListener("visibilitychange", hold);

@@ -7,22 +7,24 @@ import { clubById, isPutter, puttSwing } from "@/game/clubs";
 import { clamp, lerp, long, smoothstep, type Vec2 } from "@/game/geom";
 import { live, nowSeconds, powerNow } from "@/game/live";
 import { CUP_RADIUS, STEP, type BallEvent } from "@/game/physics";
+import { footingAt } from "@/game/footing";
 import { isFeat, scoreKey } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame, type Phase } from "@/game/store";
 import { LOCK_HOLD } from "@/game/strokeconfig";
 import type { Terrain } from "@/game/terrain";
-import { playTrip, stance, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
+import { DRAW, DRAW_CAPPED, playTrip, stance, STOW, STOW_CAPPED, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
 import { readInsets, type Insets } from "@/lib/insets";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
 import { findRoom, slide, type Room } from "./frame";
-import { gait, strikeDelay } from "./golfer/pose";
+import { gait, strikeDelay, WAGGLE } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
-import { ripple } from "./Ripple";
+import { ripple, rippleAt } from "./Ripple";
 import { eyeOf, Sight } from "./sight";
+import { sky } from "./skylight";
 import { strikeGround } from "./Strike";
 import { TRACE_SECONDS } from "./trace";
 
@@ -41,13 +43,19 @@ const HOP = 0.45;
 
 /** So far into climbing aboard, from 0 to 1, the golfer lets himself down on the seat. */
 const SEATED = 0.76;
+/** And so far into it his first foot stands on the floor of the cart, or his last one leaves it. */
+const ABOARD = 0.4;
+/** Shares of the time at the bag, or seconds after the club was picked at the ball, when its sounds begin. */
+const AT_BAG = { draw: 0.12, stow: 0.36, drawCapped: 0.09, coverOff: 0.36, coverOn: 0.45, stowCapped: 0.68, unveil: 0.2 } as const;
+/** Snow lies from this share of the weather on. */
+const SNOWY = 0.25;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
   owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
   /** When the camera set off from `hop` to the next stroke, how far from that pose it stood and how much less far ahead it looked, see `Sight`. */
   hopAt: -Infinity, hopOff: { x: 0, y: 0, z: 0 }, hopBack: 0, back: 0,
-  swung: 0, foot: 0, board: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
+  swung: 0, foot: 0, board: 0, did: "", since: 0, waggled: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
   /** Where the camera would like to be, when the player aims, when everybody stays put, on foot and on the way. */
   want: newPose(), hop: newPose(), aim: newPose(), stay: newPose(), foothold: newPose(), other: newPose(),
   /** Place the ball was struck from. */
@@ -73,7 +81,10 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
   useEffect(() => {
     sound.outdoors(true);
-    return () => sound.outdoors(false);
+    return () => {
+      sound.outdoors(false);
+      sound.roll(null);
+    };
   }, []);
 
   useEffect(() => {
@@ -119,6 +130,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const toCup = sim && fate?.cupAt != null ? fate.cupAt - sim.time : Infinity;
     // A tap-in is only a formality, no slow motion and no close-up for it.
     const atCup = !game.auto && toCup < CLOSE_UP && (sim!.captured || toCup > -0.75);
+    if (phase !== "flight") sound.roll(null);
     if (sim && phase === "flight") {
       r.owed += dt * PACE * (atCup ? 1 - (1 - SLOW) * smoothstep((0.42 - toCup) / 0.3) : 1);
       while (r.owed >= STEP && !sim.done) {
@@ -141,7 +153,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       ball.y = y;
       ball.z = ground + (inside ? above : Math.max(0, above));
       ball.ground = ground;
-      for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now);
+      for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now, world);
+      const rolls = sim.rolling && !sim.done && !sim.captured && !inside;
+      sound.roll(rolls ? footingAt(world, sim.x, sim.y, sky.snow > SNOWY) : null, sim.speed);
       if (sim.landed && !r.landed) r.landed = now;
       if (sim.done) game.shotEnded();
     } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? Math.max(0.5, shown) : game.outcome === "holed" ? 1.25 : 1.6)) {
@@ -198,13 +212,40 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (act !== "travel" && act !== "leave" && act !== "intro") r.part = -1;
     // One foot comes down in the middle of a stride, the other one at its end.
     const foot = golfer.act === "walk" ? Math.floor((2 * golfer.t) / gait(golfer.speed).stride) : 0;
-    if (foot !== r.foot && golfer.act === "walk" && act !== "intro") sound.step(golfer.speed);
+    const under = (x: number, y: number) => footingAt(world, x, y, sky.snow > SNOWY);
+    if (foot !== r.foot && golfer.act === "walk" && act !== "intro") sound.step(golfer.speed, under(golfer.x, golfer.y), inPuddle(world, golfer.x, golfer.y));
     r.foot = foot;
     const aboard = (golfer.act === "ride" || golfer.act === "climb") && act !== "intro";
     const board = golfer.board ?? 0;
-    if (aboard && golfer.act === "climb" && r.board < SEATED && board >= SEATED) sound.sit();
+    if (aboard && golfer.act === "climb") {
+      const passes = (at: number) => (r.board < at && board >= at) || (r.board > at && board <= at);
+      if (passes(SEATED)) (board > r.board ? sound.sit : sound.rise)();
+      if (passes(ABOARD)) sound.board();
+    }
     r.board = board;
-    if (aboard) sound.cart(cart.speed, world.surfaceAt(cart.x, cart.y), true);
+    // --- club, bag and headcover, each at its moment
+    if (act !== "intro") {
+      const { act: does, t } = golfer;
+      const passes = (at: number) => (r.did === does ? r.since : 0) < at && t >= at && t < at + 0.3;
+      if (does === "draw") {
+        const { drawCapped, coverOff, draw } = AT_BAG;
+        if (passes((golfer.capped ? drawCapped : draw) * (golfer.capped ? DRAW_CAPPED : DRAW))) sound.bag(true);
+        if (golfer.capped && passes(coverOff * DRAW_CAPPED)) sound.cover(true);
+      } else if (does === "stow") {
+        const { stowCapped, coverOn, stow } = AT_BAG;
+        if (golfer.capped && passes(coverOn * STOW_CAPPED)) sound.cover(false);
+        if (passes((golfer.capped ? stowCapped : stow) * (golfer.capped ? STOW_CAPPED : STOW))) sound.bag(false);
+      } else if (does === "unveil" && passes(AT_BAG.unveil)) sound.cover(true);
+      r.did = does;
+      r.since = t;
+    }
+    // He tries out the club over the ball before the stroke, only now and then and never on the green.
+    const round = Math.floor((now - WAGGLE.from) / WAGGLE.every);
+    if (round !== r.waggled) {
+      r.waggled = round;
+      if (act === "aim" && golfer.act === "address" && !golfer.back && !putting && Math.random() < 0.6) sound.waggle(golfer.club);
+    }
+    if (aboard) sound.cart(cart.speed, under(cart.x, cart.y), true);
     else sound.cart(0);
 
     // --- camera -------------------------------------------------------------
@@ -428,15 +469,23 @@ function ringsNow(): number {
   return isFeat(key) ? 3 : key === "birdie" ? 2 : 1;
 }
 
+/** Whether water stands at a place right now. */
+const inPuddle = (world: HoleWorld, x: number, y: number) => !!world.ground.puddles && world.puddleAt(x, y) > 0.5;
+
 /** Sounds, chips, rings and the shiver of the flag that belong to an event of the simulation. */
-function react(e: BallEvent, now: number): void {
+function react(e: BallEvent, now: number, world: HoleWorld): void {
   const { x, y, z } = live.ball;
   switch (e.type) {
     case "bounce":
-      if (e.speed > 1.2) sound.land(e.surface, e.speed);
+      if (e.speed > 1.2) sound.land(footingAt(world, ...e.at, sky.snow > SNOWY), e.speed, inPuddle(world, ...e.at));
       return;
+    case "puddle":
+      if (e.speed < 0.3) return;
+      sound.puddle(e.speed);
+      if (e.speed > 1) burst("splash", ...e.at, z, Math.round(clamp(2 + e.speed * 0.5, 2, 10)));
+      return rippleAt(...e.at, e.speed > 4 ? 3 : 2, clamp(0.6 + e.speed * 0.06, 0.6, 1.5));
     case "tree":
-      sound.tree();
+      sound.tree(e.speed, e.trunk);
       return burst("leaf", x, y, z, 10);
     case "rock":
       if (e.speed < 0.8) return;

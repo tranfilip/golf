@@ -270,6 +270,9 @@ function carry(p: Pose): Pose {
   return p;
 }
 
+/** Every so many seconds he waggles the club over the ball, `from` is when it moves. */
+export const WAGGLE = { every: 5.2, from: 0.8 } as const;
+
 /** Metres of one double step and the part of it that each foot spends on the ground. Long ways are run. */
 export function gait(speed: number, out = { run: 0, stride: 0, half: 0, duty: 0 }): { run: number; stride: number; half: number; duty: number } {
   out.run = smoothstep((speed - 2.3) / 1.3);
@@ -720,7 +723,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       const s = SWING[body][kind];
       const top = g.back > 0 ? topOf(kind, g.back) : 0;
       // A waggle now and then, and a look at the target.
-      const beat = now % 5.2;
+      const beat = now % WAGGLE.every;
       const waggle = g.back > 0 ? 0 : Math.sin(now * (she ? 3.4 : 5)) * (she ? 0.1 : 0.07) * smoothstep((beat - 0.4) / 0.4) * smoothstep((2.4 - beat) / 0.5);
       const p = swingPose(kind, -s.arm * top + waggle * 0.25, -s.club * top + waggle, 0, rise);
       if (!g.back) {

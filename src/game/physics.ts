@@ -33,6 +33,13 @@ const SCRAPE = 0.8;
 const ROUGHNESS = 0.3;
 /** No ball stays on top of a rock, it hops on at least this fast until it falls off, in metres a second. */
 const HOP = 2.4;
+/**
+ * What a puddle does: how much of a bounce and of the speed along the ground it swallows, and how it brakes a rolling
+ * ball, in m/s² and for each m/s the ball is fast.
+ */
+const PUDDLE = { bounce: 0.7, grip: 0.35, drag: 4, wade: 1.2 } as const;
+/** The ball is in a puddle from the first of these shares on and out of it again below the second. */
+const [IN_PUDDLE, OUT_OF_PUDDLE] = [0.5, 0.2];
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
 const CUP_PARTS = 8;
 
@@ -47,8 +54,11 @@ export type Launch = {
   rolling: boolean;
 };
 export type BallEvent =
-  | { type: "bounce"; surface: SurfId; speed: number }
-  | { type: "tree" }
+  | { type: "bounce"; surface: SurfId; speed: number; at: Vec2 }
+  /** Came down in a puddle, right after its bounce, or has just rolled into one. */
+  | { type: "puddle"; speed: number; at: Vec2 }
+  /** Into the leaves of a tree, a hedge or a vine, or against a `trunk`. */
+  | { type: "tree"; trunk: boolean; speed: number }
   /** Thrown back by a rock or a wall. */
   | { type: "rock"; speed: number }
   /** Bounced off the pole. `foot` is the end of it that stands in the cup. */
@@ -65,12 +75,12 @@ export type BallEvent =
   | { type: "rest"; out: boolean };
 
 /** Everything the ball asks the ground it flies over. A hole knows it all, a level stretch of grass is enough to measure a club. */
-export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust"> & { hole: { pin: Vec2 } };
+export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "puddleAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust"> & { hole: { pin: Vec2 } };
 
 /** Level ground in still air without trees and without a cup. Only what grows on it and how wet it is can differ. */
 export const levelField = (ground: Grounds, surfaceAt: Field["surfaceAt"] = () => Surf.Fairway, inside: Field["inside"] = () => true): Field => ({
   ground, surfaceAt, inside, wind: CALM, hole: { pin: [Infinity, Infinity] },
-  height: () => 0, topAt: () => 0, slope: () => [0, 0], topSlope: () => [0, 0], isOut: () => false, treesNear: () => [], barrier: () => null, gust: () => 1,
+  puddleAt: () => 0, height: () => 0, topAt: () => 0, slope: () => [0, 0], topSlope: () => [0, 0], isOut: () => false, treesNear: () => [], barrier: () => null, gust: () => 1,
 });
 
 /** Metres from the ball to where it stops after a full shot from a good lie: through the air, the bounces and the roll on a level, dry fairway. */
@@ -191,6 +201,8 @@ export class BallSim {
   private readonly ground: Grounds;
   private bounces = 0;
   private slow = 0;
+  /** Whether it is in a puddle right now. */
+  private wading = false;
   private readonly dry: Vec2;
   /** Trees and vines that have had their share of the ball. */
   private hit = new Set<object>();
@@ -282,9 +294,12 @@ export class BallSim {
     const nz = n;
     const into = this.vx * nx + this.vy * ny + this.vz * nz;
     const p = this.ground[surface];
-    this.events.push({ type: "bounce", surface, speed: -into });
-    const grip = p.grip * (this.bounces === 0 ? 1 - 0.75 * this.spin : 1 - 0.3 * this.spin);
-    const up = Math.max(0, -into) * p.bounce;
+    this.events.push({ type: "bounce", surface, speed: -into, at: [this.x, this.y] });
+    const pool = this.puddle();
+    this.wading = pool > IN_PUDDLE;
+    if (this.wading) this.events.push({ type: "puddle", speed: -into, at: [this.x, this.y] });
+    const grip = p.grip * (1 - PUDDLE.grip * pool) * (this.bounces === 0 ? 1 - 0.75 * this.spin : 1 - 0.3 * this.spin);
+    const up = Math.max(0, -into) * p.bounce * (1 - PUDDLE.bounce * pool);
     this.vx = (this.vx - into * nx) * grip + nx * up;
     this.vy = (this.vy - into * ny) * grip + ny * up;
     this.vz = (this.vz - into * nz) * grip + nz * up;
@@ -351,12 +366,16 @@ export class BallSim {
     const ax = (-G * sx * 5) / 7;
     const ay = (-G * sy * 5) / 7;
     const pull = long(ax, ay);
-    const brake = Math.min(p.roll * STEP, v);
+    const pool = this.puddle();
+    if (pool > IN_PUDDLE && !this.wading) this.events.push({ type: "puddle", speed: v, at: [this.x, this.y] });
+    this.wading = pool > (this.wading ? OUT_OF_PUDDLE : IN_PUDDLE);
+    const drag = p.roll + (PUDDLE.drag + PUDDLE.wade * v) * pool;
+    const brake = Math.min(drag * STEP, v);
     if (v > 0) {
       this.vx -= (this.vx / v) * brake;
       this.vy -= (this.vy / v) * brake;
     }
-    if (v > 0.05 || pull > p.roll) {
+    if (v > 0.05 || pull > drag) {
       this.vx += ax * STEP;
       this.vy += ay * STEP;
     }
@@ -395,8 +414,13 @@ export class BallSim {
     this.vz = 0;
     if (!w.inside(this.x, this.y)) return this.rest();
     // Grass so thick that it stops the ball on a steep bank stops it at every step, and the slope gives it only the speed of that one step.
-    this.slow = long(this.vx, this.vy) < Math.max(0.06, pull * STEP * 1.01) && pull <= p.roll ? this.slow + 1 : 0;
+    this.slow = long(this.vx, this.vy) < Math.max(0.06, pull * STEP * 1.01) && pull <= drag ? this.slow + 1 : 0;
     if (this.slow > 4) this.rest();
+  }
+
+  /** Share of a puddle under the ball. There are none without rain. */
+  private puddle(): number {
+    return this.ground.puddles ? this.world.puddleAt(this.x, this.y) : 0;
   }
 
   private nearCup(): boolean {
@@ -607,6 +631,7 @@ export class BallSim {
       const inTrunk = t.kind !== 3 && h < c.low * t.s + 0.1 && d < 0.32 * t.s;
       if (!inCrown && !inTrunk) continue;
       this.hit.add(t);
+      this.events.push({ type: "tree", trunk: inTrunk, speed: this.speed });
       // Leaves swallow most of the speed and push the ball away from the trunk.
       const away = Math.atan2(this.y - t.y, this.x - t.x);
       const v = long(this.vx, this.vy) * (inTrunk ? 0.35 : 0.22);
@@ -614,7 +639,6 @@ export class BallSim {
       this.vx = this.vx * keep + Math.cos(away) * v * 0.7;
       this.vy = this.vy * keep + Math.sin(away) * v * 0.7;
       this.vz *= 0.25;
-      this.events.push({ type: "tree" });
       return;
     }
   }
@@ -675,11 +699,11 @@ export class BallSim {
   private brush(b: Barrier): void {
     if (this.hit.has(b)) return;
     this.hit.add(b);
+    this.events.push({ type: "tree", trunk: false, speed: this.speed });
     this.vx *= 0.34;
     this.vy *= 0.34;
     this.vz *= 0.3;
     this.curve = 0;
-    this.events.push({ type: "tree" });
   }
 
   private splash(): void {

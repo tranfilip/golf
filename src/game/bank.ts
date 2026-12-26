@@ -17,6 +17,19 @@ export async function decode(url: string, rate = RATE): Promise<AudioBuffer> {
   return new OfflineAudioContext(1, 1, rate).decodeAudioData(await r.arrayBuffer());
 }
 
+/** Seconds in which the end of a loop is faded into its beginning, and what is cut off at both ends before: there MP3 adds silence. */
+const SEAM = 0.8;
+const PAD = 0.07;
+/** Makes a recording run into its beginning without a gap or a jump. */
+export function seamless(all: Float32Array, rate: number): Float32Array<ArrayBuffer> {
+  const d = all.subarray(Math.round(PAD * rate), all.length - Math.round(PAD * rate));
+  const n = Math.min(Math.round(SEAM * rate), d.length >> 1);
+  const keep = d.length - n;
+  const out = d.slice(0, keep) as Float32Array<ArrayBuffer>;
+  for (let i = 0; i < n; i++) out[i] = d[i] * Math.sqrt(i / n) + d[keep + i] * Math.sqrt(1 - i / n);
+  return out;
+}
+
 /** Loads the recordings and has everything else computed ahead. */
 export async function load(): Promise<void> {
   if (asked || typeof window === "undefined" || !window.OfflineAudioContext) return;
@@ -24,7 +37,10 @@ export async function load(): Promise<void> {
   await Promise.all(
     Object.entries(RECORDINGS).map(async ([name, list]) => {
       try {
-        files.set(name as SoundName, await Promise.all(list.map((f) => decode(`/sounds/${f}`))));
+        files.set(name as SoundName, await Promise.all(list.map(async (f) => {
+          const b = await decode(`/sounds/${f}`);
+          return LOOPS.includes(name as SoundName) ? buffer(seamless(b.getChannelData(0), RATE)) : b;
+        })));
       } catch {
         // The computed version stays in use.
       }
