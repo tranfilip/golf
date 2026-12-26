@@ -39,7 +39,7 @@ export function clothIn(speed: number, wet: number): { fall: number; flap: numbe
 export const flagWind = {
   /** How far the cloth hangs down, the height of its waves and how far they have run. */
   uBlow: { value: new THREE.Vector3(LIMP, 0, 0) },
-  /** Strength of the shiver after a knock and how far that has run. */
+  /** How far a knock on the pole moves the free end, in metres, and how far that shiver has run. */
   uShiver: { value: new THREE.Vector2() },
 };
 
@@ -70,7 +70,7 @@ const CLOTH = /* glsl */ `
     float upper = smoothstep(0.62, 1.0, u) * smoothstep(0.34, 0.0, v);
     float lower = smoothstep(0.72, 1.0, u) * smoothstep(0.72, 1.0, v);
     p += vec3(-0.05, -0.07, 0.1) * upper + vec3(-0.04, 0.05, -0.08) * lower;
-    p.z += uShiver.x * 0.6 * u * sin(u * 7.0 - uShiver.y);
+    p.z += uShiver.x * u * sin(u * 7.0 - uShiver.y);
     return p;
   }`;
 

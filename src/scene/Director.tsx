@@ -411,10 +411,17 @@ function above(world: HoleWorld, aspect: number): Pose {
   return seen.pose;
 }
 
+/** A ball that hits the pole this fast, in metres a second, makes it tremble as much as it ever does. */
+const POLE_HARD = 10;
+/** Only the pole passes a knock on to the flag. A soft tap right after a hard hit does not cut its tremble short. */
+function knock(power: number, now: number): void {
+  if (now - live.knock.at < 0.3 && power < live.knock.power) return;
+  live.knock = { power, at: now };
+}
+
 /** Sounds, chips and the shiver of the flag that belong to an event of the simulation. */
 function react(e: BallEvent, now: number): void {
   const { x, y, z } = live.ball;
-  const knock = (power: number) => void (live.knock = { power, at: now });
   switch (e.type) {
     case "bounce":
       if (e.speed > 1.2) sound.land(e.surface, e.speed);
@@ -431,17 +438,13 @@ function react(e: BallEvent, now: number): void {
       return burst("water", x, y, z, 14);
     case "pole":
       sound.pole(e.speed, e.foot);
-      return knock(clamp(e.speed / 5, 0.25, 1));
+      return knock(Math.min(1, e.speed / POLE_HARD), now);
     case "lip":
       return sound.rim(e.speed);
-    case "drop":
-      return knock(0.2);
     case "rattle":
-      sound.rattle(e.speed);
-      return knock(clamp(e.speed / 6, 0.12, 0.4));
+      return sound.rattle(e.speed);
     case "bottom":
-      sound.bottom(e.speed);
-      return knock(clamp(e.speed / 4, 0.2, 0.6));
+      return sound.bottom(e.speed);
     case "holed":
       return burst("party", x, y, z + 0.4, 22);
   }
