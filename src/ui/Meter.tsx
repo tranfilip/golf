@@ -97,7 +97,7 @@ const Burst = () => <>{[-70, -42, -14, 14, 42, 70].map((a) => <i key={a} style={
 
 const share = (power: number) => `${(power / POWER_MAX) * 100}%`;
 
-/** Second tap: power, with bands for an easy swing, the full one and an overswing. The line between the last two is 100 %, the length shown next to the club. */
+/** Second tap: power, with bands for an easy swing, the full one and an overswing. Where the last two meet is 100 %, the length shown next to the club. The only line is the hole. */
 export function PowerGauge() {
   const { t } = useText();
   const running = useGame((s) => s.phase === "power");
@@ -116,13 +116,12 @@ export function PowerGauge() {
         <i className="over" style={{ left: share(1), right: 0 }} />
         <div className="gauge-fill" ref={fill} />
         <b style={{ left: share(POWER_LIGHT / 2) }}>{t("hud.light")}</b>
-        <i className="line" style={{ left: share(1) }} />
         <b className="hundred" style={{ left: share(1) }}>100 %</b>
         <b style={{ left: share((1 + POWER_MAX) / 2) }}>{t("hud.over")}</b>
       </div>
       <div className="gauge-rail">
         {mark <= POWER_MAX
-          ? <div className="gauge-mark" style={{ left: share(mark), "--at": `${(-mark / POWER_MAX) * 100}%` } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
+          ? <div className="gauge-mark" style={{ left: share(mark), "--at": mark / POWER_MAX } as CSSProperties}><span><Icon name="flag" size={16} />{t("hud.cup")}</span></div>
           // No power on the gauge gets to the hole. The end of the bar only says so, there is no mark to stop at.
           : <div className="gauge-mark far"><span><Icon name="flag" size={16} />{t("hud.cupFar")}</span></div>}
         <div className="gauge-slide" ref={slide}><div className="gauge-needle" /></div>

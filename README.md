@@ -117,7 +117,7 @@ Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení a
 Tažením po obrazovce míříš, tažením nahoru a dolů zvedáš kameru (putterem posouváš zaměřovací kroužek). Směr se mění hned od prvního pohybu prstu nebo myši. Hůl vybereš v posuvném pruhu dole, tu doporučenou označuje praporek. Samotný úder má dvě fáze:
 
 1. **Směr.** Po ťuknutí na **Úder** se zaměřovací čára rozkývá kolem zvoleného směru. Dalším ťuknutím ji zamkneš. Cílem je tenká čára uprostřed lišty. Čím dál od ní jezdec zastavíš, tím víc míč zatočí, vlevo je hook, vpravo slice. Roste to plynule, bez skoků. Kdo trefí pruh široký 3 % lišty kolem čáry, má „Perfect“ a míč vyletí přesně tam, kam mířil. Červené okraje znamenají zkažený úder, s driverem je to 40 až 75 metrů stranou. Zamčený jezdec zůstane chvíli stát a lišta vyplní a v procentech napíše, kolik k čáře chybělo.
-2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Bílá čára mezi posledními dvěma je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Přetažení až dvakrát zvětší chybu směru. Značka s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, značka na liště není a na jejím konci je napsáno „jamka mimo dosah“.
+2. **Síla.** Ukazatel běží přes pásma „lehce“, „100 %“ a „přetažení“. Kde se mění barva mezi posledními dvěma, je přesně 100 %, tedy délka napsaná u hole. Lišta je lineární: 50 % je polovina délky, 120 % o pětinu víc. Přetažení až dvakrát zvětší chybu směru. Tyrkysová čára s praporkem ukazuje sílu, po které míč po rovině a bez větru zastaví u jamky, i s odskokem a kutálením po povrchu, který na cestě opravdu leží. Když tam hůl nedosáhne, čára na liště není a na jejím konci je napsáno „jamka mimo dosah“.
 
 U směru i síly platí místo, kde jezdec byl v okamžiku dotyku, ne v posledním ani v dalším snímku. Hra ho dopočítá z času události, jezdec na něm hned zůstane stát, ozve se ťuknutí a telefon, který to umí, krátce zavibruje.
 
@@ -145,7 +145,7 @@ Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlu
 
 Míček i jamka jsou schválně větší než opravdové, aby se na telefonu dalo puttovat. S dálkou se míček kreslí větší, takže je vidět i na konci dlouhé rány.
 
-Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára naznačí jen začátek puttu.
+Šipka vpravo nahoře ukazuje, kam fouká vítr vzhledem k pohledu kamery. Vedle ní je počasí a denní doba. Čára s ním nepočítá. Na greenu ukazují sklon posouvající se šipky v trávě a čára vede rovně ke kroužku, zatočení v ní není.
 
 Když míček zastaví do 2 metrů od jamky, golfista ho do ní sám doťukne a připočte se jedna rána. V nastavení se to dá vypnout přepínačem „Automaticky dohrát krátké paty“, pak dohraješ každý putt.
 
