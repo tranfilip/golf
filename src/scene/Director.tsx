@@ -11,7 +11,6 @@ import { isFeat, scoreKey } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { INTRO_SECONDS, isAiming, TAP_SECONDS, useGame, type Phase } from "@/game/store";
 import { LOCK_HOLD } from "@/game/strokeconfig";
-import { Surf } from "@/game/surface";
 import type { Terrain } from "@/game/terrain";
 import { playTrip, stance, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
@@ -412,19 +411,13 @@ function above(world: HoleWorld, aspect: number): Pose {
   return seen.pose;
 }
 
-const wetNow = () => useGame.getState().weather.rain > 0;
-
 /** Sounds, chips and the shiver of the flag that belong to an event of the simulation. */
 function react(e: BallEvent, now: number): void {
   const { x, y, z } = live.ball;
   const knock = (power: number) => void (live.knock = { power, at: now });
   switch (e.type) {
     case "bounce":
-      if (e.speed <= 1.2) return;
-      sound.land(e.surface, e.speed);
-      if (wetNow() && e.surface !== Surf.Bunker) burst("splash", x, y, z, e.speed > 6 ? 10 : 6);
-      if (e.surface === Surf.Bunker) burst("sand", x, y, z, 9);
-      else if (e.speed > 6 && e.surface !== Surf.Path && e.surface !== Surf.Ice) burst(useGame.getState().world?.frozen ? "snow" : "grass", x, y, z, 5);
+      if (e.speed > 1.2) sound.land(e.surface, e.speed);
       return;
     case "tree":
       sound.tree();
