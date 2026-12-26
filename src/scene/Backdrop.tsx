@@ -67,6 +67,7 @@ type Crew = ReturnType<typeof crewOf>;
 
 function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terrain"]; winter: boolean }) {
   const outfit = useWardrobe((s) => s.outfit);
+  const all = useRef<THREE.Group>(null);
   const ball = useRef<THREE.Mesh>(null);
   const peg = useRef<THREE.Mesh>(null);
   const kit = useMemo(() => ({ ball: golfBall(), peg: teePeg(), pegMat: brightMaterial(0.1) }), []);
@@ -79,7 +80,8 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
   useLayoutEffect(() => kit.ball.dress(outfit.ball, winter), [kit, outfit.ball, winter]);
   const began = useRef<number | null>(null);
   useFrame(() => {
-    // The first frame is the picture the visitor has been looking at until now.
+    if (all.current) all.current.visible = !live.empty;
+    // It begins like the picture the visitor has been looking at until now, only that somebody is there.
     if (began.current === null || live.still) began.current = nowSeconds();
     const k = (nowSeconds() - began.current) % BEAT.end;
     const { golfer, at, yaw, delay, club } = crew;
@@ -110,11 +112,11 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
     }
   }, -1);
   return (
-    <>
+    <group ref={all}>
       <Duo golfer={crew.golfer} cart={crew.cart} floor={terrain.floorAt} outfit={outfit} />
       <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
       <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
-    </>
+    </group>
   );
 }
 
@@ -323,7 +325,7 @@ function Backstage() {
 }
 
 /**
- * The living picture behind the home page. Until it is ready, the page shows a still of the same place.
+ * The living picture behind the home page. Until it is ready, the page shows a still of the same place with nobody there.
  * @param course the picked course, its first hole is loaded only now. Null leaves the camera with the golfer.
  */
 export function Backdrop({ course, paused, onReady }: { course: string | null; paused: boolean; onReady(): void }) {

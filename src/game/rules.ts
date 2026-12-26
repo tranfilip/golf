@@ -1,17 +1,25 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
 import { clubById, clubChoice, isPutter, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
-import { foresee, fullLength, launch, type BallSim, type Launch } from "./physics.ts";
+import { BallSim, foresee, fullLength, launch, type Launch } from "./physics.ts";
 import { cupPutt, pinPower, playsLike, puttLimit, reachOf, suggestClub } from "./reach.ts";
 import { drift, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
-import { greenDrag, windFor, type Wind } from "./weather.ts";
+import { greenDrag, groundIn, windFor, type WeatherKind, type Wind } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
 const RAD = Math.PI / 180;
 /** More sidespin than this no stroke gives, the ball would fly back to the player. A stroke at the end of the bar has 1.3. */
 const SPIN_MAX = 1.6;
+
+/** All that decides where a struck ball ends up, besides the hole and the place it is struck from. */
+export type Shot = {
+  launch: Launch;
+  /** Wind over the hole and the weather that the ground was in. */
+  wind: Wind;
+  weather: WeatherKind;
+};
 
 export type Round = {
   v: 1;
@@ -24,6 +32,8 @@ export type Round = {
   ball: Vec2 | null;
   /** Decides the weather of the whole round. Rounds saved before there was any wind do not have it. */
   seed?: number;
+  /** Only in a saved round: the ball that was on its way. If the page is closed before it stops, `playOut` finds out what has become of it. */
+  shot?: Shot;
 };
 
 export const newRound = (courseId: string, seed = Math.floor(Math.random() * 1e6)): Round => ({ v: 1, courseId, scores: [], strokes: 0, ball: null, seed });
@@ -43,6 +53,23 @@ export function settle(world: HoleWorld, sim: BallSim, from: Vec2): { outcome: O
   if (last?.type === "splash") return { outcome: "water", strokes: 2, ball: world.relief(world.dropPoint(last.entry, from)) };
   if (last?.type === "rest" && last.out) return { outcome: "out", strokes: 2, ball: from };
   return { outcome: "rest", strokes: 1, ball: world.relief([sim.x, sim.y]) };
+}
+
+/** Counts a finished shot. `ball` is where the round goes on from, null once the hole is finished. */
+export function count(round: Round, r: ReturnType<typeof settle>): Round {
+  const strokes = round.strokes + r.strokes;
+  return r.outcome === "holed" ? { ...round, scores: [...round.scores, strokes], strokes: 0, ball: null } : { ...round, strokes, ball: r.ball };
+}
+
+/** Brings a shot to its end that was cut short, by the very same rules as if somebody had watched it. */
+export function playOut(world: HoleWorld, round: Round, shot: Shot): { sim: BallSim; outcome: Outcome; round: Round } {
+  const from = round.ball ?? world.hole.line[0];
+  world.ground = groundIn(shot.weather, world.course.theme);
+  world.wind = shot.wind;
+  const sim = new BallSim(world, from, shot.launch);
+  while (!sim.done) sim.step();
+  const r = settle(world, sim, from);
+  return { sim, outcome: r.outcome, round: count(round, r) };
 }
 
 /** A ball that stops this close to the hole, in metres, is tapped in without asking. It costs the one stroke it would take. */

@@ -29,14 +29,19 @@ const ENGLISH: Record<string, string> = {
   "Pardubický kraj": "Pardubice Region", "Plzeňský kraj": "Plzeň Region", "Ústecký kraj": "Ústí nad Labem Region",
   // Where the made up courses lie.
   "Jižní Čechy": "South Bohemia", "Jižní Morava": "South Moravia", Ostravsko: "Ostrava Region",
-  "Pískovcové skály": "Sandstone rocks", "Hradní zřícenina": "Castle ruins",
+  "Pískovcové skály": "Sandstone rocks", "Hradní zřícenina": "Castle ruins", Krkonoše: "Giant Mountains",
+};
+/** English names of the made up courses. Real ones go by the same name in every language. */
+const MADE: Record<string, string> = {
+  "Skalní město": "Rock City", Rybníky: "The Ponds", Vinice: "The Vineyards",
+  "Krkonoše v zimě": "Giant Mountains in Winter", Halda: "The Slag Heap", "Hradní příkop": "Castle Moat",
 };
 export const placeName = (place: string, lang: Lang): string => (lang === "en" && ENGLISH[place]) || place;
 
 type Named = Pick<CourseSummary, "name" | "city" | "country" | "region">;
 /** Courses abroad go by the town and the country, "St Andrews, Skotsko", and never by the name of a club. */
 const byPlace = (c: Named) => c.name === c.city;
-export const titleOf = (c: Named, lang: Lang): string => (byPlace(c) ? `${placeName(c.city, lang)}, ${countryName(c.country, lang)}` : c.name);
+export const titleOf = (c: Named, lang: Lang): string => (byPlace(c) ? `${placeName(c.city, lang)}, ${countryName(c.country, lang)}` : (lang === "en" && MADE[c.name]) || c.name);
 /** Where a course lies, without what its title says already. */
 export const whereOf = (c: Named, lang: Lang): string => (byPlace(c) ? placeName(c.region, lang) : `${placeName(c.city, lang)}, ${countryName(c.country, lang)}`);
 
@@ -45,13 +50,13 @@ type Placed = Pick<CourseSummary, "name" | "city" | "country" | "region" | "seri
 export type Filter = { query: string; country: string | null; region: string | null; series: Series | null };
 export const NO_FILTER: Filter = { query: "", country: null, region: null, series: null };
 
-/** Every word has to appear in the name of the course, of the town or of the country, in any language of the game. */
+/** Every word has to appear in the name of the course, of the town, of the region or of the country, in any language of the game. The region of a made up course is its series. */
 export function findCourses<T extends Placed>(courses: readonly T[], { query, country, region, series }: Filter): T[] {
   const words = plain(query).split(/[\s,]+/).filter(Boolean);
   return courses.filter((c) => {
     if (series && c.series !== series) return false;
     if (country && (c.series || c.country !== country || (region && c.region !== region))) return false;
-    const text = plain([c.name, ...LANGS.flatMap((l) => [placeName(c.city, l), countryName(c.country, l)])].join(" "));
+    const text = plain([c.name, ...LANGS.flatMap((l) => [titleOf(c, l), placeName(c.city, l), placeName(c.region, l), countryName(c.country, l)])].join(" "));
     return words.every((w) => text.includes(w));
   });
 }

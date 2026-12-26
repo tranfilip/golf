@@ -14,7 +14,7 @@ import { isCapped } from "./outfit";
 import { BallSim, foresee, preview, type Preview } from "./physics";
 import { courseUrl, lookAhead, lookAround, prepare, stockUp, type Place, type Ready } from "./prepare";
 import { cupPutt, pinPower } from "./reach";
-import { advise, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
+import { advise, count, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, playOut, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
@@ -22,7 +22,7 @@ import { Surf, type SurfId } from "./surface";
 import type { Terrain } from "./terrain";
 import { inventedWind, rulesOf, weatherOver, windOver } from "./themes";
 import { atFlag, endTrip, parkFor, planArrival, planDeparture, planTrip, stance, type Act, type Mood } from "./trip";
-import { CALM, groundIn, PRESETS, type Weather, type Wind } from "./weather";
+import { CALM, groundIn, PRESETS, type Weather, type WeatherKind, type Wind } from "./weather";
 import { CLOCK_SECONDS, LOADING_WAIT_SECONDS } from "./weatherconfig";
 import type { HoleWorld } from "./world";
 
@@ -153,6 +153,9 @@ const HESITATES = 0.16;
 const covered = (club: ClubId) => isCapped(club) && useWardrobe.getState().outfit.covers[club].id !== "none";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** Weather that the ground of the hole is in. The sky may have changed since. */
+let underfoot: WeatherKind = "clear";
+
 /** Where a stroke that does not count is made from. */
 let practice: Vec2 = [0, 0];
 
@@ -221,7 +224,8 @@ export const useGame = create<Game>((set, get) => {
   const settleWeather = () => {
     const { world, round, weather } = get();
     if (!world || !round) return;
-    world.ground = groundIn(weather.kind, world.course.theme);
+    underfoot = weather.kind;
+    world.ground = groundIn(underfoot, world.course.theme);
     world.wind = windOver(world.rules, weather.wind ?? inventedWind(world.course, roundWind(round)));
     // What the player reads is the wind around the ball.
     set({ wind: { ...world.wind, speed: world.wind.speed * world.gust(live.ball.z) } });
@@ -329,7 +333,49 @@ export const useGame = create<Game>((set, get) => {
     takeStance();
   };
 
-  const loadHole = (place: Place, round: Round) => {
+  /** The hole is finished: the golfer stands by the flag and shows what he thinks of it. */
+  const celebrate = () => {
+    const { world, course, round } = get();
+    if (!world || !course || !round) return;
+    const { golfer } = live;
+    const n = round.scores.length - 1;
+    const over = round.scores[n] - course.holes[n].par;
+    const [px, py] = world.hole.pin;
+    Object.assign(golfer, atFlag(world, golfer, live.heading));
+    // Beside the flag, not behind it.
+    golfer.face = Math.atan2(py - golfer.y, px - golfer.x) + 1.2;
+    const feat = isFeat(scoreKey(round.scores[n], course.holes[n].par));
+    pose(feat ? "triumph" : "dance", over < 0 ? 2 : over === 0 ? 1 : -1);
+    enter("holed");
+    prepareNext();
+  };
+
+  /** Saves the round after a shot, or its result when that was the last one. */
+  const keep = (course: CourseData, next: Round) => {
+    if (next.scores.length < course.holes.length) return saveRound(next);
+    set({ newBest: recordBest(course.id, next.scores.reduce((a, b) => a + b, 0)) });
+    clearRound(course.id);
+  };
+
+  /** Shows a round that somebody comes back to. A ball that was on its way then has come to its end in the meantime. */
+  const comeBack = (place: Place, saved: Round) => {
+    const { shot, ...round } = saved;
+    const { course } = get();
+    if (!shot || !course) return loadHole(place, round);
+    const end = playOut(place.world, round, shot);
+    keep(course, end.round);
+    if (end.outcome !== "holed") return loadHole(place, end.round);
+    // The hole as it was before that shot, and then the ball is in.
+    loadHole(place, round, () => {
+      const { x, y, z } = end.sim;
+      live.ball = { x, y, z, ground: place.terrain.topAt(x, y) };
+      set({ round: end.round, outcome: "holed" });
+      celebrate();
+    });
+  };
+
+  /** @param sunk what to do instead of letting the player play on */
+  const loadHole = (place: Place, round: Round, sunk?: () => void) => {
     const { world, terrain } = place;
     const { hole } = world;
     // Course data may have been regenerated since the round was saved.
@@ -355,10 +401,13 @@ export const useGame = create<Game>((set, get) => {
     void lookAround(world, ballPos());
     const { club } = get();
     const { yaw } = live;
-    if (round.ball) {
-      const spot = parkFor(world, round.ball, yaw, world.parking.tee);
+    if (round.ball || sunk) {
+      const ball = ballPos();
+      const spot = parkFor(world, ball, yaw, world.parking.tee);
       Object.assign(live.cart, { x: spot[0], y: spot[1], yaw, speed: 0, steer: 0, roll: 0 });
-      return takeStance();
+      if (!sunk) return takeStance();
+      Object.assign(live.golfer, { club, ...stance(ball, yaw, club) });
+      return sunk();
     }
     live.trip = planArrival(world, cameFrom(world), ballPos(), yaw, club, covered);
     enter("intro");
@@ -450,7 +499,7 @@ export const useGame = create<Game>((set, get) => {
         ]);
         if (ticket !== request) return;
         loaded("hole");
-        loadHole(place.build(), round);
+        comeBack(place.build(), round);
       } catch {
         if (ticket === request) set({ error: true });
       }
@@ -602,9 +651,12 @@ export const useGame = create<Game>((set, get) => {
     },
 
     impact() {
-      const { phase, world, club, lie, round, course } = get();
+      const { phase, world, club, lie, round, course, kept } = get();
       if (phase !== "swing" || !world || !live.pending || !round || !course) return;
       live.sim = new BallSim(world, ballPos(), live.pending);
+      // From now on the stroke counts, even if the page is closed before the ball stops.
+      if (!kept && !isStarted(round)) countRound();
+      if (!kept) saveRound({ ...round, shot: { launch: live.pending, wind: world.wind, weather: underfoot } });
       void lookAhead(world, {
         ground: world.ground, wind: world.wind, ball: ballPos(), launch: live.pending, from: round.ball ?? world.hole.line[0], heading: live.heading,
         golfer: { ...live.golfer }, cart: { ...live.cart }, next: course.holes[round.scores.length + 1]?.line[0] ?? null,
@@ -620,25 +672,11 @@ export const useGame = create<Game>((set, get) => {
       if (!world || !round || !course || !sim) return;
       const from: Vec2 = round.ball ?? world.hole.line[0];
       const r = settle(world, sim, from);
-      const strokes = round.strokes + r.strokes;
       live.sim = null;
       set({ shot: { length: dist(from, [sim.x, sim.y]), left: r.outcome === "holed" ? 0 : dist(r.ball, world.hole.pin) } });
-      if (!kept && !isStarted(round)) countRound();
-      if (r.outcome === "holed") {
-        const scores = [...round.scores, strokes];
-        const next: Round = { ...round, scores, strokes: 0, ball: null };
-        set({ round: next, outcome: "holed" });
-        if (kept) {
-          // Only tried, see `practise`.
-        } else if (scores.length === course.holes.length) {
-          set({ newBest: recordBest(course.id, scores.reduce((a, b) => a + b, 0)) });
-          clearRound(course.id);
-        } else saveRound(next);
-        enter("pause");
-        return;
-      }
-      const next: Round = { ...round, strokes, ball: r.ball };
-      if (!kept) saveRound(next);
+      const next = count(round, r);
+      // One that is only tried counts for nothing, see `practise`.
+      if (!kept) keep(course, next);
       set({ round: next, outcome: r.outcome });
       enter("pause");
     },
@@ -649,18 +687,7 @@ export const useGame = create<Game>((set, get) => {
       if (phase !== "pause" || !round || !world || !course || !outcome) return;
       if (kept) return get().practise(practice);
       const { golfer, cart } = live;
-      if (outcome === "holed") {
-        const n = round.scores.length - 1;
-        const over = round.scores[n] - course.holes[n].par;
-        const [px, py] = world.hole.pin;
-        Object.assign(golfer, atFlag(world, golfer, live.heading));
-        // Beside the flag, not behind it.
-        golfer.face = Math.atan2(py - golfer.y, px - golfer.x) + 1.2;
-        const feat = isFeat(scoreKey(round.scores[n], course.holes[n].par));
-        pose(feat ? "triumph" : "dance", over < 0 ? 2 : over === 0 ? 1 : -1);
-        enter("holed");
-        return prepareNext();
-      }
+      if (outcome === "holed") return celebrate();
       const near = !!round.ball && useSettings.getState().gimme && isGimme(world, round.ball);
       // Nobody sulks over a ball that is as good as in.
       const mood = Math.max(near ? 0 : -1, reactionTo(world, outcome, [live.ball.x, live.ball.y], lie, live.fate?.cupAt != null)) as Mood;

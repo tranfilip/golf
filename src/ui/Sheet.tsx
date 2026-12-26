@@ -6,14 +6,12 @@ import { Icon } from "./Icon";
 
 type Props = {
   title: string; onClose(): void; children: ReactNode;
-  /** A tap next to the panel does not close it, there is something to lose. */
-  firm?: boolean;
   /** Two parts: a picture at the side, on the other one tabs, whatever they show and buttons. */
   split?: { aside: ReactNode; tabs: ReactNode; shown: string; foot: ReactNode };
 };
 
-/** Panel over the game. Uses the native dialog, so focus and Escape work by themselves. */
-export function Sheet({ title, onClose, children, firm = false, split }: Props) {
+/** Panel over the game. Uses the native dialog, so focus works by itself. Whoever opens it decides in `onClose` whether it really goes away. */
+export function Sheet({ title, onClose, children, split }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
   useEffect(() => {
@@ -24,11 +22,25 @@ export function Sheet({ title, onClose, children, firm = false, split }: Props) 
   return (
     <dialog
       ref={ref} className={split ? "sheet split" : "sheet"} aria-label={title}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        // Left to itself the browser closes the panel on a second Escape without asking anybody.
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
-      onPointerDown={(e) => e.target === ref.current && !firm && onClose()}
+      onClose={() => {
+        // Closed by the browser after all, as the back gesture of a phone may do.
+        const d = ref.current;
+        if (!d || d.open) return;
+        d.showModal();
+        onClose();
+      }}
+      onPointerDown={(e) => e.target === ref.current && onClose()}
     >
       <div className="sheet-body">
         <header className="sheet-head">

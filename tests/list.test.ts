@@ -21,6 +21,21 @@ describe("the courses on the home page", () => {
     expect(found("cesko praha")).toEqual(["black-bridge", "hodkovicky", "hostivar", "zbraslav"]);
   });
 
+  it("are found by their region in both languages, and the made up ones by the name of their series", () => {
+    const inside = (region: string) => index.filter((c) => c.region === region).map((c) => c.id).sort();
+    for (const query of ["Středočeský kraj", "stredocesky", "central bohemia"]) expect(found(query), query).toEqual(inside("Středočeský kraj"));
+    expect(found("county cork")).toEqual(["kinsale"]);
+    expect(found("andalusie")).toEqual(["sotogrande"]);
+    for (const query of ["Originals", "golfingers originals"]) expect(found(query), query).toEqual(index.filter((c) => c.series).map((c) => c.id).sort());
+  });
+
+  it("have English names in the English game if the game has made them up", () => {
+    const made = index.filter((c) => c.series);
+    expect(made.map((c) => titleOf(c, "en"))).toEqual(["Rock City", "The Ponds", "The Vineyards", "Giant Mountains in Winter", "The Slag Heap", "Castle Moat"]);
+    expect(made.map((c) => titleOf(c, "cs"))).toEqual(made.map((c) => c.name));
+    expect(found("vineyards")).toEqual(["vinice"]);
+  });
+
   it("are filtered by country and region, together with the search", () => {
     const cz = findCourses(index, { ...NO_FILTER, country: "CZ" });
     expect(cz).toEqual(czech);
@@ -85,7 +100,7 @@ describe("the courses on the home page", () => {
     const where = (id: string) => whereOf(index.find((c) => c.id === id)!, "en");
     expect(where("hostivar")).toBe("Prague, Czechia");
     expect(["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop"].map(where)).toEqual([
-      "Sandstone rocks, Czechia", "South Bohemia, Czechia", "South Moravia, Czechia", "Krkonoše, Czechia", "Ostrava Region, Czechia", "Castle ruins, Czechia",
+      "Sandstone rocks, Czechia", "South Bohemia, Czechia", "South Moravia, Czechia", "Giant Mountains, Czechia", "Ostrava Region, Czechia", "Castle ruins, Czechia",
     ]);
     // No Czech region keeps its Czech name, and in Czech nothing changes.
     const regions = regionsOf(index, "CZ");
