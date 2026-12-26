@@ -12,6 +12,7 @@ import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { renderer } from "./chip";
+import { load } from "./film";
 import { pace } from "./pace";
 import { cover, DETAIL, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
 import { rehearse, warmUp } from "./warmup";
@@ -248,6 +249,8 @@ export function Stage({ paused, measure = false, calm, children }: { paused: boo
       frameloop: "never",
       camera: { near: 0.4, far: 11000, fov: 50 },
       onCreated: ({ scene }) => {
+        // React Three Fiber has just set the renderer to none at all.
+        load(gl);
         scene.background = new THREE.Color(C.sky);
         // There from the start, or every material would have to be compiled again when the fog comes.
         scene.fog = new THREE.Fog(C.sky, 1, 1e7);

@@ -16,7 +16,7 @@ import { groundOf, mapsOf } from "./groundwork";
 import { detail } from "./quality";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER, sky } from "./skylight";
-import { blow, cast, dressGrass, fields, grassInks, SWARD, wind } from "./sward";
+import { blow, cast, dressGrass, fields, grassInks, SHADED, SWARD, wind } from "./sward";
 import { breeze } from "./wind";
 
 /** What differs from hole to hole, see sward.ts, and the way of the first shot: the stripes of the tee lie across it. */
@@ -25,7 +25,7 @@ type Maps = typeof fields & { uAlong: { value: THREE.Vector2 } };
 /** Tones that the shaders mix themselves, with the names they have there. */
 const INKS = {
   uFairway: "fairway", uFringe: "fringe", uGreen: "green", uGreenRim: "greenRim", uTee: "tee",
-  uSand: "sand", uSandShade: "sandShade", uSandRim: "sandRim", uBeach: "beach", uBeachRim: "beachRim", uBed: "bed", uHaze: "haze",
+  uSand: "sand", uSandShade: "sandShade", uSandRim: "sandRim", uBeach: "beach", uBeachRim: "beachRim", uBed: "bed",
   uFoam: "foam", uShallow: "waterShallow", uWater: "water", uDeep: "waterDeep",
 } as const satisfies Record<string, Tone>;
 type Inks = Record<keyof typeof INKS, { value: THREE.Color }>;
@@ -58,7 +58,7 @@ const STRAND = /* glsl */ `
   // Under water the sand gives way to whatever lies further out, 'far' metres from the bank.
   float deepening(float far, float mid, float broad) { return smoothstep(0.3, 2.4, far + mid * 1.2 + broad * 0.8); }
   // Ground in the shade of bushes and trees.
-  const vec3 SHADED = vec3(0.50, 0.63, 0.62);`;
+  const vec3 SHADED = vec3(${SHADED});`;
 
 /** Layers of standing grass at the most, see `shells` in quality.ts. */
 const LAYERS = 4;
@@ -85,7 +85,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         "#include <common>",
         `#include <common>
         uniform vec2 uAlong;
-        uniform vec3 uFairway, uFringe, uGreen, uGreenRim, uTee, uSand, uSandShade, uSandRim, uBed, uHaze, uCast;
+        uniform vec3 uFairway, uFringe, uGreen, uGreenRim, uTee, uSand, uSandShade, uSandRim, uBed, uCast;
         uniform float uShells;
         varying vec4 vGround, vUp;
         varying vec2 vLay;
@@ -163,7 +163,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         // Short grass: every kind has its own even tone and ends in a clean line.
         c = mix(c, uSemi * (0.94 + tone * 0.13 + mid.a * 0.1 + fine.a * 0.2), 1.0 - past(rough, near));
         if (turf.x < 0.6) {
-          vec3 lawn = uFairway * mix(vec3(0.84, 0.905, 0.85), vec3(1.05, 1.035, 0.98), 0.5 + 0.5 * stripe(vLay.x + fine.b * 0.1, 5.0, step_.z));
+          vec3 lawn = uFairway * mix(vec3(0.89, 0.93, 0.9), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(vLay.x + fine.b * 0.1, 5.0, step_.z));
           lawn *= 1.0 + tone * 0.12 + mid.a * 0.05 + fine.a * 0.17;
           c = mix(c, lawn, 1.0 - past(turf.x, pixel.x));
         }
@@ -179,7 +179,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         // Share of ground that is kept short and dry.
         float neat = 0.0;
         if (turf.w < 0.6) {
-          vec3 deck = uTee * mix(vec3(0.875, 0.925, 0.87), vec3(1.04, 1.03, 0.98), 0.5 + 0.5 * stripe(way.x + fine.b * 0.05, 1.3, grid));
+          vec3 deck = uTee * mix(vec3(0.91, 0.945, 0.91), vec3(1.03, 1.02, 0.99), 0.5 + 0.5 * stripe(way.x + fine.b * 0.05, 1.3, grid));
           deck *= 1.0 + mid.r * 0.06 + fine.a * 0.13;
           neat = 1.0 - past(turf.w, pixel.w);
           c = mix(c, deck, neat);
@@ -209,7 +209,9 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
           float soft = 0.05 + near * 0.5;
           float dark = max(smoothstep(-soft, soft, roughOf(sunward)) * (1.0 - past(rough, near)), smoothstep(-soft, soft, cutOf(mix(turf, sunward, SEMI_SHARE))) * (1.0 - past(cut, near)) * 0.8) * uCast.z * 0.42;
           float foot = max(exp(min(0.0, rough) / 0.13) * (1.0 - past(rough, near)), 0.6 * exp(min(0.0, cut) / 0.07) * (1.0 - past(cut, near)));
-          c *= 1.0 - grows * max(dark, 0.0) - grows * 0.2 * foot;
+          // The light from the sky does not get everywhere either: along the rough the lawn is a little darker, even from far away.
+          float corner = max(0.0, 1.0 + rough * 0.4) * (1.0 - past(rough, near));
+          c *= 1.0 - grows * (max(dark, 0.0) + 0.2 * foot + 0.13 * corner * corner);
         }
         // From here to the eye the way leads through the layers of the grass.
         if (grows > 0.0 && cut > -1.4) {
@@ -269,13 +271,25 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         float tended = min(turf.y, turf.w);
         if (uWet > 0.0) c = soaked(c, at, smoothstep(0.6, 2.2, min(tended, turf.z)) * smoothstep(0.3, 1.4, beach) * smoothstep(0.985, 0.997, vLay.y), mid.r, grid);
         if (uSnow > 0.0) c = snowed(c, at, smoothstep(0.4, 3.2, min(tended, turf.x)) * smoothstep(0.0, 1.2, beach));
-        vec3 shaded = mix(1.0, vGround.z, smoothstep(0.0, 1.2, bank)) * mix(SHADED, vec3(1.0), open);
+        // Crests are dry and light, hollows moist and dark. On a lawn that somebody takes care of there is less of that.
+        vec3 shaded = (mix(1.0, vGround.z, smoothstep(0.0, 1.2, bank)) + vGround.w * (1.0 - 0.45 * neat) * vec3(0.34, 0.25, 0.18)) * mix(SHADED, vec3(1.0), open);
+        // The shadow map ends beside the hole. Trees and houses further away throw their shade to the side that lies away from the sun.
+        #ifdef USE_SHADOWMAP
+          vec2 off = abs(vDirectionalShadowCoord[0].xy - 0.5);
+          float beyond = clamp(max(off.x, off.y) * 30.0 - 14.0, 0.0, 1.0) * known * uCast.z;
+          if (beyond > 0.0) {
+            // Two of them in a row make it longer. They hang together even when the sun is low.
+            vec2 cast_ = uCast.xy * min(1.8, 3.0 / length(uCast.xy));
+            vec2 sunny = vec2(textureLod(uShore, (at + cast_ - uArea.xy) / uArea.zw, 0.0).g, textureLod(uShore, (at + cast_ * 2.0 - uArea.xy) / uArea.zw, 0.0).g);
+            shaded *= mix(vec3(1.0), vec3(0.4, 0.47, 0.54), beyond * smoothstep(0.04, 0.46, 1.0 - min(sunny.x, sunny.y)));
+          }
+        #endif
         c *= shaded;
         bottom *= shaded;
-        diffuseColor.rgb = mix(c, mix(uHaze, vec3(0.93, 0.97, 1.0), uSnow * 0.7), vGround.w);`,
+        diffuseColor.rgb = c;`,
       )
       .replace("#include <emissivemap_fragment>", "if (uLamps > 0.0) totalEmissiveRadiance += diffuseColor.rgb * lamplight(at);")
-      .replace("#include <opaque_fragment>", "if (uWet > 0.0) outgoingLight = glossy(outgoingLight, at, mix(0.42, 0.3, neat) * (1.0 - vGround.w), fine, normal, normalize(vViewPosition), grid);\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", "if (uWet > 0.0) outgoingLight = glossy(outgoingLight, at, mix(0.42, 0.3, neat), fine, normal, normalize(vViewPosition), grid);\n#include <opaque_fragment>");
     readsLaid(s, "vLay.y");
     // Last, so that it stands before everything that makes use of it.
     groundWeather(s);

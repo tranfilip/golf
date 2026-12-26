@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
 import { hash2 } from "@/game/geom";
 import { live } from "@/game/live";
+import { tonesOf } from "@/game/look";
 import { C } from "@/game/palette";
 import { BALL_RADIUS } from "@/game/physics";
 import { Surf, type SurfId } from "@/game/surface";
@@ -98,12 +99,13 @@ export function blades(color: string, dark: string): THREE.BufferGeometry {
 
 /** Small crater a ball makes when it drops into sand. */
 export function crater(): THREE.BufferGeometry {
-  const parts: Part[] = [{ geo: turned([[1.02, 0.28], [1.4, 0.42], [1.75, 0.3], [2.25, -0.06]].reverse() as [number, number][], 32), color: C.sand }];
+  const { sand, sand2 } = tonesOf(undefined);
+  const parts: Part[] = [{ geo: turned([[1.02, 0.28], [1.4, 0.42], [1.75, 0.3], [2.25, -0.06]].reverse() as [number, number][], 32), color: sand }];
   for (let i = 0; i < 9; i++) {
     const way = (i / 9) * Math.PI * 2 + hash2(i, 3, 41);
     const far = 2.1 + hash2(i, 4, 41) * 0.9;
     const s = 0.12 + hash2(i, 5, 41) * 0.14;
-    parts.push({ geo: blob(1), scale: [s * 0.6, s * 0.42, s * 0.6], color: C.sand2, at: [Math.cos(way) * far, 0.03, Math.sin(way) * far], turn: [0, way * 3, 0] });
+    parts.push({ geo: blob(1), scale: [s * 0.6, s * 0.42, s * 0.6], color: sand2, at: [Math.cos(way) * far, 0.03, Math.sin(way) * far], turn: [0, way * 3, 0] });
   }
   return build(parts);
 }

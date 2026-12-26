@@ -10,7 +10,10 @@ import { LEVELS, loadLevel, saveLevel, type Level } from "@/lib/storage";
 export type Detail = {
   /** Pixels of the picture for one pixel of the page, at most, and how many millions of them there may be on a large screen. */
   sharp: number; millions: number;
-  /** Side of the shadow map, metres around the line of the hole it covers, metres from the line in which trees throw a shadow, and how soft its edges are: 0 takes a single sample. */
+  /**
+   * Side of the shadow map, metres around the line of the hole it covers, metres from the line in which trees throw a shadow, and how soft its edges are: 0 takes a single sample.
+   * All of it is drawn only once for each place of the sun, so a wide one costs nothing afterwards. Behind it there are plainer shadows, see Ground.tsx.
+   */
   shadow: { size: number; around: number; trees: number; soft: number };
   /** Metres to which the first three models of a tree reach, the last one goes on to the horizon. */
   reach: readonly [number, number, number];
@@ -36,15 +39,15 @@ export type Detail = {
 
 export const DETAIL: Record<Level, Detail> = {
   low: {
-    sharp: 1, millions: 1, shadow: { size: 1024, around: 30, trees: 36, soft: 0 }, reach: [0, 26, 80], woods: 0.5, grass: 0.45, plants: 0.45,
+    sharp: 1, millions: 1, shadow: { size: 1024, around: 44, trees: 80, soft: 0 }, reach: [0, 26, 80], woods: 0.5, grass: 0.45, plants: 0.45,
     tufts: [22, 38], flora: [26, 44], shells: 2, blades: [30, 4, 18], stalks: [5, 6, 36], small: 0.45, ground: 2, bits: 0.3, flocks: 1, butterflies: 5, pattern: 0, mirror: 0,
   },
   medium: {
-    sharp: 1.5, millions: 2.6, shadow: { size: 1536, around: 40, trees: 50, soft: 1.6 }, reach: [24, 80, 170], woods: 0.8, grass: 0.7, plants: 0.75,
+    sharp: 1.5, millions: 2.6, shadow: { size: 1536, around: 58, trees: 110, soft: 1.6 }, reach: [24, 80, 170], woods: 0.8, grass: 0.7, plants: 0.75,
     tufts: [30, 50], flora: [40, 64], shells: 3, blades: [38, 5, 25], stalks: [6.5, 7.5, 56], small: 0.7, ground: 1, bits: 0.6, flocks: 2, butterflies: 9, pattern: 0.5, mirror: 0.5,
   },
   high: {
-    sharp: 2, millions: 9, shadow: { size: 2048, around: 48, trees: 62, soft: 2.4 }, reach: [46, 120, 240], woods: 1, grass: 1, plants: 1,
+    sharp: 2, millions: 9, shadow: { size: 2048, around: 70, trees: 140, soft: 2.4 }, reach: [46, 120, 240], woods: 1, grass: 1, plants: 1,
     tufts: [40, 66], flora: [52, 84], shells: 4, blades: [46, 6.5, 32], stalks: [8, 9, 80], small: 1, ground: 0, bits: 1, flocks: 3, butterflies: 14, pattern: 1, mirror: 1,
   },
 };

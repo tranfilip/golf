@@ -11,6 +11,7 @@ import { Surf } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
 import { useWardrobe } from "@/lib/wardrobe";
 import { throwsTee } from "./divot";
+import { UNTOUCHED } from "./film";
 import { facing, golfBall } from "./golfball";
 import { nest } from "./blades";
 import { ballSize, blades, bladesOf, closesOver, crater, flyTee, isHidden, onTee, pointer, sinkOf, teeHeight, teePeg } from "./lie";
@@ -34,10 +35,10 @@ export function Ball({ world }: { world: HoleWorld }) {
   const kit = useMemo(() => {
     const own = golfBall();
     const { rim, core } = pointer();
-    const over = { depthTest: false, depthWrite: false, transparent: true, fog: false } as const;
+    const over = { depthTest: false, depthWrite: false, transparent: true, fog: false, ...UNTOUCHED } as const;
     return {
       own, rim, core, rimMat: new THREE.MeshBasicMaterial({ color: C.white, ...over }), coreMat: new THREE.MeshBasicMaterial({ color: C.yellow, ...over }),
-      peg: teePeg(), blades: blades("#7fd05a", "#4fa446"), flakes: blades("#ffffff", "#cfe0ec"), crater: crater(),
+      peg: teePeg(), blades: blades("#68a746", "#3f8238"), flakes: blades("#ffffff", "#cfe0ec"), crater: crater(),
       props: brightMaterial(0.1),
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),

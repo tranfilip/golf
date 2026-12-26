@@ -13,7 +13,7 @@ import { readsLaid } from "./baked";
 import { borrow } from "./chip";
 import { grain } from "./grain";
 import { litByLamps, shared, snowedIn } from "./skylight";
-import { cast, fields, grassInks, HIGH, SWARD, wind } from "./sward";
+import { cast, fields, grassInks, HIGH, SHADED, SWARD, wind } from "./sward";
 
 /** Squares of the tall grass are this many times wider. */
 export const WIDER = 2;
@@ -246,7 +246,7 @@ export function bladeMaterial(kind: Kind, reach: Reach): THREE.MeshLambertMateri
             }
             ${kind === "stalks" ? "" : "tone = mix(tone, mix(uTall * 0.8, uTall3, t), uFrozen);"}
             tone *= 1.0 + (gust - 0.5) * length(uWind) * ${kind === "stalks" ? "0.36" : "0.16"} * t;
-            tone *= mix(vec3(0.50, 0.63, 0.62), vec3(1.0), shore.g);
+            tone *= mix(vec3(${SHADED}), vec3(1.0), shore.g);
             // Shadows of the golfer and his cart lie on the ground, which nobody can see here.
             for (int n = 0; n < 2; n++) {
               vec2 from = p - uBodies[n].xy;

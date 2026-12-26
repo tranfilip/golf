@@ -18,19 +18,19 @@ function bladesOf(theme: Theme | undefined): Blades {
   if (!b) {
     // What looks out of the snow is dry.
     const { rough, rough2, rough3 } = theme === "winter" ? { rough: "#c9ad72", rough2: "#d8c08a", rough3: "#a98d5c" } : tonesOf(theme);
-    const tip = theme === "winter" ? "#f1e7c8" : theme === "vines" ? "#e3d67c" : theme === "heap" ? "#b9cf7a" : theme === "links" ? "#e8dc8c" : theme === "maquis" ? "#ddd27e" : theme === "cliffs" ? "#c6dc7a" : "#a8df66";
+    const tip = theme === "winter" ? "#f1e7c8" : theme === "vines" ? "#c0b15c" : theme === "heap" ? "#97ab5c" : theme === "links" ? "#c4b468" : theme === "maquis" ? "#bbae5e" : theme === "cliffs" ? "#9fb85a" : "#86bf4e";
     dressed.set(theme, (b = { grass: [rgb(rough), rgb(rough2), rgb(rough3)], tip: rgb(tip) }));
   }
   return b;
 }
-const TIP = rgb("#a8df66");
-const GOLD = rgb("#d9cf6a");
+const TIP = rgb("#86bf4e");
+const GOLD = rgb("#b8ab50");
 const PETALS = C.petals.map(rgb);
-const STEM = rgb("#4a9a45");
-const REED = rgb(C.reed);
+const STEM = rgb("#3d8039");
+const REED = rgb(tonesOf(undefined).reed);
 const HEAD = rgb("#8a5a3c");
-const PAD = [rgb("#4db35b"), rgb("#6cc65b")];
-const FERN = rgb("#3f9550");
+const PAD = [rgb("#3f9450"), rgb("#58a94d")];
+const FERN = rgb("#357f46");
 const CAP = rgb("#e5492f");
 const WHITE = rgb(C.white);
 const SUN = rgb(C.yellow);

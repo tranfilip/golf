@@ -12,7 +12,7 @@
  * The result is already in the Three.js frame: x east, y up, z south.
  */
 import Delaunator from "delaunator";
-import { boxesTouch, distToPath, distToSegment, hash2, inArea, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
+import { boxesTouch, clamp, distToPath, distToSegment, hash2, inArea, lerp, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
 import type { Area, AreaKind, Theme } from "./course/types.ts";
 import { reliefOf } from "./land.ts";
 import { tonesOf, type Tone } from "./look.ts";
@@ -26,7 +26,7 @@ export type SoftMesh = { position: Float32Array; normal: Float32Array; color: Fl
 /** All that takes long to work out, in plain arrays. It can be prepared elsewhere, see `terrainOf`. */
 export type TerrainData = {
   /**
-   * `tint` holds two numbers for each corner: how light the ground is and how much of it fades into the haze.
+   * `tint` holds two numbers for each corner: how light the ground is, and how it lies in the land, from -1 in a hollow to 0.5 on a crest.
    * `lane` is how many metres to the left of the line of the hole it lies, the stripes of the mower run along that line.
    */
   land: SoftMesh & { tint: Float32Array; lane: Float32Array };
@@ -486,6 +486,56 @@ const toneAt = (tones: readonly RGB[], t: number): RGB => {
 
 export const buildTerrain = (world: HoleWorld): Terrain => terrainOf(world, planTerrain(world));
 
+/**
+ * How each corner lies in the land around it: -1 in a hollow, 0 on a plain or an even slope, 0.5 on a crest. The land next to
+ * the hole is compared with some thirty metres around it, the hills behind it with some hundreds.
+ */
+function lieOfLand(xy: Float64Array, z: Float32Array, r0: number, cx: number, cy: number): (v: number) => number {
+  const wide = xy.reduce((most, c, i) => Math.max(most, Math.abs(c - (i % 2 ? cy : cx))), 0);
+  const views = [{ half: r0 + 160, cell: 9, high: 1.7 }, { half: wide, cell: Math.max(30, wide / 75), high: 0 }].map(({ half, cell, high }) => {
+    const n = Math.ceil((2 * half) / cell) + 1;
+    let sum: Float32Array = new Float32Array(n * n);
+    let many: Float32Array = new Float32Array(n * n);
+    for (let v = 0; v < z.length; v++) {
+      const [i, j] = [Math.round((xy[2 * v] - cx + half) / cell), Math.round((xy[2 * v + 1] - cy + half) / cell)];
+      if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      sum[j * n + i] += z[v];
+      many[j * n + i]++;
+    }
+    // Every square counts once, however many corners there are in it.
+    for (let k = 0; k < sum.length; k++) if (many[k]) [sum[k], many[k]] = [sum[k] / many[k], 1];
+    // The mean of the squares around, taken twice: along the rows and along the columns.
+    for (let pass = 0; pass < 4; pass++) [sum, many] = [sum, many].map((from) => blurred(from, n)) as [Float32Array, Float32Array];
+    return { half, cell, n, high: high || cell * 0.16, mean: sum.map((s, k) => (many[k] > 0 ? s / many[k] : NaN)) };
+  });
+  return (v) => {
+    const [x, y] = [xy[2 * v] - cx, xy[2 * v + 1] - cy];
+    const seen = ({ half, cell, n, high, mean }: (typeof views)[number]) => {
+      const [u, w] = [clamp((x + half) / cell, 0, n - 1.001), clamp((y + half) / cell, 0, n - 1.001)];
+      const [i, j] = [Math.floor(u), Math.floor(w)];
+      const at = (a: number, b: number) => mean[(j + b) * n + i + a];
+      const m = lerp(lerp(at(0, 0), at(1, 0), u - i), lerp(at(0, 1), at(1, 1), u - i), w - j);
+      return m === m ? Math.tanh((z[v] - m) / high) : 0;
+    };
+    const lies = lerp(seen(views[0]), seen(views[1]), smoothstep((Math.hypot(x, y) - r0) / 120));
+    return lies > 0 ? lies / 2 : lies;
+  };
+}
+/** The mean of each square and the three before and behind it in its row. The rows of what comes back are the columns of `from`. */
+function blurred(from: Float32Array, n: number): Float32Array {
+  const REACH = 3;
+  const out = new Float32Array(from.length);
+  for (let j = 0; j < n; j++) {
+    let sum = 0;
+    for (let i = -REACH; i < n; i++) {
+      if (i + REACH < n) sum += from[j * n + i + REACH];
+      if (i > REACH) sum -= from[j * n + i - REACH - 1];
+      if (i >= 0) out[i * n + j] = sum;
+    }
+  }
+  return out;
+}
+
 /** Works out the ground of a hole. */
 export function planTerrain(world: HoleWorld): TerrainData {
   const points = layPoints(world);
@@ -587,7 +637,6 @@ export function planTerrain(world: HoleWorld): TerrainData {
     let color: RGB;
     let surf: SurfId = Surf.Rough;
     let light = 1;
-    let haze = 0;
     // Water in the country is level: a face with a single corner on dry land belongs to the land.
     const outside = country && (around[a] || around[b] || around[c]);
     const flooded = outside && [a, b, c].every((v) => around[v] === 2 || (!around[v] && world.waterDistance(xy[2 * v], xy[2 * v + 1]) < 0.5));
@@ -596,12 +645,10 @@ export function planTerrain(world: HoleWorld): TerrainData {
       const wide = country ? 120 + far * 0.2 : 120;
       color = toneAt(paint.hill, noise2(mx / wide, my / wide, 33) + 0.5);
       light = 0.95 + h * 0.1;
-      haze = smoothstep(far / 700) * 0.72;
       if (country) {
         const cover = surf === Surf.Water ? 0 : country.cover(mx, my);
         if (cover === 1) color = mix(shade(paint.special[Surf.Forest]![0], 0.78), color, 0.2);
         else if (cover === 2) color = paint.ribbon.stream;
-        haze = 0.3 * smoothstep(far / 600) + 0.56 * (1 - Math.exp(-Math.max(0, far - 300) / 3200));
       }
     } else {
       if (!outside) surf = world.exactSurface(mx, my);
@@ -616,8 +663,6 @@ export function planTerrain(world: HoleWorld): TerrainData {
       // Meadows change their tone in wide patches.
       color = toneAt(tones, noise2(mx / 26, my / 26, 31) * 0.8 + 0.5 + (h - 0.5) * 0.3);
       if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.03 : 0.1);
-      // Ground away from the hole fades a little, the hole itself stands out.
-      haze = smoothstep((world.lineDistance(mx, my) - 110) / 260) * 0.38;
     }
     // Bare rock where the ground falls away to the sea. On dunes the slopes are a little darker than the crests and the hollows.
     const [fall, wide] = [Math.max(z[a], z[b], z[c]) - Math.min(z[a], z[b], z[c]), Math.sqrt(area)];
@@ -635,7 +680,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
       bed.add([a, c, b], area, shade(floor, 0.92 + h * 0.16));
       // Faces inside the edge of the cup are left out, the hole is a real hole.
     } else if (Math.hypot(mx - hx, my - hy) >= CUP_RADIUS * 0.97) {
-      land.add([a, c, b], area, color, light, haze);
+      land.add([a, c, b], area, color, light);
       if (reached(a, b, c)) banks.push([a, c, b]);
     }
     if (far < 40) near.push(t);
@@ -655,6 +700,8 @@ export function planTerrain(world: HoleWorld): TerrainData {
   for (let v = 0; v < n; v++) if (dryAt[v] > ASHORE && most[v] > -Infinity) surface[v] = Math.min(z[v], most[v]);
   const bottom = z.map((h, v) => h - depth[v]);
   const { extra: tint, ...above } = land.mesh(xy, bottom.map((h, v) => (dryAt[v] === dryAt[v] ? h : z[v])));
+  const lies = lieOfLand(xy, z, r0, cx, cy);
+  above.used.forEach((v, i) => (tint[i * 2 + 1] = lies(v)));
   const { extra: _, ...below } = bed.mesh(xy, bottom);
   joined(n, above, below);
   const { used: _land, ...ground } = above;

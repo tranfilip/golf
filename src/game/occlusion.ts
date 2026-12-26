@@ -9,7 +9,7 @@ import type { ShoreMap } from "./terrain.ts";
 import type { HoleWorld } from "./world.ts";
 
 /** Radius of the shade under each kind of tree, for one of size 1. */
-const CROWN = [2.5, 2.9, 2.3, 1.5];
+const CROWN = [3, 3.4, 2.7, 1.7];
 
 export function groundShade(world: HoleWorld, decor: Decor, { w, h, x: x0, y: y0 }: ShoreMap): Uint8Array {
   const open = new Float32Array(w * h).fill(1);
@@ -25,12 +25,12 @@ export function groundShade(world: HoleWorld, decor: Decor, { w, h, x: x0, y: y0
       inArea(u, v, [ring]) ? 1 - dark : 1 - dark * (1 - smoothstep(distToPath(u, v, ring, true) / reach)));
   };
 
-  for (const t of world.trees) round(t.x, t.y, CROWN[t.kind] * t.s, t.kind === 3 ? 0.42 : 0.5);
-  for (const b of world.course.buildings) walls(b.r, 2.6, 0.55);
+  for (const t of world.trees) round(t.x, t.y, CROWN[t.kind] * t.s, t.kind === 3 ? 0.5 : 0.62);
+  for (const b of world.course.buildings) walls(b.r, 4.2, 0.66);
   if (world.house) {
     const { x, y, yaw } = world.house;
     const at = (f: number, s: number): Vec2 => [x + Math.cos(yaw) * f - Math.sin(yaw) * s, y + Math.sin(yaw) * f + Math.cos(yaw) * s];
-    walls([at(-7, -4), at(7, -4), at(7, 4), at(-7, 4)].flat(), 2.4, 0.5);
+    walls([at(-7, -4), at(7, -4), at(7, 4), at(-7, 4)].flat(), 3.6, 0.6);
   }
   for (const { at, solids } of world.marks) {
     if (at.k === "angler") continue;
@@ -43,5 +43,5 @@ export function groundShade(world: HoleWorld, decor: Decor, { w, h, x: x0, y: y0
   for (const s of [...decor.benches, ...decor.bins, ...(decor.sign ? [decor.sign] : []), ...decor.crates, ...decor.lanterns])
     round(s.x, s.y, 1.5, 0.34);
   for (const s of decor.rocks) round(s.x, s.y, 0.7 + s.s, 0.4);
-  return Uint8Array.from(open, (v) => Math.round(255 * Math.max(0.3, v)));
+  return Uint8Array.from(open, (v) => Math.round(255 * Math.max(0.16, v)));
 }

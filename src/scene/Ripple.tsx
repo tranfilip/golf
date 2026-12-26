@@ -9,6 +9,7 @@ import { C } from "@/game/palette";
 import { CUP_RADIUS } from "@/game/physics";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { UNTOUCHED } from "./film";
 
 /** Most rings that follow each other. */
 const RINGS = 3;
@@ -39,7 +40,7 @@ export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const rings = Array.from({ length: RINGS }, () => {
       const at = new THREE.BufferAttribute(new Float32Array(CORNERS * 6), 3).setUsage(THREE.DynamicDrawUsage);
       const geometry = new THREE.BufferGeometry().setAttribute("position", at).setIndex(index);
-      const material = new THREE.MeshBasicMaterial({ color: C.white, transparent: true, fog: false, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
+      const material = new THREE.MeshBasicMaterial({ color: C.white, transparent: true, fog: false, ...UNTOUCHED, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       mesh.renderOrder = 3;

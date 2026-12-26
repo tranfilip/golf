@@ -43,7 +43,7 @@ export function treeMaterial(kind: "solid" | "glass" | "fading" = "solid"): THRE
     snowedIn(s, "smoothstep(0.12, 0.7, objectNormal.y) * 0.92");
     finished(s, GROWN);
     // A little light of their own keeps the shaded side of a crown fresh.
-    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * (uOwn * 0.1 + vLamp);");
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * (uOwn * 0.05 + vLamp);");
     if (kind === "solid") return;
     s.vertexShader = s.vertexShader.replace("#include <common>", "attribute float seen;\nvarying float vSeen;\n#include <common>").replace("#include <begin_vertex>", "vSeen = seen;\n#include <begin_vertex>");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `varying float vSeen;\n#include <common>\n${SIEVE}`);

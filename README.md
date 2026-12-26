@@ -232,6 +232,18 @@ V nastavení jde „Skutečné počasí“ vypnout a vybrat si denní dobu (výc
 
 Kapky, vločky a kroužky na zemi se kreslí každé jedním voláním. Na dotykových zařízeních a na slabších procesorech jich je méně, a když se obraz zpomalí, ubere se jich ještě. Lampy nejsou skutečná světla: jejich svit je předem spočítaný v mapě o jednom bodu na metr.
 
+## Barvy a světlo
+
+Všechna hřiště, denní doby i počasí mají jeden vzhled. Drží ho pohromadě tři věci:
+
+- **Jedna expozice a křivka.** Každá barva scény projde stejným tone mappingem ACES (`src/scene/film.ts`): stíny jsou hluboké, světla se nepřepálí. Počítá se rovnou při kreslení, žádný průchod přes celý obraz navíc není. Linky, šipky a kroužky, které hráči pomáhají, jím neprocházejí a mají stejné barvy jako tlačítka. Šatník také ne.
+- **Jedno světlo.** V `src/scene/skylight.ts` je popsané jasné poledne (`NOON`) a východ, západ i noc z něj vycházejí, zapsané je u nich jen to, čím se liší. Každá doba říká, jak světlý je trávník na slunci a kolik z toho světla zbude ve stínu, sílu slunce a oblohy si z toho hra dopočítá. Pod mraky je stín světlejší, v dešti je o něco méně světla, barvy ale zůstávají syté.
+- **Jedna paleta.** Povrchy mají barvy v `src/game/look.ts`. Každá krajina má svoje, odstupy mezi roughem, fairwayí a greenem jsou ale všude stejné.
+
+Vzduch je vidět až od 520 metrů od kamery a barví jen kopce na obzoru, na hřišti žádný opar není. Mlha, déšť a sníh k němu přidávají svoje.
+
+Vrcholky jsou o trochu světlejší a teplejší, prohlubně tmavší a chladnější (`lieOfLand` v `src/game/terrain.ts`). Zastínění pod stromy, u domů a kolem věcí je předem spočítané v mapě (`src/game/occlusion.ts`), okraje ploch ztmavuje shader země. Nic z toho nestojí průchod navíc, takže to má i nízká kvalita.
+
 ## Povrchy
 
 Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkových textur. Nepravidelnost bere z jediné mapy šumu 256 × 256 bodů, kterou si hra při startu spočítá sama (`src/scene/grain.ts`).
@@ -239,7 +251,7 @@ Trávu, písek a cesty kreslí shader v `src/scene/Ground.tsx`, bez obrázkovýc
 | Povrch | Jak vypadá |
 | --- | --- |
 | Green | krátká rovná tráva, velmi jemný šum, bez pruhů |
-| Fairway | světlé a tmavé pruhy po délce jamky, stáčejí se s ní i v ohybu |
+| Fairway | jemné světlejší a tmavší pruhy po délce jamky, stáčejí se s ní i v ohybu |
 | First cut (ve hře Semirough) | pruh široký 1,8 m podél fairwayí a kolem greenů, o odstín tmavší a o kousek vyšší |
 | Odpaliště | pruhy napříč, krátká tráva |
 | Rough | souvislý hustý koberec, vyšší a sytě zelený, barva se mírně mění |
@@ -344,7 +356,7 @@ V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je �
 | | Nízká | Střední | Vysoká |
 |---|---|---|---|
 | Rozlišení (bodů na bod stránky, nejvýš) | 1× | 1,5× | 2× |
-| Stíny: mapa, stromy do vzdálenosti od hrací linie | 1024, 36 m, tvrdší okraj | 1536, 50 m | 2048, 62 m |
+| Stíny: mapa, stromy do vzdálenosti od hrací linie | 1024, 80 m, tvrdší okraj | 1536, 110 m | 2048, 140 m |
 | Les mimo hru, tráva, květiny | 50 %, 45 %, 45 % | 80 %, 70 %, 75 % | vše |
 | Trsy v lese a na polích mizí v dálce | 38 m | 50 m | 66 m |
 | Stébla v roughu: trsů na m², všechna do, poslední v | 30, 4 m, 18 m | 38, 5 m, 25 m | 46, 6,5 m, 32 m |
@@ -367,7 +379,7 @@ O tom, kdy se kreslí a s kolika body, rozhoduje `src/scene/pace.ts`. Nic se tí
 
 ### Co se nekreslí
 
-- **Stíny na zemi** jsou zapečené (`src/scene/baked.ts`). Jakmile slunce stojí, spočítají se pro celou jamku z ptačí perspektivy stejnými řádky shaderu a ze stejné stínové mapy, jen dvakrát jemněji. Terén pak místo pěti vzorků čte jeden. Na příkrých svazích, a než se po změně světla dopečou, se čte přímo stínová mapa. Postavička, vozítko, míček a vlajka mají vlastní stíny přitisknuté k zemi.
+- **Stíny na zemi** jsou zapečené (`src/scene/baked.ts`). Jakmile slunce stojí, spočítají se pro celou jamku z ptačí perspektivy stejnými řádky shaderu a ze stejné stínové mapy, jen dvakrát jemněji. Terén pak místo pěti vzorků čte jeden. Na příkrých svazích, a než se po změně světla dopečou, se čte přímo stínová mapa. Postavička, vozítko, míček a vlajka mají vlastní stíny přitisknuté k zemi. Stínová mapa sahá 44 až 70 metrů kolem jamky, za ní stíny stromů a domů odhadne shader z mapy zastínění.
 - **Modely kolem jamky** (domy, ploty, kameny) jsou seřazené tam a zpátky podél hrací linie, takže z každého stačí nakreslit souvislý úsek, který je v záběru (`src/scene/slices.ts`). Řadí je worker.
 - **Mraky a kachny** mimo záběr se na grafický čip vůbec neposílají (`crowd` v `src/scene/shapes.ts`), postavička, vozítko a krytky holí taky ne.
 - **Stromy** se kreslí odpředu dozadu, zakryté se tak nemalují zbytečně.

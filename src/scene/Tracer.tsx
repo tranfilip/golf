@@ -10,6 +10,7 @@ import { zoneOf, type Zone } from "@/game/stroke";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
+import { UNTOUCHED } from "./film";
 import { ballSize } from "./lie";
 import { POINTS, ribbon, Trace } from "./trace";
 
@@ -24,7 +25,7 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const index: number[] = [];
     for (let i = 0; i < POINTS - 1; i++) index.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
     band.setIndex(index);
-    return { band, material: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, fog: false }) };
+    return { band, material: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false, fog: false, ...UNTOUCHED }) };
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
   const trace = useMemo(() => new Trace(), []);

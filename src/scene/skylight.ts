@@ -15,9 +15,10 @@ import { fadeShadows, SUN } from "./shadow";
 const TURN = 3;
 
 type Look = {
-  sun: THREE.Color; strength: number;
-  /** Light from the sky and light thrown back by the ground. */
-  above: THREE.Color; below: THREE.Color; soft: number;
+  /** How bright a level lawn is in the open, and which share of its light is left where the sun does not shine. */
+  bright: number; left: number;
+  /** Tints of the sun, of the light from the sky and of the light thrown back by the ground. How strong each of them is follows from the two numbers above. */
+  sun: THREE.Color; above: THREE.Color; below: THREE.Color;
   /** Sky straight above, halfway down and at the horizon, and all of it under thick clouds. */
   top: THREE.Color; middle: THREE.Color; horizon: THREE.Color; grey: THREE.Color;
   /** Light around the sun. */
@@ -25,30 +26,42 @@ type Look = {
   cloud: THREE.Color;
   /** Share of the light that things have of their own, see `brightMaterial`. */
   own: THREE.Color;
-  /** Mist over the course even in fine weather. */
-  haze: number;
 };
-const look = (l: { [K in keyof Look]: Look[K] extends number ? number : string }): Look =>
-  Object.fromEntries(Object.entries(l).map(([k, v]) => [k, typeof v === "number" ? v : new THREE.Color(v)])) as unknown as Look;
+type Words = { [K in keyof Look]: Look[K] extends number ? number : string };
+/** A clear noon. All other hours are made from it, they only name what differs. */
+const NOON: Words = {
+  bright: 1.04, left: 0.36, sun: "#ffefcb", above: "#cfe4ff", below: "#c9b98a",
+  top: "#3f97d6", middle: "#74c4ea", horizon: "#aeddec", grey: "#9db1bb", glow: "#000000", cloud: "#ffffff", own: "#ffffff",
+};
+/** A tint says nothing about how bright a light is, so all of them get the same share of it. The ground throws back less than the sky sends down. */
+const LUMINOUS = { sun: 1, above: 1, below: 0.5 } as const;
+const lightOf = (c: THREE.Color) => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+function look(own: Partial<Words> = {}): Look {
+  const l = Object.fromEntries(Object.entries({ ...NOON, ...own }).map(([k, v]) => [k, typeof v === "number" ? v : new THREE.Color(v)])) as unknown as Look;
+  for (const key of SHINES) l[key].multiplyScalar(LUMINOUS[key] / lightOf(l[key]));
+  return l;
+}
+const SHINES = ["sun", "above", "below"] as const;
 
 const LOOKS: Record<Daytime, Look> = {
   sunrise: look({
-    sun: "#ffb184", strength: 3.7, above: "#ffdcd6", below: "#efcdb0", soft: 1.95,
-    top: "#93c3e8", middle: "#f8c6cf", horizon: "#ffd3ac", grey: "#dccdcc", glow: "#ff9d6e", cloud: "#ffd9d2", own: "#ffe2d8", haze: 0.17,
+    bright: 0.94, left: 0.42, sun: "#ffb07c", above: "#d6cdf2", below: "#d8a688",
+    top: "#5f9bd8", middle: "#f0a9b4", horizon: "#ffc08c", grey: "#b0a2a8", glow: "#ff8f5c", cloud: "#ffd0c4", own: "#ffd9c8",
   }),
-  day: look({
-    sun: "#ffefca", strength: 2.45, above: "#eaf8ff", below: "#f0e0b4", soft: 1.58,
-    top: C.sky, middle: C.sky, horizon: C.sky, grey: "#cbdade", glow: "#000000", cloud: "#ffffff", own: "#ffffff", haze: 0,
-  }),
+  day: look(),
   sunset: look({
-    sun: "#ffa04a", strength: 4.2, above: "#ffe0bd", below: "#e6b486", soft: 1.78,
-    top: "#7fa6d6", middle: "#f8b48d", horizon: "#ffc777", grey: "#d2b7a2", glow: "#ff8a3c", cloud: "#ffcfa0", own: "#ffdcb4", haze: 0.05,
+    bright: 0.98, left: 0.4, sun: "#ffaa5e", above: "#cdbcec", below: "#d08f62",
+    top: "#3f6cb4", middle: "#ee9470", horizon: "#ffb351", grey: "#a68f86", glow: "#ff7a2c", cloud: "#ffc090", own: "#ffcf9c",
   }),
   night: look({
-    sun: "#a9c2ff", strength: 0.95, above: "#86a2ea", below: "#4d608a", soft: 1.3,
-    top: "#0d1d42", middle: "#173163", horizon: "#2c4f88", grey: "#1c2b48", glow: "#000000", cloud: "#46608f", own: "#6379a8", haze: 0.02,
+    bright: 0.36, left: 0.5, sun: "#a9c2ff", above: "#7f9cf0", below: "#4d608a",
+    top: "#0a1836", middle: "#122a57", horizon: "#25457c", grey: "#18253f", cloud: "#3c5484", own: "#5a70a2",
   }),
 };
+/** Under a closed sky the light comes from everywhere, so much of it is left in the shadows. */
+const DULL = 0.72;
+/** Height of the sun, no lower than this when it comes to its strength: walls that face a low sun would burn. */
+const LOWEST = 0.36;
 
 /** Everything about the picture right now. */
 export const sky = {
@@ -57,8 +70,8 @@ export const sky = {
   cover: 0, rain: 0, snow: 0, fog: 0,
   /** How far the lamps are turned on, from 0 to 1. */
   lamps: 0,
-  /** Strength of all shadows. */
-  shade: 1,
+  /** How dark shadows are, 1 on a clear noon, and how much of them there is: they fade while the sun moves. */
+  shade: 1, fade: 1,
   /** The time of the day whose shadows lie on the ground. */
   facing: "day" as Daytime,
   /** False while the sun is on its way to another place. */
@@ -67,7 +80,7 @@ export const sky = {
   turning: false,
   /** Goes up whenever the sun has moved and the shadows have to be drawn again. */
   drawn: 0,
-  strength: LOOKS.day.strength, soft: LOOKS.day.soft, haze: 0,
+  strength: 0, soft: 0,
   sun: new THREE.Color(), above: new THREE.Color(), below: new THREE.Color(),
   top: new THREE.Color(), middle: new THREE.Color(), horizon: new THREE.Color(), glow: new THREE.Color(), cloud: new THREE.Color(),
   /** Colour of flat things that no lamp ever shines on: birds, the inside of the cup. */
@@ -254,15 +267,21 @@ export const SHOWER = { value: 0 };
 
 // ---- fog ----------------------------------------------------------------------
 
+/**
+ * Air between the eye and the hills on the horizon, the same on every course and in all weather. Up to `from` metres there
+ * is nothing of it to be seen, so a hole is as clear at its end as at its beginning. It takes `deep` more metres to
+ * swallow two thirds of the colours.
+ */
+const AIR = { from: 520, deep: 2700 };
 // The fog begins behind the place the player looks at and gets thicker evenly from there: `fogNear` is where, `fogFar` how fast.
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(min(0.0, fogNear - vFogDepth) / fogFar));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(min(0.0, fogNear - vFogDepth) / fogFar + min(0.0, ${AIR.from.toFixed(1)} - vFogDepth) / ${AIR.deep.toFixed(1)}));
 #endif`;
 
 /** Metres in which the fog swallows two thirds of the light. */
 export function sightOf(): number {
-  const { fog, rain, snow, haze } = sky;
-  const dense = haze / 100 + rain * 0.0011 + snow * 0.0016 + smoothstep(fog) * 0.0135;
+  const { fog, rain, snow } = sky;
+  const dense = rain * 0.0006 + snow * 0.0011 + smoothstep(fog) * 0.0115;
   return dense > 1e-5 ? 1 / dense : 1e7;
 }
 
@@ -287,7 +306,8 @@ const thick = (cover: number) => smoothstep((cover - 0.2) / 0.75);
 
 const FALLS = ["rain", "snow", "fog"] as const;
 const COLORS = ["sun", "above", "below", "glow", "cloud", "top", "middle", "horizon"] as const;
-const SHINES = ["sun", "above", "below"] as const;
+/** What a level lawn sees of the sun at each hour, see `towardsSun`. */
+const EVEN: Record<Daytime, number> = { sunrise: LOWEST, day: 0.72, sunset: LOWEST, night: 0.74 };
 
 /** @param at  true puts everything in place at once, for a scene that has not been seen yet */
 export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, at: boolean): void {
@@ -308,16 +328,16 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   }
   const own = shared.uOwn.value.setRGB(0, 0, 0);
   const grey = GREY.setRGB(0, 0, 0);
-  let strength = 0;
-  let soft = 0;
-  let haze = 0;
+  let bright = 0;
+  let left = 0;
+  let up = 0;
   for (const t of DAYTIMES) {
     const l = LOOKS[t];
     own.add(mixed.copy(l.own).multiplyScalar(light[t]));
     grey.add(mixed.copy(l.grey).multiplyScalar(light[t]));
-    strength += l.strength * light[t];
-    soft += l.soft * light[t];
-    haze += l.haze * light[t];
+    bright += l.bright * light[t];
+    left += l.left * light[t];
+    up += EVEN[t] * light[t];
   }
   // Rain clouds are darker, fog and snow are brighter than the grey sky they come with.
   grey.multiplyScalar(1 - 0.3 * sky.rain).lerp(mixed.setRGB(1, 1, 1).multiplyScalar(0.3 + 0.7 * light.day), 0.24 * Math.max(sky.fog, sky.snow) * (1 - light.night));
@@ -329,12 +349,15 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   sky.horizon.lerp(grey, closed * 0.94);
   sky.glow.multiplyScalar(1 - 0.85 * closed);
   // What the sun loses comes back from everywhere, only a little less of it.
-  sky.sun.lerp(mixed.setRGB(1, 1, 1).multiplyScalar(sky.sun.r * 0.4 + sky.sun.g * 0.4 + sky.sun.b * 0.2), closed * 0.55);
+  sky.sun.lerp(mixed.setRGB(1, 1, 1).multiplyScalar(lightOf(sky.sun)), closed * 0.55);
   // Snow under a warm light would look like sand.
-  for (const key of SHINES) sky[key].lerp(mixed.setRGB(0.96, 0.98, 1.04).multiplyScalar(sky[key].r * 0.3 + sky[key].g * 0.5 + sky[key].b * 0.2), 0.8 * smoothstep(sky.snow * 1.6) * (1 - light.night));
-  sky.strength = strength * (1 - 0.74 * closed);
-  sky.soft = soft * (1 + (0.2 + 0.08 * light.day + 0.1 * sky.snow) * closed) * (1 - 0.14 * sky.rain * (1 - light.night));
-  sky.haze = haze;
+  for (const key of SHINES) sky[key].lerp(mixed.setRGB(0.96, 0.98, 1.04).multiplyScalar(lightOf(sky[key])), 0.8 * smoothstep(sky.snow * 1.6) * (1 - light.night));
+  bright *= (1 - (0.2 - 0.08 * Math.max(sky.snow, sky.fog)) * closed) * (1 - 0.14 * sky.rain * (1 - light.night));
+  left += (DULL - left) * closed;
+  // Snow throws so much light back that it would burn out and lose its shape.
+  bright *= 1 - 0.08 * (world.frozen ? 1 : smoothstep(sky.snow * 2.2));
+  sky.strength = (bright * (1 - left) * Math.PI) / up;
+  sky.soft = bright * left * Math.PI;
   own.multiplyScalar(1 - 0.12 * sky.rain);
   sky.cloud.lerp(mixed.copy(grey).multiplyScalar(1.12), closed * 0.9);
   sky.flat.copy(own).lerp(WHITE, 0.12);
@@ -350,7 +373,6 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
 
   // The sun cannot wander with its shadows, they are drawn only once. So they fade, the sun moves and they come back.
   const time = timeOf(light);
-  const goalShade = 1 - 0.72 * closed;
   towardsSun(time, world, AIM);
   const still = SUN.distanceToSquared(AIM) < 1e-6;
   if (at) SUN.copy(AIM);
@@ -367,7 +389,8 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
     sky.facing = time;
     sky.drawn++;
   }
-  sky.shade = goalShade * fade * (1 - 0.25 * light.night);
+  sky.fade = fade;
+  sky.shade = (fade * (1 - left)) / (1 - NOON.left);
   fadeShadows(sky.shade);
 }
 let fade = 1;

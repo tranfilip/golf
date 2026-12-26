@@ -373,7 +373,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     kit.seen = world;
     kit.sun.color.copy(sky.sun);
     kit.sun.intensity = sky.strength;
-    kit.sun.shadow.intensity = sky.shade;
+    kit.sun.shadow.intensity = sky.fade;
     kit.soft.color.copy(sky.above);
     kit.soft.groundColor.copy(sky.below);
     kit.soft.intensity = sky.soft;
