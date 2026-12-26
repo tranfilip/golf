@@ -394,30 +394,30 @@ Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba s
 | --- | --- | --- | --- |
 | Black Bridge Golf Resort | −9,1 | −2,4 | +8,2 |
 | Golf Hodkovičky (9 jamek) | −5,6 | −2,2 | +2,4 |
-| Golf Hostivař | −15,7 | −8,4 | 0,0 |
+| Golf Hostivař | −15,7 | −8,4 | −0,3 |
 | Prague City Golf Zbraslav | −6,9 | +0,5 | +8,1 |
 | Zámecký Resort Hluboká | −12,9 | −5,9 | +2,3 |
 | Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,9 | −4,4 | −0,4 |
-| Austerlitz Golf Resort | −10,6 | −3,0 | +5,6 |
+| Austerlitz Golf Resort | −10,6 | −3,1 | +5,5 |
 | Golf Resort Karlovy Vary | −10,9 | −2,6 | +9,6 |
 | Golf Resort Kynžvart | −12,5 | −2,9 | +5,2 |
-| Golf Sokolov | −10,0 | −2,1 | +8,1 |
+| Golf Sokolov | −10,0 | −2,2 | +8,0 |
 | Royal Golf Club Mariánské Lázně | −12,1 | −3,8 | +5,4 |
 | Golf Club Malevil | −15,2 | −7,8 | +2,4 |
 | Ypsilon Golf | −11,1 | −4,1 | +4,6 |
-| Golf Ostravice | −7,8 | −0,9 | +7,7 |
+| Golf Ostravice | −7,8 | −1,0 | +7,6 |
 | Golf Resort Čeladná, New Course | −7,5 | +0,4 | +9,1 |
 | Golf Resort Čeladná, Old Course | −5,0 | +1,6 | +13,1 |
 | Golf Resort Lipiny (9 jamek) | −5,2 | −2,5 | +2,0 |
-| Park Golf Club Ostrava, Šilheřovice | −12,4 | −5,4 | +3,8 |
+| Park Golf Club Ostrava, Šilheřovice | −12,4 | −5,5 | +3,8 |
 | Ropice Golf Resort | −9,8 | −1,3 | +6,7 |
 | Ropice Golf Resort, Akademie (6 jamek) | −4,6 | −1,7 | −0,1 |
 | Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,1 | −2,4 | +1,4 |
 | Rothschild Golf Club Šilheřovice (9 jamek) | −7,6 | −3,7 | −1,3 |
 | Golf Resort Lázně Bohdaneč | −12,6 | −4,6 | +4,1 |
-| Greensgate Golf Resort | −6,2 | +1,1 | +12,8 |
+| Greensgate Golf Resort | −6,2 | +1,3 | +12,9 |
 | Greensgate Golf Resort, Akademie (6 jamek) | −5,1 | −3,2 | −1,4 |
-| Albatross Golf Resort | −4,5 | +4,0 | +12,4 |
+| Albatross Golf Resort | −4,6 | +4,0 | +12,4 |
 | Beroun Golf Resort | −10,4 | −2,9 | +6,0 |
 | Casa Serena Golf | −9,1 | −1,4 | +7,4 |
 | Golf & Country Club Mstětice | −10,4 | −3,6 | +5,1 |
@@ -425,27 +425,27 @@ Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba s
 | Golf Club Beřovice, akademie (9 jamek) | −7,6 | −4,7 | −1,9 |
 | Golf Resort Karlštejn | −10,5 | −0,9 | +7,9 |
 | Golf Resort Konopiště, d'Este | −11,3 | −3,8 | +4,9 |
-| Golf Resort Konopiště, Radecký | −9,9 | −0,6 | +9,9 |
+| Golf Resort Konopiště, Radecký | −9,9 | −0,6 | +9,8 |
 | Golf Resort Konopiště, veřejné hřiště (9 jamek) | −5,9 | −2,9 | +0,1 |
 | Loreta Golf Club Pyšely | −12,7 | −5,9 | +1,9 |
-| Panorama Golf Resort Kácov | −10,9 | −1,8 | +7,3 |
+| Panorama Golf Resort Kácov | −10,9 | −1,8 | +7,2 |
 | PGA National Czech Republic, Oaks Prague | −7,6 | +0,3 | +9,4 |
-| Golf Resort Ústí nad Labem | −10,7 | −2,9 | +4,6 |
+| Golf Resort Ústí nad Labem | −10,7 | −3,0 | +4,6 |
 | Carnoustie, Skotsko | −9,9 | −1,1 | +8,7 |
 | St Andrews, Skotsko | −8,9 | −0,6 | +9,7 |
 | Newcastle, Severní Irsko | −7,6 | −0,4 | +9,2 |
-| Kinsale, Irsko | −4,7 | +1,9 | +12,7 |
-| Ballybunion, Irsko | −9,9 | −0,8 | +7,3 |
+| Kinsale, Irsko | −5,3 | +1,3 | +11,3 |
+| Ballybunion, Irsko | −9,8 | −0,8 | +7,3 |
 | Sotogrande, Španělsko | −6,0 | +3,0 | +14,9 |
-| Te Awanga, Nový Zéland | −7,1 | +1,0 | +10,8 |
-| Matauri Bay, Nový Zéland | −6,5 | +1,6 | +11,0 |
-| Bandon, USA | −6,9 | +1,9 | +11,5 |
+| Te Awanga, Nový Zéland | −7,1 | +1,4 | +11,0 |
+| Matauri Bay, Nový Zéland | −6,5 | +1,5 | +11,0 |
+| Bandon, USA | −8,7 | −1,2 | +5,6 |
 | Paříž, Francie | −2,0 | +8,0 | +17,8 |
 | Skalní město (9 jamek) | −6,6 | −2,4 | +2,6 |
 | Rybníky (9 jamek) | −6,6 | −1,4 | +3,6 |
 | Vinice (9 jamek) | −8,4 | −3,9 | +0,6 |
 | Krkonoše v zimě (9 jamek) | −5,1 | −0,9 | +1,9 |
-| Halda (9 jamek) | −5,6 | −1,3 | +3,5 |
+| Halda (9 jamek) | −5,6 | −1,4 | +3,4 |
 | Hradní příkop (9 jamek) | −6,8 | −2,4 | +1,4 |
 
 ## Jak věrná hřiště jsou

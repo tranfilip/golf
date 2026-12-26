@@ -105,7 +105,8 @@ export function grain(): THREE.DataTexture {
   made = new THREE.DataTexture(mapFromShelf("noises", noises), N, N, THREE.RGBAFormat);
   made.wrapS = made.wrapT = THREE.RepeatWrapping;
   made.magFilter = THREE.LinearFilter;
-  made.minFilter = THREE.LinearMipmapNearestFilter;
+  // From one level to the next it has to fade: far grass would get thicker at once, in a line that moves along with the camera.
+  made.minFilter = THREE.LinearMipmapLinearFilter;
   made.generateMipmaps = true;
   made.needsUpdate = true;
   return made;
