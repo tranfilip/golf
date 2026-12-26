@@ -232,6 +232,8 @@ function Touch() {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector("dialog[open]") || e.ctrlKey || e.metaKey || e.altKey) return;
       const g = useGame.getState();
+      // Nothing is left to be played, the keys belong to the buttons and to the long scorecard.
+      if (g.phase === "done") return;
       // A held Enter would start the stroke and stop it at once.
       if (e.key === "Enter" && e.repeat) return e.preventDefault();
       const fine = e.shiftKey ? 0.002 : 0.012;
