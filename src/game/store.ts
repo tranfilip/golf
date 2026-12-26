@@ -84,7 +84,7 @@ type Game = {
   sway: number;
   /** Where the shot is meant to end up; moves with the aim. */
   range: number;
-  /** Metres to the hole, to a tenth. That is what a putt at 100 % is made for. Less where no putt gets there. */
+  /** Metres to the hole. That is what a putt at 100 % is made for. Less where no putt gets there. */
   putt: number;
   /** Gauge reading that stops the ball at the hole, see `live.mark`. */
   mark: number;
@@ -206,8 +206,8 @@ export const useGame = create<Game>((set, get) => {
       live.aim = onGreen(world, from, yaw, live.wish);
       const { load, metres } = cupPutt(world, from);
       live.load = load;
-      const putt = Math.round(metres * 10) / 10;
-      if (putt !== get().putt) set({ putt });
+      // Not rounded, or the club could show another length than the flag.
+      if (metres !== get().putt) set({ putt: metres });
     }
     live.target = putting ? ahead(live.aim) : null;
     live.mark = putting ? cupPower(world, from) : pinPower(world, from, lie, c);

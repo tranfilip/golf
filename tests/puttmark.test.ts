@@ -11,6 +11,7 @@ import { Surf } from "../src/game/surface.ts";
 import type { Terrain } from "../src/game/terrain.ts";
 import { PRESETS, type WeatherKind } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
+import { formatDistance } from "../src/i18n/index.ts";
 import { useSettings } from "../src/lib/settings.ts";
 import { reading, strokeTap } from "../src/ui/Meter.tsx";
 import { loadCourse } from "./helpers.ts";
@@ -116,6 +117,13 @@ describe("the needle stopped on the mark of the hole", () => {
     }
     const { world, ball } = straightest(6, "level");
     expect(play(world, ball, { at: 0.7 }).recorded).toBeCloseTo(0.7, 6);
+  });
+  it("is the length on the club, the very same one as on the flag", () => {
+    for (const d of [2.26, 4.53, 9.96, 12.46]) for (const { world, ball } of places(d, 4)) {
+      play(world, ball);
+      const { putt } = useGame.getState();
+      for (const units of ["m", "yd"] as const) expect(formatDistance(putt, units, "en")).toBe(formatDistance(dist(ball, world.hole.pin), units, "en"));
+    }
   });
   it("means the same speed wherever the player turns and however far the ring is moved", () => {
     const { world, ball } = straightest(6, "uphill");
