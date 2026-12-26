@@ -20,6 +20,7 @@ import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { pathOf } from "@/lib/address";
 import { titleOf } from "@/lib/courses";
+import { INSIDE, show } from "@/lib/inside";
 import { keepCourse } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { loadBest, type Lang } from "@/lib/storage";
@@ -39,8 +40,7 @@ const GameCanvas = dynamic(() => import("@/scene/GameCanvas").then((m) => m.Game
 /** Tool for the development, a build for the players does not even have it in its files. */
 const PuttDebug = process.env.NODE_ENV === "production" ? null : dynamic(() => import("./PuttDebug").then((m) => m.PuttDebug), { ssr: false });
 
-if (process.env.NODE_ENV !== "production" && typeof window !== "undefined")
-  Object.assign(window, { golfingers: { game: useGame, settings: useSettings, live } });
+if (INSIDE) show({ game: useGame, settings: useSettings, live });
 
 type Panel = "card" | "settings" | null;
 

@@ -3,7 +3,7 @@
 import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { holdClock } from "@/game/live";
+import { holdClock, live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
 import { crew } from "@/game/prepare";
@@ -11,14 +11,16 @@ import { sound } from "@/game/sound";
 import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
-import { renderer } from "./chip";
+import { INSIDE, show } from "@/lib/inside";
+import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
-import { cover, DETAIL, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
+import { cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
 import { rehearse, warmUp } from "./warmup";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
 extend({ Mesh: THREE.Mesh, Group: THREE.Group });
+if (INSIDE) show({ live, pace, chip, detail });
 
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
