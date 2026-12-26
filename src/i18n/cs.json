@@ -68,7 +68,7 @@
   "hud.hook": "hook",
   "hud.slice": "slice",
   "hud.off": "mimo",
-  "hud.offBy": "{n} %",
+  "percent": "{n} %",
   "hud.offLine": "{n} % od čáry",
   "hud.light": "lehce",
   "hud.over": "přetažení",

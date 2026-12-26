@@ -15,6 +15,13 @@ describe("the texts of the game", () => {
     }
   });
 
+  it("put a space before the percent sign in Czech and none in English", () => {
+    for (const [key, a, b] of both) {
+      expect(a, key).not.toMatch(/[\d}]%/);
+      expect(b, key).not.toMatch(/[\d}]\s%/);
+    }
+  });
+
   it("name no distance in metres, the player may have chosen yards", () => {
     for (const [key, a, b] of both) expect(`${a} ${b}`, key).not.toMatch(/\d\s?(m|metr\w*|metres?|yd|yard\w*)\b/i);
   });

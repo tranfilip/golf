@@ -44,7 +44,7 @@ function Volume({ channel }: { channel: Channel }) {
   return (
     <div className="volume">
       <label htmlFor={`volume-${channel}`}>{name}</label>
-      <output htmlFor={`volume-${channel}`}>{heard ? `${level} %` : t("settings.muted")}</output>
+      <output htmlFor={`volume-${channel}`}>{heard ? t("percent", { n: level }) : t("settings.muted")}</output>
       <button
         type="button" className="icon-btn" aria-label={t(heard ? "settings.mute" : "settings.unmute", { name })}
         onClick={() => {
@@ -56,7 +56,7 @@ function Volume({ channel }: { channel: Channel }) {
       </button>
       <input
         id={`volume-${channel}`} type="range" className={heard ? "slider" : "slider off"} min={0} max={100} step={5} value={level}
-        aria-valuetext={heard ? `${level} %` : t("settings.muted")} style={{ "--level": level / 100 } as CSSProperties}
+        aria-valuetext={heard ? t("percent", { n: level }) : t("settings.muted")} style={{ "--level": level / 100 } as CSSProperties}
         onChange={(e) => change({ on: true, level: Number(e.target.value) })} onPointerUp={preview} onKeyUp={(e) => e.key !== "Tab" && preview()}
       />
     </div>

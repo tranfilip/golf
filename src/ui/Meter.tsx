@@ -64,7 +64,7 @@ export function SwayGauge() {
   }, (at) => slideTo(slide.current, at));
   const hit = running ? null : zoneOf(sway);
   const at = placeOf(sway);
-  const text = hit && (hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("hud.offBy", { n: offPercent(sway) })}`);
+  const text = hit && (hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("percent", { n: offPercent(sway) })}`);
   const wide = { width: percent(WIDE_WIDTH) };
   return (
     <div className="gauge sway" role="img" aria-label={text ?? t("hud.direction")}>
@@ -119,7 +119,7 @@ export function PowerGauge() {
         <i className="over" style={{ left: share(1), right: 0 }} />
         <div className="gauge-fill" ref={fill} />
         <b style={{ left: share(POWER_LIGHT / 2) }}>{t("hud.light")}</b>
-        <b style={{ left: share((POWER_LIGHT + 1) / 2) }}>100 %</b>
+        <b style={{ left: share((POWER_LIGHT + 1) / 2) }}>{t("percent", { n: 100 })}</b>
         <b style={{ left: share((1 + POWER_MAX) / 2) }}>{t("hud.over")}</b>
       </div>
       <div className="gauge-rail">
