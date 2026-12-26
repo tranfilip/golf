@@ -538,7 +538,7 @@ export const duck = (drake: boolean) => {
     ...both((s) => [
       { geo: blob(2), color: C.ink, at: [0.315, 0.42, s * 0.076], scale: 0.017 },
       { geo: pillow(0.42, 0.2, 0.08, 0.8, 0.8, 14, 8), color: wing, at: [-0.06, 0.17, s * 0.155], turn: [s * 0.2, 0, 0.12] },
-      { geo: chunk(0.12, 0.05, 0.02, 0.01), color: drake ? "#2f7fc4" : top, at: [-0.12, 0.15, s * 0.197], turn: [s * 0.2, 0, 0.12] },
+      { geo: chunk(0.12, 0.05, 0.02, 0.01), color: drake ? C.blue : top, at: [-0.12, 0.15, s * 0.197], turn: [s * 0.2, 0, 0.12] },
     ]),
   ]);
 };

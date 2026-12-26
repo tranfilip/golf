@@ -54,7 +54,7 @@ export const live = {
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   landing: null as Vec2 | null,
   labels: { pin: null as HTMLElement | null, landing: null as HTMLElement | null, wind: null as SVGElement | null, /** Writes how far the ball flies. */ carry: null as (() => void) | null },
-  golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0 } as GolferState,
+  golfer: { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "driver", speed: 0, mood: 0, back: 0, hand: { x: 0, y: 0, z: 0 } } as GolferState,
   cart: { x: 0, y: 0, yaw: 0, speed: 0, steer: 0, roll: 0 } as CartState,
   trip: null as Trip | null,
   /** Time when the trip begins. May lie in the future while the camera still flies over the hole. */

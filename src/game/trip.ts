@@ -37,6 +37,8 @@ export type GolferState = {
   armed?: boolean;
   /** The club has its headcover on, or it is just being taken off or put back. */
   capped?: boolean;
+  /** Where the palm of the left hand is in the scene, for whatever he holds in it. The model keeps it up to date if it is there. */
+  hand?: { x: number; y: number; z: number };
 };
 export type CartState = {
   x: number;

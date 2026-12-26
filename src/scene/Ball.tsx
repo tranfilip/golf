@@ -6,48 +6,54 @@ import * as THREE from "three";
 import { long, smoothstep } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
 import { C } from "@/game/palette";
-import { useGame } from "@/game/store";
+import { isAiming, useGame } from "@/game/store";
 import { Surf } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
+import { useWardrobe } from "@/lib/wardrobe";
 import { throwsTee } from "./divot";
-import { dyeBall, golfBall } from "./golfball";
+import { facing, golfBall } from "./golfball";
 import { ballSize, blades, bladesOf, crater, flyTee, onTee, sinkOf, teeHeight, teePeg } from "./lie";
 import { brightMaterial } from "./shapes";
 import { sky } from "./skylight";
 
 /** Backspin in the air, in radians a second. Slower than a real one, that would only flicker. */
 const BACKSPIN = 15;
+/** Radius of the ball in the hand of the golfer at the end of a round. */
+const IN_HAND = 0.06;
 
 /** Ball, what it lies on or in and its shadow on the ground. The ribbon behind it is in Tracer.tsx. */
 export function Ball({ world }: { world: HoleWorld }) {
   const ball = useRef<THREE.Mesh>(null);
   const shadow = useRef<THREE.Mesh>(null);
+  const look = useWardrobe((s) => s.outfit.ball);
   const kit = useMemo(() => {
-    const { geometry, material } = golfBall();
+    const own = golfBall();
     return {
+      own,
       peg: teePeg(), blades: blades("#7fd05a", "#4fa446"), flakes: blades("#ffffff", "#cfe0ec"), crater: crater(),
       props: brightMaterial(0.1),
-      ball: geometry,
-      ballMat: material,
       disc: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
       discMat: new THREE.MeshBasicMaterial({ color: C.ink, transparent: true, opacity: 0.36, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }),
     };
   }, []);
   useEffect(() => () => Object.values(kit).forEach((k) => k.dispose()), [kit]);
-  useLayoutEffect(() => dyeBall(kit.ballMat, world.frozen), [kit, world]);
+  useLayoutEffect(() => kit.own.dress(look, world.frozen), [kit, look, world]);
   const last = useRef<[number, number]>([0, 0]);
   const props = { peg: useRef<THREE.Mesh>(null), blades: useRef<THREE.Mesh>(null), crater: useRef<THREE.Mesh>(null) };
   /** How far the ball has settled: height of the tee, depth in the ground, height of the blades, size of the crater. */
   const bed = useRef({ world: null as HoleWorld | null, up: 0, sink: 0, grass: 0, sand: 0, hit: 0, peg: null as null | { x: number; y: number; ground: number; z: number; r: number; yaw: number; thrown: boolean } });
   const axis = useMemo(() => new THREE.Vector3(), []);
+  const front = useMemo(() => new THREE.Quaternion(), []);
 
   useFrame((_, dt) => {
     const { x, y, ground } = live.ball;
     const { phase, outcome, club } = useGame.getState();
     const r = ballSize(x, y, live.ball.z);
     const wet = phase === "pause" && outcome === "water";
+    // At the end of the round he has taken it out of the hole and shows it to everybody.
+    const hand = phase === "done" ? live.golfer.hand : undefined;
     // At night the ball glows a little, nobody would find it otherwise.
-    kit.ballMat.emissiveIntensity = 0.26 + 0.42 * sky.lamps;
+    kit.own.material.emissiveIntensity = 0.26 + 0.42 * sky.lamps;
 
     // Settles as it comes to rest and is out of its bed at once when it gets hit.
     const b = bed.current;
@@ -117,9 +123,16 @@ export function Ball({ world }: { world: HoleWorld }) {
       }
       last.current[0] = x;
       last.current[1] = y;
+      // Teed up with its front towards the player and its line along the shot. On the green he turns it the same way before he putts.
+      if (teed || (lie === Surf.Green && isAiming(phase))) ball.current.quaternion.slerp(facing(front, live.yaw), teed && !isAiming(phase) ? 1 : soft(9));
+      if (hand) {
+        ball.current.position.set(hand.x, hand.y, hand.z);
+        ball.current.scale.setScalar(IN_HAND);
+        facing(ball.current.quaternion, Math.atan2(-hand.z - live.camera.y, hand.x - live.camera.x), 0.1);
+      }
     }
     if (shadow.current) {
-      shadow.current.visible = !wet && live.ball.z - ground > -0.004 && b.sand < 0.3;
+      shadow.current.visible = !wet && !hand && live.ball.z - ground > -0.004 && b.sand < 0.3;
       shadow.current.position.set(x + Math.max(0, above) * 0.02, ground + 0.02, -y);
       shadow.current.scale.setScalar(r * (1.1 + Math.min(1.2, above * 0.03)));
     }
@@ -127,7 +140,7 @@ export function Ball({ world }: { world: HoleWorld }) {
 
   return (
     <group>
-      <mesh ref={ball} geometry={kit.ball} material={kit.ballMat} />
+      <mesh ref={ball} geometry={kit.own.geometry} material={kit.own.material} />
       <mesh ref={props.peg} geometry={kit.peg} material={kit.props} visible={false} />
       <mesh ref={props.blades} geometry={world.frozen ? kit.flakes : kit.blades} material={kit.props} visible={false} />
       <mesh ref={props.crater} geometry={kit.crater} material={kit.props} visible={false} />
