@@ -211,7 +211,7 @@ export function planDecor(world: HoleWorld): Decor {
       const t = Math.atan2(from[1] - pin[1], from[0] - pin[0]) + (a % 2 ? 1 : -1) * (a / 40) * 0.8;
       return spot([pin[0] + Math.cos(t) * metres, pin[1] + Math.sin(t) * metres], t);
     });
-    const post = layout.put("post", spots.filter((p) => isOpen(world.surfaceAt(p.x, p.y)) && world.lineDistance(p.x, p.y) <= 40));
+    const post = layout.put("post", spots.filter((p) => isOpen(world.plannedAt(p.x, p.y)) && world.lineDistance(p.x, p.y) <= 40));
     if (post) posts.push({ ...post, metres });
   }
 
@@ -359,7 +359,7 @@ function bottom(world: HoleWorld, seed: number, layout: Layout): Pick<Decor, "sl
       const x = (i + hash2(i, j, seed + 43)) * STEP;
       const y = (j + hash2(i, j, seed + 44)) * STEP;
       // Nobody looks down to the bottom of the sea from the top of a cliff.
-      if (!world.inside(x, y) || world.surfaceAt(x, y) !== Surf.Water || (world.ledge && world.seaDistance(x, y) < 0)) continue;
+      if (!world.inside(x, y) || world.plannedAt(x, y) !== Surf.Water || (world.ledge && world.seaDistance(x, y) < 0)) continue;
       const deep = -world.waterDistance(x, y);
       const off = world.lineDistance(x, y);
       if (deep < 0.35 || off > 80) continue;
@@ -388,7 +388,7 @@ function planted(world: HoleWorld, layout: Layout, sign: Solid | null, bench: So
       let r = 0.3;
       while (gapTo(around, around.x + Math.cos(t) * r, around.y + Math.sin(t) * r) < gap) r += 0.05;
       const [x, y] = [around.x + Math.cos(t) * r, around.y + Math.sin(t) * r];
-      const k = world.surfaceAt(x, y);
+      const k = world.plannedAt(x, y);
       if (!isOpen(k) && k !== Surf.Semi && k !== Surf.Forest) continue;
       const s = layout.sow((size) => plantAt({ kind: "flower", x, y, s: size }), 0.8 + hash2(i, 3, seed) * 0.35);
       if (s) list.push({ kind: "flower", x, y, turn: t * 3, s, tone: (i + seed) % 5 });
@@ -451,7 +451,7 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       const x = (i + hash2(i, j, seed + 2)) * STEP;
       const y = (j + hash2(i, j, seed + 3)) * STEP;
       if (!world.inside(x, y)) continue;
-      const k = world.surfaceAt(x, y);
+      const k = world.plannedAt(x, y);
       if (!isOpen(k) && k !== Surf.Forest && k !== Surf.Wetland && k !== Surf.Field && k !== Surf.Water) continue;
       const off = world.lineDistance(x, y);
       if (k === Surf.Water) {
@@ -523,7 +523,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
       const y = (j + hash2(i, j, seed + 63)) * STEP;
       const off = world.lineDistance(x, y);
       if (off > 72 || !world.inside(x, y)) continue;
-      const k = world.surfaceAt(x, y);
+      const k = world.plannedAt(x, y);
       if (!(k === Surf.Rough && world.frozen) && k !== Surf.Field && k !== Surf.Wetland && k !== Surf.Forest) continue;
       const mown = Math.min(world.distanceTo("fairway", x, y) - 3, world.distanceTo("green", x, y) - 3, world.distanceTo("tee", x, y) - 1.5, world.distanceTo("bunker", x, y) - 0.7);
       const wild = smoothstep(mown / 8);

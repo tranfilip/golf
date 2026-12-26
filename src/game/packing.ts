@@ -70,7 +70,10 @@ export function pack(course: CourseData, n: number, step: OnStep = () => {}): Pa
 }
 
 export function unpack(course: CourseData, n: number, packed: Packed): Site {
-  const world = new HoleWorld(course, course.holes[n], packed.world).furnish(packed.decor, packed.world.ways);
+  const world = new HoleWorld(course, course.holes[n], packed.world);
+  // The ball rolls over the very maps that are drawn.
+  world.edges.take(packed.terrain);
+  world.furnish(packed.decor, packed.world.ways);
   world.memo.learn(packed.answers);
   return { world, terrain: terrainOf(world, packed.terrain), decor: packed.decor, banks: packed.banks, lawn: packed.lawn };
 }

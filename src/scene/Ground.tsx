@@ -3,10 +3,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
+import { CREEP, FRAY, NEAR_EDGE, SHORE_SCALE } from "@/game/edges";
 import { tonesOf, type Tone } from "@/game/look";
 import { C } from "@/game/palette";
-import { APRON, FIRST_CUT } from "@/game/surface";
-import { FRAY, SHORE_SCALE, type Terrain } from "@/game/terrain";
+import { APRON } from "@/game/surface";
+import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { forgetLaid, layShadows, readsLaid } from "./baked";
 import { forGood, takeOff } from "./chip";
@@ -106,7 +107,7 @@ function landMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
             mix(textureLod(uTurf, vec2(high.x, low.y), 0.0), textureLod(uTurf, low, 0.0), k.x), k.y);
         }
         // For each kind of edge the middle of the strip in which it matters, and half of its width.
-        const vec4[2] NEAR_EDGE = vec4[2](vec4(${share(FIRST_CUT / 2)}, ${share((APRON + FIRST_CUT) / 2)}, -0.6, 0.0), vec4(${share(FIRST_CUT / 2 + 1.2)}, ${share((APRON + FIRST_CUT) / 2 + 1.2)}, 1.8, 1.2));
+        const vec4[2] NEAR_EDGE = vec4[2](${[0, 1].map((i) => `vec4(${NEAR_EDGE.map((e) => share(e[i])).join(", ")})`).join(", ")});
         // 1 past an edge and 0 before it. Clean, but never sharper than a pixel.
         float past(float d, float pixel) { float wide = max(0.022, pixel * 0.7); return smoothstep(-wide, wide, d); }
         // -1 and 1 in turns, fading to 0 where the stripes would be thinner than a pixel.
@@ -345,7 +346,7 @@ function ribbonMaterial(): THREE.MeshLambertMaterial {
         vec4 fine = vec4(0.0);
         if (uPattern > 0.0) fine = noise(vSpot.yx, 1.7) * min(1.0, uPattern * 2.0);
         // Grass creeps over the edge in some places, in others gravel has rolled into it.
-        float inside = vEdge.x - ${FRAY.toFixed(2)} + (mid.r * 0.34 + fine.r * 0.05 + fine.b * 0.05) * vEdge.y;
+        float inside = vEdge.x - ${FRAY.toFixed(2)} + (mid.r * ${CREEP} + fine.r * 0.05 + fine.b * 0.05) * vEdge.y;
         float kept = vEdge.x > 8.0 ? 1.0 : 1.0 - within(inside, 0.07, max(grid, fwidth(vEdge.x)));
         if (kept < 0.02) discard;
         diffuseColor.a = kept;

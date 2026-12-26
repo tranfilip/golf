@@ -78,6 +78,9 @@ function look(map: Uint8Array, x: number, y: number, size: number): number {
   return (low + (high - low) * fy) / 255 - 0.5;
 }
 
+/** How far the grass has crept over the edge of a path (below zero) or the gravel into the grass, in the clouds from which the shader takes it. */
+export const creepAt = (x: number, y: number): number => look(read().fine, x, y, 6.1);
+
 /** Clouds this thick are a puddle, and as much softer or thicker its edge is, see `soaked`. */
 const BRIM = 0.765;
 const EDGE = 0.007;

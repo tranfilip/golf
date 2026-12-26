@@ -2,8 +2,9 @@
  * What the picture has to know about the grass of a hole, metre by metre: how high the ground is for blades to stand on,
  * where the grass is tall, how much room there is before a path or a wood begins, and which squares have any blades at all.
  */
+import { SHORE_SCALE, TURF_SCALE, type ShoreMap } from "./edges.ts";
 import { APRON } from "./surface.ts";
-import { SHORE_SCALE, TURF_SCALE, type ShoreMap, type TerrainData } from "./terrain.ts";
+import type { TerrainData } from "./terrain.ts";
 import type { HoleWorld } from "./world.ts";
 
 /** Bytes hold metres into the tall grass, 128 is its edge, and metres to the next path, wood or field plus two. */

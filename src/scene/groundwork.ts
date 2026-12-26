@@ -4,8 +4,9 @@
  */
 import * as THREE from "three";
 import type { Theme } from "@/game/course/types";
+import type { ShoreMap } from "@/game/edges";
 import type { Lawn } from "@/game/lawn";
-import type { ShoreMap, SoftMesh, TerrainData } from "@/game/terrain";
+import type { SoftMesh, TerrainData } from "@/game/terrain";
 import { borrow, forGood, madeOf } from "./chip";
 import { clump, type Clumps } from "./meadow";
 import { modelOut, type Model } from "./packed";
