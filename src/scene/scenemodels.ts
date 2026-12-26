@@ -1,13 +1,16 @@
 /** All models of a hole that take a while to build. That happens in a worker, see prepare.worker.ts. */
+import type * as THREE from "three";
 import { coarser } from "@/game/coarser";
 import type { Daytime } from "@/game/daylight";
 import type { Site } from "@/game/packing";
 import type { Terrain } from "@/game/terrain";
+import type { HoleWorld } from "@/game/world";
 import { furnitureOf } from "./furniture";
 import { clumpsOf, patchesOf, type Clumps } from "./meadow";
 import { modelIn, modelOut, type Model } from "./packed";
 import { laidShadow } from "./shadow";
 import { towardsSun } from "./skylight";
+import { inSlices } from "./slices";
 
 export type SceneModels = {
   large: Model[];
@@ -26,14 +29,18 @@ export type SceneModels = {
   ground: Uint32Array[];
 };
 
+/** A model that is spread all over the hole. */
+const spread = ({ hole }: HoleWorld) => (g: THREE.BufferGeometry): Model => inSlices(modelIn(g), hole.line[0], hole.pin);
+
 export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneModels {
   const all = furnitureOf(world, terrain, decor);
   const sun = towardsSun(time, world).toArray();
-  const small = all.small.map(modelIn);
+  const placed = spread(world);
+  const small = all.small.map(placed);
   return {
-    large: all.large.map(modelIn), small, deep: all.deep.map(modelIn), bright: all.bright.map(modelIn), houses: all.houses.map(modelIn), marks: all.marks.map(modelIn),
-    laid: shadowsOf(small, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain), ground: coarser(world, terrain),
+    large: all.large.map(placed), small, deep: all.deep.map(placed), bright: all.bright.map(placed), houses: all.houses.map(placed), marks: all.marks.map(placed),
+    laid: shadowsOf(small, world, terrain, sun), sun, plants: patchesOf(decor.plants, terrain, world.course.theme).map(modelIn), tufts: clumpsOf(decor.tufts, terrain), ground: coarser(world, terrain),
   };
 }
 
-export const shadowsOf = (small: Model[], terrain: Terrain, sun: readonly number[]): Model[] => small.map((m) => modelIn(laidShadow(modelOut(m), terrain, sun)));
+export const shadowsOf = (small: Model[], world: HoleWorld, terrain: Terrain, sun: readonly number[]): Model[] => small.map((m) => spread(world)(laidShadow(modelOut(m), terrain, sun)));

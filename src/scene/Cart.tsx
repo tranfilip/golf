@@ -12,12 +12,14 @@ import { cartModels, HELM, WHEEL, WHEELS } from "./cartmodel";
 import { C } from "@/game/palette";
 import { RIDE } from "./finish";
 import type { Hold } from "./Headcovers";
-import { brightMaterial, drawAlways } from "./shapes";
+import { brightMaterial, drawWithin } from "./shapes";
 import { pressAt, pressedShadow } from "./shadow";
 import { shared, sky } from "./skylight";
 
 const GLASS = new THREE.Color(C.glass);
 const PANE = 0.26;
+/** A ball around all four wheels, wherever the ground under them pushes them. */
+const ROLLING = [[0, WHEEL, 0], 1.7] as const;
 /** What is left of a cart that stands in the way. */
 const GHOST = 0.2;
 const BASE = WHEELS[0][0] - WHEELS[2][0];
@@ -54,7 +56,7 @@ export function Cart({ state, floor, watched, outfit, hold }: { state: CartState
     // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
     const wheelMaterial = brightMaterial(0.12, false, RIDE);
     const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
-    drawAlways(wheels);
+    drawWithin(wheels, ...ROLLING);
     const wheel = new THREE.Object3D();
     wheel.rotation.order = "YXZ";
     // One flat shadow for all of it, the wheels are plain discs there.
@@ -71,7 +73,7 @@ export function Cart({ state, floor, watched, outfit, hold }: { state: CartState
         if (part === wheels) {
           ghost = new THREE.InstancedMesh(part.geometry, mat, WHEELS.length);
           (ghost as THREE.InstancedMesh).instanceMatrix = wheels.instanceMatrix;
-          drawAlways(ghost as THREE.InstancedMesh);
+          drawWithin(ghost as THREE.InstancedMesh, ...ROLLING);
         }
         ghost.renderOrder = 7 + i * 0.5;
         ghost.visible = false;

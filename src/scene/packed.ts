@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 type Numbers = Float32Array | Int8Array | Uint8Array | Uint16Array | Uint32Array;
-export type Model = { data: { name: string; array: Numbers; size: number; normalized: boolean }[]; index: Uint16Array | Uint32Array | null; ball: [number, number, number, number]; large?: number };
+export type Model = { data: { name: string; array: Numbers; size: number; normalized: boolean }[]; index: Uint16Array | Uint32Array | null; ball: [number, number, number, number]; large?: number; /** See slices.ts. */ slices?: Float32Array };
 
 export function modelIn(g: THREE.BufferGeometry): Model {
   if (!g.boundingSphere) g.computeBoundingSphere();
@@ -17,12 +17,13 @@ export function modelIn(g: THREE.BufferGeometry): Model {
   };
 }
 
-export function modelOut({ data, index, ball, large }: Model): THREE.BufferGeometry {
+export function modelOut({ data, index, ball, large, slices }: Model): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   for (const { name, array, size, normalized } of data) g.setAttribute(name, new THREE.BufferAttribute(array, size, normalized));
   if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]), ball[3]);
   if (large !== undefined) g.userData.large = large;
+  if (slices) g.userData.slices = slices;
   return g;
 }
 

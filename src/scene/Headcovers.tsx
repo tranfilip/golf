@@ -13,7 +13,7 @@ import { SOFT } from "./finish";
 import { B } from "./golfer/figure";
 import { coverAt, inHand, uncovering } from "./golfer/pose";
 import { pressAt, pressedShadow } from "./shadow";
-import { brightMaterial, drawAlways, ownCopy } from "./shapes";
+import { brightMaterial, drawAlways, drawWithin, ownCopy } from "./shapes";
 
 /** Where the hands and the bag are. Golfer and cart write it down in every picture, the headcovers go by it. */
 export type Hold = {
@@ -54,6 +54,18 @@ function softMaterial(change: Partial<THREE.MeshLambertMaterial> = {}): THREE.Me
   return mat;
 }
 
+/** Longest of all that is drawn here, a whole club, in metres. */
+const LARGEST = 1.6;
+const [BALL, SPOT] = [new THREE.Sphere(), new THREE.Vector3()];
+/** Ball around the places of all copies. */
+function around(mesh: THREE.InstancedMesh): THREE.Sphere {
+  const place = (i: number) => SPOT.fromArray(mesh.instanceMatrix.array, i * 16 + 12);
+  BALL.center.copy(place(0));
+  BALL.radius = 0;
+  for (let i = 1; i < mesh.count; i++) BALL.radius = Math.max(BALL.radius, BALL.center.distanceTo(place(i)));
+  return BALL;
+}
+
 /** All copies of one model, drawn at once. Those on a cart that has turned to glass are drawn on their own: first only their depth, then their colour. */
 class Copies {
   readonly all: THREE.InstancedMesh[];
@@ -73,7 +85,7 @@ class Copies {
     this.levels = [...models.map((g) => own(g, 0)), own(models[models.length - 1], 1)];
     this.all = [solid, deep, clear].map((material, i) => {
       const mesh = new THREE.InstancedMesh(this.levels[i ? models.length : 0], material, most);
-      drawAlways(mesh);
+      drawWithin(mesh, [0, 0, 0], 0);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (i) mesh.renderOrder = 6.5 + i * 0.5;
       return mesh;
@@ -98,6 +110,9 @@ class Copies {
       mesh.count = this.n[i ? 1 : 0];
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) return;
+      const { center, radius } = around(mesh);
+      mesh.boundingSphere!.center.copy(center);
+      mesh.boundingSphere!.radius = radius + LARGEST;
       mesh.instanceMatrix.needsUpdate = true;
       this.lags[i ? 1 : 0].needsUpdate = true;
     });

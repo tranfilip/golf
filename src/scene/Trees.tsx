@@ -33,6 +33,8 @@ const FADE = 0.45;
 const FADERS = 96;
 /** Metres in a single picture that are no way but a cut to another camera. Behind a cut all is new anyway. */
 const CUT = 20;
+/** Trees are drawn from the front to the back, sorted into so many rings of so many metres around the camera. What stands behind another one is not painted then. */
+const RINGS = { many: 64, wide: 6 };
 /** In place of a level: trees that are left out on this level of detail, and those out of the picture. */
 const [GONE, AWAY] = [LEVELS.length, 9];
 
@@ -87,6 +89,10 @@ class Woods {
   private readonly slot: Int32Array;
   private readonly seen: Int32Array;
   private seenCount = 0;
+  /** All trees, the closest ones first, and the ring of each of them. */
+  private readonly order: Int32Array;
+  private readonly ring: Uint8Array;
+  private readonly rings = new Int32Array(RINGS.many + 1);
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
   private readonly look = new THREE.Vector3();
   private readonly last = new THREE.Vector3(Infinity, 0, 0);
@@ -113,6 +119,8 @@ class Woods {
     this.arrived = new Float32Array(n).fill(1);
     this.slot = new Int32Array(n).fill(-1);
     this.seen = new Int32Array(n);
+    this.order = new Int32Array(n);
+    this.ring = new Uint8Array(n);
     const count = new Int32Array(NAMES.length);
     const throwing = new Int32Array(NAMES.length);
     trees.forEach((tree, i) => {
@@ -148,6 +156,8 @@ class Woods {
           continue;
         }
         const mesh = add(kind, level, count[kind], mat);
+        // The models for those close by come first, for the same reason.
+        mesh.renderOrder = 0.1 * (level + 1);
         mesh.instanceColor = colors(count[kind]);
         this.slots.push(mesh);
         this.meshes.push(mesh);
@@ -235,6 +245,19 @@ class Woods {
     return off < (z > low - 1 ? wide * s + 0.5 : trunk * s + 0.4) ** 2 ? GLASS : 1;
   }
 
+  private sort({ x, z }: THREE.Vector3): void {
+    const { place, ring, rings, order, n } = this;
+    rings.fill(0);
+    for (let i = 0; i < n; i++) {
+      const dx = place[i * 3] - x;
+      const dz = place[i * 3 + 2] - z;
+      ring[i] = Math.min(RINGS.many - 1, Math.sqrt(dx * dx + dz * dz) / RINGS.wide);
+      rings[ring[i] + 1]++;
+    }
+    for (let k = 0; k < RINGS.many; k++) rings[k + 1] += rings[k];
+    for (let i = 0; i < n; i++) order[rings[ring[i]]++] = i;
+  }
+
   /**
    * Picks the trees in front of the camera and the model each of them deserves.
    * @param calm whether somebody is looking at these very trees, then none of them may jump from one model to another
@@ -251,7 +274,8 @@ class Woods {
     const { reach, woods } = this.detail;
     this.fill.fill(0);
     this.seenCount = 0;
-    for (let i = 0; i < this.n; i++) {
+    this.sort(camera.position);
+    for (const i of this.order) {
       const s = this.size[i];
       const r = (this.bush[i] ? 2 : WIDE + 1) * s + STEP;
       const px = this.place[i * 3];

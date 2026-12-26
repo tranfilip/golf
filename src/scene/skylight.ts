@@ -63,6 +63,8 @@ export const sky = {
   facing: "day" as Daytime,
   /** False while the sun is on its way to another place. */
   still: true,
+  /** True while the light or the weather turns into another one. */
+  turning: false,
   /** Goes up whenever the sun has moved and the shadows have to be drawn again. */
   drawn: 0,
   strength: LOOKS.day.strength, soft: LOOKS.day.soft, haze: 0,
@@ -293,6 +295,9 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
   for (const t of DAYTIMES) sky.light[t] = near(sky.light[t], goal[t], step);
   sky.cover = near(sky.cover, w.cover, step);
   for (const k of FALLS) sky[k] = near(sky[k], w[k], step);
+  sky.turning = sky.cover !== w.cover;
+  for (const t of DAYTIMES) if (sky.light[t] !== goal[t]) sky.turning = true;
+  for (const k of FALLS) if (sky[k] !== w[k]) sky.turning = true;
   sky.lamps = smoothstep((sky.light.night - 0.25) / 0.6);
 
   const cloudy = thick(sky.cover);
@@ -356,6 +361,7 @@ export function advance(goal: Light, w: Weather, world: HoleWorld, dt: number, a
     if (SUN.distanceToSquared(AIM) < 4e-4) SUN.copy(AIM);
   }
   if (at) fade = 1;
+  if (!still || fade < 1) sky.turning = true;
   sky.still = SUN.equals(AIM);
   if (sky.still && (at || sky.facing !== time)) {
     sky.facing = time;

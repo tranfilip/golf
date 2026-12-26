@@ -17,6 +17,7 @@ import { Guide } from "./Guide";
 import { Life } from "./Life";
 import { Flag, Props } from "./Props";
 import { Sky } from "./Sky";
+import { sky } from "./skylight";
 import { Slopes } from "./Slopes";
 import { Rehearsal, Stage, useCrew, WarmUp } from "./Stage";
 import { standIn } from "./standin";
@@ -46,10 +47,16 @@ const watched = () => {
   return isAiming(phase) || phase === "tap" || phase === "swing" || phase === "flight" ? live.golfer : null;
 };
 
+/** While the player takes aim or only looks around, everybody stands still and it neither rains nor gets dark. */
+const calm = () => {
+  const { act, back, capped } = live.golfer;
+  return useGame.getState().phase === "aim" && act === "address" && !back && !capped && !sky.turning && sky.rain < 0.01 && sky.snow < 0.01;
+};
+
 export function GameCanvas({ paused }: { paused: boolean }) {
   const place = useGame((s) => s.place);
   const crew = useCrew();
-  return <Stage paused={paused} measure>{(place || crew) && <Hole {...(place ?? standIn())} real={!!place} />}</Stage>;
+  return <Stage paused={paused} measure calm={calm}>{(place || crew) && <Hole {...(place ?? standIn())} real={!!place} />}</Stage>;
 }
 
 const shown = () => useGame.getState().show();

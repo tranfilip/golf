@@ -32,7 +32,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
     drawAlways(dots);
     // On ground that falls away from the camera the ring is seen from below.
-    const over = { depthTest: false, transparent: true, fog: false, side: THREE.DoubleSide } as const;
+    const over = { depthTest: false, transparent: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
     return {
       dots, dotMat,
       ring: new THREE.RingGeometry(0.72, 1, 48).rotateX(-Math.PI / 2),
