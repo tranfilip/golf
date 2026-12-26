@@ -8,6 +8,7 @@ import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { kindOf } from "./finish";
+import { cluster, foamOf, oval, type Swimmer } from "./foam";
 import { at, houseAt } from "./lamps";
 import { landmarkModel } from "./landmarkmodels";
 import * as M from "./models";
@@ -229,8 +230,11 @@ function fencing(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
   });
 }
 
+/** Outlines of what stands in the water, where the surface touches it. */
+const [SLAB, POST, BOAT] = [cluster([0, 0, 1.12], [1.15, -0.62, 0.74], [-0.98, -0.7, 0.42]), oval(0.15), oval(0.62, 2.3)];
+
 /** `small` things get a shadow of their own, `deep` ones lie under water, `foam` surrounds whatever stands in it. */
-export type Furniture = Record<"large" | "small" | "deep" | "bright" | "houses" | "marks", THREE.BufferGeometry[]>;
+export type Furniture = Record<"large" | "small" | "deep" | "foam" | "bright" | "houses" | "marks", THREE.BufferGeometry[]>;
 
 export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): Furniture {
   const pieces: THREE.BufferGeometry[] = [];
@@ -250,13 +254,13 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   for (const kind of [0, 1] as const) put(`stone${kind}`, () => M.stone(kind), decor.rocks.filter((r) => r.kind === kind), 0.06);
   for (const kind of [0, 1, 2] as const) put(`crate${kind}`, () => M.crate(kind), decor.crates.filter((c) => c.kind === kind), 0.03);
   put("lantern", M.lantern, decor.lanterns, 0.03);
-  const foam: THREE.BufferGeometry[] = [];
+  const swimmers: Swimmer[] = [];
   const level = (x: number, y: number) => terrain.heightAt(x, y);
   const slab = model("slab", M.bankSlab);
   for (const p of decor.slabs) {
     const z = level(p.x, p.y);
     pieces.push(slab.clone().applyMatrix4(at(p.x, p.y, z, p.turn, p.s)));
-    foam.push(M.foam(1.5, p.turn, 1.2).applyMatrix4(at(p.x, p.y, z + 0.075, p.turn, p.s)));
+    swimmers.push({ x: p.x, y: p.y, z, turn: p.turn, s: p.s, edge: SLAB, seed: p.turn });
   }
   for (const p of decor.piers) {
     const water = level(p.x + Math.cos(p.yaw) * (p.len - 1), p.y + Math.sin(p.yaw) * (p.len - 1));
@@ -265,14 +269,14 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
     for (const side of [-1, 1])
       for (let i = 1; i < posts; i++) {
         const [f, w] = [0.3 + (i / (posts - 1)) * (p.len - 0.5), side * (p.w / 2 + 0.04)];
-        foam.push(M.foam(0.32, i + side).applyMatrix4(at(p.x + Math.cos(p.yaw) * f - Math.sin(p.yaw) * w, p.y + Math.sin(p.yaw) * f + Math.cos(p.yaw) * w, water + 0.08, i)));
+        swimmers.push({ x: p.x + Math.cos(p.yaw) * f - Math.sin(p.yaw) * w, y: p.y + Math.sin(p.yaw) * f + Math.cos(p.yaw) * w, z: water, turn: i, s: 1, edge: POST, seed: i + side });
       }
   }
   for (const v of decor.viaducts) pieces.push(M.viaduct(v.len, v.w).applyMatrix4(at(v.x, v.y, v.z, v.yaw)));
   for (const b of decor.boats) {
     const z = level(b.x, b.y);
     pieces.push(model("boat", M.boat).clone().applyMatrix4(at(b.x, b.y, z + 0.05, b.turn)));
-    foam.push(M.foam(0.72, b.x, 2.15).applyMatrix4(at(b.x, b.y, z + 0.075, b.turn)));
+    swimmers.push({ x: b.x, y: b.y, z, turn: b.turn, s: 1, edge: BOAT, seed: b.x });
   }
   for (const b of world.bridges) {
     if (b.flat || b.road) continue;
@@ -281,12 +285,12 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
       for (let i = 1; i < posts - 1; i++) {
         const [f, w] = [(i / (posts - 1) - 0.5) * (b.len - 0.24), side * ((b.w + 1.1) / 2 - 0.06)];
         const [x, y] = [b.x + Math.cos(b.yaw) * f - Math.sin(b.yaw) * w, b.y + Math.sin(b.yaw) * f + Math.cos(b.yaw) * w];
-        if (world.waterAreaDistance(x, y) < -0.4) foam.push(M.foam(0.3, i + side).applyMatrix4(at(x, y, level(x, y) + 0.08, i)));
+        if (world.waterAreaDistance(x, y) < -0.4) swimmers.push({ x, y, z: level(x, y), turn: i, s: 1, edge: POST, seed: i + side });
       }
   }
   for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
   // Nothing foams around what is frozen in.
-  if (world.frozen) foam.length = 0;
+  const foam = world.frozen ? null : foamOf(swimmers, (x, y) => world.waterDistance(x, y));
   const deep: THREE.BufferGeometry[] = [];
   for (const kind of [0, 1, 2, 3] as const) {
     const geo = model(`sunken${kind}`, () => M.sunken(kind));
@@ -302,7 +306,7 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   const house = houseAt(world, terrain);
   return {
     large: byPlace(pieces), small: byPlace(small), deep: byPlace(deep),
-    bright: [...(foam.length ? [mergeGeometries(foam)!] : []), ...(house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [])],
+    foam: foam ? [foam] : [], bright: house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [],
     houses: town ? [town] : [], marks: byPlace([...landmarks(world, terrain), ...fencing(world, terrain)]),
   };
 }

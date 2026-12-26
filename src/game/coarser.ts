@@ -22,7 +22,7 @@ const THIN = 0.06;
 /** Times that all of it is gone through. */
 const ROUNDS = 6;
 
-/** Corners of the ground that have to stay: those of the green, those below a path and those on the bank. */
+/** Corners of the ground that have to stay: those of the green, those below a path and those next to a bank. */
 function fixed(world: HoleWorld, { land, ribbons }: Pick<TerrainData, "land" | "ribbons">, off: Float32Array): Uint8Array {
   const { position: p, index } = land;
   const stay = Uint8Array.from(off, (d, v) => (d < 60 && world.distanceTo("green", p[v * 3], -p[v * 3 + 2]) < 2 ? 1 : 0));
@@ -45,7 +45,10 @@ function fixed(world: HoleWorld, { land, ribbons }: Pick<TerrainData, "land" | "
     if (below) stay[a] = stay[b] = stay[c] = 1;
   }
   // A side with one face only is a bank or the end of the world.
-  for (const [side, faces] of sides) if (faces === 1) stay[Math.floor(side / n)] = stay[side % n] = 1;
+  const edge = new Uint8Array(n);
+  for (const [side, faces] of sides) if (faces === 1) edge[Math.floor(side / n)] = edge[side % n] = 1;
+  // The water lies on all faces that touch a bank, they must not move below it.
+  for (let t = 0; t < index.length; t += 3) if (edge[index[t]] || edge[index[t + 1]] || edge[index[t + 2]]) stay[index[t]] = stay[index[t + 1]] = stay[index[t + 2]] = 1;
   return stay;
 }
 

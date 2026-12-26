@@ -8,6 +8,7 @@ import { CALM } from "@/game/weather";
 import type { Place } from "@/game/prepare";
 import type { TerrainData } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
+import { foamOf, oval } from "./foam";
 import { clumpsOf, patchesOf } from "./meadow";
 import { modelIn } from "./packed";
 import { shadowsOf } from "./scenemodels";
@@ -38,7 +39,7 @@ export function standIn(): Place {
   made = {
     world, terrain, decor, banks: new Uint8Array(8),
     models: {
-      small, sun, large: [modelIn(thing())], deep: [modelIn(thing())], bright: [modelIn(thing())], houses: [modelIn(house)], marks: [modelIn(thing())],
+      small, sun, large: [modelIn(thing())], deep: [modelIn(thing())], foam: [modelIn(foamOf([{ ...SPOT, z: 0, edge: oval(1), seed: 0 }], () => -9)!)], bright: [modelIn(thing())], houses: [modelIn(house)], marks: [modelIn(thing())],
       laid: shadowsOf(small, world, terrain, sun), plants: patchesOf([{ ...SPOT, kind: "tuft", tone: 0 }], terrain).map(modelIn), tufts: clumpsOf(Float32Array.of(0, 0, 1, 0, 0), terrain), ground: [],
     },
   };

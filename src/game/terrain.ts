@@ -6,7 +6,8 @@
  *
  * Mown grass, sand and banks are drawn by the shader, with all their stripes and grains, from maps of distances to their
  * edges, so their outlines and rims stay smooth however coarse the triangles are.
- * Under water the ground goes on as a bed that can be seen through the surface.
+ * Under water the ground goes on as a bed that can be seen through the surface. The water reaches a little way up the
+ * land: where exactly it ends is decided by the shader, pixel by pixel, so no bank ever shows the edges of the triangles.
  *
  * The result is already in the Three.js frame: x east, y up, z south.
  */
@@ -31,7 +32,7 @@ export type TerrainData = {
   land: SoftMesh & { tint: Float32Array; lane: Float32Array };
   /** Bottom of ponds, rivers and brooks. */
   bed: SoftMesh;
-  /** `wet` holds two numbers for each corner: 0 at the bank to 1 on open water, where waves move it, and the depth in metres. */
+  /** `wet` holds two numbers for each corner: 0 at the bank to 1 on open water, where waves move it, -1 on land, and the depth in metres. Faces of the land next to it are part of it too. */
   water: SoftMesh & { wet: Float32Array };
   /** Distance to the bank on a one metre grid, for the foam and the beach. */
   shore: ShoreMap;
@@ -330,7 +331,7 @@ const watersOf = (world: HoleWorld): Area[] =>
   world.course.areas.filter((a) => a.k === "water" && (a.z !== undefined || Math.abs(ringArea(a.r[0])) > 500));
 const levelOf = (a: Area, x: number, y: number): number => {
   if (!a.lie) return a.z ?? 0;
-  const [cx, cy] = ringCentroid(a.r[0]);
+  const [cx, cy] = a.c ?? ringCentroid(a.r[0]);
   return a.lie[0] + (x - cx) * a.lie[1] + (y - cy) * a.lie[2];
 };
 
@@ -408,7 +409,7 @@ class Layer {
   }
 
   /** Mesh of the corners that are in use. `extra` are the means of what the faces have brought, or two numbers for each corner. */
-  mesh(xy: ArrayLike<number>, height: (v: number) => number, own?: (v: number) => readonly [number, number]): SoftMesh & { extra: Float32Array } {
+  mesh(xy: ArrayLike<number>, height: ArrayLike<number>, own?: (v: number) => readonly [number, number]): SoftMesh & { extra: Float32Array; used: number[] } {
     const place = new Int32Array(this.n).fill(-1);
     const used: number[] = [];
     const index = Uint32Array.from(this.index, (v) => {
@@ -419,17 +420,36 @@ class Layer {
     const color = new Float32Array(used.length * 3);
     const extra = new Float32Array(used.length * 2);
     used.forEach((v, i) => {
-      position.set([xy[2 * v], height(v), -xy[2 * v + 1]], i * 3);
+      position.set([xy[2 * v], height[v], -xy[2 * v + 1]], i * 3);
       const s = this.share[v] || 1;
       color.set([this.color[v * 3] / s, this.color[v * 3 + 1] / s, this.color[v * 3 + 2] / s], i * 3);
       extra.set(own?.(v) ?? [this.extra[v * 2] / s, this.extra[v * 2 + 1] / s], i * 2);
     });
-    return { position, normal: normals(position, index), color, index, extra };
+    return { position, normal: normals(position, index), color, index, extra, used };
   }
 }
 
-/** One normal for each corner, the mean of the faces around it. They always point up. */
-function normals(position: Float32Array, index: Uint32Array): Float32Array {
+/** Light runs over the bank from one mesh to the other: corners that both of them have get the mean of all the faces around them. */
+function joined(n: number, ...meshes: (SoftMesh & { used: number[] })[]): void {
+  const sum = new Float32Array(n * 3);
+  const uses = new Uint8Array(n);
+  for (const { used, position, index } of meshes) {
+    const own = slopes(position, index);
+    used.forEach((v, i) => {
+      uses[v]++;
+      for (let k = 0; k < 3; k++) sum[v * 3 + k] += own[i * 3 + k];
+    });
+  }
+  for (const { used, normal } of meshes)
+    used.forEach((v, i) => {
+      if (uses[v] < 2) return;
+      const l = Math.hypot(sum[v * 3], sum[v * 3 + 1], sum[v * 3 + 2]) || 1;
+      for (let k = 0; k < 3; k++) normal[i * 3 + k] = sum[v * 3 + k] / l;
+    });
+}
+
+/** For each corner the way up from all faces around it, larger ones have more of a say. */
+function slopes(position: Float32Array, index: Uint32Array): Float32Array {
   const out = new Float32Array(position.length);
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
@@ -443,6 +463,12 @@ function normals(position: Float32Array, index: Uint32Array): Float32Array {
       out[o + 2] += z;
     }
   }
+  return out;
+}
+
+/** One normal for each corner, the mean of the faces around it. They always point up. */
+function normals(position: Float32Array, index: Uint32Array): Float32Array {
+  const out = slopes(position, index);
   for (let i = 0; i < out.length; i += 3) {
     const l = Math.sqrt(out[i] ** 2 + out[i + 1] ** 2 + out[i + 2] ** 2);
     if (l > 0) for (let k = 0; k < 3; k++) out[i + k] /= l;
@@ -498,6 +524,8 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const z = new Float32Array(n);
   const shoreAt = new Float32Array(n);
   const depth = new Float32Array(n);
+  /** Metres to the nearest water where the shader has a map of the banks, elsewhere nothing. */
+  const dryAt = new Float32Array(n).fill(NaN);
   /** Corners in the country around the hole: 1 on dry land, 2 in the water or on its bank. */
   const around = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
@@ -526,8 +554,10 @@ export function planTerrain(world: HoleWorld): TerrainData {
       z[i] = world.base(x, y) + swell * peak * (0.55 + 0.75 * (noise2(x / 330, y / 330, 5) + 0.3)) - (far > 900 ? 60 : 0);
     } else {
       z[i] = world.exactHeight(x, y);
-      shoreAt[i] = Math.max(0, -Math.max(-20, world.waterDistance(x, y)));
+      const dry = world.waterDistance(x, y);
+      shoreAt[i] = Math.max(0, -Math.max(-20, dry));
       depth[i] = depthAt(shoreAt[i], x, y);
+      if (x > x0 - MARGIN && y > y0 - MARGIN && x < x1 + MARGIN && y < y1 + MARGIN) dryAt[i] = Math.max(0, dry);
     }
   }
 
@@ -537,6 +567,14 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const dunes = !!country && (world.course.theme === "links" || world.course.theme === "cliffs");
   /** Faces next to the hole, those of the hills behind it are never asked for a height. */
   const near: number[] = [];
+  /** Faces of the land that reach down to the water or into it. */
+  const banks: [number, number, number][] = [];
+  const reached = (a: number, b: number, c: number): boolean => {
+    const least = Math.min(dryAt[a], dryAt[b], dryAt[c]);
+    if (!(least < 2.5)) return false;
+    // A bend of the bank may also come in over one of the sides.
+    return least <= ASHORE || [[a, b], [b, c], [c, a]].some(([u, v]) => world.waterDistance((xy[2 * u] + xy[2 * v]) / 2, (xy[2 * u + 1] + xy[2 * v + 1]) / 2) < ASHORE);
+  };
 
   for (let t = 0; t < tri.length; t += 3) {
     // Delaunator winds clockwise with y up; seen from above that faces the sky after z = -y.
@@ -570,6 +608,8 @@ export function planTerrain(world: HoleWorld): TerrainData {
       else if (!flooded && (surf = world.exactSurface(mx, my)) === Surf.Water) surf = Surf.Rough;
       // Slivers that cut across a bend of the bank belong to the land.
       if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(shoreAt[a], shoreAt[b], shoreAt[c]) < 0.2 && world.waterDistance(mx, my) > -0.5) surf = Surf.Rough;
+      // So does every face with a corner that stands dry: grass knows how to turn into sand below the water, the bottom does not know how to turn into grass.
+      if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(dryAt[a], dryAt[b], dryAt[c]) > ASHORE) surf = Surf.Rough;
       const open = surf === Surf.Bunker && world.distanceTo("bunker", mx, my) > 0;
       let tones = open ? paint.sand : (paint.special[surf] ?? paint.grass);
       if (tones === paint.grass && !world.outline.some((r) => inArea(mx, my, [r]))) tones = paint.outer;
@@ -594,18 +634,42 @@ export function planTerrain(world: HoleWorld): TerrainData {
       water.add([a, c, b], area, [1, 1, 1]);
       bed.add([a, c, b], area, shade(floor, 0.92 + h * 0.16));
       // Faces inside the edge of the cup are left out, the hole is a real hole.
-    } else if (Math.hypot(mx - hx, my - hy) >= CUP_RADIUS * 0.97) land.add([a, c, b], area, color, light, haze);
+    } else if (Math.hypot(mx - hx, my - hy) >= CUP_RADIUS * 0.97) {
+      land.add([a, c, b], area, color, light, haze);
+      if (reached(a, b, c)) banks.push([a, c, b]);
+    }
     if (far < 40) near.push(t);
   }
 
   const facets = sortFacets(xy, tri, z, depth, near);
   const heightAt = heightOn(facets, world);
-  const { extra: tint, ...ground } = land.mesh(xy, (v) => z[v]);
-  const { extra: wet, ...surface } = water.mesh(xy, (v) => z[v], (v) => [Math.min(1, shoreAt[v] / 3), depth[v]]);
-  const { extra: _, ...bottom } = bed.mesh(xy, (v) => z[v] - depth[v]);
+  // The banks are bent and the faces are not. So the water goes on over all faces of the land that touch it, right on top of
+  // them, and those that have a corner in the water go down to the bottom there.
+  const surface = z.slice();
+  const most = new Float32Array(n).fill(-Infinity);
+  for (const f of banks) {
+    water.add(f, 1, [1, 1, 1]);
+    const level = Math.max(...f.map((v) => (dryAt[v] <= ASHORE ? z[v] : -Infinity)));
+    for (const v of f) most[v] = Math.max(most[v], level + dryAt[v] * CLIMB);
+  }
+  for (let v = 0; v < n; v++) if (dryAt[v] > ASHORE && most[v] > -Infinity) surface[v] = Math.min(z[v], most[v]);
+  const bottom = z.map((h, v) => h - depth[v]);
+  const { extra: tint, ...above } = land.mesh(xy, bottom.map((h, v) => (dryAt[v] === dryAt[v] ? h : z[v])));
+  const { extra: _, ...below } = bed.mesh(xy, bottom);
+  joined(n, above, below);
+  const { used: _land, ...ground } = above;
+  const { used: _bed, ...floor } = below;
+  const { extra: wet, used: _water, ...top } = water.mesh(xy, surface, (v) => [dryAt[v] > ASHORE ? -1 : Math.min(1, shoreAt[v] / 3), slopeAt(shoreAt[v])]);
   const shore = shoreMap(world);
-  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: bottom, water: { ...surface, wet }, shore, turf: turfMap(world, shore), ribbons: ribbons(world, heightAt), facets };
+  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: floor, water: { ...top, wet }, shore, turf: turfMap(world, shore), ribbons: ribbons(world, heightAt), facets };
 }
+
+/** Slope of the land up to which the water goes on over it. The faces of cliffs stay dry. */
+const CLIMB = 0.9;
+/** Corners up to this many metres from the water count as its bank, further away they stand on dry land. */
+const ASHORE = 0.3;
+/** Metres around the hole in which the shader still knows the banks. */
+const MARGIN = 12;
 
 /** How far a bend of the hole is stretched for the mower, in metres. */
 const SWEEP = 45;
@@ -708,11 +772,14 @@ export function terrainOf(world: HoleWorld, data: TerrainData): Terrain {
   return { ...data, heightAt, topAt, floorAt, bedAt };
 }
 
-/** Depth of the water `d` metres from the bank, with humps and hollows further out. */
+/** Depth of the water `d` metres from the bank: nothing at first, then shallows, then down to three metres. The colour of the water follows it. */
+const slopeAt = (d: number): number => (d <= 0 ? 0 : Math.max(Math.min(0.2, d * 0.4), 0.24 * smoothstep(d / 1.1) + 2.8 * (1 - Math.exp(-Math.max(0, d - 0.7) / 5))));
+
+/** The same for the ground under it, which has humps and hollows further out. */
 function depthAt(d: number, x: number, y: number): number {
-  if (d < 0.05) return 0.1;
+  if (d <= 0) return 0;
   const humps = (noise2(x / 6, y / 6, 41) * 0.8 + (hash2(Math.round(x * 3), Math.round(y * 3), 43) - 0.5) * 0.7) * smoothstep((d - 1) / 4);
-  return Math.max(0.2, 0.32 * smoothstep(d / 0.7) + 2.7 * (1 - Math.exp(-Math.max(0, d - 0.5) / 5)) + humps);
+  return Math.max(Math.min(0.2, d * 0.4), slopeAt(d) + humps);
 }
 
 /** Overlapping strips would flicker, so each lies a hair above the one before. Roads cover the ends of footpaths. */
@@ -722,29 +789,12 @@ const BORDER_DROP = 0.045;
 
 function shoreMap(world: HoleWorld): ShoreMap {
   const [x0, y0, x1, y1] = world.view;
-  const x = Math.floor(x0) - 12;
-  const y = Math.floor(y0) - 12;
-  const w = Math.ceil(x1) + 12 - x;
-  const h = Math.ceil(y1) + 12 - y;
+  const x = Math.floor(x0) - MARGIN;
+  const y = Math.floor(y0) - MARGIN;
+  const w = Math.ceil(x1) + MARGIN - x;
+  const h = Math.ceil(y1) + MARGIN - y;
   const data = new Uint8Array(w * h);
-  // Two water areas that touch are one piece of water: no land behind the edge, no foam.
-  const waters = world.shapes.filter((s) => s.area.k === "water").map((s) => s.box);
-  const seam = (px: number, py: number, reach: number) => {
-    let near = 0;
-    for (const b of waters) if (px > b[0] - 3 && px < b[2] + 3 && py > b[1] - 3 && py < b[3] + 3) near++;
-    if (near < 2) return false;
-    for (let k = 0; k < 20; k++) {
-      const a = (k / 20) * Math.PI * 2;
-      const there = world.exactSurface(px + Math.cos(a) * reach, py + Math.sin(a) * reach);
-      if (there !== Surf.Water && there !== Surf.Ice) return false;
-    }
-    return true;
-  };
-  const at = (px: number, py: number) => {
-    const d = world.waterDistance(px, py);
-    if (d > -2.8 && d < 0.5 && seam(px, py, Math.abs(d) + 0.9)) return 255;
-    return Math.max(0, Math.min(255, Math.round((2 - d) * SHORE_SCALE)));
-  };
+  const at = (px: number, py: number) => Math.max(0, Math.min(255, Math.round((2 - world.waterDistance(px, py)) * SHORE_SCALE)));
   const CELL = 8;
   // Whole blocks far from any bank need a single look only.
   for (let j = 0; j < h; j += CELL)

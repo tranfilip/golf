@@ -27,6 +27,8 @@ export type Area = {
   r: Ring[];
   /** Height in metres, on the same scale as the land. Only the sea and the beaches at the foot of cliffs have it, ponds lie in the ground around them. */
   z?: number;
+  /** Centroid of the outline as it was mapped. Never in a file: only areas whose banks the game has smoothed have it, their planes and tilts still count from there. */
+  c?: [x: number, y: number];
   /** Plane of a green, a tee or a pond on real land: height at its centroid and how much it rises for each metre to the east and to the north. */
   lie?: [z: number, gx: number, gy: number];
 };
