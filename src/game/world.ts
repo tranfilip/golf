@@ -4,7 +4,7 @@
  *
  * Frame: x east, y north, z up, all in metres.
  */
-import type { Area, CourseData, CourseLine, FenceKind, HoleData, Landmark, LandmarkKind, TreeKind } from "./course/types.ts";
+import { pavingOf, type Area, type CourseData, type CourseLine, type FenceKind, type HoleData, type Landmark, type LandmarkKind, type Paving, type TreeKind } from "./course/types.ts";
 import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
@@ -15,6 +15,7 @@ import { reliefOf, type Relief } from "./land.ts";
 import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
+import { bankPools, mayHold, puddleOn } from "./puddles.ts";
 import { shored } from "./shores.ts";
 import { Memo } from "./memo.ts";
 import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
@@ -61,8 +62,8 @@ export type Mark = { at: Landmark; z: number; solids: Solid[]; stuff: Stuff | nu
 export type Barrier = { solid: Solid; z: number; stuff: Stuff };
 /** Landmarks that belong to the view from every hole. */
 const FAMOUS = new Set<LandmarkKind>(["headframe", "wall", "tower", "gate", "palace"]);
-/** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only. */
-type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean };
+/** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only, a `road` is not made of planks. */
+type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean; road: boolean };
 /**
  * Part of a shape next to a tile. No edges means that the whole tile lies inside. `ring` is the bit of the ring that each
  * edge belongs to, `mid` holds the bits of the rings around `START` in the tile. No `ring` for a shape with too many holes.
@@ -269,10 +270,10 @@ export class HoleWorld {
     }
     this.hard.add(...this.barriers.keys());
     // From here on whatever comes down on a deck stays on it.
-    for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false });
+    for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false, road: b.road });
     for (const p of this.piers) {
       const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
-      this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true });
+      this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true, road: false });
     }
     const rails = this.bridges.map((b) => ({ z: b.z, pair: railings(b) }));
     this.solids.add(...this.walls.all, ...rails.flatMap((r) => r.pair));
@@ -731,6 +732,33 @@ export class HoleWorld {
   surfaceAt(x: number, y: number): SurfId {
     const k = this.groundAt(x, y);
     return (k === Surf.Water || k === Surf.Ice) && this.deckNear(x, y) ? Surf.Path : k;
+  }
+
+  /** What the path, the street or the deck at a place is made of, null away from them. */
+  pavingAt(x: number, y: number): Paving | null {
+    const on = this.deckNear(x, y);
+    if (on) return on.deck.road ? "hard" : "wood";
+    let best: CourseLine | null = null;
+    for (const { line, box } of this.paths) {
+      const r = line.w / 2;
+      if (x < box[0] - r || x > box[2] + r || y < box[1] - r || y > box[3] + r || distToPath(x, y, line.p, false) > r) continue;
+      // Where a path meets a street, the street goes on.
+      if (!best || line.k === "road") best = line;
+      if (line.k === "road") break;
+    }
+    return best && pavingOf(best);
+  }
+
+  /** Share of a puddle at a place while it rains, from 0 to 1. It is where the picture shows it, see puddles.ts. */
+  puddleAt(x: number, y: number): number {
+    if (this.frozen || !this.inside(x, y) || !mayHold(x, y) || this.deckNear(x, y) || this.surfaceAt(x, y) === Surf.Water) return 0;
+    // Water runs off a slope.
+    const even = smoothstep((1 / long(long(...this.slope(x, y)), 1) - 0.985) / 0.012);
+    if (!even) return 0;
+    if (this.pathDistance(x, y) < 0) return puddleOn(x, y, even, true);
+    const tended = Math.min(this.distanceTo("green", x, y), this.distanceTo("tee", x, y), this.distanceTo("bunker", x, y));
+    const pools = smoothstep((tended - 0.6) / 1.6) * even;
+    return pools ? puddleOn(x, y, pools * bankPools(x, y, this.waterDistance(x, y)), false) : 0;
   }
 
   /** The rock, the wall or the vine that somebody at this place and height would be in, null in the open. */

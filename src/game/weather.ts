@@ -104,7 +104,8 @@ export function readForecast(answer: unknown): Weather {
 
 // ---- ground -----------------------------------------------------------------
 
-export type Grounds = Record<SurfId, SurfaceProps>;
+/** `puddles` is only there while it rains: then the ground holds water where `HoleWorld.puddleAt` says so. */
+export type Grounds = Record<SurfId, SurfaceProps> & { puddles?: boolean };
 const grounds = new Map<string, Grounds>();
 
 /** How the ball behaves on each kind of ground in some weather. A course with a theme has some ground of its own. */
@@ -123,7 +124,8 @@ export function groundIn(kind: WeatherKind, theme?: Theme): Grounds {
         const slow = surf === Surf.Green || surf === Surf.Fringe ? green : roll;
         return [id, { ...p, roll: p.roll * slow, bounce: p.bounce * bounce, grip: p.grip * grip }];
       }),
-    ) as Grounds;
+    ) as Record<SurfId, SurfaceProps>;
+    if (kind === "rain" && !own?.winter) made.puddles = true;
     grounds.set(key, made);
   }
   return made;

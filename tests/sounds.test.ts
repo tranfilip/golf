@@ -1,10 +1,16 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { motorAt } from "../src/game/cartsound.ts";
+import { seamless } from "../src/game/bank.ts";
+import { motorAt, tyreOn } from "../src/game/cartsound.ts";
+import { footingAt } from "../src/game/footing.ts";
 import { gainOf } from "../src/game/mixer.ts";
 import { RECORDINGS, TRACKS } from "../src/game/recordings.ts";
+import { rollAt } from "../src/game/rollsound.ts";
 import { LOOPS, SOUNDS, synth } from "../src/game/synth.ts";
+import { surroundingsOf } from "../src/game/surround.ts";
+import { Surf } from "../src/game/surface.ts";
 import { CHANNELS, loadSettings, VOLUMES } from "../src/lib/storage.ts";
+import { worldOf } from "./helpers.ts";
 
 describe("sounds", () => {
   const energy = (d: Float32Array, from: number, to: number) => d.subarray(from, to).reduce((s, v) => s + v * v, 0);
@@ -85,6 +91,53 @@ describe("sounds", () => {
       expect(Math.abs(data[peak]) / 32768, f).toBeGreaterThan(0.85);
       expect(Math.abs(data[data.length - 1]) / 32768, f).toBeLessThan(0.01);
     }
+  });
+});
+
+describe("what is heard where", () => {
+  it("runs a recorded loop into its beginning without a jump", () => {
+    const rate = 1000;
+    const d = seamless(Float32Array.from({ length: 5 * rate }, (_, i) => Math.sin(i / 7)), rate);
+    expect(d.length).toBeLessThan(5 * rate);
+    expect(Math.abs(d[0] - d[d.length - 1])).toBeLessThan(0.2);
+  });
+
+  it("lets a rolling ball fade away with its speed", () => {
+    expect(rollAt(0).loud).toBe(0);
+    for (const [slow, fast] of [[0.3, 1], [1, 3], [3, 8]]) {
+      expect(rollAt(fast).loud).toBeGreaterThan(rollAt(slow).loud);
+      expect(rollAt(fast).rate).toBeGreaterThan(rollAt(slow).rate);
+    }
+  });
+
+  it("knows what the ground is made of, from the map and under every deck", () => {
+    const world = worldOf("hodkovicky", 9);
+    const [x0, y0, x1, y1] = world.box;
+    const heard = new Map<number, Set<string>>();
+    for (let x = x0; x < x1; x += 2)
+      for (let y = y0; y < y1; y += 2) {
+        const k = world.surfaceAt(x, y);
+        heard.set(k, (heard.get(k) ?? new Set()).add(footingAt(world, x, y)));
+      }
+    expect([...heard.get(Surf.Path)!].sort()).toEqual(["dirt", "gravel", "hard", "wood"]);
+    expect([...heard.get(Surf.Bunker)!]).toEqual(["sand"]);
+    expect([...heard.get(Surf.Fairway)!].filter((k) => k !== "wood")).toEqual(["lawn"]);
+    for (const b of world.bridges) expect(footingAt(world, b.x, b.y)).toBe(b.road ? "hard" : "wood");
+    expect(["hard", "gravel", "wood", "rough"].map((k) => tyreOn(k as Parameters<typeof tyreOn>[0]))).toEqual(["tyrePath", "tyreGravel", "tyreWood", "tyreGrass"]);
+  });
+
+  it("hears the sea only by the sea and a brook only by the brook", () => {
+    const at = (id: string, n: number, x: number, y: number) => {
+      const world = worldOf(id, n);
+      return surroundingsOf(world, null, { x, y, z: world.height(x, y) + 2, yaw: 0 });
+    };
+    const links = worldOf("st-andrews", 11);
+    expect(at("st-andrews", 11, ...links.hole.pin).sea.near).toBeGreaterThan(0.4);
+    const inland = worldOf("hodkovicky", 9);
+    const [bx, by] = inland.streams[0].line.p;
+    expect(at("hodkovicky", 9, bx, by).brook.near).toBeGreaterThan(0.7);
+    const tee = at("hodkovicky", 9, ...inland.hole.line[0]);
+    expect([tee.brook.near, tee.sea.near]).toEqual([0, 0]);
   });
 });
 

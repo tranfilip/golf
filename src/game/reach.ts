@@ -116,7 +116,7 @@ function searchPutt(world: HoleWorld, ball: Vec2): { load: number; metres: numbe
   const yaw = Math.atan2(pin[1] - y, pin[0] - x);
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
   // There is no cup here, the ball has to show how far it rolls.
-  const field = lineField(world, c, s, (x, y) => world.surfaceAt(x, y));
+  const field = { ...lineField(world, c, s, (x, y) => world.surfaceAt(x, y)), puddleAt: (x: number, y: number) => world.puddleAt(x, y) };
   /** Metres such a putt rolls, not followed any farther than to where it should stop. */
   const roll = (load: number): number => {
     const sim = new BallSim(field, ball, launch(clubById("putter"), yaw, load), { obstacles: false });
@@ -163,13 +163,19 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const [c, s] = [(pin[0] - ball[0]) / far, (pin[1] - ball[1]) / far];
   const yaw = Math.atan2(s, c);
   // The ball mostly stays on the line, so its ground is looked up once for all the strokes.
-  const line: (SurfId | undefined)[] = [];
-  const surfaceAt = (x: number, y: number) => {
-    const [dx, dy] = [x - ball[0], y - ball[1]];
-    if (Math.abs(dx * s - dy * c) > 0.01) return world.surfaceAt(x, y);
-    return (line[Math.round((dx * c + dy * s) * 20) + 200] ??= world.surfaceAt(x, y));
+  const onLine = <T>(ask: (x: number, y: number) => T) => {
+    const line: (T | undefined)[] = [];
+    return (x: number, y: number): T => {
+      const [dx, dy] = [x - ball[0], y - ball[1]];
+      if (Math.abs(dx * s - dy * c) > 0.01) return ask(x, y);
+      return (line[Math.round((dx * c + dy * s) * 20) + 200] ??= ask(x, y));
+    };
   };
-  const field = world.land ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y));
+  const surfaceAt = onLine((x, y) => world.surfaceAt(x, y));
+  const field = {
+    ...(world.land ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y))),
+    puddleAt: onLine((x, y) => world.puddleAt(x, y)),
+  };
   const play = (power: number, l: Launch): Try => {
     const sim = new BallSim(field, ball, l, { obstacles: false });
     while (!sim.done) sim.step();
@@ -216,7 +222,7 @@ let found = { world: null as HoleWorld | null, ground: null as Grounds | null, c
 
 /**
  * Reading of the gauge at which the ball stops at the hole: flight, bounces and roll with this club from this lie, over
- * the ground that really lies on the way, wet or dry. On a real course it climbs and falls as the land does, one that the
+ * the ground that really lies on the way, wet or dry, puddles included. On a real course it climbs and falls as the land does, one that the
  * game has made up counts as level. Wind and slopes across the line are up to the player. Infinity where the club does not get there.
  */
 export function pinPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {

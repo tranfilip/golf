@@ -9,9 +9,13 @@ import { rng } from "./geom.ts";
 export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole" | "poleFoot" | "flap"
-  | "turf" | "bunker" | "path" | "leaves" | "splash"
-  | "step" | "relay" | "creak" | "tyreGrass" | "tyrePath"
-  | "bird" | "wind" | "rain" | "tick" | "good" | "poor" | "triumph" | "applause";
+  | "grassCut" | "scrape"
+  | "turf" | "green" | "rough" | "bunker" | "path" | "gravel" | "dirt" | "plank" | "stone" | "trunk" | "leaves" | "splash" | "puddle"
+  | "rollGrass" | "rollHard" | "rollGravel" | "rollWood"
+  | "step" | "stepPath" | "stepGravel" | "stepSand" | "stepWood" | "stepWet" | "stepSnow"
+  | "relay" | "creak" | "tyreGrass" | "tyrePath" | "tyreGravel" | "tyreWood"
+  | "bagOut" | "bagIn" | "cover"
+  | "bird" | "owl" | "cricket" | "duck" | "wind" | "rain" | "rainLeaves" | "rainRoof" | "brook" | "waves" | "tick" | "good" | "poor" | "triumph" | "applause";
 
 /** Frequency in Hz, time to fall to a third in milliseconds, loudness. */
 type Mode = [hz: number, ms: number, gain: number];
@@ -183,6 +187,21 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0.05, 0.05, 90, 1800, 8000, 0.2, 260);
     return t.done(1.5);
   },
+  /** What a club tears along on its way through long grass. Goes on top of the stroke itself. */
+  grassCut(tape, random) {
+    const t = tape(0.42);
+    t.hiss(0, 0.012, 52, 900, 5200, 0.5, 900);
+    for (let i = 0; i < 16; i++) t.hiss(random() ** 1.4 * 0.24, 0.002, 4 + random() * 9, 1500 + random() * 1500, 5200 + random() * 3000, 0.34 * (1 - i / 22));
+    return t.done(1.2);
+  },
+  /** The sole of the club over something hard. */
+  scrape(tape, random) {
+    const t = tape(0.3);
+    t.ring([[1640, 16, 0.4], [2870, 22, 0.5], [4630, 14, 0.3]], 0, 0.5);
+    t.hiss(0, 0.004, 40, 1300, 7000, 0.8, 1700);
+    for (let i = 0; i < 9; i++) t.hiss(random() * 0.12, 0.0005, 3, 2000, 9000, 0.4 * random());
+    return t.done(1.3);
+  },
   /** Ball against the edge of the liner, half turf and half plastic. */
   rim(tape) {
     const t = tape(0.2);
@@ -242,6 +261,21 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0.004, 0.006, 26, 1400, 5600, 0.06, 700);
     return t.done(1.3);
   },
+  /** Close-cut and firm but soft on top: a short dull pat, no grass to be heard. */
+  green(tape) {
+    const t = tape(0.18);
+    t.ring([[118, 17, 0.7], [205, 11, 0.6], [390, 6, 0.3]]);
+    t.hiss(0, 0.0015, 7, 200, 1500, 0.34);
+    return t.done(1.2);
+  },
+  /** Long grass gives way before the ground does. */
+  rough(tape, random) {
+    const t = tape(0.36);
+    t.ring([[86, 20, 0.34], [140, 14, 0.24]], 0.012);
+    t.hiss(0, 0.007, 34, 700, 4200, 0.6, 1100);
+    for (let i = 0; i < 14; i++) t.hiss(0.004 + random() ** 1.5 * 0.2, 0.002, 4 + random() * 9, 1300 + random() * 1400, 4600 + random() * 2600, 0.3 * (1 - i / 20));
+    return t.done(1.1);
+  },
   bunker(tape) {
     const t = tape(0.35);
     t.ring([[104, 18, 0.45]]);
@@ -255,6 +289,50 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0, 0.0002, 2, 1400, 9000, 0.8);
     t.ring([[1240, 9, 0.5], [2760, 11, 0.7], [4080, 7, 0.4], [330, 12, 0.5]]);
     return t.done(1.4);
+  },
+  /** A hard knock among small stones that fly apart and rattle back down. */
+  gravel(tape, random) {
+    const t = tape(0.4);
+    t.knock(0, 0.3, 1);
+    t.hiss(0, 0.0004, 6, 1200, 8000, 0.8);
+    t.ring([[1050, 7, 0.4], [2300, 8, 0.5]]);
+    for (let i = 0; i < 22; i++) {
+      const f = 1800 + random() * 3200;
+      t.ring([[f, 2 + random() * 3, 1], [f * 1.7, 2, 0.4]], 0.012 + random() ** 1.6 * 0.26, 0.3 * (1 - i / 30) * (0.4 + random()));
+    }
+    return t.done(1.3);
+  },
+  /** Trodden earth: firmer than turf, duller than stone. */
+  dirt(tape) {
+    const t = tape(0.22);
+    t.knock(0, 0.7, 0.6);
+    t.ring([[135, 18, 0.7], [260, 13, 0.6], [560, 7, 0.4], [980, 4, 0.2]]);
+    t.hiss(0, 0.0008, 7, 500, 3600, 0.4, 1400);
+    return t.done(1.3);
+  },
+  /** The deck of a bridge: planks over nothing, so they boom for a moment. */
+  plank(tape) {
+    const t = tape(0.36);
+    t.knock(0, 0.5, 1);
+    t.ring([[196, 48, 0.8], [318, 36, 0.7], [545, 22, 0.55], [905, 12, 0.4], [1610, 6, 0.24]], 0, 1, 0.02);
+    t.hiss(0, 0.0004, 3, 900, 5200, 0.5);
+    return t.done(1.3);
+  },
+  /** Rock and masonry do not give at all. */
+  stone(tape) {
+    const t = tape(0.18);
+    t.knock(0, 0.22, 1.3);
+    t.hiss(0, 0.0002, 2.4, 1600, 10000, 0.8);
+    t.ring([[1720, 7, 0.6], [2980, 6, 0.6], [4700, 4, 0.36], [420, 10, 0.4]]);
+    return t.done(1.5);
+  },
+  /** A tree trunk: solid wood under bark. */
+  trunk(tape) {
+    const t = tape(0.26);
+    t.knock(0, 0.55, 1);
+    t.ring([[230, 24, 0.7], [410, 19, 0.75], [760, 11, 0.5], [1340, 6, 0.26]], 0, 1, 0.015);
+    t.hiss(0, 0.0006, 4, 700, 4200, 0.45);
+    return t.done(1.35);
   },
   leaves(tape, random) {
     const t = tape(0.7);
@@ -274,6 +352,89 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
       t.slide(0.12 + random() * 0.6, 8 + random() * 14, f, f * (1.4 + random() * 0.6), 0.2 * random() + 0.05);
     }
     return t.done(1.2);
+  },
+  /** A few centimetres of water on the ground: a slap and some drops. */
+  puddle(tape, random) {
+    const t = tape(0.5);
+    t.hiss(0, 0.002, 22, 500, 5200, 0.9);
+    t.slide(0.02, 16, 520, 1050, 0.5);
+    for (let i = 0; i < 7; i++) {
+      const f = 900 + random() * 1700;
+      t.slide(0.05 + random() * 0.3, 5 + random() * 8, f, f * (1.4 + random() * 0.5), 0.05 + 0.2 * random());
+    }
+    return t.done(1.2);
+  },
+  /** A ball that runs through short grass: hardly more than breath, with the touch of single blades in it. */
+  rollGrass(tape, random) {
+    const t = tape(2.6);
+    t.hiss(0, 0.001, 1e7, 160, 700, 0.1);
+    for (let i = 0; i < 420; i++) t.hiss(random() * 2.5, 0.004, 5 + random() * 9, 700 + random() * 900, 2600 + random() * 1800, 0.1 + 0.24 * random() ** 2);
+    return t.loop(0.4);
+  },
+  /** Over asphalt, concrete or ice: an even hum of the dimples and the grain of the ground. */
+  rollHard(tape, random) {
+    const t = tape(2.6);
+    t.hiss(0, 0.001, 1e7, 380, 1500, 0.4);
+    for (let i = 0; i < 90; i++) t.ring([[1100 + random() * 700, 3, 1], [2500 + random() * 900, 2, 0.4]], random() * 2.5, 0.05 + 0.18 * random() ** 2);
+    return t.loop(0.4);
+  },
+  /** From one small stone to the next. */
+  rollGravel(tape, random) {
+    const t = tape(2.6);
+    t.hiss(0, 0.001, 1e7, 300, 1300, 0.1);
+    for (let i = 0; i < 260; i++) {
+      const f = 1300 + random() * 2600;
+      t.ring([[f, 2 + random() * 3, 1], [f * 1.6, 2, 0.4]], random() * 2.5, 0.08 + 0.42 * random() ** 2);
+    }
+    return t.loop(0.4);
+  },
+  /** Along a deck, with a knock at every gap between the planks. */
+  rollWood(tape, random) {
+    const t = tape(2.6);
+    t.hiss(0, 0.001, 1e7, 150, 620, 0.36);
+    for (let at = 0.02; at < 2.5; at += 0.1 + random() * 0.03) t.ring([[205, 22, 0.8], [390, 15, 0.6], [820, 7, 0.3]], at, 0.3 + 0.14 * random(), 0.02);
+    return t.loop(0.4);
+  },
+  /** Rubber soles on something hard. */
+  stepPath(tape) {
+    const t = tape(0.2);
+    t.knock(0, 0.9, 0.5);
+    t.ring([[160, 14, 0.6], [340, 9, 0.4]]);
+    t.hiss(0, 0.002, 9, 500, 3800, 0.4);
+    t.hiss(0.06, 0.012, 14, 900, 4200, 0.16);
+    return t.done();
+  },
+  stepGravel(tape, random) {
+    const t = tape(0.32);
+    t.hiss(0, 0.01, 30, 700, 5200, 0.5, 1500);
+    for (let i = 0; i < 24; i++) t.ring([[1600 + random() * 3000, 2 + random() * 2, 1]], random() * 0.2, 0.2 * random());
+    return t.done();
+  },
+  stepSand(tape) {
+    const t = tape(0.32);
+    t.hiss(0, 0.02, 40, 300, 2600, 0.6, 1300);
+    t.hiss(0.08, 0.03, 40, 900, 5000, 0.2, 700);
+    return t.done();
+  },
+  stepWood(tape) {
+    const t = tape(0.3);
+    t.knock(0, 1.2, 0.6);
+    t.ring([[128, 40, 0.8], [226, 28, 0.6], [470, 14, 0.36], [890, 7, 0.16]], 0, 1, 0.02);
+    return t.done();
+  },
+  /** Soaked grass: it squelches and lets go again. */
+  stepWet(tape, random) {
+    const t = tape(0.34);
+    t.hiss(0, 0.012, 26, 350, 3200, 0.6, 700);
+    for (let i = 0; i < 5; i++) t.slide(0.02 + random() * 0.18, 7 + random() * 8, 420 + random() * 500, 800 + random() * 900, 0.16);
+    return t.done();
+  },
+  /** Snow is pressed together, that creaks. */
+  stepSnow(tape, random) {
+    const t = tape(0.34);
+    t.hiss(0, 0.04, 40, 500, 3200, 0.4, 900);
+    for (let at = 0.01; at < 0.2; at += 0.006 + random() * 0.006) t.hiss(at, 0.0006, 3, 1100, 3600, 0.4 * Math.sin((Math.PI * at) / 0.21));
+    return t.done();
   },
   step(tape) {
     const t = tape(0.25);
@@ -317,12 +478,102 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     for (let i = 0; i < 120; i++) t.hiss(random() * 3.3, 0.0015, 2 + random() * 4, 900, 2600, 0.1 + 0.26 * random() ** 3);
     return t.loop(0.4);
   },
+  /** Tyres over loose stones that crunch and jump aside. */
+  tyreGravel(tape, random) {
+    const t = tape(3.4);
+    t.hiss(0, 0.001, 1e7, 200, 1100, 0.16);
+    for (let i = 0; i < 520; i++) t.hiss(random() * 3.3, 0.001, 2 + random() * 5, 900 + random() * 900, 3200 + random() * 2600, 0.1 + 0.4 * random() ** 2);
+    return t.loop(0.4);
+  },
+  /** Tyres over the planks of a bridge: one dull knock after the other above a hollow roll. */
+  tyreWood(tape, random) {
+    const t = tape(3.4);
+    t.hiss(0, 0.001, 1e7, 80, 300, 0.4);
+    for (let at = 0.03; at < 3.2; at += 0.13 + random() * 0.03) t.ring([[92, 40, 0.9], [168, 30, 0.7], [330, 14, 0.36], [610, 7, 0.16]], at, 0.4 + 0.2 * random(), 0.03);
+    return t.loop(0.4);
+  },
+  /** A club leaves the bag: it slides along the others. */
+  bagOut(tape, random) {
+    const t = tape(0.6);
+    t.hiss(0.02, 0.12, 90, 500, 3200, 0.3, 500);
+    for (let i = 0; i < 4; i++) t.ring([[1900 + random() * 900, 26, 0.6], [3700 + random() * 1200, 18, 0.4]], 0.08 + random() * 0.28, 0.3 + 0.4 * random(), 0.006);
+    return t.done();
+  },
+  /** And back: it slides down and knocks on the bottom. */
+  bagIn(tape, random) {
+    const t = tape(0.6);
+    t.hiss(0.01, 0.1, 50, 400, 2600, 0.24, 500);
+    t.ring([[150, 26, 0.8], [290, 18, 0.5]], 0.2);
+    for (let i = 0; i < 3; i++) t.ring([[2100 + random() * 900, 24, 0.6], [4200 + random() * 900, 16, 0.4]], 0.18 + random() * 0.12, 0.4 + 0.3 * random(), 0.006);
+    return t.done();
+  },
+  /** Knitted cloth that is pulled along a club head. */
+  cover(tape) {
+    const t = tape(0.4);
+    t.hiss(0.01, 0.12, 50, 400, 3000, 0.5, 260);
+    t.hiss(0.2, 0.02, 18, 300, 1600, 0.5);
+    return t.done();
+  },
   /** A few whistled notes. */
   bird(tape, random) {
     const t = tape(1.6);
     const f = 2700 + random() * 1200;
     for (let k = 0, at = 0.03; k < 4 + random() * 4; k++, at += 0.12 + random() * 0.07) t.slide(at, 22, f * (1 + random() * 0.2), f * (0.8 + random() * 0.4), 0.4 + random() * 0.6);
     return t.done();
+  },
+  /** The long soft call of a tawny owl, far away. */
+  owl(tape, random) {
+    const t = tape(2.4);
+    const f = 760 + random() * 90;
+    t.slide(0.03, 150, f, f * 0.93, 0.8);
+    for (let k = 0; k < 7; k++) t.slide(0.95 + k * 0.075, 26, f * 0.96, f, 0.3 + 0.04 * k);
+    t.slide(1.5, 190, f * 1.02, f * 0.9, 0.9);
+    return t.done();
+  },
+  /** Two or three chirps, each of them a few pulses of one high tone. */
+  cricket(tape, random) {
+    const t = tape(1.7);
+    const f = 4300 + random() * 500;
+    for (let k = 0, at = 0.02; k < 3; k++, at += 0.5 + random() * 0.05) for (let i = 0; i < 4; i++) t.slide(at + i * 0.033, 7, f, f * 0.99, 0.5 + 0.15 * i);
+    return t.done();
+  },
+  /** Quack: a buzz through a nose, the first one the loudest. */
+  duck(tape, random) {
+    const t = tape(1.2);
+    const f = 215 + random() * 40;
+    for (let k = 0, at = 0.02; k < 2 + random() * 2; k++, at += 0.26) t.ring([3, 4, 5, 6, 7, 9].map((n): Mode => [f * n * (1 - 0.03 * k), 60, [0.5, 0.9, 1, 0.7, 0.4, 0.2][[3, 4, 5, 6, 7, 9].indexOf(n)]]), at, 0.8 ** k, 0.004);
+    return t.done(1.6);
+  },
+  /** Drops on leaves, thicker and closer than on grass. */
+  rainLeaves(tape, random) {
+    const t = tape(8);
+    t.hiss(0, 0.4, 1e7, 500, 2600, 0.05);
+    for (let i = 0; i < 1500; i++) t.hiss(random() * 7.9, 0.0008, 2 + random() * 5, 900 + random() * 900, 3200 + random() * 2600, 0.04 + 0.4 * random() ** 4);
+    return t.loop(1);
+  },
+  /** Drops on a roof: each of them a small dull knock. */
+  rainRoof(tape, random) {
+    const t = tape(8);
+    t.hiss(0, 0.4, 1e7, 250, 1200, 0.05);
+    for (let i = 0; i < 900; i++) t.ring([[360 + random() * 500, 7, 1], [1100 + random() * 900, 4, 0.5]], random() * 7.9, 0.04 + 0.42 * random() ** 4, 0.02);
+    return t.loop(1);
+  },
+  /** Running water is nothing but bubbles. */
+  brook(tape, random) {
+    const t = tape(8);
+    t.hiss(0, 0.4, 1e7, 300, 1500, 0.05);
+    for (let i = 0; i < 900; i++) {
+      const f = 380 + random() ** 1.6 * 1700;
+      t.slide(random() * 7.8, 6 + random() * 16, f, f * (1.15 + random() * 0.5), 0.03 + 0.2 * random() ** 2);
+    }
+    return t.loop(1);
+  },
+  /** Low waves that run up a beach and back. */
+  waves(tape) {
+    const t = tape(13);
+    t.hiss(0, 0.6, 1e7, 120, 700, 0.12);
+    [0.2, 4.1, 8.2].forEach((at, i) => t.hiss(at, 1.5 + 0.3 * i, 900, 250, 2600, 0.4 + 0.1 * i));
+    return t.loop(1);
   },
   /** Air in the crowns of the trees. The game lets only single gusts of it through. */
   wind(tape) {
@@ -382,7 +633,10 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
 
 export const SOUNDS = Object.keys(RECIPES) as SoundName[];
 /** Sounds without an end. There is one version of each. */
-export const LOOPS: SoundName[] = ["tyreGrass", "tyrePath", "wind", "rain"];
+export const LOOPS: SoundName[] = [
+  "rollGrass", "rollHard", "rollGravel", "rollWood", "tyreGrass", "tyrePath", "tyreGravel", "tyreWood",
+  "wind", "rain", "rainLeaves", "rainRoof", "brook", "waves",
+];
 
 /** The samples of one effect. Another take gives the same thing hit a little differently. */
 export function synth(name: SoundName, rate: number, take = 0): Float32Array<ArrayBuffer> {

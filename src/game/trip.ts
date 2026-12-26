@@ -89,8 +89,8 @@ export const FLOOR = 0.46;
 const TOP_SPEED = 10.5;
 /** Seconds the cart needs to get going or to stop. */
 const RAMP = 1.6;
-const DRAW = 1.05;
-const STOW = 0.85;
+export const DRAW = 1.05;
+export const STOW = 0.85;
 /** The same for a club that has a headcover: that comes off and stays at the bag, and later goes back on. */
 export const DRAW_CAPPED = 1.95;
 export const STOW_CAPPED = 1.7;

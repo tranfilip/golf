@@ -18,10 +18,41 @@ Recordings are in `public/sounds`. All of them are published under [CC0 1.0](htt
 | `step-1.mp3` to `step-4.mp3` | Boots on grass | Fission9 | [Freesound 521587](https://freesound.org/people/Fission9/sounds/521587/) | single steps cut out, low rumble removed |
 | `bird-1.mp3` to `bird-4.mp3` | Robin song, good Quality, Forest south of France | Sacha.Julien | [Freesound 725331](https://freesound.org/people/Sacha.Julien/sounds/725331/) | mono, single phrases cut out, everything below 1.4 kHz and the hiss between the notes removed, louder |
 | `bird-5.mp3`, `bird-6.mp3` | Chaffinch (ziablik) | urupin | [Freesound 122618](https://freesound.org/people/urupin/sounds/122618/) | same as above |
+| `path-1.wav` to `path-4.wav` | golf ball | Firecat_the_potato_YT | [Freesound 544365](https://freesound.org/people/Firecat_the_potato_YT/sounds/544365/) | mono, single knocks on a hard floor cut out, low rumble removed, louder |
+| `gravel-1.wav` to `gravel-4.wav` | Stone - Throwing pebbles | Vrymaa | [Freesound 734669](https://freesound.org/people/Vrymaa/sounds/734669/) | same as above |
+| `stone-1.wav` | Rock Dropped on Stone 1_2 | Joao_Janz | [Freesound 504389](https://freesound.org/people/Joao_Janz/sounds/504389/) | same as above |
+| `stone-2.wav` to `stone-4.wav` | Small Rock and Stone Hits | lolamadeus | [Freesound 179365](https://freesound.org/people/lolamadeus/sounds/179365/) | same as above |
+| `scrape-1.wav` to `scrape-3.wav` | Metal Scraping on Concrete | deleted_user_7146007 | [Freesound 383794](https://freesound.org/people/deleted_user_7146007/sounds/383794/) | same as above |
+| `leaves-1.mp3` | shaking a tree with a stick | Imp_sounds | [Freesound 840568](https://freesound.org/people/Imp_sounds/sounds/840568/) | mono, trimmed, low rumble removed, louder |
+| `leaves-2.mp3` | tree shake | zepurple | [Freesound 540278](https://freesound.org/people/zepurple/sounds/540278/) | same as above |
+| `leaves-3.mp3` | dry bush 04 | _sinny_ | [Freesound 825425](https://freesound.org/people/_sinny_/sounds/825425/) | same as above |
+| `splash-1.mp3` | Rock Splash | Fission9 | [Freesound 583348](https://freesound.org/people/Fission9/sounds/583348/) | same as above |
+| `splash-2.mp3` | Rock In Water Splash-Plop 3 | jc144940 | [Freesound 178732](https://freesound.org/people/jc144940/sounds/178732/) | same as above |
+| `splash-3.mp3` | Small Splash (field recording walk with daughter - rec 3) | gis_sweden | [Freesound 425140](https://freesound.org/people/gis_sweden/sounds/425140/) | same as above |
+| `puddle-1.mp3` | Small Puddle Splash | Robo9418 | [Freesound 841834](https://freesound.org/people/Robo9418/sounds/841834/) | same as above |
+| `puddle-2.mp3`, `puddle-3.mp3` | Splashing Footsteps Shallow Water | ChristopherJngs | [Freesound 861369](https://freesound.org/people/ChristopherJngs/sounds/861369/) | mono, single splashes cut out, low rumble removed, louder |
+| `step-gravel-1.mp3` to `step-gravel-4.mp3` | Isolated footstep sounds on gravel | serøutōnin--deprivəd | [Freesound 854495](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/854495/) | mono, single steps cut out, low rumble removed, louder |
+| `step-path-1.mp3` to `step-path-3.mp3` | WalkC | egomassive | [Freesound 536739](https://freesound.org/people/egomassive/sounds/536739/) | same as above |
+| `step-sand-1.mp3` to `step-sand-4.mp3` | sand_footsteps | RNAn_SoundDesign | [Freesound 725875](https://freesound.org/people/RNAn_SoundDesign/sounds/725875/) | same as above |
+| `step-wood-1.mp3` to `step-wood-4.mp3` | Footsteps over Wooden Bridge | OBXJohn | [Freesound 253090](https://freesound.org/people/OBXJohn/sounds/253090/) | same as above |
+| `step-wet-1.mp3` to `step-wet-4.mp3` | Isolated footstep sounds on extremely wet grass | serøutōnin--deprivəd | [Freesound 854489](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/854489/) | same as above |
+| `step-snow-1.mp3` to `step-snow-3.mp3` | Steps on snow passing by | Aurelon | [Freesound 422630](https://freesound.org/people/Aurelon/sounds/422630/) | same as above |
+| `bag-out-1.mp3` to `bag-out-3.mp3`, `bag-in-1.mp3` to `bag-in-3.mp3` | removing golf club from bag | 170129 | [Freesound 408261](https://freesound.org/people/170129/sounds/408261/) | mono, single moves cut out, low rumble removed, louder |
+| `cover-1.mp3` to `cover-3.mp3` | Soft Fabric Rustle | IENBA | [Freesound 850705](https://freesound.org/people/IENBA/sounds/850705/) | same as above |
+| `tyre-gravel.mp3` | Tires on Gravel Road 1 | OBXJohn | [Freesound 251661](https://freesound.org/people/OBXJohn/sounds/251661/) | mono, a piece of it, highest and lowest tones removed |
+| `owl-1.mp3`, `owl-2.mp3` | Tawny Owl in Molkom, Sweden - Cleaned | sound368 | [Freesound 864872](https://freesound.org/people/sound368/sounds/864872/) | mono, single calls cut out, everything but the voice removed |
+| `cricket-1.mp3`, `cricket-2.mp3` | Single Cricket Chirping, Close Perspective 02 | HECKFRICKER | [Freesound 753272](https://freesound.org/people/HECKFRICKER/sounds/753272/) | mono, single phrases cut out, everything below 1.3 kHz removed |
+| `cricket-3.mp3`, `cricket-4.mp3` | Single Cricket Chirping, Close Perspective 01 | HECKFRICKER | [Freesound 753271](https://freesound.org/people/HECKFRICKER/sounds/753271/) | same as above |
+| `duck-1.mp3`, `duck-2.mp3` | FEMALE DUCK - 1 | SamuelGremaud | [Freesound 517792](https://freesound.org/people/SamuelGremaud/sounds/517792/) | mono, single calls cut out, everything below 500 Hz removed |
+| `duck-3.mp3` | Waterfowl - Mallard Drake Quack, Close Perspective | TheKingOfGeeks360 | [Freesound 792532](https://freesound.org/people/TheKingOfGeeks360/sounds/792532/) | same as above |
+| `brook.mp3` | r18 babbling brook | Democrocernus | [Freesound 818647](https://freesound.org/people/Democrocernus/sounds/818647/) | mono, a piece of it, highest and lowest tones removed |
+| `waves.mp3` | Calm Mediterranean Sea | Znalac | [Freesound 163696](https://freesound.org/people/Znalac/sounds/163696/) | same as above |
+| `rain-leaves.mp3` | Rain_Water_Drop_Drizzle_Forest_Leaves_Leaf_Fall_(Mono) | Sahand.Zangeneh | [Freesound 736280](https://freesound.org/people/Sahand.Zangeneh/sounds/736280/) | same as above |
+| `rain-roof.mp3` | Rain Droplets on Tin Roof | moviebuffgavin | [Freesound 428889](https://freesound.org/people/moviebuffgavin/sounds/428889/) | same as above |
 
-The strokes, the cup and the birds come from the previews on Freesound, the licence was checked on the page of each recording. The swing and the steps were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
+The recordings come from the previews on Freesound, the licence was checked on the page of each recording, for everything below the birds on 26 December 2026. The swing and the steps on grass (`step-1.mp3` to `step-4.mp3`) were taken from the npm package `com.mavrodiev.asset-library` 1.4.0, whose notices list the sources above and the licence as checked on each Freesound page.
 
-The stroke from sand, the pole and the cloth of its flag, the landings, the splash, the rain, the wind, the leaves, the tyres, the relay and the seat of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. The motor of the cart is made by `src/game/cartsound.ts` while it drives. `src/game/recordings.ts` explains how to replace them with files.
+The stroke from sand and the grass that a club tears, the pole and the cloth of its flag, the landings on grass, greens, sand, earth and planks, the knock on a tree trunk, the rolling ball, the rain on grass, the wind, the tyres on grass, on paths and on planks, the relay and the seat of the cart, the signals, the fanfare and the applause are not recordings. They are computed by `src/game/synth.ts`, which is part of this repository. The motor of the cart is made by `src/game/cartsound.ts` while it drives. `src/game/recordings.ts` explains how to replace them with files.
 
 ## Music
 

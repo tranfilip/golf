@@ -629,16 +629,20 @@ Zvuky jsou ve třech skupinách, každá má v nastavení vlastní posuvník a t
 | Skupina | Co do ní patří | Na začátku |
 | --- | --- | --- |
 | Hudba | tři klidné skladby, akustická kytara a klavír | 40 % |
-| Efekty | údery, dopady, jamka, kroky, vozítko, znělky | 80 % |
-| Prostředí | ptáci, poryvy větru, déšť | 30 % |
+| Efekty | údery, dopady, kutálení, jamka, kroky, bag a headcovery, vozítko, znělky | 80 % |
+| Prostředí | ptáci, cvrčci, sova, kachny, poryvy větru, déšť, potok a moře | 30 % |
 
 Hudba začne po prvním ťuknutí nebo stisku klávesy, dřív to prohlížeče nedovolí. Skladby na sebe navazují a mezi obrazovkami hrají dál. Leží v `public/music`, jejich seznam `TRACKS` a návod, jak je vyměnit, je v `src/game/recordings.ts`.
 
-V prostředí nic nešumí pořád. Ptáci se ozývají jednotlivě, vítr jen v krátkých poryvech, když je silnější než 2,5 m/s, a déšť jen když prší.
+V prostředí nic nešumí pořád. Ptáci se ozývají jednotlivě přes den, cvrčci a sova v noci, kachny jen u rybníka, vítr v krátkých poryvech, když je silnější než 2,5 m/s, a déšť jen když prší. Pod stromy bubnuje do listí a u klubovny na střechu. Potok a moře jsou slyšet jen zblízka. Co je kolem kamery a na které straně, počítá `src/game/surround.ts`, hraje to `src/game/ambience.ts`.
 
-Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky znějí jinak na trávě a na cestě, při rozjezdu a zastavení cvakne relé (`src/game/cartsound.ts`). Skupiny a jejich hlasitost řídí `src/game/mixer.ts`.
+Dopady, kroky, kutálení i pneumatiky se řídí tím, co je pod nimi (`src/game/footing.ts`): krátká tráva, green, rough, písek, asfalt, štěrk, hlína, dřevo, led, sníh. Z čeho je cesta, bere hra z mapy: `scripts/build-courses.ts` čte značky `surface` a `tracktype` a ukládá je k cestě jako `s`, jen když se liší od obvyklého (silnice tvrdá, pěšina štěrková). Mosty a mola jsou ze dřeva, silniční most je tvrdý. Kutálení míčku je v `src/game/rollsound.ts`, hlasitost, výška i barva jdou za rychlostí.
 
-Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky a ptáci. Počítané zůstávají úder z písku, náraz do tyče a zaplápolání praporku, dopady, šplouchnutí, déšť, vítr, listí, vozítko, signály i fanfára s potleskem po hole in one a eaglu.
+V dešti stojí na rovných místech kaluže. Kde leží, počítá `src/game/puddles.ts` ze stejného šumu, podle kterého je kreslí shader, takže míček potká vodu přesně tam, kde ji hráč vidí. Kaluž zbrzdí kutálení, spolkne část odskoku, žbluňkne a rozběhnou se po ní vlnky. Vlaječka na ukazateli síly s ní počítá, 100 % je pořád délka na rovném fairwayi bez kaluží.
+
+Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky znějí jinak na trávě, na cestě, na štěrku a na prknech mostu, při rozjezdu a zastavení cvakne relé (`src/game/cartsound.ts`). Skupiny a jejich hlasitost řídí `src/game/mixer.ts`.
+
+Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky, škrábnutí o cestu, dopad na cestu, štěrk a kámen, listí, šplouchnutí a kaluže, bag a headcover, pneumatiky na štěrku, zvířata, potok, moře a déšť v listí a na střeše. Počítané jsou úder z písku a tráva kolem hole v roughu, náraz do tyče a zaplápolání praporku, dopady na trávu, green, písek, hlínu a dřevo, ťuknutí o kmen, kutálení, déšť na trávě, vítr, zbytek vozítka, signály i fanfára s potleskem po hole in one a eaglu.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 

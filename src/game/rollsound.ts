@@ -1,0 +1,76 @@
+/**
+ * The ball while it rolls: a soft brush through grass, hardly anything on a green, a hum on a hard path, a rattle on
+ * gravel, knocks from plank to plank. Loudness, pitch and brightness follow the speed, so it dies away with the ball.
+ */
+import { take } from "./bank";
+import type { Footing } from "./footing";
+import { clamp } from "./geom";
+import { mixer, type Mixer } from "./mixer";
+import type { SoundName } from "./synth";
+
+type Voice = { name: SoundName; /** Loudness of a fast ball. */ gain: number; /** Hz above which nothing is left of it, for a slow and for a fast ball. */ top: readonly [number, number] };
+const GRASS = [900, 4200] as const;
+const VOICES: Record<Exclude<Footing, "water">, Voice> = {
+  green: { name: "rollGrass", gain: 0.05, top: [500, 1500] },
+  lawn: { name: "rollGrass", gain: 0.11, top: GRASS },
+  rough: { name: "rollGrass", gain: 0.15, top: [1100, 5200] },
+  snow: { name: "rollGrass", gain: 0.07, top: [500, 1600] },
+  sand: { name: "rollGravel", gain: 0.05, top: [500, 1500] },
+  dirt: { name: "rollHard", gain: 0.12, top: [500, 1700] },
+  hard: { name: "rollHard", gain: 0.17, top: [1100, 5200] },
+  ice: { name: "rollHard", gain: 0.12, top: [1500, 6500] },
+  gravel: { name: "rollGravel", gain: 0.24, top: [1800, 7500] },
+  wood: { name: "rollWood", gain: 0.17, top: [900, 4200] },
+};
+/** Slower than this, in m/s, the ball is not heard, and from this speed on it does not get any louder. */
+const STILL = 0.12;
+const FAST = 9;
+/** Seconds in which the sound follows the ball, and in which it is gone when the ball stops or leaves the ground. */
+const FOLLOW = 0.05;
+const FADE = 0.09;
+
+/** What a rolling ball sounds like at some speed: loudness from 0 to 1, speed of the tape and brightness from 0 to 1. */
+export const rollAt = (speed: number) => {
+  const s = clamp((speed - STILL) / (FAST - STILL), 0, 1);
+  return { loud: s ** 0.75, rate: 0.72 + 0.55 * s ** 0.6, bright: s ** 0.7 };
+};
+
+function start({ ctx, effects }: Mixer, { name }: Voice) {
+  const src = ctx.createBufferSource();
+  src.buffer = take(name);
+  src.loop = true;
+  const tone = ctx.createBiquadFilter();
+  tone.type = "lowpass";
+  tone.Q.value = 0.4;
+  tone.frequency.value = 600;
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  src.connect(tone).connect(g).connect(effects);
+  // Never the same piece of it again, or short putts would all sound alike.
+  src.start(0, Math.random() * src.buffer.duration);
+  return { name, src, tone, g };
+}
+
+let running: ReturnType<typeof start> | null = null;
+
+/** Called every frame while a ball is on its way, with null whenever it does not roll. */
+export function rollBall(on: Footing | null, speed = 0): void {
+  const m = mixer();
+  const voice = on && on !== "water" && speed > STILL ? VOICES[on] : null;
+  if (running && (!m || running.name !== voice?.name)) {
+    const { src, g } = running;
+    running = null;
+    if (m) {
+      g.gain.setTargetAtTime(0, m.ctx.currentTime, FADE);
+      src.stop(m.ctx.currentTime + FADE * 7);
+      src.onended = () => g.disconnect();
+    }
+  }
+  if (!m || !voice || m.ctx.state !== "running") return;
+  running ??= start(m, voice);
+  const { loud, rate, bright } = rollAt(speed);
+  const t = m.ctx.currentTime;
+  running.g.gain.setTargetAtTime(voice.gain * loud, t, FOLLOW);
+  running.src.playbackRate.setTargetAtTime(rate, t, FOLLOW);
+  running.tone.frequency.setTargetAtTime(voice.top[0] + (voice.top[1] - voice.top[0]) * bright, t, FOLLOW);
+}

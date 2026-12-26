@@ -68,7 +68,8 @@ describe("100 % on the gauge", () => {
   });
   it("counts with the lie and the rain", () => {
     for (const kind of ["clear", "rain", "snow"] as const) {
-      const world = at(450, kind);
+      // The length next to a club is that on even ground. What a puddle takes from it shows only on the way to a hole.
+      const world = Object.assign(at(450, kind), { ground: { ...groundIn(kind), puddles: false } });
       for (const lie of [Surf.Fairway, Surf.Semi, Surf.Rough, Surf.Bunker, Surf.Path] as const)
         for (const club of clubChoice(lie).map(clubById).filter((c) => !isPutter(c))) {
           const shown = reachOf(club, lie, world.ground);

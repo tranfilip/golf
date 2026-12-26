@@ -37,7 +37,12 @@ export type Area = {
 };
 
 export type LineKind = "stream" | "path" | "road" | "rail";
-export type CourseLine = { k: LineKind; w: number; p: Ring };
+/** What a path or a road is made of, as far as one can hear it. */
+export type Paving = "hard" | "gravel" | "dirt" | "wood" | "grass";
+/** `s` is only there where it differs from what is usual, see `pavingOf`. */
+export type CourseLine = { k: LineKind; w: number; s?: Paving; p: Ring };
+/** Streets are paved unless the map says otherwise, paths are covered with gravel, which is how they are drawn. */
+export const pavingOf = (line: Pick<CourseLine, "k" | "s">): Paving => line.s ?? (line.k === "road" ? "hard" : "gravel");
 
 export type FenceKind = "fence" | "wall" | "hedge";
 /** Fence between two gates. */

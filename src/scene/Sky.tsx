@@ -9,6 +9,7 @@ import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { sound } from "@/game/sound";
 import { useGame } from "@/game/store";
+import { surroundingsOf } from "@/game/surround";
 import type { Terrain } from "@/game/terrain";
 import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
@@ -267,6 +268,8 @@ function falling(kind: "rain" | "snow"): THREE.Mesh<THREE.InstancedBufferGeometr
 
 /** Seconds for which a ring of a drop on the ground can be seen. */
 const RING_LIFE = 0.42;
+/** Seconds between two looks at what can be heard around the camera. */
+const LISTEN = 0.3;
 /** Rings that drops leave on the ground in front of the camera. */
 function rings(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
   const g = new THREE.InstancedBufferGeometry();
@@ -317,7 +320,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     () => ({
       sun: sunlight(), soft: new THREE.HemisphereLight(), dome: again("dome", dome), stars: again("stars", stars), clouds: crowd(again("clouds", clouds)),
       rain: again("rain", () => falling("rain")), snow: again("snow", () => falling("snow")), rings: again("rings", rings),
-      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, shadow: null as Detail["shadow"] | null,
+      seen: null as HoleWorld | null, drawn: -1, level: 0, cover: -1, drift: 0, next: 0, listen: 0, shadow: null as Detail["shadow"] | null,
     }),
     [],
   );
@@ -358,7 +361,14 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     shared.uPattern.value = now.pattern;
     shared.uGloss.value = now.mirror;
     advance(light, weather, world, dt, kit.seen !== world);
-    sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)), world.wind.speed);
+    const cold = world.frozen || sky.snow > 0.1;
+    sound.weather(Math.sqrt(sky.rain), (1 - 0.92 * sky.light.night) * (1 - 0.8 * Math.max(sky.rain, sky.snow)), world.wind.speed, sky.light.night, cold);
+    kit.listen -= dt;
+    if (kit.listen <= 0) {
+      kit.listen = LISTEN;
+      const e = camera.matrixWorld.elements;
+      sound.surroundings(surroundingsOf(world, decor, { x: camera.position.x, y: -camera.position.z, z: camera.position.y, yaw: Math.atan2(e[10], -e[8]) }));
+    }
 
     // --- sun, moon and shadows ------------------------------------------------
     if (kit.seen !== world) kit.level = levelOf(world);
