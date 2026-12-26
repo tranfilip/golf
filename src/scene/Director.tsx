@@ -21,6 +21,7 @@ import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
 import { aimPose, BESIDE, between, copyPose, cupPose, facePose, followPose, fovFor, Glide, introPose, isTall, newPose, overviewPose, setPose, SHARE, shareFor, TOGETHER, tripPose, turned, turnTowards, type Pose } from "./pose";
+import { ripple } from "./Ripple";
 import { eyeOf, Sight } from "./sight";
 import { strikeGround } from "./Strike";
 import { TRACE_SECONDS } from "./trace";
@@ -312,9 +313,9 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       cut = !over && (r.act !== act || inPhase < 0.15);
       // Where a panel leaves only a little room he is smaller, but never a dwarf.
       facePose(want, gx, gy, gz, yaw, over ? 0.26 : 0.36, Math.max(0.12, r.room!.tall / size.height), aspect);
-      if (now - r.party > (feat ? 0.4 : over ? 0.9 : 1.5) && golfer.mood > 0 && (over || inPhase < (feat ? 9 : 5))) {
+      if (over && now - r.party > 0.9 && golfer.mood > 0) {
         r.party = now;
-        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, feat ? 16 : over ? 12 : 9);
+        burst("party", gx + Math.random() * 3 - 1.5, gy + Math.random() * 3 - 1.5, gz + 2.6, 12);
       }
     } else if (act === "aim") {
       // Aiming must feel attached to the finger, the camera turns around the ball together with it. It arrives gently, but
@@ -419,7 +420,15 @@ function knock(power: number, now: number): void {
   live.knock = { power, at: now };
 }
 
-/** Sounds, chips and the shiver of the flag that belong to an event of the simulation. */
+/** Rings for the ball that is just dropping: one, two for a birdie, three for anything better. The stroke itself is not counted yet. */
+function ringsNow(): number {
+  const { round, course, kept } = useGame.getState();
+  if (!round || !course || kept) return 1;
+  const key = scoreKey(round.strokes + 1, course.holes[round.scores.length].par);
+  return isFeat(key) ? 3 : key === "birdie" ? 2 : 1;
+}
+
+/** Sounds, chips, rings and the shiver of the flag that belong to an event of the simulation. */
 function react(e: BallEvent, now: number): void {
   const { x, y, z } = live.ball;
   switch (e.type) {
@@ -444,9 +453,9 @@ function react(e: BallEvent, now: number): void {
     case "rattle":
       return sound.rattle(e.speed);
     case "bottom":
-      return sound.bottom(e.speed);
-    case "holed":
-      return burst("party", x, y, z + 0.4, 22);
+      sound.bottom(e.speed);
+      // The ball may hop in the cup, only its first knock counts. "holed" would be too late, it waits until the ball lies still.
+      if (live.sim!.events.find(({ type }) => type === "bottom") === e) ripple(ringsNow());
   }
 }
 
