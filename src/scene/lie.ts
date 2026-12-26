@@ -1,7 +1,7 @@
 /** How the ball lies: on a tee, sunk into the grass or in the sand. All sizes are in radii of the ball. */
 import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
-import { hash2, smoothstep } from "@/game/geom";
+import { hash2 } from "@/game/geom";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { BALL_RADIUS } from "@/game/physics";
@@ -9,17 +9,9 @@ import { Surf, type SurfId } from "@/game/surface";
 import type { HoleWorld } from "@/game/world";
 import { blob, build, leaf, turned, type Part } from "./shapes";
 
-/** Radius of the ball seen from this many metres away. Never smaller than a few pixels, whatever the distance. */
-export const sizeFrom = (distance: number): number => Math.max(BALL_RADIUS, distance * 0.0062);
+/** Never smaller than a few pixels, whatever the distance to the camera. */
 export const ballSize = (x: number, y: number, z: number): number =>
-  sizeFrom(Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z));
-
-/**
- * Height at which a ball is drawn that really is at `z`. The ground in the picture is made of triangles, `shown` is its
- * height there and `real` the one the ball feels. Close above the ground the ball keeps to the picture, but high up it
- * flies its own way: nothing down there may shake it or the line behind it.
- */
-export const drawnHeight = (z: number, real: number, shown: number): number => z + (shown - real) * (1 - smoothstep((z - real) / 4));
+  Math.max(BALL_RADIUS, Math.hypot(live.camera.x - x, live.camera.y - y, live.camera.z - z) * 0.0062);
 
 /** Every hole starts with the ball on a tee. */
 export const onTee = (world: HoleWorld, x: number, y: number): boolean => {

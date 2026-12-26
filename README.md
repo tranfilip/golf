@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, balistika letu, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 ```
@@ -138,10 +138,10 @@ Slice vyletí skoro rovně, jen kousek doleva, a teprve za vrcholem se výrazně
 | Jezdec zastavený | Driver | Železo 7 | Pitching wedge |
 | --- | --- | --- | --- |
 | 20 % od čáry | 11 m | 5 m | 2 m |
-| těsně před červeným okrajem | 39 m | 17 m | 7 m |
-| na samém konci lišty | 75 m | 35 m | 16 m |
+| těsně před červeným okrajem | 39 m | 18 m | 8 m |
+| na samém konci lišty | 76 m | 36 m | 17 m |
 
-Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlutou, zkažený úder červenou. Kreslí jen let vzduchem a končí přesně v místě prvního dopadu, odskoky a kutálení do ní nepatří. Body bere přímo ze simulace, 40 za sekundu bez ohledu na počet snímků, a nijak je nevyhlazuje, takže je to na centimetr dráha míčku. Po dopadu se během 1,8 sekundy smaže od odpaliště směrem k míčku, jako v televizi. Na obrazovce je všude stejně široká. Vypíná ji „Zobrazit stopu letu“ v nastavení.
+Za míčkem se kreslí stopa letu: rovná rána má krémovou, hook a slice žlutou, zkažený úder červenou. Kreslí jen let vzduchem a končí v místě prvního dopadu, odskoky a kutálení do ní nepatří. Po dopadu se během 1,8 sekundy smaže od odpaliště směrem k míčku, jako v televizi. Na obrazovce je všude stejně široká. Vypíná ji „Zobrazit stopu letu“ v nastavení.
 
 Míček i jamka jsou schválně větší než opravdové, aby se na telefonu dalo puttovat. S dálkou se míček kreslí větší, takže je vidět i na konci dlouhé rány.
 
@@ -278,31 +278,16 @@ V dešti k tomu létají kapky vody, písek je tmavší, těžší a skoro nepr�
 
 | Hůl | Let | Kutálení | | Hůl | Let | Kutálení |
 | --- | --- | --- | --- | --- | --- | --- |
-| Driver | 199 m | 14 m | | Železo 8 | 106 m | 7 m |
-| 3-dřevo | 183 m | 13 m | | Železo 9 | 95 m | 6 m |
-| 5-dřevo | 170 m | 12 m | | Pitching wedge | 83 m | 4 m |
-| Hybrid | 158 m | 11 m | | Gap wedge | 70 m | 3 m |
-| Železo 4 | 147 m | 11 m | | Sand wedge | 56 m | 2 m |
-| Železo 5 | 137 m | 10 m | | Lob wedge | 43 m | 0 m |
-| Železo 6 | 128 m | 9 m | | Putter | | podle vzdálenosti |
-| Železo 7 | 117 m | 8 m | | | | |
+| Driver | 192 m | 21 m | | Železo 8 | 106 m | 7 m |
+| 3-dřevo | 177 m | 19 m | | Železo 9 | 96 m | 5 m |
+| 5-dřevo | 165 m | 17 m | | Pitching wedge | 84 m | 3 m |
+| Hybrid | 154 m | 15 m | | Gap wedge | 71 m | 2 m |
+| Železo 4 | 144 m | 14 m | | Sand wedge | 57 m | 1 m |
+| Železo 5 | 135 m | 12 m | | Lob wedge | 43 m | 0 m |
+| Železo 6 | 126 m | 11 m | | Putter | | podle vzdálenosti |
+| Železo 7 | 116 m | 9 m | | | | |
 
-Délky platí pro 100 % síly na rovné suché fairwayi bez větru. Let a kutálení jsou přibližné, jejich součet je přesný: tolik ukazuje hra u hole a tam míček zastaví. Na greenu se kutálí dál, v roughu míň. Z délek vychází `src/game/reach.ts`. Wedge mají zpětnou rotaci a na greenu se míček může i vrátit. Úhel odpalu, zpětná rotace, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
-
-### Let míčku
-
-Na míček ve vzduchu působí tíha, odpor vzduchu, který roste s druhou mocninou rychlosti, a vztlak ze zpětné rotace (Magnusova síla). Oba koeficienty závisí na tom, jak rychle se míček točí vzhledem ke své rychlosti, a jsou podle měření v aerodynamickém tunelu. Rotace za letu slábne a s ní i vztlak: driver je hned po odpalu nadnášený víc, než kolik váží, před dopadem už ani ne třetinou tíhy. Míček proto stoupá skoro rovně, vrcholu dosáhne až za polovinou cesty a padá strměji, než stoupal. Rovná rána na 100 % bez větru:
-
-| Hůl | Odpal | Vrchol | Vrchol v | Dopad | Ve vzduchu |
-| --- | --- | --- | --- | --- | --- |
-| Driver | 11° | 24 m | 64 % délky | 37° | 6,0 s |
-| 3-dřevo, 5-dřevo, hybrid | 15–19° | 27–28 m | 62–63 % | 40–43° | 6,1–6,2 s |
-| Železa 4–6 | 22–26° | 30 m | 60–61 % | 45–48° | 6,0–6,2 s |
-| Železa 7–9 | 29–34° | 27–30 m | 57–59 % | 49–51° | 5,4–5,8 s |
-| Pitching wedge | 37° | 25 m | 57 % | 52° | 5,1 s |
-| Gap, sand a lob wedge | 39–44° | 22, 18 a 14 m | 54–56 % | 52–53° | 3,6–4,7 s |
-
-Let běží ve skutečném čase, kutálení o čtvrtinu rychleji. Kdo přetáhne přes 100 %, odpálí míček o něco níž a bez větší rotace. Když se terén hned před míčkem zvedá, odpálí ho hráč o tolik výš, aby mez přeletěl, nejvýš ale pod úhlem sklonu hole. Značka jamky na liště síly s tím počítá. Vítr mění rychlost míčku vůči vzduchu, takže v protivětru roste odpor i vztlak. Rozmezí hlídá `tests/ballistics.test.ts`.
+Délky platí pro 100 % síly na rovné suché fairwayi bez větru. Let a kutálení jsou přibližné, jejich součet je přesný: tolik ukazuje hra u hole a tam míček zastaví. Na greenu se kutálí dál, v roughu míň. Z délek vychází `src/game/reach.ts`. Wedge mají zpětnou rotaci a na greenu se míček může i vrátit. Výška letu, rozptyl a boční rotace jsou v `src/game/clubs.ts`, rychlost ukazatelů v `src/game/strokeconfig.ts`.
 
 ## Překážky a přesuny
 
@@ -380,61 +365,61 @@ Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba s
 
 | Hřiště | Zkušený | Průměrný | Začátečník |
 | --- | --- | --- | --- |
-| Black Bridge Golf Resort | −9,4 | −0,9 | +7,7 |
-| Golf Hodkovičky (9 jamek) | −5,6 | −0,8 | +3,9 |
-| Golf Hostivař | −15,2 | −7,1 | +0,4 |
-| Prague City Golf Zbraslav | −7,4 | +0,1 | +8,6 |
-| Zámecký Resort Hluboká | −13,3 | −6,1 | +2,1 |
-| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,2 | −2,9 | +0,3 |
-| Austerlitz Golf Resort | −10,2 | −2,7 | +5,6 |
-| Golf Resort Karlovy Vary | −10,9 | −2,9 | +10,9 |
-| Golf Resort Kynžvart | −12,0 | −3,5 | +5,9 |
-| Golf Sokolov | −9,4 | −1,7 | +7,4 |
-| Royal Golf Club Mariánské Lázně | −11,0 | −3,6 | +5,0 |
-| Golf Club Malevil | −15,4 | −6,3 | +3,4 |
-| Ypsilon Golf | −11,8 | −2,4 | +4,9 |
-| Golf Ostravice | −7,9 | −0,7 | +7,2 |
-| Golf Resort Čeladná, New Course | −7,3 | +0,6 | +10,1 |
-| Golf Resort Čeladná, Old Course | −7,5 | +2,1 | +11,2 |
-| Golf Resort Lipiny (9 jamek) | −5,4 | −2,1 | +2,1 |
-| Park Golf Club Ostrava, Šilheřovice | −11,5 | −5,0 | +4,3 |
-| Ropice Golf Resort | −9,4 | −2,1 | +6,9 |
-| Ropice Golf Resort, Akademie (6 jamek) | −4,4 | −1,9 | +0,9 |
-| Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,1 | −1,8 | +2,0 |
-| Rothschild Golf Club Šilheřovice (9 jamek) | −7,4 | −3,3 | −0,4 |
-| Golf Resort Lázně Bohdaneč | −12,0 | −3,8 | +4,1 |
-| Greensgate Golf Resort | −6,9 | +2,4 | +13,7 |
-| Greensgate Golf Resort, Akademie (6 jamek) | −5,0 | −2,9 | −0,4 |
-| Albatross Golf Resort | −5,2 | +3,3 | +12,2 |
-| Beroun Golf Resort | −11,1 | −2,6 | +4,7 |
-| Casa Serena Golf | −8,7 | −0,8 | +6,4 |
-| Golf & Country Club Mstětice | −10,4 | −2,4 | +5,7 |
-| Golf Club Beřovice | −8,8 | −0,8 | +7,5 |
-| Golf Club Beřovice, akademie (9 jamek) | −7,7 | −4,6 | −1,0 |
-| Golf Resort Karlštejn | −10,2 | −1,4 | +8,5 |
-| Golf Resort Konopiště, d'Este | −11,0 | −3,4 | +5,8 |
-| Golf Resort Konopiště, Radecký | −9,4 | −0,6 | +8,4 |
-| Golf Resort Konopiště, veřejné hřiště (9 jamek) | −6,3 | −2,6 | +0,4 |
-| Loreta Golf Club Pyšely | −12,1 | −5,9 | +1,9 |
-| Panorama Golf Resort Kácov | −11,5 | −1,4 | +7,4 |
-| PGA National Czech Republic, Oaks Prague | −7,1 | +1,7 | +11,1 |
-| Golf Resort Ústí nad Labem | −11,4 | −3,1 | +5,7 |
-| Carnoustie, Skotsko | −9,2 | −0,3 | +8,3 |
-| St Andrews, Skotsko | −9,8 | −0,4 | +9,4 |
-| Newcastle, Severní Irsko | −7,0 | +0,2 | +8,5 |
-| Kinsale, Irsko | −5,8 | +1,4 | +10,0 |
-| Ballybunion, Irsko | −10,0 | −1,4 | +5,8 |
-| Sotogrande, Španělsko | −6,4 | +2,5 | +12,8 |
-| Te Awanga, Nový Zéland | −6,8 | +2,1 | +10,8 |
-| Matauri Bay, Nový Zéland | −6,9 | +0,8 | +9,2 |
-| Bandon, USA | −9,0 | −1,8 | +5,4 |
-| Paříž, Francie | −2,5 | +7,3 | +17,2 |
-| Skalní město (9 jamek) | −6,4 | −2,9 | +2,6 |
-| Rybníky (9 jamek) | −6,4 | −1,9 | +3,6 |
-| Vinice (9 jamek) | −7,6 | −3,4 | +1,1 |
-| Krkonoše v zimě (9 jamek) | −5,0 | −1,6 | +2,5 |
-| Halda (9 jamek) | −4,4 | −1,1 | +3,9 |
-| Hradní příkop (9 jamek) | −6,5 | −2,0 | +2,0 |
+| Black Bridge Golf Resort | −8,8 | −0,6 | +9,9 |
+| Golf Hodkovičky (9 jamek) | −5,4 | +0,8 | +4,4 |
+| Golf Hostivař | −14,3 | −6,0 | +1,1 |
+| Prague City Golf Zbraslav | −6,6 | +2,4 | +11,9 |
+| Zámecký Resort Hluboká | −13,1 | −4,4 | +3,6 |
+| Zámecký Resort Hluboká, veřejné hřiště (9 jamek) | −7,4 | −3,4 | 0,0 |
+| Austerlitz Golf Resort | −10,1 | −2,1 | +8,9 |
+| Golf Resort Karlovy Vary | −10,9 | −0,4 | +11,0 |
+| Golf Resort Kynžvart | −12,0 | −2,6 | +7,5 |
+| Golf Sokolov | −10,1 | −1,3 | +9,1 |
+| Royal Golf Club Mariánské Lázně | −11,5 | −3,8 | +6,9 |
+| Golf Club Malevil | −14,8 | −6,4 | +3,6 |
+| Ypsilon Golf | −13,3 | −4,4 | +5,1 |
+| Golf Ostravice | −8,3 | +0,5 | +8,2 |
+| Golf Resort Čeladná, New Course | −8,1 | +1,1 | +11,5 |
+| Golf Resort Čeladná, Old Course | −8,0 | +1,9 | +13,1 |
+| Golf Resort Lipiny (9 jamek) | −4,9 | −1,1 | +4,3 |
+| Park Golf Club Ostrava, Šilheřovice | −12,4 | −3,7 | +6,6 |
+| Ropice Golf Resort | −9,2 | +0,4 | +10,6 |
+| Ropice Golf Resort, Akademie (6 jamek) | −3,9 | −0,9 | +0,9 |
+| Ropice Golf Resort, Ocelová devítka (9 jamek) | −6,4 | −2,1 | +2,0 |
+| Rothschild Golf Club Šilheřovice (9 jamek) | −6,9 | −3,0 | −0,3 |
+| Golf Resort Lázně Bohdaneč | −10,9 | −2,4 | +8,1 |
+| Greensgate Golf Resort | −6,6 | +2,4 | +16,7 |
+| Greensgate Golf Resort, Akademie (6 jamek) | −5,0 | −3,1 | −1,1 |
+| Albatross Golf Resort | −4,7 | +4,4 | +16,6 |
+| Beroun Golf Resort | −10,9 | −2,1 | +10,1 |
+| Casa Serena Golf | −9,1 | +0,5 | +10,2 |
+| Golf & Country Club Mstětice | −10,5 | −2,1 | +6,9 |
+| Golf Club Beřovice | −8,3 | −0,4 | +9,8 |
+| Golf Club Beřovice, akademie (9 jamek) | −7,9 | −4,6 | −1,1 |
+| Golf Resort Karlštejn | −8,8 | +0,2 | +9,9 |
+| Golf Resort Konopiště, d'Este | −9,6 | −2,1 | +9,9 |
+| Golf Resort Konopiště, Radecký | −9,3 | +1,2 | +14,2 |
+| Golf Resort Konopiště, veřejné hřiště (9 jamek) | −6,4 | −2,7 | +0,8 |
+| Loreta Golf Club Pyšely | −13,1 | −5,2 | +3,0 |
+| Panorama Golf Resort Kácov | −10,7 | −1,0 | +7,9 |
+| PGA National Czech Republic, Oaks Prague | −6,2 | +2,1 | +11,6 |
+| Golf Resort Ústí nad Labem | −10,8 | −2,1 | +8,0 |
+| Carnoustie, Skotsko | −9,6 | −0,6 | +8,6 |
+| St Andrews, Skotsko | −9,2 | −0,6 | +7,8 |
+| Newcastle, Severní Irsko | −8,4 | −0,5 | +7,9 |
+| Kinsale, Irsko | −8,7 | −1,7 | +6,9 |
+| Ballybunion, Irsko | −10,6 | −2,4 | +5,6 |
+| Sotogrande, Španělsko | −8,8 | +1,8 | +12,8 |
+| Te Awanga, Nový Zéland | −6,8 | +0,6 | +8,8 |
+| Matauri Bay, Nový Zéland | −7,5 | +0,3 | +7,5 |
+| Bandon, USA | −9,2 | −2,0 | +4,4 |
+| Paříž, Francie | −1,7 | +5,9 | +18,4 |
+| Skalní město (9 jamek) | −6,5 | −2,4 | +2,1 |
+| Rybníky (9 jamek) | −7,1 | −1,6 | +4,5 |
+| Vinice (9 jamek) | −7,9 | −3,4 | +0,6 |
+| Krkonoše v zimě (9 jamek) | −4,3 | −0,5 | +5,6 |
+| Halda (9 jamek) | −5,6 | −0,7 | +4,5 |
+| Hradní příkop (9 jamek) | −6,2 | −2,1 | +3,5 |
 
 ## Jak věrná hřiště jsou
 

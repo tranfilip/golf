@@ -1,48 +1,41 @@
 /** The line a ball draws in the air, from the club to the place where it first comes down. */
 import * as THREE from "three";
 import { clamp, long } from "@/game/geom";
-import { sizeFrom } from "./lie";
 
-/** Points of the line, the last one is always the ball itself. Enough for a quarter of a minute in the air, no shot takes that long. */
-export const POINTS = 600;
+/** Points of the line, the last one is always the ball itself. */
+export const POINTS = 420;
+/** Metres between two points. Together they are enough for the longest shot. */
+const GAP = 0.8;
 /** Seconds from the moment the ball has come down until the line is wiped away. */
 export const TRACE_SECONDS = 1.8;
 /** Pixels of the page across the line, wherever it is. */
 export const WIDTH = 4;
 
-/** Every point is a place where the ball has really been. In between the line is straight, nothing smooths it. */
 export class Trace {
   /** x, y and z of every point in the course frame. */
   readonly at = new Float32Array(POINTS * 3);
   n = 0;
-  /** Points that stay where they are, the one after them travels with the ball. */
-  fixed = 0;
   /** Time when the ball came down, null while it is in the air. */
   landed: number | null = null;
 
   clear(): void {
-    this.n = this.fixed = 0;
+    this.n = 0;
     this.landed = null;
   }
 
-  /** The ball has flown through this place. The last one is where it came down. */
-  pass(x: number, y: number, z: number): void {
-    if (this.landed !== null) return;
-    if (this.fixed < POINTS - 1) this.fixed++;
-    this.n = this.fixed;
-    this.put(x, y, z);
-  }
-
-  /** The ball is here in this picture, a little further than the last place it has passed. */
+  /** The ball has got here. The newest point travels with it until it is far enough from the one before, however many pictures a second there are. */
   follow(x: number, y: number, z: number): void {
-    if (this.landed !== null) return;
-    this.n = this.fixed + 1;
+    const { at, n } = this;
+    const [i, k] = [3 * (n - 1), 3 * (n - 2)];
+    if (n < 2 || (n < POINTS && long(long(at[i] - at[k], at[i + 1] - at[k + 1]), at[i + 2] - at[k + 2]) >= GAP)) this.n++;
     this.put(x, y, z);
   }
 
   /** The ball has come down. What it does from now on does not belong to the line. */
-  land(now: number): void {
-    this.landed ??= now;
+  land(x: number, y: number, z: number, now: number): void {
+    if (this.landed !== null) return;
+    this.landed = now;
+    if (this.n) this.put(x, y, z);
   }
 
   /** Point where the line begins now, it may lie between two of them. The line is wiped from the tee on, more and more gently towards the ball. */
@@ -69,8 +62,7 @@ const perPixel = (camera: THREE.PerspectiveCamera, height: number): number => (2
 
 /**
  * Lays a ribbon along the line. It is worked out in the frame of the camera: both edges are moved to the side on the
- * screen, at the depth of the line itself, so it has the same width everywhere. The ball is drawn larger the farther away
- * it is and lies on its way with its lower side, so the line is lifted to where its middle would be.
+ * screen, at the depth of the line itself, so it has the same width everywhere.
  *
  * @param out    two corners for each point
  * @param start  see `Trace.start`
@@ -81,12 +73,7 @@ export function ribbon(out: THREE.BufferAttribute, trace: Trace, start: number, 
   const { at, n } = trace;
   const first = Math.min(Math.floor(start), Math.max(0, n - 2));
   const view = camera.matrixWorldInverse;
-  const up = view.elements;
-  const point = (v: THREE.Vector3, i: number) => {
-    v.set(at[3 * i], at[3 * i + 2], -at[3 * i + 1]).applyMatrix4(view);
-    const r = sizeFrom(v.length());
-    return v.set(v.x + up[4] * r, v.y + up[5] * r, v.z + up[6] * r);
-  };
+  const point = (v: THREE.Vector3, i: number) => v.set(at[3 * i], at[3 * i + 2], -at[3 * i + 1]).applyMatrix4(view);
   const half = (WIDTH / 2) * perPixel(camera, height);
   let [sx, sy] = [1, 0];
   for (let i = first; i < n; i++) {

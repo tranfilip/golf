@@ -653,7 +653,7 @@ export const useGame = create<Game>((set, get) => {
     impact() {
       const { phase, world, club, lie, round, course, kept } = get();
       if (phase !== "swing" || !world || !live.pending || !round || !course) return;
-      live.sim = new BallSim(world, ballPos(), live.pending, { trail: true });
+      live.sim = new BallSim(world, ballPos(), live.pending);
       // From now on the stroke counts, even if the page is closed before the ball stops.
       if (!kept && !isStarted(round)) countRound();
       if (!kept) saveRound({ ...round, shot: { launch: live.pending, wind: world.wind, weather: underfoot } });

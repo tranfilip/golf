@@ -7,25 +7,12 @@ import { CALM, windShare, windVector, type Grounds } from "./weather.ts";
 import type { Barrier, HoleWorld } from "./world.ts";
 
 const G = 9.81;
-/** Metres. The real size of a golf ball, the air knows nothing of the larger one that is drawn. */
-const RADIUS = 0.02135;
-/** Density of the air times the cross-section of the ball, over twice its mass. Times a coefficient and the square of the speed it is a deceleration. */
-const AIR = 0.0191;
-/**
- * Drag and lift of a dimpled ball as measured in wind tunnels (Smits and Smith, Bearman and Harvey). `slip` is the speed of
- * its turning surface over the speed of the ball: the more it spins, the more the air holds it back and the more it lifts it.
- */
-const dragOf = (slip: number) => 0.24 + 0.18 * slip;
-const liftOf = (slip: number) => slip / (0.3 + 1.9 * slip);
-/** Seconds in which the air takes away all but a third of the spin. Real balls keep it for longer, here the lift has to fade before they come down. */
-const SPIN_LASTS = 8;
+const DRAG = 0.0046;
 /** What the first bounce adds to the side, as a share of the speed the ball comes down with, for each unit of sidespin. */
 const SIDE_KICK = 0.7;
 /** Share of the sidespin that a bounce leaves. */
 const SPIN_KEPT = 0.35;
 export const STEP = 1 / 120;
-/** Share of the spin that is still there after one step in the air. */
-const FADE = Math.exp(-STEP / SPIN_LASTS);
 /** Larger than the real 5.4 cm, so that putting on a phone stays fair. The ball grows by the same share. */
 export const CUP_RADIUS = 0.13;
 export const CUP_DEPTH = 0.3;
@@ -48,17 +35,13 @@ const ROUGHNESS = 0.3;
 const HOP = 2.4;
 /** The ball is small next to one simulation step, so the cup is worked out in finer ones. */
 const CUP_PARTS = 8;
-/** A flight that is recorded has a point for every so many steps, 40 of them a second. The straight line between two of them is not a millimetre off. */
-const TRAIL_EVERY = 3;
 
 export type Launch = {
   vx: number;
   vy: number;
   vz: number;
-  /** How much the backspin grabs the ground once the ball comes down, 0 to 1. */
+  /** Backspin, 0 to 1. */
   spin: number;
-  /** Backspin in radians a second, it lifts the ball. A ball without any only falls: a putt, or a shot saved before there was any lift. */
-  backspin?: number;
   /** Sidespin: how fast the flight turns to the left when it leaves the club, in radians a second. */
   curve: number;
   rolling: boolean;
@@ -95,16 +78,12 @@ export const fullLength = (club: Club): number => club.carry + club.run;
 
 /** A struck ball. `share` is the part of the full length the stroke is meant for: a soft swing hardly spins the ball. */
 export function struck(club: Club, yaw: number, speed: number, share: number, curve = 0): Launch {
-  // Whoever swings harder than the club is made for hits the ball lower and with no more spin, or it would only climb.
-  const hard = Math.max(1, share);
-  const a = (club.launch * Math.PI) / 180 / hard;
+  const a = (club.loft * Math.PI) / 180;
   return {
     vx: Math.cos(yaw) * Math.cos(a) * speed,
     vy: Math.sin(yaw) * Math.cos(a) * speed,
     vz: Math.sin(a) * speed,
     spin: club.spin * (0.4 + 0.6 * Math.min(1, share)),
-    // The faster the club, the faster the ball turns, so both go down together with an easy swing.
-    backspin: (club.slip * speed) / RADIUS / hard,
     curve,
     rolling: false,
   };
@@ -124,7 +103,7 @@ function fullSpeed(club: Club, ground: Grounds): number {
   if (!known) fullSpeeds.set(ground, (known = new Map()));
   let v = known.get(club);
   // Without any air the ball would need as much as the root says.
-  if (v === undefined) known.set(club, (v = solveSpeed(club, fullLength(club), ground, Math.sqrt((fullLength(club) * G) / Math.sin((club.launch * Math.PI) / 90)))));
+  if (v === undefined) known.set(club, (v = solveSpeed(club, fullLength(club), ground, Math.sqrt((fullLength(club) * G) / Math.sin((club.loft * Math.PI) / 90)))));
   return v;
 }
 
@@ -179,38 +158,6 @@ export function launch(club: Club, yaw: number, reach: number, curve = 0, ground
   return struck(club, yaw, speedFor(club, Math.max(0.5, reach * fullLength(club)), ground), reach, curve);
 }
 
-/** A bank is looked for over this share of the way the stroke is meant for, but never farther ahead than this many metres. */
-const BANK = { share: 0.4, most: 30 } as const;
-/** Metres the ball should pass above it, for each metre from where it was struck. */
-const SPARE = 0.03;
-
-/**
- * Nobody plays into the bank before his feet: where the ground rises in front of the ball, the golfer opens the face and
- * hits it as much higher as it takes, just as hard. More than the whole loft of the club is not to be had. On level ground
- * the stroke stays as it is.
- *
- * @param metres length the stroke is meant for
- */
-export function overBank(world: Pick<Field, "topAt">, from: Vec2, club: Club, l: Launch, metres: number): Launch {
-  const flat = long(l.vx, l.vy);
-  if (l.rolling || !flat) return l;
-  const [c, s] = [l.vx / flat, l.vy / flat];
-  const speed = long(flat, l.vz);
-  const foot = world.topAt(from[0], from[1]);
-  const usual = l.vz / flat;
-  let steep = usual;
-  for (let d = 1; d <= Math.min(BANK.most, metres * BANK.share); d++) {
-    const rise = world.topAt(from[0] + c * d, from[1] + s * d) - foot + SPARE * d;
-    // The flatter one of the two ways on which a thrown ball gets there. The air lifts a golf ball a little above it.
-    const fall = (G * d * d) / (2 * speed * speed);
-    const root = d * d - 4 * fall * (rise + fall);
-    steep = Math.max(steep, root > 0 ? (d - Math.sqrt(root)) / (2 * fall) : Infinity);
-  }
-  if (steep === usual) return l;
-  const a = Math.min(Math.atan(steep), Math.max(Math.atan(usual), (club.loft * Math.PI) / 180));
-  return { ...l, vx: c * Math.cos(a) * speed, vy: s * Math.cos(a) * speed, vz: Math.sin(a) * speed };
-}
-
 const CROWN = [
   { low: 1.2, high: 10.5, r: 2.1 },
   { low: 2.4, high: 8.2, r: 2.7 },
@@ -235,15 +182,8 @@ export class BallSim {
   /** Sidespin that is left, see Launch. */
   curve = 0;
   readonly events: BallEvent[] = [];
-  /**
-   * Way through the air until the ball first came down, only where it was asked for: x, y and z of one point after the
-   * other. The ball is always a little ahead of the last one, until that is the place it came down on.
-   */
-  readonly trail: number[] | null;
 
   private spin = 0;
-  /** Speed of the turning surface of the ball, in metres a second. Nothing is left of it once the ball has touched anything. */
-  private whirl = 0;
   /** Speed over the ground the ball left the club with. */
   private readonly struck: number;
   private readonly wind: Vec2;
@@ -263,13 +203,9 @@ export class BallSim {
 
   private readonly world: Field;
   private readonly obstacles: boolean;
-  /** Steps in the air so far, and how much had happened when the trail got its last point. */
-  private steps = 0;
-  private told = 0;
 
-  /** `obstacles` are the trees, the pole and on some courses rocks, walls and vines. `trail` keeps a record of the flight. */
-  constructor(world: Field, start: Vec2, l: Launch, { obstacles = true, wind = world.wind, trail = false } = {}) {
-    this.trail = trail && !l.rolling ? [] : null;
+  /** `obstacles` are the trees, the pole and on some courses rocks, walls and vines. */
+  constructor(world: Field, start: Vec2, l: Launch, { obstacles = true, wind = world.wind } = {}) {
     this.world = world;
     this.obstacles = obstacles;
     this.wind = windVector(wind);
@@ -281,7 +217,6 @@ export class BallSim {
     this.vy = l.vy;
     this.vz = l.vz;
     this.spin = l.spin;
-    this.whirl = (l.backspin ?? 0) * RADIUS;
     this.curve = l.curve;
     this.rolling = l.rolling;
     this.struck = long(l.vx, l.vy);
@@ -306,30 +241,17 @@ export class BallSim {
     const px = this.x;
     const py = this.y;
     const pz = this.z;
-    if (this.trail && !this.landed && (this.steps++ % TRAIL_EVERY === 0 || this.events.length > this.told)) {
-      // Where the ball has hit something its way has a corner, that belongs to it as well.
-      this.told = this.events.length;
-      this.trail.push(px, py, pz);
-    }
     // The air holds the ball back and takes it along where it moves itself.
     const share = this.wind[0] || this.wind[1] ? windShare(pz - w.height(px, py)) * w.gust(pz) : 0;
     const ax = this.vx - this.wind[0] * share;
     const ay = this.vy - this.wind[1] * share;
-    const flat = long(ax, ay);
-    const v = long(flat, this.vz) || 1;
-    const slip = this.whirl / v;
-    const k = AIR * dragOf(slip) * v;
-    // Magnus force: backspin pushes the ball upwards, square to its way through the air. On the climb that also holds it
-    // back a little, on the way down it takes it a little further.
-    const lift = AIR * liftOf(slip) * v;
-    const push = flat > 0 ? (lift * this.vz) / flat : 0;
-    // Sidespin pushes the ball across its way for as long as it flies, always equally hard. So the slower the ball gets, the
-    // more that turns it, most of all on its way down.
-    const turn = this.curve ? (this.curve * this.struck) / Math.max(1, flat) : 0;
-    this.vx -= (ax * (k + push) + ay * turn) * STEP;
-    this.vy -= (ay * (k + push) - ax * turn) * STEP;
-    this.vz -= (G + this.vz * k - flat * lift) * STEP;
-    this.whirl *= FADE;
+    const k = DRAG * long(long(ax, ay), this.vz);
+    // Magnus force: sidespin pushes the ball across its way through the air for as long as it flies. The spin outlasts the
+    // speed, so the slower the ball gets, the more it turns, most of all on its way down.
+    const turn = this.curve ? (this.curve * this.struck) / Math.max(1, long(ax, ay)) : 0;
+    this.vx -= (ax * k + ay * turn) * STEP;
+    this.vy -= (ay * k - ax * turn) * STEP;
+    this.vz -= (G + this.vz * k) * STEP;
     this.x += this.vx * STEP;
     this.y += this.vy * STEP;
     this.z += this.vz * STEP;
@@ -338,20 +260,17 @@ export class BallSim {
       this.collide(px, py, pz);
       this.barriers(px, py, pz);
     }
-    const down = this.touch(px, py, pz);
+    const ground = w.topAt(this.x, this.y);
     const surface = w.surfaceAt(this.x, this.y);
     if (surface !== Surf.Water) {
       this.dry[0] = this.x;
       this.dry[1] = this.y;
     }
-    if (!down) return;
+    if (this.z > ground) return;
 
-    if (!this.landed) {
-      this.landed = [this.x, this.y];
-      this.trail?.push(this.x, this.y, this.z);
-    }
-    this.whirl = 0;
-    if (this.dunk()) return;
+    this.landed ??= [this.x, this.y];
+    if (this.dunk(px, py, pz, ground)) return;
+    this.z = ground;
     if (surface === Surf.Water) return this.splash();
     if (!w.inside(this.x, this.y)) return this.rest();
 
@@ -403,26 +322,20 @@ export class BallSim {
     this.vy *= keep;
   }
 
-  /** Whether this step has brought the ball to the ground. If so, it is put on the very place where its way meets it. */
-  private touch(px: number, py: number, pz: number): boolean {
-    const w = this.world;
-    const ground = w.topAt(this.x, this.y);
-    if (this.z > ground) return false;
-    const under = w.topAt(px, py);
-    if (ground - under < LEDGE) {
-      const before = Math.max(0, pz - under);
-      const t = before / (before + ground - this.z || 1);
-      this.x = px + (this.x - px) * t;
-      this.y = py + (this.y - py) * t;
-      this.z = w.topAt(this.x, this.y);
-    } else this.z = ground;
-    return true;
-  }
-
   /** A ball that comes down over the hole falls straight in. The cup takes over with the speed it came with. */
-  private dunk(): boolean {
-    const [hx, hy] = this.world.hole.pin;
-    return (this.rolling = long(this.x - hx, this.y - hy) < CUP_RADIUS);
+  private dunk(px: number, py: number, pz: number, ground: number): boolean {
+    const w = this.world;
+    const [hx, hy] = w.hole.pin;
+    if (Math.abs(this.x - hx) > 1 || Math.abs(this.y - hy) > 1) return false;
+    const before = Math.max(0, pz - w.height(px, py));
+    const t = before / (before + ground - this.z || 1);
+    const x = px + (this.x - px) * t;
+    const y = py + (this.y - py) * t;
+    if (long(x - hx, y - hy) >= CUP_RADIUS) return false;
+    [this.x, this.y] = [x, y];
+    this.z = w.height(x, y);
+    this.rolling = true;
+    return true;
   }
 
   private roll(): void {
@@ -675,7 +588,7 @@ export class BallSim {
         this.y = hy + y;
         this.z = z;
         this.vz *= 0.6;
-        this.curve = this.whirl = 0;
+        this.curve = 0;
         return;
       }
     }
@@ -700,7 +613,6 @@ export class BallSim {
       this.vx = this.vx * keep + Math.cos(away) * v * 0.7;
       this.vy = this.vy * keep + Math.sin(away) * v * 0.7;
       this.vz *= 0.25;
-      this.whirl = 0;
       this.events.push({ type: "tree" });
       return;
     }
@@ -722,13 +634,12 @@ export class BallSim {
       this.vx = this.vx * 0.6 + Math.cos(away) * HOP;
       this.vy = this.vy * 0.6 + Math.sin(away) * HOP;
       this.vz = Math.max(HOP, -this.vz * REBOUND * 0.8);
-      this.curve = this.whirl = 0;
+      this.curve = 0;
       return;
     }
     if (pz + BALL_RADIUS <= below) {
       this.z = pz;
       this.vz = -Math.abs(this.vz) * 0.4;
-      this.whirl = 0;
       return;
     }
     // Which way the stone looks where the ball has met it, told from the last place outside.
@@ -752,7 +663,7 @@ export class BallSim {
         this.vy += Math.sin(face) * (0.3 - out);
       }
       this.vz *= 0.85;
-      this.curve = this.whirl = 0;
+      this.curve = 0;
       if (into > 0.4) this.events.push({ type: "rock", speed: into });
     }
     const inside = Math.max(0, BALL_RADIUS + 0.01 - gapTo(s, px, py));
@@ -766,7 +677,7 @@ export class BallSim {
     this.vx *= 0.34;
     this.vy *= 0.34;
     this.vz *= 0.3;
-    this.curve = this.whirl = 0;
+    this.curve = 0;
     this.events.push({ type: "tree" });
   }
 

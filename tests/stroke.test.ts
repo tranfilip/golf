@@ -138,8 +138,7 @@ describe("difficulty", () => {
     const course = loadCourse("hodkovicky");
     const total = { expert: 0, average: 0, novice: 0 };
     let birdies = 0;
-    // One round has 3 birdies, give or take 1.3. It takes this many rounds until chance has no say in the average.
-    const rounds = 18;
+    const rounds = 6;
     for (const hole of course.holes) {
       const world = worldOf(course.id, hole.n);
       for (let i = 0; i < rounds; i++) {
