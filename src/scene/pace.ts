@@ -141,6 +141,8 @@ export class Pace {
   get limit(): number {
     return this.budget;
   }
+  /** Seconds between the last picture and the one before it. */
+  took = 0;
   /** True for a picture that came right after the one before it, only these say how fast the device is. */
   get full(): boolean {
     return this.second;
@@ -262,6 +264,7 @@ export class Pace {
     // The clock of a browser is never quite even, half a turn too early is still in time.
     if (this.halved && this.drawn >= 0 && since >= 0 && since < (this.turns - 0.5) * this.tick) return false;
     this.second = this.steady && since > 0;
+    this.took = this.drawn >= 0 ? Math.max(0, since) : 0;
     if (this.second) this.look(since, slipped ? this.tick : 0);
     this.steady = true;
     this.drawn = at;

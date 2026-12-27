@@ -5,6 +5,7 @@
  * phase is there for everybody at once.
  */
 import { useSyncExternalStore } from "react";
+import { nextFrame } from "@/game/frames";
 import { useGame, type Phase } from "@/game/store";
 
 /** In this order: what stands around the scene, the page as a whole, the panel with the result, and the big sign for a feat. */
@@ -12,7 +13,7 @@ const STEPS = ["hud", "page", "result", "feat"] as const;
 type Step = (typeof STEPS)[number];
 
 let phases: Record<Step, Phase> = all(useGame.getState().phase);
-let turn = 0;
+let stop = () => {};
 const listeners = new Set<() => void>();
 
 function all(phase: Phase): Record<Step, Phase> {
@@ -25,16 +26,16 @@ function tell(now: Record<Step, Phase>): void {
 
 useGame.subscribe(({ phase }, before) => {
   if (phase === before.phase) return;
-  cancelAnimationFrame(turn);
+  stop();
   // In a hidden page there are no pictures that anybody could wait for.
   if (phase !== "holed" || before.phase !== "pause" || document.hidden) return tell(all(phase));
   let n = 0;
   const next = () => {
     const step = STEPS[n++];
-    if (n < STEPS.length) turn = requestAnimationFrame(next);
+    if (n < STEPS.length) stop = nextFrame(next);
     tell({ ...phases, [step]: phase });
   };
-  turn = requestAnimationFrame(next);
+  stop = nextFrame(next);
 });
 
 const listen = (told: () => void) => {

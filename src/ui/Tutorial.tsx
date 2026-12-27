@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onFrame } from "@/game/frames";
 import { live } from "@/game/live";
 import { useGame, type Phase } from "@/game/store";
 import { POWER_MAX } from "@/game/strokeconfig";
@@ -118,10 +119,8 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
     const mark = markAim();
     const aims = step === "aim" || step === "wind" || step === "putt";
     setMoving(false);
-    let raf = 0;
     let last = "";
     const look = () => {
-      raf = requestAnimationFrame(look);
       const own = card.current?.getBoundingClientRect();
       if (own) {
         const found = show.split(",").flatMap((s) => boxOf(s, own, above) ?? []);
@@ -136,8 +135,9 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
       }
     };
     look();
+    const stop = onFrame(look);
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
       live.raise = 0;
     };
   }, [step, show, low, above]);

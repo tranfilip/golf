@@ -10,6 +10,7 @@
  * --only   names of scenes, "round" is a whole round, "home" the home page and "bars" the taps on both bars of a stroke
  * --json   file for all the numbers
  * --root   directory with the build, its own by default
+ * --with   a browser other than the one that belongs to playwright, "webkit=/path/to/pw_run.sh"
  * --live   waits for the display between two pictures, and only then there are pictures a second to be counted
  * --slow   how many times slower than this machine the processor has to be, 1 by default
  * --paint  also times the painting by software, in milliseconds that only mean something next to others from the same machine
@@ -35,6 +36,7 @@ const own = fileURLToPath(new URL("..", import.meta.url));
 const root = option("root", own);
 const only = option("only", null)?.split(",");
 const browsers = option("browser", "chromium,webkit").split(",");
+const [other, path] = String(option("with", "")).split("=");
 const slow = Number(option("slow", 1));
 const port = Number(option("port", 3199));
 const base = `http://localhost:${port}`;
@@ -137,6 +139,8 @@ const sweep = (page) =>
       window.golfingers.game.getState().turn(left > 75 ? 0.006 : -0.006);
       if (--left) requestAnimationFrame(turn);
     };
+    // Not something that the game asks for.
+    turn.ours = true;
     turn();
   });
 
@@ -385,7 +389,7 @@ try {
   for (const engine of browsers) {
     const jobs = JOBS[engine].filter(([name]) => !only || only.includes(name) || only.includes(name.replace("webkit ", "")));
     if (!jobs.length) continue;
-    browser = await engines[engine].launch(engine === "chromium" ? { args } : {});
+    browser = await engines[engine].launch({ ...(engine === "chromium" && { args }), ...(engine === other && { executablePath: path }) });
     for (const [name, job] of jobs) {
       const from = Date.now();
       results[name] = await job(browser);
@@ -419,6 +423,9 @@ const LIMITS = {
   programs: [(s) => s.holds?.programs, "shaders", 0],
   late: [(s) => s.late, "shaders that were made in the middle of the game", 0],
   ways: [(s) => s.ways?.length, "ways of drawing that the chip got ready in the middle of the game", 0],
+  cold: [most("cold"), "lists of corners that the chip had not read for a second", 0],
+  made: [most("made"), "lists of corners that got new memory while playing", 0],
+  works: [(s) => Math.max(...["aim", "flight", "roll"].filter((p) => s[p]).map((p) => s[p].works)), "things that ask for the next picture on their own", 0],
   torn: [most("split"), "times a picture was torn in two by something that was sent too late", 2],
   blocked: [(s) => s.change?.longest, "ms without a sign of life when the hole changes", 0],
   leftTextures: [(s) => s.grown?.textures, "MB of textures left behind after six holes", 2],
@@ -428,6 +435,9 @@ const LIMITS = {
 };
 /** The same for WebKit, with limits of its own under "webkit". The first two do not depend on the machine at all. */
 const WEBKIT_LIMITS = {
+  cold: LIMITS.cold,
+  made: LIMITS.made,
+  works: LIMITS.works,
   waits: [most("waits"), "times waited for the graphics chip while playing", 0],
   painted: [most("painted"), "screens of the page painted over one picture", 2],
   layers: [(s) => s.layers?.length, "parts of the page that got a layer of their own during a stroke", 0],

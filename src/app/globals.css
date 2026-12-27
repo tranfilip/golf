@@ -473,9 +473,12 @@ a { color: inherit; }
 .swing.held { cursor: default; }
 
 
-/* Hides the swap of one hole for the next. The length of the fade is CURTAIN in store.ts. */
-.curtain { position: absolute; inset: 0; background: var(--grass); opacity: 0; pointer-events: none; transition: opacity 0.24s; }
-.curtain.closed { opacity: 1; }
+/*
+ * Hides the swap of one hole for the next. The length of the fade is CURTAIN in store.ts. An open one is not there at all
+ * instead of only being seen through: nothing as large as the screen may lie over the picture, or the browser mixes the two for every frame.
+ */
+.curtain { position: absolute; inset: 0; background: var(--grass); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.24s, visibility 0s 0.24s; }
+.curtain.closed { opacity: 1; visibility: visible; transition: opacity 0.24s; }
 
 /* A look from above at a ball that rolls to the hole. It lies below the game, which is shut until all is ready. */
 .loading { --cup: 22px; --way: 110px; --ball: 20px; position: fixed; inset: 0; background: var(--grass); user-select: none; -webkit-user-select: none; }

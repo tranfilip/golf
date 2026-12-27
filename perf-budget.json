@@ -1,5 +1,5 @@
 {
-  "calls": 110,
+  "calls": 130,
   "faces": 580000,
   "cpu": 5,
   "garbage": 240,
@@ -10,6 +10,9 @@
   "programs": 75,
   "late": 0,
   "ways": 0,
+  "cold": 0,
+  "made": 0,
+  "works": 1,
   "torn": 0.02,
   "blocked": 150,
   "leftTextures": 1,
@@ -17,6 +20,9 @@
   "leftModels": 5,
   "tap": 34,
   "webkit": {
+    "cold": 0,
+    "made": 0,
+    "works": 1,
     "waits": 0,
     "painted": 0.2,
     "layers": 0,

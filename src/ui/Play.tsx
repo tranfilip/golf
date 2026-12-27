@@ -6,6 +6,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, 
 import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
 import type { MadeTheme } from "@/game/course/types";
 import { timeOf } from "@/game/daylight";
+import { frameTime, onFrame } from "@/game/frames";
 import { dist } from "@/game/geom";
 import { live } from "@/game/live";
 import { useLoading } from "@/game/loading";
@@ -445,18 +446,16 @@ const Counter = memo(function Counter() {
   // Until the next stroke it waits with the number that comes first then.
   useLayoutEffect(() => {
     if (!world || taps || over) return;
-    let raf = 0;
     let last = -Infinity;
-    const loop = (time: number) => {
-      raf = moving ? requestAnimationFrame(loop) : 0;
+    const count = (time: number) => {
       if (time - last < COUNTS * 1000) return;
       last = time;
       const el = text.current;
       const now = distance(dist([live.ball.x, live.ball.y], world.hole.pin));
       if (el && el.textContent !== now) el.textContent = now;
     };
-    loop(performance.now());
-    return () => cancelAnimationFrame(raf);
+    count(frameTime());
+    if (moving) return onFrame(({ time }) => count(time));
   }, [moving, taps, over, world, distance]);
 
   // A holed putt began on the green, any other shot may be proud of its length.

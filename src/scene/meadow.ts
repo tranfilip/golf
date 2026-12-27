@@ -101,10 +101,11 @@ export class Bed {
   finish(): THREE.BufferGeometry {
     const { n } = this;
     const g = new THREE.BufferGeometry();
-    const up = new Int8Array(n * 3);
-    for (let i = 1; i < up.length; i += 3) up[i] = 127;
+    // Four bytes for each corner although the last one is never read: Safari would make a copy of anything else before it is drawn for the first time.
+    const up = new Int8Array(n * 4);
+    for (let i = 1; i < up.length; i += 4) up[i] = 127;
     g.setAttribute("position", new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(up, 3, true));
+    g.setAttribute("normal", new THREE.BufferAttribute(up, 4, true));
     g.setAttribute("color", new THREE.BufferAttribute(this.col.slice(0, n * 3), 3));
     g.setAttribute("root", new THREE.BufferAttribute(this.root.slice(0, n * 3), 3));
     g.setAttribute("bend", new THREE.BufferAttribute(this.bend.slice(0, n), 1));

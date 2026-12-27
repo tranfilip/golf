@@ -16,7 +16,9 @@ import { pace } from "./pace";
 import { WEATHER } from "./parts";
 import { overviewPose } from "./pose";
 import { bestAtFirst, budgetFor, climbs, fitting, levelNow, setBudget, sizeOf, useQuality } from "./quality";
+import { keep, letGo } from "./resident";
 import { eyeOf } from "./sight";
+import { modelsOf, texturesOf } from "./things";
 import { tourOf } from "./tour";
 import { wayOf } from "./watch";
 
@@ -64,13 +66,6 @@ async function link(gl: THREE.WebGLRenderer, gone: () => boolean, onStep: OnStep
     onStep(0.8 + (0.2 * (i + 1)) / linked.length);
     await breathe();
   }
-}
-
-/** All textures a material reads, also those that only its own shader knows. */
-function texturesOf(gl: THREE.WebGLRenderer, material: THREE.Material, into: Set<THREE.Texture>): void {
-  const { uniforms } = gl.properties.get(material) as { uniforms?: Record<string, THREE.IUniform> };
-  for (const value of [...Object.values(material), ...Object.values(uniforms ?? {}).map((u) => u?.value)])
-    if (value instanceof THREE.Texture && !(value as { isRenderTargetTexture?: boolean }).isRenderTargetTexture && value.image) into.add(value);
 }
 
 /** Has all shaders made and all textures sent, also those of things that show up later, a few at a time and without waiting for the graphics chip. */
@@ -230,8 +225,6 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
 
 /** So many things are drawn in one go. */
 const HANDFUL = 48;
-/** Whoever changes his model on the way keeps all of them in `userData.models`. */
-const modelsOf = (o: THREE.Mesh): THREE.BufferGeometry[] => ((o.userData as { models?: THREE.BufferGeometry[] }).models ?? []).filter((model) => model !== o.geometry);
 /** Does something with a thing while it has another model. */
 function dressed(o: THREE.Mesh, model: THREE.BufferGeometry, work: () => void): void {
   const { geometry } = o;
@@ -406,6 +399,7 @@ const TOUR = { first: 3500, next: 1500 };
  * @param world the hole that is going to be played, null when it is only looked at
  */
 export async function warmUp(get: Get, first: boolean, world: HoleWorld | null, gone: () => boolean, onStep: OnStep): Promise<void> {
+  letGo();
   await compile(get(), gone, (share) => onStep(0.6 * share));
   if (gone()) return;
   tryDesk(get().gl);
@@ -448,7 +442,10 @@ export async function warmUp(get: Get, first: boolean, world: HoleWorld | null, 
   if (first) onStep(0.95);
   // The shadows are painted a strip at a time. That is work as well, and the first pictures should not have to do it.
   for (let n = 0; n < LAYING && isLaying() && !gone(); n++) await picture();
+  if (gone()) return;
+  // From now on nothing of it is let go, see resident.ts.
+  keep(get().gl, get().scene);
   // The camera is back where it belongs, and so is everybody who goes by it.
-  if (world && !gone()) await picture();
+  await picture();
   if (first) onStep(1);
 }

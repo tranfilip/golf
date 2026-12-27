@@ -8,6 +8,21 @@ import { watchDraws } from "./watch";
 
 let made: THREE.WebGLRenderer | null = null;
 
+/**
+ * How the picture gets to the display. Without alpha the browser knows that nothing shines through and can hand the canvas
+ * on as it is, instead of mixing it with the page for every picture. three.js always asks for alpha, whatever it is told, so
+ * the context is made here. The picture is not kept either (that would be a copy each time), the smooth edges are needed for
+ * the grass, whose blades fade by them, and the stencil for the shadows on the ground.
+ */
+const OPAQUE: WebGLContextAttributes = {
+  alpha: false, antialias: true, depth: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: "high-performance",
+};
+function opaque(): THREE.WebGLRenderer {
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("webgl2", OPAQUE) ?? undefined;
+  return new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, stencil: true, powerPreference: "high-performance" });
+}
+
 /** The renderer, if there is one yet. */
 export const chip = (): THREE.WebGLRenderer | null => made;
 
@@ -15,7 +30,7 @@ export const chip = (): THREE.WebGLRenderer | null => made;
 export function renderer(): THREE.WebGLRenderer {
   if (made && !made.getContext().isContextLost()) return made;
   made?.dispose();
-  made = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: "high-performance" });
+  made = opaque();
   keepSize(made.domElement);
   watchDraws(made);
   // React Three Fiber throws the context away together with the scene. The next scene needs it.
