@@ -15,6 +15,8 @@ const KEY = {
   last: "last",
   tutorial: "tutorial",
   level: "level",
+  // What was saved as "pixels" may have come from a few single stalls.
+  pixels: "budget",
   rounds: "rounds",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
@@ -112,6 +114,14 @@ export const saveSettings = (s: Settings) => write(KEY.settings, s);
 /** The level that was right for this device the last time, the next visit begins with it. */
 export const loadLevel = (): Level | null => LEVELS.find((l) => l === read(KEY.level)) ?? null;
 export const saveLevel = (l: Level) => write(KEY.level, l);
+
+/** How many pixels the graphics chip has been able to keep up with at each of the levels. Those without a number may have all of them. */
+export type Budgets = Partial<Record<Level, number>>;
+export function loadBudgets(): Budgets {
+  const saved = read<Budgets>(KEY.pixels);
+  return Object.fromEntries(LEVELS.flatMap((l) => (Number.isFinite(saved?.[l]) && saved![l]! > 0 ? [[l, saved![l]]] : [])));
+}
+export const saveBudgets = (b: Budgets) => write(KEY.pixels, b);
 
 export const loadOutfit = (earned?: Keys): Outfit => mend(read(KEY.outfit), earned);
 export const saveOutfit = (o: Outfit) => write(KEY.outfit, o);

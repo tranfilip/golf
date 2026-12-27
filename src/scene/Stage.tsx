@@ -9,16 +9,15 @@ import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
 import { crew } from "@/game/prepare";
 import { sound } from "@/game/sound";
-import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { hush } from "@/lib/hush";
 import { INSIDE, show } from "@/lib/inside";
-import { watcher } from "@/lib/watcher";
+import { watcher, type Turn } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
-import { cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, sharpnessOf, soften, useLevel, useQuality } from "./quality";
+import { budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, setBudget, sharpnessOf, soften, useLevel, useQuality } from "./quality";
 import { rehearse, warmUp } from "./warmup";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
@@ -38,7 +37,7 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   // Before everybody else, they all want to know how much there is to be drawn.
   useFrame((_, dt) => soften(paused ? 0 : dt), -2);
   useFrame((_, dt) => {
-    if (!auto || isCovered() || !pace.full || pace.open) return;
+    if (!auto || isCovered() || !pace.full || pace.open || pace.hold) return;
     const { measured, found } = useQuality.getState();
     const now = levelNow();
     const j = (judge.current ??= new Judge(now, measure && !measured, now));
@@ -49,83 +48,90 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   return null;
 }
 
-/** Tells the hidden panel about a turn of the display, see ui/PerfPanel.tsx. */
-function tell(at: number, first: boolean, painted: boolean, work: number): void {
+/** Milliseconds that all the drawing of this turn has taken. Only counted for the hidden panel. */
+let drawing = 0;
+let clocked: THREE.WebGLRenderer | null = null;
+/** Gets ready to tell the hidden panel about a turn of the display. */
+function listen(at: number): Pick<Turn, "at" | "began" | "made"> {
+  const gl = renderer();
+  if (clocked !== gl) {
+    clocked = gl;
+    const { render } = gl;
+    gl.render = (scene, camera) => {
+      const from = performance.now();
+      render.call(gl, scene, camera);
+      drawing += performance.now() - from;
+    };
+  }
+  drawing = 0;
+  const { programs, memory } = gl.info;
+  return { at, began: performance.now(), made: { shaders: programs?.length ?? 0, maps: memory.textures, shapes: memory.geometries } };
+}
+/** Tells the panel, see ui/PerfPanel.tsx. */
+function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean): void {
   const { info, domElement: canvas } = renderer();
   const { calls, triangles } = info.render;
-  watcher.turn!({ at, first, painted, full: pace.full, work, calls, triangles, scale: pace.scale, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
+  const work = performance.now() - turn.began;
+  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
   // What goes into one picture is drawn in several goes, and all of them count.
   info.autoReset = false;
   info.reset();
 }
 
-/** Everything a player can do reaches the game through one of these. */
-const INPUTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "wheel", "keydown", "keyup"] as const;
-/** The camera has come to rest when in a second it moves by less than so many metres, turns by less than so many radians and slides the picture by less than this share of it. */
-const REST = { move: 0.02, turn: 0.004, slide: 0.004 };
-
 /**
- * Draws one picture after the other. While the player only looks at the scene there are fewer of them, but as soon as
- * anybody touches anything the very next turn of the display brings a new one. See pace.ts.
- * @param sharp pixels of the picture for one pixel of the page when the device can keep up
- * @param calm  whether nothing in the scene moves but what moves all the time: wind, water and birds
+ * Draws one picture after the other, one with every turn of the display. Something always moves: the flag, the grass, the
+ * water, the birds. See pace.ts for how large they are.
+ * @param sharp   pixels of the picture for one pixel of the page when the device can keep up
+ * @param watched whether the player is watching something so closely that nothing about the pictures may change
  */
-function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?(): boolean }) {
+function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watched?(): boolean }) {
   const get = useThree((s) => s.get);
   const level = useLevel();
-  useLayoutEffect(() => pace.reset(), [level]);
+  useLayoutEffect(() => {
+    pace.onBudget = (pixels) => setBudget(level, pixels);
+    pace.reset(budgetFor(level));
+  }, [level]);
   const full = useRef(sharp);
   useLayoutEffect(() => void (full.current = sharp), [sharp]);
   useLayoutEffect(() => {
     if (paused) return;
-    const stir = () => pace.stir();
-    stir();
-    for (const kind of INPUTS) window.addEventListener(kind, stir, { capture: true, passive: true });
-    const quiet = useGame.subscribe(stir);
     let before = performance.now();
-    let moving = true;
     let first = true;
-    const from = new THREE.Vector3(Infinity, 0, 0);
-    const way = new THREE.Quaternion();
-    const slid = new THREE.Vector2();
+    pace.skipOne();
     const turn = (stamp: number) => {
       id = requestAnimationFrame(turn);
       const now = turnOf(stamp);
       holdClock(hush.on, "hush");
       if (hush.on) {
-        pace.rest();
+        pace.skipOne();
         before = now;
         first = true;
         return;
       }
-      const painted = pace.turn(now / 1000, moving, beat.slipped);
-      const began = watcher.turn && performance.now();
+      const seen = watcher.turn && listen(stamp);
+      pace.hold = !!watched?.();
+      const painted = pace.turn(now / 1000, beat.slipped);
       if (painted) paint(now);
-      if (began !== null) tell(stamp, first, painted, performance.now() - began);
+      if (seen) tell(seen, first, painted);
       first = false;
     };
     const paint = (now: number) => {
-      const { clock, camera, viewport, setDpr, advance } = get();
+      const { clock, viewport, setDpr, advance } = get();
       // Right before a picture, so that nobody ever sees the empty canvas.
       const dots = full.current * pace.scale;
       if (viewport.dpr !== dots) setDpr(dots);
       const dt = Math.max(0, now - before) / 1000;
       before = now;
       advance(clock.elapsedTime + dt);
-      const { elements: e } = camera.projectionMatrix;
-      moving = !calm?.() || from.distanceTo(camera.position) > REST.move * dt || way.angleTo(camera.quaternion) > REST.turn * dt || Math.abs(slid.x - e[8]) + Math.abs(slid.y - e[9]) > REST.slide * dt;
-      from.copy(camera.position);
-      way.copy(camera.quaternion);
-      slid.set(e[8], e[9]);
     };
     let id = requestAnimationFrame(turn);
     return () => {
       cancelAnimationFrame(id);
+      // Whatever waits for a quiet moment may go on.
+      pace.hold = false;
       holdClock(false, "hush");
-      quiet();
-      for (const kind of INPUTS) window.removeEventListener(kind, stir, { capture: true });
     };
-  }, [paused, calm, get]);
+  }, [paused, watched, get]);
   return null;
 }
 
@@ -225,9 +231,9 @@ function useSize(box: { current: HTMLElement | null }): Size | null {
  * Canvas with the settings all scenes share. While it is paused or in a hidden tab, the clock of the game stands still.
  * The canvas and its renderer go from scene to scene, see chip.ts.
  * @param measure whether this is the game itself, where the level of detail is watched closely in the first seconds
- * @param calm    whether nothing moves that would need every picture, see `Run`. Without it all of them are drawn.
+ * @param watched whether the player is watching something so closely that nothing about the pictures may change, see `Run`
  */
-export function Stage({ paused, measure = false, calm, children }: { paused: boolean; measure?: boolean; calm?(): boolean; children: ReactNode }) {
+export function Stage({ paused, measure = false, watched, children }: { paused: boolean; measure?: boolean; watched?(): boolean; children: ReactNode }) {
   useEffect(() => {
     const hold = () => holdClock(paused || document.hidden);
     hold();
@@ -275,6 +281,7 @@ export function Stage({ paused, measure = false, calm, children }: { paused: boo
       box.current!.appendChild(gl.domElement);
     }
     const sharp = sharpnessOf(DETAIL[level], area, window.devicePixelRatio);
+    pace.stage(area * sharp * sharp, sharp);
     void root.current.configure({
       gl, size, flat: true,
       shadows: { type: THREE.PCFShadowMap },
@@ -295,7 +302,7 @@ export function Stage({ paused, measure = false, calm, children }: { paused: boo
         <Warm value={stage}>{children}</Warm>
         <Pacer measure={measure} paused={paused} />
         <Repaint paused={paused && warm} onArea={setArea} />
-        <Run paused={paused || !warm} sharp={sharp} calm={calm} />
+        <Run paused={paused || !warm} sharp={sharp} watched={watched} />
       </Net>,
     );
   });

@@ -31,8 +31,9 @@ export class Beat {
   /** Whether the display has turned once without a new picture just now, though the time does not show it. */
   slipped = false;
 
-  /** Called once at every turn of the display with the time that the browser tells. */
+  /** Called at every turn of the display with the time that the browser tells. Whoever comes first tells it, all others get the same answer. */
   turn(stamp: number): number {
+    if (stamp === this.heard) return this.last;
     const gap = stamp - this.heard;
     this.heard = stamp;
     if (this.last < 0 || !(gap > 0 && gap < PAUSE)) {

@@ -117,20 +117,23 @@ function fullSpeed(club: Club, ground: Grounds): number {
   return v;
 }
 
-/** Speed that brings the ball this many metres far on a level fairway, the run after the landing included. Good to a centimetre. */
-function solveSpeed(club: Club, metres: number, ground: Grounds, guess = fullSpeed(club, ground) * (metres / fullLength(club)) ** 0.55): number {
+/** Speed that brings the ball this many metres far on a level fairway, the run after the landing included. Good to a centimetre. Each step is one whole way of the ball. */
+function* solve(club: Club, metres: number, ground: Grounds, guess = fullSpeed(club, ground) * (metres / fullLength(club)) ** 0.55): Generator<void, number> {
   const share = metres / fullLength(club);
   const miss = (v: number) => rollOut(club, v, share, ground) - metres;
   let [lo, hi] = [guess, guess];
   let low = miss(guess);
   let high = low;
+  yield;
   while (high < 0) {
     [lo, low] = [hi, high];
     high = miss((hi *= 1.03));
+    yield;
   }
   while (low >= 0) {
     [hi, high] = [lo, low];
     low = miss((lo *= 0.97));
+    yield;
   }
   for (let i = 0; i < 40 && Math.min(-low, high) > 0.01; i++) {
     // Along the line between both ends, now and then in the middle: one more bounce makes the length jump.
@@ -138,21 +141,37 @@ function solveSpeed(club: Club, metres: number, ground: Grounds, guess = fullSpe
     const m = miss(mid);
     if (m < 0) [lo, low] = [mid, m];
     else [hi, high] = [mid, m];
+    yield;
   }
   return -low < high ? lo : hi;
+}
+function solveSpeed(club: Club, metres: number, ground: Grounds, guess?: number): number {
+  const way = solve(club, metres, ground, guess);
+  for (;;) {
+    const { done, value } = way.next();
+    if (done) return value;
+  }
 }
 
 /** The last answer. A player who turns a shot asks for the same one in every picture. */
 const asked = { club: null as Club | null, metres: 0, ground: null as Grounds | null, speed: 0 };
+const isKnown = (club: Club, metres: number, ground: Grounds) => asked.club === club && asked.metres === metres && asked.ground === ground;
 export function speedFor(club: Club, metres: number, ground: Grounds): number {
-  if (asked.club !== club || asked.metres !== metres || asked.ground !== ground)
-    Object.assign(asked, { club, metres, ground, speed: solveSpeed(club, metres, ground) });
+  if (!isKnown(club, metres, ground)) Object.assign(asked, { club, metres, ground, speed: solveSpeed(club, metres, ground) });
   return asked.speed;
+}
+/** Looks for the speed of a stroke a little at a time. Once it is through, `launch` has nothing left to look for. */
+export function* seekSpeed(club: Club, reach: number, ground: Grounds): Generator<void> {
+  const metres = metresOf(club, reach);
+  if (!isKnown(club, metres, ground)) Object.assign(asked, { club, metres, ground, speed: yield* solve(club, metres, ground) });
 }
 
 /** What is left on a wet fairway of a stroke that makes `metres` on a dry one. */
 export const lengthOn = (club: Club, metres: number, ground: Grounds): number =>
   rollOut(club, solveSpeed(club, metres, SURFACES), metres / fullLength(club), ground);
+
+/** Metres on a level fairway for a share of the club's full length. */
+const metresOf = (club: Club, reach: number) => Math.max(0.5, reach * fullLength(club));
 
 /**
  * @param yaw    direction in radians, 0 is east, counter-clockwise
@@ -165,7 +184,7 @@ export function launch(club: Club, yaw: number, reach: number, curve = 0, ground
     const v = Math.sqrt(2 * SURFACES[Surf.Green].roll * Math.max(0.02, reach));
     return { vx: Math.cos(yaw) * v, vy: Math.sin(yaw) * v, vz: 0, spin: 0, curve: 0, rolling: true };
   }
-  return struck(club, yaw, speedFor(club, Math.max(0.5, reach * fullLength(club)), ground), reach, curve);
+  return struck(club, yaw, speedFor(club, metresOf(club, reach), ground), reach, curve);
 }
 
 const CROWN = [
@@ -758,17 +777,33 @@ export type Fate = {
   end: number;
 };
 
-export function foresee(world: HoleWorld, from: Vec2, l: Launch): Fate {
-  const sim = new BallSim(world, from, l);
-  const [hx, hy] = world.hole.pin;
-  let cupAt: number | null = null;
-  let cupSpeed = 0;
-  while (!sim.done) {
-    sim.step();
-    if (cupAt === null && Math.abs(sim.x - hx) < 0.34 && long(sim.x - hx, sim.y - hy) < 0.34 && sim.z - world.height(sim.x, sim.y) < 0.3) {
-      cupAt = sim.time;
-      cupSpeed = long(sim.vx, sim.vy);
-    }
+/** The whole flight ahead of the real one. It takes a while to work out, so it can be done a little at a time. */
+export class Foresight {
+  private readonly sim: BallSim;
+  private readonly world: HoleWorld;
+  private readonly fate: Fate = { holed: false, cupAt: null, cupSpeed: 0, end: 0 };
+
+  constructor(world: HoleWorld, from: Vec2, l: Launch) {
+    this.world = world;
+    this.sim = new BallSim(world, from, l);
   }
-  return { holed: sim.captured, cupAt, cupSpeed, end: sim.time };
+
+  /** Follows the ball for so many more steps of the simulation. The answer is there once it lies still. */
+  look(steps = Infinity): Fate | null {
+    const { sim, fate, world } = this;
+    const [hx, hy] = world.hole.pin;
+    for (let n = 0; n < steps && !sim.done; n++) {
+      sim.step();
+      if (fate.cupAt === null && Math.abs(sim.x - hx) < 0.34 && long(sim.x - hx, sim.y - hy) < 0.34 && sim.z - world.height(sim.x, sim.y) < 0.3) {
+        fate.cupAt = sim.time;
+        fate.cupSpeed = long(sim.vx, sim.vy);
+      }
+    }
+    if (!sim.done) return null;
+    fate.holed = sim.captured;
+    fate.end = sim.time;
+    return fate;
+  }
 }
+
+export const foresee = (world: HoleWorld, from: Vec2, l: Launch): Fate => new Foresight(world, from, l).look()!;

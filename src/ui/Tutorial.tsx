@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { live } from "@/game/live";
 import { useGame, type Phase } from "@/game/store";
 import { POWER_MAX } from "@/game/strokeconfig";
@@ -147,6 +147,14 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
     if (ready && !opened) next.current?.focus({ preventScroll: true });
   }, [ready, opened]);
 
+  // Stops a needle as directly as the area of the game does, see `Touch` in Play.tsx.
+  const veil = useCallback((el: SVGPathElement | null) => {
+    if (!el) return;
+    const down = (e: PointerEvent) => strokeTap(e.timeStamp);
+    el.addEventListener("pointerdown", down);
+    return () => el.removeEventListener("pointerdown", down);
+  }, []);
+
   const skip = <button type="button" className="tour-skip" onClick={endTutorial}>{t("tour.skip")}</button>;
   if (!view) return <div className="tour"><div className="tour-watch">{skip}</div></div>;
   const [w, h] = [window.innerWidth, window.innerHeight];
@@ -155,7 +163,7 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
     <div className={low ? "tour low" : "tour"} data-step={step}>
       <svg className="tour-veil" aria-hidden="true">
         {/* The gauge can be stopped anywhere, as in the game. */}
-        <path fillRule="evenodd" d={`M0 0h${w}v${h}h${-w}z${boxes.map(outline).join("")}`} onPointerDown={(e) => strokeTap(e.timeStamp)} />
+        <path fillRule="evenodd" d={`M0 0h${w}v${h}h${-w}z${boxes.map(outline).join("")}`} ref={veil} />
         {boxes.map((b, i) => <path key={i} className="ring" d={outline(b)} />)}
       </svg>
       {scene && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Beat } from "../src/game/beat.ts";
-import { Pace, SCALES } from "../src/scene/pace.ts";
+import { floorOf, Pace } from "../src/scene/pace.ts";
 
 /** The same dice every time. */
 function dice(seed = 5): () => number {
@@ -81,9 +81,10 @@ describe("the beat of the display", () => {
 describe("the size of the pictures in Safari", () => {
   const play = (full: number) => {
     const [beat, pace] = [new Beat(), new Pace()];
+    pace.stage(2940 * 1666, 2);
     const sizes: number[] = [];
     safari(60, 40, (scale, random) => full * (0.3 + 0.7 * scale ** 2) + random() * 4 - 1, (stamp) => {
-      expect(pace.turn(beat.turn(stamp) / 1000, true, beat.slipped)).toBe(true);
+      expect(pace.turn(beat.turn(stamp) / 1000, beat.slipped)).toBe(true);
       sizes.push(pace.scale);
       return pace.scale;
     });
@@ -97,6 +98,6 @@ describe("the size of the pictures in Safari", () => {
     expect(sizes.findIndex((s) => s < 1)).toBeGreaterThan(0);
     // The first seconds are enough to see it.
     expect(sizes.findIndex((s) => s < 1)).toBeLessThan(60 * 10);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(SCALES[SCALES.length - 1]);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(floorOf(2));
   });
 });

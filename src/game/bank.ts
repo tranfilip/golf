@@ -10,11 +10,14 @@ const files = new Map<SoundName, AudioBuffer[]>();
 const made = new Map<string, AudioBuffer>();
 let asked = false;
 
+const ears = new Map<number, OfflineAudioContext>();
 /** Gets a file ready to be played. This needs no permission from the browser, so it can be done before the first touch. */
 export async function decode(url: string, rate = RATE): Promise<AudioBuffer> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url);
-  return new OfflineAudioContext(1, 1, rate).decodeAudioData(await r.arrayBuffer());
+  let ear = ears.get(rate);
+  if (!ear) ears.set(rate, (ear = new OfflineAudioContext(1, 1, rate)));
+  return ear.decodeAudioData(await r.arrayBuffer());
 }
 
 /** Seconds in which the end of a loop is faded into its beginning, and what is cut off at both ends before: there MP3 adds silence. */
@@ -34,6 +37,8 @@ export function seamless(all: Float32Array, rate: number): Float32Array<ArrayBuf
 export async function load(): Promise<void> {
   if (asked || typeof window === "undefined" || !window.OfflineAudioContext) return;
   asked = true;
+  // These do not have to wait for the network.
+  bake(SOUNDS.filter((name) => !RECORDINGS[name]));
   await Promise.all(
     Object.entries(RECORDINGS).map(async ([name, list]) => {
       try {
@@ -42,26 +47,44 @@ export async function load(): Promise<void> {
           return LOOPS.includes(name as SoundName) ? buffer(seamless(b.getChannelData(0), RATE)) : b;
         })));
       } catch {
-        // The computed version stays in use.
+        // The computed version takes its place.
       }
     }),
   );
-  bake();
+  bake(SOUNDS.filter((name) => RECORDINGS[name] && !files.has(name)));
 }
 
-/** Has everything that is not a file computed ahead by a worker. What it has not sent yet is made when it is needed. */
-function bake(): void {
-  const list = SOUNDS.filter((name) => !files.has(name)).flatMap((name) => Array.from({ length: takes(name) }, (_, n): [SoundName, number] => [name, n]));
+/** They are only heard when a hole is over, so everything else goes first. */
+const LAST: readonly SoundName[] = ["triumph", "applause", "good", "poor"];
+
+/** Has these sounds computed by a worker. */
+function bake(names: SoundName[]): void {
+  const list = [...names].sort((a, b) => LAST.indexOf(a) - LAST.indexOf(b)).flatMap((name) => Array.from({ length: takes(name) }, (_, n): [SoundName, number] => [name, n]));
+  if (!list.length) return;
+  /** Without a worker the page does it, one sound at a time and never while the player waits for one. */
+  const alone = () => {
+    const next = list.find(([name, n]) => !made.has(name + n));
+    if (!next) return;
+    keep(...next, synth(next[0], RATE, next[1]));
+    setTimeout(alone, APART);
+  };
   try {
     const worker = new Worker(new URL("./synth.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data: { name, take, data } }: MessageEvent<Baked>) => {
-      if (!made.has(name + take)) made.set(name + take, buffer(data));
+    worker.onmessage = ({ data: { name, take, data } }: MessageEvent<Baked>) => keep(name, take, data);
+    worker.onerror = () => {
+      worker.terminate();
+      alone();
     };
-    worker.onerror = () => worker.terminate();
     worker.postMessage({ rate: RATE, list } satisfies Bake);
   } catch {
-    // Without workers each sound is computed the first time it is heard.
+    alone();
   }
+}
+/** Milliseconds between two sounds that the page has to compute itself. */
+const APART = 400;
+
+function keep(name: SoundName, take: number, data: Float32Array<ArrayBuffer>): void {
+  if (!made.has(name + take)) made.set(name + take, buffer(data));
 }
 
 function buffer(data: Float32Array<ArrayBuffer>): AudioBuffer {
@@ -73,14 +96,11 @@ function buffer(data: Float32Array<ArrayBuffer>): AudioBuffer {
 /** How many versions of a sound there are. */
 export const takes = (name: SoundName): number => files.get(name)?.length ?? (LOOPS.includes(name) ? 1 : TAKES);
 
-export function take(name: SoundName, n = 0): AudioBuffer {
+/**
+ * One version of a sound, null as long as it is not there yet. It is never computed on the spot: the eleven seconds of rain
+ * alone take a phone a tenth of a second, and the picture would stand still for as long.
+ */
+export function take(name: SoundName, n = 0): AudioBuffer | null {
   const real = files.get(name);
-  if (real) return real[n % real.length];
-  const key = name + n;
-  let b = made.get(key);
-  if (!b) {
-    b = buffer(synth(name, RATE, n));
-    made.set(key, b);
-  }
-  return b;
+  return real ? real[n % real.length] : (made.get(name + n) ?? made.get(`${name}0`) ?? null);
 }

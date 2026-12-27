@@ -171,5 +171,11 @@ export async function lookAround(world: HoleWorld, ball: Vec2): Promise<void> {
   if (answers) world.memo.learn(answers);
 }
 
+/** Lets the worker look for the places of the tutorial and for all it wants to know about them. */
+export async function lookDrill(world: HoleWorld): Promise<void> {
+  const answers = await ask<Answers>({ job: "drill", ground: world.ground, ...holeOf(world) });
+  if (answers) world.memo.learn(answers);
+}
+
 /** Shadows of the small things on a hole for another place of the sun. */
 export const newShadows = (world: HoleWorld, sun: number[]) => ask<Model[]>({ job: "shadows", sun, ...holeOf(world) });

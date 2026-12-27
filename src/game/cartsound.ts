@@ -29,8 +29,10 @@ export const motorAt = (speed: number) => {
   return { hz: TONE[0] + TONE[1] * v, loud: v < STILL ? 0 : 0.35 + 0.65 * (v / TOP) };
 };
 
-/** Motor and tyres. They are built for the first ride and stay for all others. */
+/** Motor and tyres. They are built for the first ride and stay for all others. Null while one of the sounds is not there yet. */
 function build({ ctx, effects }: Mixer) {
+  const sounds = TYRE_NAMES.map((name) => take(name));
+  if (sounds.includes(null)) return null;
   const loop = new Loop(ctx, effects, 0.09);
   const soft = ctx.createBiquadFilter();
   soft.type = "lowpass";
@@ -46,9 +48,9 @@ function build({ ctx, effects }: Mixer) {
     osc.start();
     return { pitch: new Glide(osc.frequency, 0.09), times };
   });
-  const tyres = TYRE_NAMES.map((name) => {
+  const tyres = TYRE_NAMES.map((name, i) => {
     const src = ctx.createBufferSource();
-    src.buffer = take(name);
+    src.buffer = sounds[i];
     src.loop = true;
     const g = ctx.createGain();
     src.connect(g).connect(loop.input);
@@ -103,6 +105,7 @@ export function driveCart(speed: number, on: Footing, aboard: boolean, click: (o
     return;
   }
   cart ??= build(m);
+  if (!cart) return;
   if (!running) {
     running = true;
     cart.start();

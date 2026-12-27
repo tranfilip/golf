@@ -7,7 +7,7 @@
  *
  * --browser "chromium", "webkit" or both, which it is by default. Safari and all browsers on an iPhone are WebKit, and what is
  *          slow there often costs nothing anywhere else. A scene in WebKit has "webkit" before its name.
- * --only   names of scenes, "round" is a whole round and "home" the home page
+ * --only   names of scenes, "round" is a whole round, "home" the home page and "bars" the taps on both bars of a stroke
  * --json   file for all the numbers
  * --root   directory with the build, its own by default
  * --live   waits for the display between two pictures, and only then there are pictures a second to be counted
@@ -17,7 +17,8 @@
  *
  * Nothing is painted while the pictures are being counted: a machine without a graphics chip would measure nothing but
  * itself. What goes to the chip is counted instead, call by call and face by face. The clock of the page goes on by a
- * sixtieth of a second with every picture, so every machine sees the same ones.
+ * sixtieth of a second with every picture, so every machine sees the same ones. Only "bars" waits for the display: there it
+ * is about when a picture comes, and not about what is in it.
  */
 import { spawn } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
@@ -41,6 +42,9 @@ const base = `http://localhost:${port}`;
 /** A phone held upright. On the lower level of detail that phones begin with, see quality.ts. */
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
 
+/** The large window of a computer, where the most can be seen at once. */
+const DESK = { viewport: { width: 1470, height: 833 }, deviceScaleFactor: 2 };
+
 /** Holes of all three kinds, at every hour and in the weather that costs the most. `hole` counts from 1. */
 export const SCENES = [
   { name: "hodkovicky", course: "hodkovicky", hole: 9, daytime: "day", weather: "clear", quality: "medium" },
@@ -49,6 +53,7 @@ export const SCENES = [
   { name: "matauri", course: "matauri-bay", hole: 7, daytime: "day", weather: "clear", quality: "high" },
   { name: "castle", course: "hradni-prikop", hole: 4, daytime: "night", weather: "rain", quality: "medium" },
   { name: "ponds", course: "rybniky", hole: 3, daytime: "sunset", weather: "clear", quality: "high" },
+  { name: "desk", course: "hodkovicky", hole: 1, daytime: "day", weather: "clear", quality: "high", device: DESK },
 ];
 
 /** The ones that WebKit plays as well: a clear day, and a night with rain. */
@@ -61,7 +66,7 @@ const savedFor = (s) => ({
 });
 
 async function pageFor(browser, s, dry) {
-  const context = await browser.newContext({ ...PHONE, serviceWorkers: "block", locale: "cs" });
+  const context = await browser.newContext({ ...(s.device ?? PHONE), serviceWorkers: "block", locale: "cs" });
   const page = await context.newPage();
   await page.addInitScript(`(${watchPage.toString()})(${JSON.stringify({ dry, saved: savedFor(s), seed: 7 })})`);
   page.on("pageerror", (e) => console.error(s.name, e.message));
@@ -212,6 +217,49 @@ async function playScene(browser, s) {
   return out;
 }
 
+/**
+ * Stops both needles with real taps while the display sets the pace. A jerk under the finger is felt more than anything else,
+ * so the longest picture in the half second after each tap counts, next to those right before it.
+ */
+async function playBars(browser) {
+  const s = { name: "bars", course: "hodkovicky", hole: 1, quality: "medium" };
+  const { page, close } = await pageFor(browser, s, true);
+  await page.goto(`${base}/hra/${s.course}`);
+  await drawn(page);
+  const { width, height } = page.viewportSize();
+  const tap = () => page.touchscreen.tap(width / 2, height * 0.35);
+  await page.evaluate(() => addEventListener("pointerdown", (e) => (window.bench.tapped = e.timeStamp), { capture: true }));
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await phase(page, "aim");
+  // The first touch wakes up the sound.
+  await tap();
+  const tapped = async (next) => {
+    await page.waitForTimeout(1200);
+    await tap();
+    await phase(page, next);
+    await page.waitForTimeout(600);
+    return page.evaluate(() => {
+      const { pictures, tapped } = window.bench;
+      const gaps = pictures.slice(1).map(({ t }, i) => [t - tapped, t - pictures[i].t]);
+      const most = (from, to) => Math.max(...gaps.filter(([at]) => at > from && at <= to).map(([, gap]) => gap));
+      return { before: most(-500, 0), at: gaps.find(([at]) => at > 0)[1], after: most(0, 500) };
+    });
+  };
+  const all = [];
+  for (let i = 0; i < 3; i++) {
+    await phase(page, "aim");
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => window.golfingers.game.getState().startStroke());
+    all.push({ bar: "line", ...(await tapped("power")) }, { bar: "power", ...(await tapped("flight")) });
+    await phase(page, ["travel", "holed"]);
+    await page.evaluate(() => window.golfingers.game.getState().skip());
+  }
+  await close();
+  // Anything can hold up a machine once. What the game itself does comes back every time.
+  const half = (bar) => all.filter((t) => t.bar === bar).map((t) => t.after).sort((x, y) => x - y)[1];
+  return { all, tap: Math.max(half("line"), half("power")) };
+}
+
 /** Leaves for hole `n`, counted from 0, and tells how many milliseconds it took until it could be seen. */
 const hop = (page, n) =>
   page.evaluate(async (n) => {
@@ -309,8 +357,9 @@ const JOBS = {
     ...SCENES.map((s) => [s.name, async (browser) => ({ ...(await playScene(browser, s)), ...(option("paint", false) && { paint: await paintScene(browser, s) }) })]),
     ["round", playRound],
     ["home", visitHome],
+    ["bars", playBars],
   ],
-  webkit: SCENES.filter((s) => WEBKIT.includes(s.name)).map((s) => [`webkit ${s.name}`, (browser) => playWebKit(browser, s)]),
+  webkit: [...SCENES.filter((s) => WEBKIT.includes(s.name)).map((s) => [`webkit ${s.name}`, (browser) => playWebKit(browser, s)]), ["webkit bars", playBars]],
 };
 let browser;
 try {
@@ -358,6 +407,7 @@ const LIMITS = {
   leftTextures: [(s) => s.grown?.textures, "MB of textures left behind after six holes", 2],
   leftBuffers: [(s) => s.grown?.buffers, "MB of models left behind after six holes", 2],
   leftModels: [(s) => s.grown?.geometries, "models left behind after six holes", 1],
+  tap: [(s) => s.tap, "ms for the longest picture after a tap on a bar", 1],
 };
 /** The same for WebKit, with limits of its own under "webkit". The first two do not depend on the machine at all. */
 const WEBKIT_LIMITS = {
@@ -365,6 +415,7 @@ const WEBKIT_LIMITS = {
   painted: [most("painted"), "screens of the page painted over one picture", 2],
   cpu: [most("cpuHalf"), "ms of the processor for one picture", 2],
   gap: [(s) => s.shown?.even, "ms from picture to picture on a display", 1],
+  tap: [(s) => s.tap, "ms for the longest picture after a tap on a bar", 1],
 };
 const budget = JSON.parse(await readFile(new URL("../perf-budget.json", import.meta.url), "utf8"));
 let over = 0;

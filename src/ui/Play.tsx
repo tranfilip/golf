@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
 import type { MadeTheme } from "@/game/course/types";
 import { timeOf } from "@/game/daylight";
@@ -15,7 +15,7 @@ import { canSkip, isAiming, useGame } from "@/game/store";
 import { zoneOf } from "@/game/stroke";
 import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
-import { nextStep, offerTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
+import { nextStep, offerTutorial, readyTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { pathOf } from "@/lib/address";
@@ -80,6 +80,11 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   useEffect(() => {
     if (loaded) keepCourse(loaded);
   }, [loaded]);
+
+  // From the settings the tutorial can be started.
+  useEffect(() => {
+    if (panel === "settings") readyTutorial();
+  }, [panel]);
 
   const waiting = phase === "loading" || (!drawn && !curtain);
   /** The loading screen stays until the game has opened up all over it. */
@@ -180,11 +185,14 @@ function Loading() {
 
 const NOBODY = -1;
 
+// The parts of the screen below are drawn again only when something of their own changes. A tap changes the phase, and nothing
+// that has nothing to do with it may take a part of the picture that follows.
+
 /**
  * Whole screen is the controller: drag to aim, tap to lock the direction and the power or to skip the fly-over.
  * Whatever a press does first, it can go on as a drag, so the shot turns with the very first move of the finger.
  */
-function Touch() {
+const Touch = memo(function Touch() {
   /** The finger that holds the shot and where it was last. */
   const held = useRef({ id: NOBODY, x: 0, y: 0 });
   const area = useRef<HTMLDivElement>(null);
@@ -264,10 +272,10 @@ function Touch() {
   }, []);
 
   return <div className="touch" ref={area} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onContextMenu={(e) => e.preventDefault()} />;
-}
+});
 
 /** Distances pinned to points in the 3D world, moved by the camera loop. */
-function Labels() {
+const Labels = memo(function Labels() {
   const { distance } = useText();
   const world = useGame((s) => s.world);
   const carry = useRef<HTMLSpanElement>(null);
@@ -281,6 +289,8 @@ function Labels() {
     return () => void (live.labels.carry = null);
   }, [distance]);
   const phase = useGame((s) => s.phase);
+  // The ball may be put somewhere else without a change of the phase.
+  useGame((s) => s.round);
   const pin = world?.hole.pin;
   const toPin = pin && isAiming(phase) ? dist([live.ball.x, live.ball.y], pin) : 0;
   return (
@@ -293,9 +303,9 @@ function Labels() {
       </div>
     </div>
   );
-}
+});
 
-function Hud({ onPanel }: { onPanel(p: Panel): void }) {
+const Hud = memo(function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const { t, count, distance } = useText();
   const phase = useGame((s) => s.phase);
   const course = useGame((s) => s.course);
@@ -360,10 +370,10 @@ function Hud({ onPanel }: { onPanel(p: Panel): void }) {
       <Sources className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />
     </div>
   );
-}
+});
 
 /** Light and weather of the hole. Whoever cannot see the picture gets it in words. */
-function SkyNow() {
+const SkyNow = memo(function SkyNow() {
   const { t, lang } = useText();
   const time = useGame((s) => timeOf(s.light));
   const kind = useGame((s) => s.weather.kind);
@@ -375,10 +385,10 @@ function SkyNow() {
       <SkyIcon time={time} kind={kind} />
     </div>
   );
-}
+});
 
 /** Arrow points where the wind blows as seen by the camera, the loop of the scene turns it. */
-function WindSock({ speed }: { speed: number }) {
+const WindSock = memo(function WindSock({ speed }: { speed: number }) {
   const { t, wind } = useText();
   return (
     <div className="wind" role="img" aria-label={t("hud.wind", { v: wind(speed) })}>
@@ -388,10 +398,10 @@ function WindSock({ speed }: { speed: number }) {
       <span>{wind(speed)}</span>
     </div>
   );
-}
+});
 
 /** Counts the metres to the pin down while the ball is moving, then says how long the shot was. On the green only what is left matters. */
-function Counter() {
+const Counter = memo(function Counter() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
   const world = useGame((s) => s.world);
@@ -430,7 +440,7 @@ function Counter() {
       {shot.left > 0 ? <><strong>{distance(shot.left)}</strong> {t("hud.toPin")}</> : t("hud.inCup")}
     </p>
   );
-}
+});
 
 /** All clubs that make sense from here, side by side. The strip slides, the chosen club moves to its middle. */
 function ClubStrip() {
@@ -473,7 +483,7 @@ function ClubStrip() {
   );
 }
 
-function Controls() {
+const Controls = memo(function Controls() {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
   const club = useGame((s) => s.club);
@@ -541,7 +551,7 @@ function Controls() {
       </div>
     </div>
   );
-}
+});
 
 /** Big sign for a hole in one, an albatross or an eagle. Letters jump in one after another. */
 function Feat({ text }: { text: string }) {

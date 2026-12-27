@@ -55,8 +55,10 @@ function call(name: Animal, out: AudioNode, near = Math.random() ** 1.5, from = 
   const { gain, loose, top } = CALLS[name];
   let n = Math.floor(Math.random() * takes(name));
   if (n === last.get(name)) n = (n + 1) % takes(name);
+  const buffer = take(name, n);
+  if (!buffer) return;
   last.set(name, n);
-  const { src, tone, g, side } = speak(out, take(name, n), true, true);
+  const { src, tone, g, side } = speak(out, buffer, true, true);
   src.playbackRate.value = 1 + (Math.random() * 2 - 1) * loose;
   tone.Q.value = 1;
   tone.frequency.value = top[0] + near * (top[1] - top[0]);
@@ -83,6 +85,7 @@ function blow(out: AudioNode): void {
   const rise = 1.8 + Math.random() * 1.4;
   const fall = 2.6 + Math.random() * 2;
   const wind = take("wind");
+  if (!wind) return;
   const { src, tone, g, side } = speak(out, wind, true, true);
   src.loop = true;
   tone.Q.value = 1.2;
@@ -121,15 +124,18 @@ function settle(): void {
     let bed = beds.get(name);
     if (loud < 0.01 && !bed) continue;
     if (!bed) {
+      const buffer = take(name);
+      // It begins as soon as it is there.
+      if (!buffer) continue;
       const src = m.ctx.createBufferSource();
-      src.buffer = take(name);
+      src.buffer = buffer;
       src.loop = true;
       const g = m.ctx.createGain();
       g.gain.value = 0;
       const side = m.ctx.createStereoPanner();
       side.pan.value = from;
       src.connect(g).connect(side).connect(gate);
-      src.start(t, Math.random() * src.buffer.duration);
+      src.start(t, Math.random() * buffer.duration);
       beds.set(name, (bed = { src, g, side, heard: t }));
     }
     if (loud >= 0.01) bed.heard = t;

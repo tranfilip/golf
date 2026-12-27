@@ -1,7 +1,7 @@
 /** Scoring, penalties and the little bit of caddie help: aim, club and target power. */
 import { clubById, clubChoice, isPutter, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
-import { BallSim, foresee, fullLength, launch, type Launch } from "./physics.ts";
+import { BallSim, foresee, fullLength, launch, seekSpeed, type Launch } from "./physics.ts";
 import { cupPutt, pinPower, playsLike, puttLimit, reachOf, suggestClub } from "./reach.ts";
 import { drift, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
@@ -226,5 +226,14 @@ export function strike(world: HoleWorld, ball: Vec2, lie: SurfId, clubId: ClubId
   const kick = lie === Surf.Path ? luck.kick : 0;
   // A slice sets off a little to the left and a hook to the right, only then does the spin take them to their side.
   const off = clamp(err, -1, 1) * club.push + loose * wide + kick * 6;
-  return launch(club, yaw + off * RAD, (power * reachOf(club, lie, world.ground)) / fullLength(club), err * club.curve, world.ground);
+  return launch(club, yaw + off * RAD, shareOf(world, lie, club, power), err * club.curve, world.ground);
+}
+
+/** Share of the club's full length that this reading of the gauge is worth. */
+const shareOf = (world: HoleWorld, lie: SurfId, club: Club, power: number) => (power * reachOf(club, lie, world.ground)) / fullLength(club);
+
+/** Does the long part of `strike` a little at a time, so that the stroke itself takes no time at all after it. */
+export function* sizeUpStroke(world: HoleWorld, lie: SurfId, clubId: ClubId, power: number): Generator<void> {
+  const club = clubById(clubId);
+  if (!isPutter(club)) yield* seekSpeed(club, shareOf(world, lie, club, power), world.ground);
 }

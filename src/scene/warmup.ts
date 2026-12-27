@@ -8,10 +8,11 @@ import { stir } from "@/game/loading";
 import type { OnStep } from "@/game/packing";
 import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
-import { layDesk } from "./ahead";
-import { layPainter } from "./baked";
+import { layDesk, tryDesk } from "./ahead";
+import { isLaying, layPainter } from "./baked";
 import { WEATHER } from "./chip";
-import { DETAIL, fitting, levelNow, sharpnessOf, useQuality } from "./quality";
+import { pace } from "./pace";
+import { budgetFor, DETAIL, fitting, levelNow, setBudget, sharpnessOf, useQuality } from "./quality";
 
 type Get = () => RootState;
 
@@ -101,7 +102,7 @@ type Stage = Pick<RootState, "gl" | "scene" | "camera">;
 const ALONE = 31;
 /**
  * Draws a few faces of these things into a single pixel, also when they are hidden, out of the picture or only wait for
- * their moment. With no face at all their data is sent to the graphics chip and nothing else happens.
+ * their moment.
  */
 function touch({ gl, scene, camera }: Stage, things: ReadonlySet<THREE.Object3D>, faces: number): void {
   const undo: (() => void)[] = [];
@@ -175,21 +176,26 @@ function wayOf(gl: THREE.WebGLRenderer, { type, geometry, material }: THREE.Mesh
   const m = material as THREE.Material;
   const { currentProgram } = gl.properties.get(m) as { currentProgram?: Program & { id: number } };
   if (!currentProgram?.isReady()) return null;
-  return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...Object.keys(geometry.attributes).sort()].join();
+  const kinds = Object.entries(geometry.attributes).map(([name, a]) => {
+    const { array, itemSize, normalized } = a as THREE.BufferAttribute;
+    return `${name} ${array.constructor.name} ${itemSize} ${normalized} ${"meshPerAttribute" in a}`;
+  });
+  return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...kinds.sort()].join();
 }
 /** Pictures that may be on their way to the graphics chip at the same time. */
 const QUEUE = 3;
 
 /**
  * Tries out one after the other all that has never been drawn, first what can be seen, last the weather.
- * @param time milliseconds for all of it, a chip that takes very long should not keep the player waiting for things that may never come up
+ * @param time milliseconds for the weather, a chip that takes very long should not keep the player waiting for things that may never come up
  */
 async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<void> {
-  const until = performance.now() + time;
+  let until = Infinity;
   const { gl, scene } = get();
   const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
   const rank = (o: THREE.Object3D) => (seen(o) ? 0 : o.name === WEATHER ? 2 : 1);
-  let left = drawn(scene).map((o) => ({ o, rank: rank(o) })).sort((a, b) => a.rank - b.rank).map(({ o }) => o);
+  const rain = new Set<THREE.Object3D>();
+  let left = drawn(scene).map((o) => ({ o, rank: rank(o) })).sort((a, b) => a.rank - b.rank).map(({ o, rank }) => (rank === 2 && rain.add(o), o));
   const running: (() => boolean)[] = [];
   while (left.length && !gone() && performance.now() < until && !gl.getContext().isContextLost()) {
     if (running[0]?.()) running.shift();
@@ -204,9 +210,26 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
       continue;
     }
     const { o, way } = next as { o: THREE.Mesh; way: string };
+    if (until === Infinity && rain.has(o)) until = performance.now() + time;
     touch(get(), new Set([o]), 1);
     tried.add(way);
     running.push(mark(gl));
+    stir();
+  }
+}
+
+/** So many things are drawn in one go. */
+const HANDFUL = 48;
+/**
+ * Draws a single face of everything there is, also of what stands behind the camera, of trees that are far away for now and
+ * of whatever only comes with a stroke. Sending the data is not enough: a chip like that of an iPhone arranges it in its own
+ * way when it draws a thing for the first time, and that must not happen while a ball is in the air.
+ */
+async function touchAll(get: Get, gone: () => boolean): Promise<void> {
+  const all = drawn(get().scene);
+  for (let i = 0; i < all.length && !gone(); i += HANDFUL) {
+    touch(get(), new Set(all.slice(i, i + HANDFUL)), 1);
+    await done(get().gl, gone);
     stir();
   }
 }
@@ -216,7 +239,7 @@ let fitted = false;
 /** Milliseconds for the measuring of one level. */
 const TRIAL = 80;
 
-/** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. */
+/** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. How many pixels are right only the real pictures can tell. */
 async function fit(get: Get, gone: () => boolean): Promise<boolean> {
   if (fitted || useSettings.getState().quality !== "auto") return false;
   fitted = true;
@@ -230,11 +253,16 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
     c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, pixel);
     return performance.now() - from;
   };
+  const sized = (level: Level, scale = 1) => {
+    const { size, setDpr } = get();
+    const sharp = sharpnessOf(DETAIL[level], size.width * size.height, window.devicePixelRatio);
+    pace.stage(size.width * size.height * sharp * sharp, sharp);
+    setDpr(sharp * scale);
+  };
   const cost = async (level: Level) => {
     if (gone()) return 0;
     useQuality.getState().found(level, false);
-    const { size, setDpr } = get();
-    setDpr(sharpnessOf(DETAIL[level], size.width * size.height, window.devicePixelRatio));
+    sized(level);
     // The first one gets the picture used to its new size. After that the quickest one counts, the others were disturbed.
     picture();
     let best = Infinity;
@@ -246,9 +274,11 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
   };
   const level = await fitting(levelNow(), cost);
   if (gone()) return (fitted = false);
-  const { size, setDpr } = get();
   useQuality.getState().found(level, false);
-  setDpr(sharpnessOf(DETAIL[level], size.width * size.height, window.devicePixelRatio));
+  sized(level);
+  pace.onBudget = (pixels) => setBudget(level, pixels);
+  pace.reset(budgetFor(level));
+  sized(level, pace.scale);
   return true;
 }
 
@@ -259,8 +289,10 @@ export async function rehearse(get: Get, gone: () => boolean): Promise<void> {
   await Promise.all([compile(get(), gone), tryOut(get, gone)]);
 }
 
-/** Milliseconds for things that have not been tried out in the rehearsal and cannot be seen yet. */
+/** Milliseconds for snow, fog and the like that have not been tried out in the rehearsal. */
 const EXTRA = 400;
+/** Most pictures for the shadows on the land, see baked.ts. */
+const LAYING = 10;
 
 /**
  * Does all of it. When it is over, the next picture is the first one that may be seen.
@@ -269,22 +301,26 @@ const EXTRA = 400;
 export async function warmUp(get: Get, first: boolean, gone: () => boolean, onStep: OnStep): Promise<void> {
   await compile(get(), gone, (share) => onStep(0.6 * share));
   if (gone()) return;
+  tryDesk(get().gl);
   const picture = async () => {
     get().advance(get().clock.elapsedTime);
     await done(get().gl, gone);
   };
-  // All the data, also of what stands behind the camera and of trees that are far away for now.
-  touch(get(), new Set(drawn(get().scene)), 0);
-  // Two long pieces of work, but at least not one after the other.
-  await pause();
+  if (first) {
+    onStep(0.7);
+    await tryOut(get, gone, EXTRA);
+  }
+  await touchAll(get, gone);
   if (gone()) return;
   // Everybody finds their place, and the shadows are drawn.
   await picture();
-  if (gone() || !first) return;
-  onStep(0.8);
-  await tryOut(get, gone, EXTRA);
-  onStep(0.9);
-  // Another level may bring up something new.
-  if (await fit(get, gone)) await picture();
-  onStep(1);
+  if (gone()) return;
+  if (first) {
+    onStep(0.9);
+    // Another level may bring up something new.
+    if (await fit(get, gone)) await picture();
+  }
+  // The shadows are painted a strip at a time. That is work as well, and the first pictures should not have to do it.
+  for (let n = 0; n < LAYING && isLaying() && !gone(); n++) await picture();
+  if (first) onStep(1);
 }
