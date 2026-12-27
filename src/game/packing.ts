@@ -42,7 +42,8 @@ export type Job =
       | { job: "drill"; ground: Grounds }
       | { job: "shadows"; sun: number[] }
     ));
-export type Order = { id: number } & Job;
+/** With `ahead` the worker only tells when it is done and keeps the answer until the same question comes without it, see prepare.ts. */
+export type Order = { id: number; ahead?: boolean } & Job;
 /** `step` says how much of the job is done, from 0 to 1. The reply without it is the last one. */
 export type Reply = { id: number; step?: number; done?: unknown };
 /** Told now and then how much is done, from 0 to 1. */

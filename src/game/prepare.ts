@@ -4,6 +4,7 @@
  */
 import type { Model, Stock } from "@/scene/packed";
 import { useWardrobe } from "@/lib/wardrobe";
+import { scalesHere } from "@/lib/scales";
 import { timed } from "@/lib/watcher";
 import type { Parts } from "@/scene/groundwork";
 import type { SceneModels } from "@/scene/scenemodels";
@@ -48,6 +49,7 @@ function giveUp(): void {
 function take(data: Reply): void {
   if (data.step !== undefined) watching.get(data.id)?.(data.step);
   else {
+    scalesHere()?.weigh(data.done);
     waiting.get(data.id)?.(data.done);
     waiting.delete(data.id);
     watching.delete(data.id);
@@ -55,8 +57,8 @@ function take(data: Reply): void {
   heard();
 }
 
-/** Undefined when the worker could not do it. */
-function ask<T>(job: Job, onStep?: OnStep): Promise<T | undefined> {
+/** Undefined when the worker could not do it, or if it only was to do it ahead of time. */
+function ask<T>(job: Job & { ahead?: boolean }, onStep?: OnStep): Promise<T | undefined> {
   if (broken || typeof Worker === "undefined") return Promise.resolve(undefined);
   try {
     if (!worker) {
@@ -126,8 +128,30 @@ export type Ready = {
 /** The last few holes, for the home page and all courses together: whoever has seen a hole there does not wait for it again. */
 const kept = new Map<string, Promise<Made>>();
 
+const keyOf = (course: CourseData, n: number, time: Daytime) => `${course.id} ${n} ${time}`;
+
+/** The hole that the worker has been told to make ahead of time. `id` is that order. */
+let early: { key: string; id: number } | null = null;
+/**
+ * Has a hole made that will be needed later, and has the worker look around on it for a ball on the tee. Nothing of that comes
+ * here before somebody asks for it with `prepare`: it is some thirty megabytes, and whoever plays would notice them arriving.
+ */
+export async function makeAhead(course: CourseData, n: number, time: Daytime, ground: Grounds): Promise<void> {
+  const key = keyOf(course, n, time);
+  await stockUp();
+  if (early?.key === key || kept.has(key)) return;
+  void ask({ job: "hole", ahead: true, time, ...hole(course, n) });
+  early = { key, id: last };
+  void ask({ job: "ball", ahead: true, ground, ball: course.holes[n].line[0], first: true, ...hole(course, n) });
+}
+
 async function make(course: CourseData, n: number, time: Daytime, onStep?: OnStep): Promise<Made> {
   await stockUp();
+  if (early?.key === keyOf(course, n, time)) {
+    // The worker may be in the middle of it. Then it goes on telling about that order, not about the one that comes now.
+    if (onStep && waiting.has(early.id)) watching.set(early.id, onStep);
+    early = null;
+  }
   const made = await ask<Made>({ job: "hole", time, ...hole(course, n) }, onStep);
   const packed = made?.packed ?? pack(course, n);
   return { packed, models: made?.models ?? (await import("@/scene/scenemodels")).modelsOf(unpack(course, n, packed), time) };
@@ -135,7 +159,7 @@ async function make(course: CourseData, n: number, time: Daytime, onStep?: OnSte
 
 /** Hole `n` of a course, counted from 0. The shadows are made for the given time of the day. */
 export async function prepare(course: CourseData, n: number, time: Daytime = "day", onStep?: OnStep): Promise<Ready> {
-  const key = `${course.id} ${n} ${time}`;
+  const key = keyOf(course, n, time);
   let made = kept.get(key);
   if (!made) {
     kept.set(key, (made = make(course, n, time, onStep)));

@@ -425,6 +425,8 @@ const LIMITS = {
   ways: [(s) => s.ways?.length, "ways of drawing that the chip got ready in the middle of the game", 0],
   cold: [most("cold"), "lists of corners that the chip had not read for a second", 0],
   made: [most("made"), "lists of corners that got new memory while playing", 0],
+  lists: [most("lists"), "lists of corners that are written over for one picture", 1],
+  renewed: [(s) => most("renewed")(s) / 1024, "KB that those lists take up", 0],
   works: [(s) => Math.max(...["aim", "flight", "roll"].filter((p) => s[p]).map((p) => s[p].works)), "things that ask for the next picture on their own", 0],
   torn: [most("split"), "times a picture was torn in two by something that was sent too late", 2],
   blocked: [(s) => s.change?.longest, "ms without a sign of life when the hole changes", 0],
@@ -437,6 +439,8 @@ const LIMITS = {
 const WEBKIT_LIMITS = {
   cold: LIMITS.cold,
   made: LIMITS.made,
+  lists: LIMITS.lists,
+  renewed: LIMITS.renewed,
   works: LIMITS.works,
   waits: [most("waits"), "times waited for the graphics chip while playing", 0],
   painted: [most("painted"), "screens of the page painted over one picture", 2],

@@ -8,7 +8,7 @@ import { reachOf } from "../src/game/reach.ts";
 import { advise, strike, targetPower } from "../src/game/rules.ts";
 import { rhythmOf } from "../src/game/stroke.ts";
 import { APRON, FIRST_CUT, isOpen, Surf, type SurfId } from "../src/game/surface.ts";
-import { handfulFrom, levelOf, nestOf, squareOf } from "../src/scene/blades.ts";
+import { handfulOf, levelOf, nestOf, squareOf } from "../src/scene/blades.ts";
 import { bladesOf, closesOver, isHidden, sinkOf } from "../src/scene/lie.ts";
 import { DETAIL } from "../src/scene/quality.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
@@ -42,6 +42,25 @@ describe.each(HOLES)("the grass of %s %i", (id, n) => {
       expect(world.distanceTo("green", x, y)).toBeGreaterThan(4);
     }
     expect(tall).toBeGreaterThan(50);
+  });
+  it("has the height in the middle of each square on the map", () => {
+    const terrain = terrainOf(world, planTerrain(world));
+    const { x, y, w, h } = terrain.shore;
+    const { heights, low, unit, across, plots } = lawnOf(terrain, grassMap(world, terrain.shore));
+    // The shader works out for itself how many there are in a row, see `handfulOf`.
+    expect(across).toBe(Math.floor((w + PLOT - 1) / PLOT));
+    expect(plots.length).toBeLessThan(65536);
+    let seen = 0;
+    for (let j = PLOT / 2; j < h; j += PLOT)
+      for (let i = PLOT / 2; i < w; i += PLOT) {
+        // At the rim of the map the ground ends somewhere.
+        if (!plots[Math.floor(j / PLOT) * across + Math.floor(i / PLOT)] || !world.inside(x + i, y + j)) continue;
+        seen++;
+        const at = 2 * (j * w + i);
+        const off = Math.abs(low + (heights[at] * 256 + heights[at + 1]) * unit - terrain.heightAt(x + i, y + j));
+        if (off > 0.02) expect(off, `${i}, ${j}`).toBeLessThan(0.02);
+      }
+    expect(seen).toBeGreaterThan(1000);
   });
   it("is in the maps for the shaders", () => {
     const terrain = terrainOf(world, planTerrain(world));
@@ -130,13 +149,18 @@ describe("a square of blades", () => {
     expect(tufts(0.02)).toBeLessThan(many * PLOT * PLOT * 0.04);
   });
   it("is drawn together with all others, one handful of tufts after the other", () => {
-    for (const { shape, handful, plots } of squareOf("stalks", 8, 5).bunches) {
-      expect(plots.meshPerAttribute).toBe(handful);
-      expect(shape.getAttribute("plot")).toBe(plots);
-      // The shader takes both numbers apart again.
-      for (const first of [0, handful, 1600]) {
-        const w = Math.fround(handfulFrom(first, handful));
-        expect([Math.floor(w), Math.floor((w % 1) * 256 + 0.5)]).toEqual([first, handful]);
+    for (const kind of ["blades", "stalks"] as const) {
+      const { levels, bunches } = squareOf(kind, Math.max(...Object.values(DETAIL).map((d) => d[kind][0])), 5);
+      for (const [i, { shape, handful, plots }] of bunches.entries()) {
+        expect(plots.meshPerAttribute).toBe(handful);
+        expect(shape.getAttribute("plot")).toBe(plots);
+        // The shader takes the number apart again. No hole has as many squares as that.
+        const last = Math.max(...levels.filter((l) => l.bunch === i).map((l) => l.handfuls)) - 1;
+        for (const square of [0, 1, 65535])
+          for (const k of [0, last]) {
+            const w = Math.fround(handfulOf(square, k, handful));
+            expect([w >> 8, (w >> 2) & 63, 64 >> (w & 3)]).toEqual([square, k, handful]);
+          }
       }
     }
   });

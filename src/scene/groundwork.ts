@@ -8,6 +8,7 @@ import type { ShoreMap } from "@/game/edges";
 import type { Lawn } from "@/game/lawn";
 import type { SoftMesh, TerrainData } from "@/game/terrain";
 import { borrow, forGood, madeOf } from "./chip";
+import { ledger } from "./ledger";
 import { clump, type Clumps } from "./meadow";
 import { modelOut, type Model } from "./packed";
 import type { SceneModels } from "./scenemodels";
@@ -66,12 +67,21 @@ export const mapsOf = ({ shore: { w, h }, turf }: TerrainData, banks: Uint8Array
 /** Height of the ground under every metre of these maps, for all the grass that stands on it. */
 export const heightsOf = ({ heights }: Lawn, { w, h }: ShoreMap) => dataTexture(heights, w, h, THREE.RGFormat);
 
-/** Room for all clumps of long grass on a hole. They are copies of one model, Flora.tsx puts in those that can be seen. */
+/** Where every clump of long grass on a hole stands and what it looks like, patch by patch, see ledger.ts. */
+export const tuftBookOf = madeOf((tufts: Clumps[]) => {
+  const all = tufts.flatMap(({ foot, look }) => Array.from({ length: look.length / 2 }, (_, k) => ({ foot, look, k })));
+  return ledger(all.length, (i, into, at) => {
+    const { foot, look, k } = all[i];
+    for (let j = 0; j < 4; j++) into[at + j] = foot[k * 4 + j];
+    into[at + 4] = look[k * 2];
+    into[at + 5] = look[k * 2 + 1];
+  });
+});
+/** Room for the numbers of all of them. They are copies of one model, Flora.tsx puts in those that can be seen. */
 export const tuftsOf = madeOf((tufts: Clumps[], theme?: Theme) => {
   const g = borrow(new THREE.InstancedBufferGeometry(), forGood(`clump ${theme}`, () => clump(theme)));
   const many = Math.max(1, tufts.reduce((n, { look }) => n + look.length / 2, 0));
-  for (const [name, size] of [["foot", 4], ["look", 2]] as const)
-    g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(many * size), size).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("tuft", new THREE.InstancedBufferAttribute(new Float32Array(many), 1).setUsage(THREE.DynamicDrawUsage));
   g.instanceCount = 0;
   return g;
 });
@@ -86,5 +96,6 @@ export function* thingsOf({ terrain, banks, lawn, models, theme }: Parts): Gener
   yield ribbonsOf(terrain);
   const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts } = models;
   for (const model of [large, deep, small, foam, bright, houses, marks, laid, plants].flat()) yield shapeOf(model);
+  yield tuftBookOf(tufts);
   yield tuftsOf(tufts, theme);
 }

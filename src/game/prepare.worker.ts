@@ -58,14 +58,38 @@ async function work(order: Order, step: OnStep): Promise<unknown> {
   return shadowsOf(place.small, place.site.world, place.site.terrain, order.sun);
 }
 
+/**
+ * Answers to questions that the page has asked ahead of time. They stay here until it wants to have them: a hole is made of
+ * hundreds of lists and some thirty megabytes, and to receive it while somebody plays would make the browser tidy up its
+ * memory in the middle of a stroke.
+ */
+const early = new Map<string, Promise<unknown>>();
+const nameOf = ({ id: _, ahead: __, ...job }: Order) => JSON.stringify(job);
+function answer(order: Order, step: OnStep): Promise<unknown> {
+  const name = nameOf(order);
+  const there = early.get(name);
+  if (there) {
+    if (!order.ahead) early.delete(name);
+    return there;
+  }
+  const done = work(order, step);
+  if (!order.ahead) return done;
+  // One hole ahead is enough, whatever belongs to another one is not needed any more.
+  if (order.job === "hole") early.clear();
+  early.set(name, done);
+  done.catch(() => early.delete(name));
+  return done;
+}
+
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
 self.onmessage = async ({ data: order }: MessageEvent<Order>) => {
   let done: unknown;
   try {
-    done = await work(order, (step) => post({ id: order.id, step }));
+    done = await answer(order, (step) => post({ id: order.id, step }));
   } catch {
     if (order.job === "hole") known = null;
   }
-  post({ id: order.id, done }, [...buffers(done)] as ArrayBuffer[]);
+  if (order.ahead) post({ id: order.id });
+  else post({ id: order.id, done }, [...buffers(done)] as ArrayBuffer[]);
 };
