@@ -17,10 +17,10 @@ import { watcher, type Turn } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
-import { bend, budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, prove, setBudget, sizeOf, soften, useLevel, useQuality } from "./quality";
+import { bend, budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, proof, setBudget, sizeOf, soften, useLevel, useQuality } from "./quality";
 import { drawn, trial } from "./trial";
 import { rehearse, warmUp } from "./warmup";
-import { freshNow } from "./watch";
+import { freshNow, shadersNow } from "./watch";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
 extend({ Mesh: THREE.Mesh, Group: THREE.Group });
@@ -29,7 +29,8 @@ if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, DETAIL });
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
  * warmup.ts, from here on it is only ever lowered. On the home page nothing is tried out. See `Judge`. Before it comes to
- * that, a few pixels less may be enough, see pace.ts.
+ * that, fewer pixels may be enough, see pace.ts. Both would mean another canvas, so while a hole is being played that is only
+ * for devices on which it could not be played otherwise.
  */
 function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   const auto = useSettings((s) => s.quality === "auto");
@@ -42,10 +43,9 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
     if (!auto || isCovered() || !pace.full) return;
     const { measured, found } = useQuality.getState();
     const now = levelNow();
-    const plain = measure ? prove(now, dt, pace.scale === 1, !pace.hold) : now;
-    if (plain !== now) return found(plain, true);
+    if (measure) proof.look(dt, pace.scale === 1);
     if (pace.open || pace.hold) return;
-    // Between two holes, or because of the proof, the level may have become another one.
+    // Between two holes the level may have become another one.
     if (judge.current?.at !== now) judge.current = new Judge(now, measure && !measured, now);
     const j = judge.current;
     const level = j.look(dt);
@@ -90,7 +90,7 @@ function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean)
   const { info, domElement: canvas } = renderer();
   const { calls, triangles } = info.render;
   const work = performance.now() - turn.began;
-  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow(), fresh: freshNow() });
+  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow(), fresh: freshNow(), late: shadersNow(renderer()).late });
   // What goes into one picture is drawn in several goes, and all of them count.
   info.autoReset = false;
   info.reset();
@@ -101,8 +101,9 @@ function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean)
  * water, the birds. See pace.ts for how large they are.
  * @param sharp   pixels of the picture for one pixel of the page when the device can keep up
  * @param watched whether the player is watching something so closely that nothing about the pictures may change
+ * @param curtain whether there is something in front of the scene while it gets ready. Its pictures belong to warmup.ts alone then.
  */
-function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watched?(): boolean }) {
+function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: number; watched?(): boolean; curtain: boolean }) {
   const get = useThree((s) => s.get);
   const level = useLevel();
   useLayoutEffect(() => {
@@ -120,7 +121,7 @@ function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watch
       id = requestAnimationFrame(turn);
       const now = turnOf(stamp);
       holdClock(hush.on, "hush");
-      if (hush.on) {
+      if (hush.on || (curtain && isCovered())) {
         pace.skipOne();
         before = now;
         first = true;
@@ -161,7 +162,7 @@ function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watch
       trial.draw = null;
       holdClock(false, "hush");
     };
-  }, [paused, watched, get]);
+  }, [paused, watched, curtain, get]);
   return null;
 }
 
@@ -169,23 +170,27 @@ function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watch
 const Warm = createContext<{ warm: boolean; warmed(): void }>({ warm: false, warmed() {} });
 const ignore = () => {};
 
-/** Gets a hole ready to be looked at, and only then it is shown. */
-export function WarmUp({ world, onShown, onStep = ignore }: { world: HoleWorld; onShown(): void; onStep?: OnStep }) {
+/**
+ * Gets a hole ready to be looked at, and only then it is shown.
+ * @param played whether the hole is going to be played. Then nothing at all may be new to the graphics chip later on.
+ */
+export function WarmUp({ world, played = false, onShown, onStep = ignore }: { world: HoleWorld; played?: boolean; onShown(): void; onStep?: OnStep }) {
   const get = useThree((s) => s.get);
   const { warm, warmed } = useContext(Warm);
   const first = useRef(!warm);
   useEffect(() => {
     let gone = false;
     cover(true);
-    void warmUp(get, first.current, () => gone, onStep).catch((error) => console.error(error)).then(() => {
+    void warmUp(get, first.current, played ? world : null, () => gone, onStep).catch((error) => console.error(error)).then(() => {
       if (gone) return;
       first.current = false;
       warmed();
       onShown();
+      shadersNow(renderer());
       cover(false);
     });
     return () => void (gone = true);
-  }, [get, world, warmed, onShown, onStep]);
+  }, [get, world, played, warmed, onShown, onStep]);
   return null;
 }
 
@@ -332,7 +337,7 @@ export function Stage({ paused, measure = false, watched, children }: { paused: 
         <Warm value={stage}>{children}</Warm>
         <Pacer measure={measure} paused={paused} />
         <Repaint paused={paused && warm} onArea={setArea} />
-        <Run paused={paused || !warm} sharp={sharp} watched={watched} />
+        <Run paused={paused || !warm} sharp={sharp} watched={watched} curtain={measure} />
       </Net>,
     );
   });

@@ -12,7 +12,7 @@ function play(frames: Frame[], stalls = new Stalls()): Stalls {
   for (const { gap, game = 2, drawing = 1, others = 0, phase = "let", made: more = 0, width = 860 } of frames) {
     const turn = {
       at, began: at, first: false, painted: true, full: true, work: game + drawing, drawing, made: { shaders: made, maps: made, shapes: made },
-      calls: 1, triangles: 1, scale: 1, limit: Infinity, change: null, dots: 2, size: [width, 1400], level: "high", fresh: { things: [], ways: [] },
+      calls: 1, triangles: 1, scale: 1, limit: Infinity, change: null, dots: 2, size: [width, 1400], level: "high", fresh: { things: [], ways: [] }, late: 0,
     } satisfies Turn;
     stalls.turn(turn, phase, 50);
     made += more;
@@ -67,7 +67,7 @@ describe("work with a name", () => {
     watcher.did = (job, time) => stalls.did(job, time);
     timed("tap", () => done++);
     expect(done).toBe(2);
-    const frame = { at: 1200, began: 1200, first: false, painted: true, full: true, work: 1, drawing: 0, made: { shaders: 0, maps: 0, shapes: 0 }, calls: 0, triangles: 0, scale: 1, limit: Infinity, change: null, dots: 2, size: [860, 1400], level: "high", fresh: { things: ["déšť"], ways: [] } } satisfies Turn;
+    const frame = { at: 1200, began: 1200, first: false, painted: true, full: true, work: 1, drawing: 0, made: { shaders: 0, maps: 0, shapes: 0 }, calls: 0, triangles: 0, scale: 1, limit: Infinity, change: null, dots: 2, size: [860, 1400], level: "high", fresh: { things: ["déšť"], ways: [] }, late: 0 } satisfies Turn;
     stalls.turn(frame, "švih", 50);
     expect(stalls.list[0].jobs).toMatchObject([["tap", expect.any(Number)]]);
     // What is drawn for the first time holds up the next turn and not its own.

@@ -49,10 +49,13 @@ const watched = () => {
   return isAiming(phase) || phase === "tap" || phase === "swing" || phase === "flight" ? live.golfer : null;
 };
 
-/** While a needle runs or the ball is on its way, nothing about the pictures may change, see pace.ts. */
+/**
+ * Whether nothing about the pictures may change, see pace.ts: always, but for the time while the camera flies over a new hole
+ * and while golfer and cart are on their way to the ball. After the ball is in the cup the curtain comes soon enough.
+ */
 const played = () => {
   const { phase } = useGame.getState();
-  return phase === "line" || phase === "locked" || phase === "power" || phase === "tap" || phase === "swing" || phase === "flight";
+  return phase !== "intro" && phase !== "travel";
 };
 
 /** The page around it changes with every phase of a stroke. The scene looks at the game by itself, so it is not put together anew each time. */
@@ -83,7 +86,7 @@ function Hole({ real, ...place }: Place & { real: boolean }) {
       {real ? (
         <>
           <Director world={world} terrain={terrain} />
-          <WarmUp world={world} onShown={shown} onStep={shaders} />
+          <WarmUp world={world} played onShown={shown} onStep={shaders} />
         </>
       ) : <Rehearsal />}
     </>

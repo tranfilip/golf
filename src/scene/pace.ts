@@ -7,8 +7,12 @@
  * that is too slow looks just like a slow display.
  *
  * A single picture that takes long says nothing about the chip: something has just been counted, sent or cleaned up. So
- * only what the pictures take all the time makes them smaller, and as soon as they are in time again they get their pixels
- * back.
+ * only what the pictures take all the time makes them smaller.
+ *
+ * Another size means another canvas, and while the browser gets the memory for it a picture or two are missing. So there is
+ * one time for it: behind the curtain between two holes, see `between`. What a whole hole has told decides there, in large
+ * steps and with some room left, so that the size does not go back and forth. Only on the first hole of a visit nobody knows
+ * anything yet, so there it may happen once on the way to the ball.
  */
 
 /** Seconds between two pictures, as often as anybody needs them. */
@@ -28,37 +32,37 @@ const [DENSE, LEAST, COARSE] = [1.4, 0.7, 0.85];
 export const floorOf = (sharp: number, least = 0): number =>
   Math.min(1, snap(Math.max(Math.min(COARSE, Math.max(LEAST, DENSE / sharp)), least / sharp), (v) => Math.ceil(v - 1e-6)));
 
-/** One measurement: this many pictures, fewer right after some pixels have come back or when a second is over. */
-const WINDOW = { pictures: 50, bold: 20, fewest: 10, seconds: 1 };
+/** One measurement: this many pictures, or fewer when a second is over. */
+const WINDOW = { pictures: 50, fewest: 10, seconds: 1 };
 /**
  * Its pictures are taken in so many groups, one after the other, and the group in the middle counts. A few stalls spoil no
  * more than their own groups, but a display that misses one turn in three shows in all of them.
  */
 const GROUPS = 5;
-/** So many measurements in a row have to be too slow before anything is done about it. */
+/** So many measurements in a row have to be too slow before anybody believes it. */
 const SURE = 2;
 /** Pictures that take this many times longer than they should are too slow, and those below the second number are in time. */
 const [LATE, FINE] = [1.045, 1.03];
 /** A display that is faster than anybody needs may miss this much before it gets fewer but even pictures. */
 const UNEVEN = 1.35;
-/** When they take this many times longer, fewer pixels alone cannot make up for it. */
+/** When they take this many times longer, fewer pixels alone cannot make up for it. Nobody should have to wait for the end of the hole then. */
 const HOPELESS = 1.6;
-/** Share of the time of a picture that goes by its pixels, as a guess, and the share of the goal that the next size aims at, so that some room is left. */
-const [BY_PIXELS, AIM] = [0.75, 0.92];
+/** Share of the time of a picture that goes by its pixels, as a guess, and the share of the goal that the next size aims at. The rest is room for the harder parts of the next hole. */
+const [BY_PIXELS, AIM] = [0.75, 0.85];
 /** Whether a picture of the smaller size `to` has been faster by enough to tell that it was the pixels. */
 const saves = (from: number, before: number, to: number, after: number) => after <= before * (1 - GAIN * BY_PIXELS * (1 - (to / from) ** 2));
 /** Fewer pixels have to save this share of what they should, or they are not what takes so long. */
 const GAIN = 0.15;
+/** The size changes by this much at least, or by as much as there is left. */
+const BIG = 0.15;
 /**
- * Seconds in which the pictures have to be in time before some pixels are given back. A size that has been too large already
- * gets its next chance after the second number, and all pictures of a fast display after the third. Whenever that was too
- * early, the next wait is twice as long.
+ * What a hole has to tell: so many measurements, or it says nothing. When more than the first share of them were too slow, the
+ * next hole gets fewer pixels. It is an easy hole when there were hardly any, and after so many of those in a row the pixels
+ * come back, but never up to a size that has been too large on this visit. Once there has been one, it takes much longer.
  */
-const WAIT = { first: 3, again: 8, fast: 90, most: 900 };
-/** The size grows by this much at once. Every change of it makes the browser throw the picture away and get a new one, so a few large steps are better than many small ones. */
-const BACK = 0.15;
-/** Seconds in which nothing is tried after fewer pixels have been of no use. They get twice as many each time. */
-const USELESS = 60;
+const HOLE = { fewest: 8, slow: 0.2, easy: 0.03, row: 2, burnt: 6 };
+/** Seconds in which a fast display has to be in time before it gets all of its pictures again. Whenever that was too early, the next wait is twice as long. */
+const WAIT = { fast: 90, most: 900 };
 /** Seconds after a change that are not looked at. */
 const SETTLE = 0.3;
 
@@ -100,25 +104,29 @@ export class Pace {
   private steady = false;
   private second = false;
   private skip = SETTLE;
+  /** How many measurements of this hole there were, and how long a picture took in those that were too slow. */
+  private looks = 0;
+  private readonly slows: number[] = [];
+  /** Easy holes in a row. */
+  private easy = 0;
   /** The size before some pixels were taken away and how long a picture took then, until it is known whether that has been of any use. */
   private before: { share: number; time: number } | null = null;
-  /** The size that seemed to be of no use, and how long a picture took then. If they take longer again without it, it has been of use after all. */
-  private doubt: { share: number; time: number } | null = null;
+  /** Fewer pixels have been of no use, so nothing is tried any more. */
+  private useless = false;
+  /** Seconds that the pictures have been in time, and how many of them are needed for all pictures of a fast display. */
   private good = 0;
-  private again: number = WAIT.again;
-  /** The size before something has been given back just now, 1 for a fast display that gets all pictures again. Null once that seems to hold. */
-  private bold: number | null = null;
-  /** Seconds in which nothing is tried, because it has been of no use. */
-  private useless = 0;
-  private rest: number = USELESS;
+  private again: number = WAIT.fast;
   private late: boolean | null = null;
   /** Measurements in a row that have been too slow. */
   private slow = 0;
   private hopeless = false;
-  /** The slowest measurement while nothing may change. */
-  private worst = 0;
+  /** The first hole of a visit, as long as nothing has been changed on it. */
+  private first = true;
+  /** How long a picture takes when that cannot wait for the end of the hole, and whether something has been done about it on this hole already. */
+  private urgent = 0;
+  private helped = false;
 
-  /** True while nothing about the pictures may change, because the player is watching a needle or the ball. What is measured then counts afterwards. */
+  /** True while nothing at all about the pictures may change, because the player aims, or watches a needle or the ball. */
   hold = false;
   /** The last change of the size, for the panel. */
   last: Change | null = null;
@@ -139,7 +147,7 @@ export class Pace {
   }
   /** True while there is still something to try before a lower level of detail is the answer. */
   get open(): boolean {
-    return !this.hopeless && (this.late === null || (this.late && this.useless <= 0 && this.share > this.floor));
+    return !this.hopeless && (this.late === null || (this.late && !this.useless && this.share > this.floor));
   }
 
   /** There have been no pictures on purpose, so the next one says nothing about the device. */
@@ -149,16 +157,17 @@ export class Pace {
   /** Starts all over, with another level of detail or another scene. `budget` is what the device could do the last time. */
   reset(budget = Infinity): void {
     this.tick = FULL;
-    this.halved = this.steady = this.second = this.hopeless = false;
-    this.good = this.useless = this.worst = 0;
-    this.before = this.doubt = this.last = this.bold = null;
+    this.halved = this.steady = this.second = this.hopeless = this.useless = this.helped = false;
+    this.first = true;
+    this.good = this.easy = this.urgent = 0;
+    this.before = this.last = null;
     this.over = Infinity;
-    this.again = WAIT.again;
-    this.rest = USELESS;
+    this.again = WAIT.fast;
     this.budget = budget;
     this.share = this.fitting();
     this.recall();
     this.settle();
+    this.forget();
   }
   /** Tells the panel about a size that comes from the last time. */
   private recall(): void {
@@ -181,23 +190,55 @@ export class Pace {
     this.skip = SETTLE;
     this.late = null;
   }
+  private forget(): void {
+    this.looks = this.slows.length = 0;
+  }
 
   /** The largest size that the budget allows. */
   private fitting(): number {
     if (!this.pixels || this.budget >= this.pixels) return 1;
     return Math.max(this.floor, snap(Math.sqrt(this.budget / this.pixels), (v) => Math.floor(v + 1e-6)));
   }
-  /** The size at which such a picture would be in time, no larger than one step below the one it has. */
+  /** The size at which such a picture would be in time, at least one large step below the one it has. */
   private smaller(time: number): number {
     const saved = (time - FULL * AIM) / (BY_PIXELS * time);
     const share = this.share * Math.sqrt(Math.max(0.1, 1 - saved));
-    return Math.max(this.floor, Math.min(snap(share), snap(this.share - 1 / STEPS)));
+    return Math.max(this.floor, snap(Math.min(share, this.share - BIG)));
   }
   private change(why: Why, to: number, time: number): void {
     this.last = { why, from: this.share, to, time: time * 1000, at: this.turned };
     this.share = to;
     this.budget = to < 1 ? Math.ceil(this.pixels * to * to) : Infinity;
     this.onBudget(this.budget);
+    this.settle();
+  }
+
+  /**
+   * Nobody can see the scene, and the next hole is about to be drawn for the first time. What the last one has told decides
+   * how large the pictures are from now on.
+   * @returns whether they have another size
+   */
+  between(): boolean {
+    const { looks, slows, share } = this;
+    const [many, times] = [slows.length, slows.sort((a, b) => a - b).slice()];
+    this.forget();
+    this.helped = this.first = false;
+    this.urgent = 0;
+    this.settle();
+    if (looks < HOLE.fewest) return false;
+    if (many > looks * HOLE.slow) {
+      this.easy = 0;
+      this.lower(times[many >> 1]);
+    } else {
+      this.before = null;
+      this.easy = many <= looks * HOLE.easy ? this.easy + 1 : 0;
+      if (this.easy >= (this.over < Infinity ? HOLE.burnt : HOLE.row)) this.raise();
+    }
+    return this.share !== share;
+  }
+
+  private get isHard(): boolean {
+    return this.looks >= HOLE.fewest && this.slows.length > this.looks * HOLE.slow;
   }
 
   /** So many turns of the display fit into one picture. */
@@ -215,11 +256,8 @@ export class Pace {
     this.watch(at - this.turned);
     this.turned = at;
     this.painted = false;
-    if (!this.hold && this.worst) {
-      const time = this.worst;
-      this.worst = 0;
-      this.lower(time);
-    }
+    if (this.urgent && !this.hold) this.help();
+    else if (this.first && !this.hold && this.isHard) this.between();
     const since = at - this.drawn;
     // The clock of a browser is never quite even, half a turn too early is still in time.
     if (this.halved && this.drawn >= 0 && since >= 0 && since < (this.turns - 0.5) * this.tick) return false;
@@ -243,13 +281,12 @@ export class Pace {
   /** Takes note of one picture. `more` is how much longer than that the one before could be seen. */
   private look(dt: number, more: number): void {
     if (dt > PAUSE) return this.settle();
-    this.useless = Math.max(0, this.useless - dt);
     if (this.skip > 0) return void (this.skip -= dt);
     const { times, more: held, fast } = this;
     times.push(dt);
     held.push(dt + more);
     this.spent += dt;
-    if (times.length < (this.bold === null ? WINDOW.pictures : WINDOW.bold) && !(this.spent > WINDOW.seconds && times.length >= WINDOW.fewest)) return;
+    if (times.length < WINDOW.pictures && !(this.spent > WINDOW.seconds && times.length >= WINDOW.fewest)) return;
     const seen = usual(held);
     /** What the device needs for one. */
     const time = usual(times);
@@ -257,15 +294,25 @@ export class Pace {
     this.spent = times.length = held.length = 0;
     const late = seen > (fast ? this.tick * UNEVEN : FULL * LATE);
     this.slow = late ? this.slow + 1 : 0;
-    // Right after some pixels have come back one measurement is enough, they can always be tried again.
-    const sure = this.slow >= SURE || (late && this.bold !== null);
+    const sure = this.slow >= SURE;
     this.late = late && !sure ? null : late;
     this.hopeless = sure && time > FULL * HOPELESS;
-    if (late) this.good = 0;
-    if (sure) {
-      if (this.hold) this.worst = Math.max(this.worst, time);
-      else this.lower(time);
-    } else if (seen <= (fast ? this.tick : FULL) * FINE) this.raise(spent);
+    // Fewer pictures on a fast display cost nothing, so whatever they put right says nothing about the pixels.
+    if (fast && late) {
+      this.good = 0;
+      if (sure) this.urgent = time;
+      return;
+    }
+    this.looks++;
+    if (late) this.slows.push(time);
+    if (this.hopeless) this.urgent = time;
+    this.good = !late && seen <= (fast ? this.tick : FULL) * FINE ? this.good + spent : 0;
+    if (!this.halved || this.hold || this.good < this.again) return;
+    // Perhaps the display can have all of its pictures again.
+    this.halved = false;
+    this.again = Math.min(WAIT.most, this.again * 2);
+    this.good = 0;
+    this.settle();
   }
 
   /** True while a display that is faster than needed gets all the pictures it can show. */
@@ -273,85 +320,43 @@ export class Pace {
     return !this.halved && this.turns > 1;
   }
 
-  private lower(time: number): void {
-    this.good = 0;
-    const { share, fast, bold } = this;
-    this.bold = null;
-    if (bold !== null) {
-      // It was too early for more. The next try has to wait longer, and the size before has been just right.
-      this.again = Math.min(WAIT.most, this.again * 2);
-      if (bold < share) return this.shrink(bold, time, false);
+  /** Something has to be done at once: a fast display gets half as many pictures, all at the same distance. If the pictures are far too slow, they lose all the pixels they can, but only once on each hole. */
+  private help(): void {
+    const time = this.urgent;
+    this.urgent = 0;
+    if (this.fast) {
+      this.halved = true;
+      return this.settle();
     }
-    const { floor } = this;
-    if (fast && time < FULL * LATE) return this.halve();
-    if (this.doubt) {
-      const { share: less, time: then } = this.doubt;
-      this.doubt = null;
-      if (saves(share, time, less, then)) {
-        this.useless = 0;
-        this.rest = USELESS;
-        return this.shrink(less, time, false);
-      }
-    }
-    if (this.useless > 0) return;
-    if (this.before) {
-      const { share: from, time: old } = this.before;
-      if (!saves(from, old, share, time)) {
-        // Perhaps there was only more to be drawn in the meantime. The smallest size tells for sure.
-        if (share > floor) return this.shrink(floor, time);
-        // It was not the pixels, so they come back. Perhaps the display does not show more, as on a phone that saves power.
-        this.useless = this.rest;
-        this.rest = Math.min(WAIT.most, this.rest * 2);
-        this.before = null;
-        this.doubt = { share, time };
-        this.change("useless", from, time);
-        return this.settle();
-      }
-      this.before = null;
-    }
-    if (share > floor) this.shrink(this.hopeless ? floor : this.smaller(time), time);
-    else if (fast) this.halve();
-  }
-  private shrink(to: number, time: number, unsure = true): void {
-    const { share } = this;
-    this.over = Math.min(this.over, this.pixels * share * share);
-    if (unsure) this.before ??= { share, time };
-    this.change("late", to, time);
-    this.settle();
-  }
-  /** Half as many pictures, but all at the same distance. */
-  private halve(): void {
-    this.halved = true;
-    this.settle();
+    if (this.helped || this.useless || this.share <= this.floor) return;
+    this.helped = true;
+    this.shrink(this.floor, time);
   }
 
-  private raise(seconds: number): void {
-    this.good += seconds;
-    // The size before is no longer needed to tell whether fewer pixels are of any use: they are.
-    this.before = null;
-    // What has been given back seems to hold.
-    if (this.good > WAIT.first) this.bold = null;
-    if (this.hold || (this.share === 1 && !this.halved)) return;
-    if (this.share === 1) {
-      if (this.good < Math.max(WAIT.fast, this.again)) return;
-      this.halved = false;
-      return this.bolder();
+  private lower(time: number): void {
+    const { share, before } = this;
+    if (this.useless) return;
+    if (before && !saves(before.share, before.time, share, time)) {
+      // It was not the pixels, so they come back. Perhaps the display does not show more, as on a phone that saves power.
+      this.useless = true;
+      this.before = null;
+      return this.change("useless", before.share, time);
     }
-    const { again, share } = this;
-    let to = Math.min(1, snap(share + BACK));
-    // Not all the way to a size that has been too large, there may be a good one before it.
-    const over = Math.sqrt(this.over / this.pixels);
-    const known = to >= over - 1e-3;
-    if (known) to = Math.min(to, Math.max(snap(share + 1 / STEPS), snap((share + over) / 2)));
-    if (this.good < (known ? again : WAIT.first)) return;
-    this.change("room", to, FULL);
-    this.bolder(share);
+    if (share > this.floor) this.shrink(this.smaller(time), time);
   }
-  /** Something has been given back just now. `share` is the size before that. */
-  private bolder(share = 1): void {
-    this.good = 0;
-    this.bold = share;
-    this.settle();
+  private shrink(to: number, time: number): void {
+    const { share } = this;
+    this.over = Math.min(this.over, this.pixels * share * share);
+    this.before = { share, time };
+    this.forget();
+    this.change("late", to, time);
+  }
+  private raise(): void {
+    const { share } = this;
+    const to = Math.min(1, snap(share + BIG));
+    if (share === 1 || this.pixels * to * to >= this.over * 0.999) return;
+    this.easy = 0;
+    this.change("room", to, FULL);
   }
 }
 

@@ -44,14 +44,23 @@ type Props = {
 function takingTurns(skeleton: THREE.Skeleton, gl: THREE.WebGLRenderer): { next(): void; dispose(): void } {
   const { image } = skeleton.computeBoneTexture().boneTexture!;
   const all = [skeleton.boneTexture!, ...[1, 2].map(() => new THREE.DataTexture(skeleton.boneMatrices!, image.width, image.height, THREE.RGBAFormat, THREE.FloatType))];
-  let at = 0;
+  let at = -1;
   const { update } = skeleton;
   // The renderer asks for the places once for every picture, before it has begun with it.
   skeleton.update = () => {
     update.call(skeleton);
     gl.initTexture(skeleton.boneTexture!);
   };
-  return { next: () => void (skeleton.boneTexture = all[++at % all.length]), dispose: () => all.forEach((map) => map.dispose()) };
+  const next = () => {
+    // All of them get their place on the chip with the first picture, not one after the other while somebody is looking already.
+    if (at < 0)
+      for (const map of all) {
+        map.needsUpdate = true;
+        gl.initTexture(map);
+      }
+    skeleton.boneTexture = all[++at % all.length];
+  };
+  return { next, dispose: () => all.forEach((map) => map.dispose()) };
 }
 
 /** The golfer. Reads his state every frame and glides from pose to pose. A new outfit makes a new model, the movement goes on. */

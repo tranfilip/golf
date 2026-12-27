@@ -36,6 +36,12 @@ const SLOW = 0.42;
 /** Seconds before the ball reaches the cup when the camera starts to move in. */
 const CLOSE_UP = 0.95;
 
+/**
+ * Seconds after the ball has come to rest in the cup until everybody turns to the golfer, and a little before that. The
+ * camera cuts to him then, and the page brings up the result. So all that can be known earlier is done earlier.
+ */
+const FALLEN = { ready: 1.1, over: 1.25 };
+
 /** Metres before the ball where the camera begins to move in on the golfer and where it is as close to him as for aiming. */
 const MOVE_UP = [16, 6] as const;
 
@@ -53,7 +59,7 @@ const SNOWY = 0.25;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
-  owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, slideX: 0, slideY: 0,
+  owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, /** The stroke whose sound has begun, whether it was something special, and whether the panel with its result has been looked at already. */ cheered: -1, feat: false, roomy: false, slideX: 0, slideY: 0,
   /** When the camera set off from `hop` to the next stroke, how far from that pose it stood and how much less far ahead it looked, see `Sight`. */
   hopAt: -Infinity, hopOff: { x: 0, y: 0, z: 0 }, hopBack: 0, back: 0,
   swung: 0, foot: 0, board: 0, did: "", since: 0, waggled: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
@@ -95,6 +101,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
   }, [camera, size]);
 
   useFrame(() => {
+    // Behind the curtain it shows the whole hole to the graphics chip. Nobody moves meanwhile, and the camera knows nothing of it afterwards.
+    if (live.tour) return visit(camera, size, live.tour);
     const game = useGame.getState();
     game.renew();
     const now = nowSeconds();
@@ -160,15 +168,16 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       sound.roll(rolls ? footingAt(world, sim.x, sim.y, sky.snow > SNOWY) : null, sim.speed);
       if (sim.landed && !r.landed) r.landed = now;
       if (sim.done) game.shotEnded();
-    } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? Math.max(0.5, shown) : game.outcome === "holed" ? 1.25 : 1.6)) {
-      if (game.outcome === "holed") {
-        const { round, course } = game;
-        const n = round!.scores.length - 1;
-        const [strokes, { par }] = [round!.scores[n], course!.holes[n]];
-        if (isFeat(scoreKey(strokes, par))) sound.triumph();
-        else sound.fanfare(strokes <= par);
-      }
+    } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? Math.max(0.5, shown) : game.outcome === "holed" ? FALLEN.over : 1.6)) {
+      if (game.outcome === "holed" && r.cheered !== live.since) cheer(0);
       game.resume();
+    } else if (phase === "pause" && game.outcome === "holed" && inPhase > FALLEN.ready) {
+      // One thing in each picture.
+      if (r.cheered !== live.since) cheer(FALLEN.over - inPhase);
+      else if (!r.roomy) {
+        lookForRoom(".result", r.feat);
+        r.roomy = true;
+      }
     } else if (phase === "locked" && inPhase >= LOCK_HOLD) game.startPower();
     else if (phase === "tap" && inPhase >= TAP_SECONDS) game.tapIn();
 
@@ -347,10 +356,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       // Around the golfer, with his face in the picture. He stands where the panel with the result leaves room.
       const over = act === "done";
       const feat = golfer.act === "triumph";
-      if (r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) {
-        r.looked = now;
-        r.room = findRoom(over ? ".round-inner" : ".result", size, lowered(insets.current) + (over ? 8 : feat ? 150 : 70), shareFor(SHARE.hole, aspect));
-      }
+      if (over) r.roomy = false;
+      if (r.roomy ? inPhase > 0.5 && now - r.looked > 0.5 : r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) lookForRoom(over ? ".round-inner" : ".result", feat);
       const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
       // The panel needs a moment before its size is known.
       cut = !over && (r.act !== act || inPhase < 0.15);
@@ -417,6 +424,23 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size, insets.current);
     else label(live.labels.landing, false, 0, 0, 0, camera, size, insets.current);
 
+    /** @param soon seconds until the golfer begins to dance */
+    function cheer(soon: number): void {
+      r.cheered = live.since;
+      r.roomy = false;
+      const n = game.round!.scores.length - 1;
+      const [strokes, { par }] = [game.round!.scores[n], game.course!.holes[n]];
+      r.feat = isFeat(scoreKey(strokes, par));
+      if (r.feat) sound.triumph(soon);
+      else sound.fanfare(strokes <= par, soon);
+    }
+
+    /** Asks the page where the panel with the result leaves room for the golfer. */
+    function lookForRoom(panel: string, feat: boolean): void {
+      r.looked = now;
+      r.room = findRoom(panel, size, lowered(insets.current) + (panel === ".result" ? (feat ? 150 : 70) : 8), shareFor(SHARE.hole, aspect));
+    }
+
     function around(x: number, y: number): Vec2 {
       r.pivot[0] = x;
       r.pivot[1] = y;
@@ -446,6 +470,17 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
   }, -1);
 
   return null;
+}
+
+/** Puts the camera somewhere else for a single picture. */
+function visit(camera: THREE.PerspectiveCamera, size: { width: number; height: number }, { from, to }: NonNullable<typeof live.tour>): void {
+  Object.assign(live.camera, from);
+  Object.assign(live.focus, to);
+  camera.position.set(from.x, from.z, -from.y);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(to.x, to.z, -to.y);
+  slide(camera, size, size.width / 2, size.height / 2);
+  camera.updateMatrixWorld();
 }
 
 let seen: { world: HoleWorld; aspect: number; pose: Pose } | null = null;

@@ -66,6 +66,8 @@ export function borrow<T extends THREE.BufferGeometry>(shape: T, from: THREE.Buf
   for (const data of [...Object.values(from.attributes), from.index]) if (data) common.add(data);
   return shape;
 }
+/** Whether something else needs this data as well. */
+export const isShared = (data: object): boolean => common.has(data);
 /** Takes a shape off the graphics chip, but not what it has borrowed. It can be drawn again at any time. */
 export function takeOff(shape: THREE.BufferGeometry): void {
   const { attributes, index } = shape;

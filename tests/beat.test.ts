@@ -82,22 +82,25 @@ describe("the size of the pictures in Safari", () => {
   const play = (full: number) => {
     const [beat, pace] = [new Beat(), new Pace()];
     pace.stage(2940 * 1666, 2);
+    pace.hold = true;
     const sizes: number[] = [];
     safari(60, 40, (scale, random) => full * (0.3 + 0.7 * scale ** 2) + random() * 4 - 1, (stamp) => {
       expect(pace.turn(beat.turn(stamp) / 1000, beat.slipped)).toBe(true);
       sizes.push(pace.scale);
       return pace.scale;
     });
-    return sizes;
+    return { sizes, pace };
   };
   it("stays as it is while they are in time", () => {
-    expect(new Set(play(11))).toEqual(new Set([1]));
+    const { sizes, pace } = play(11);
+    expect(new Set(sizes)).toEqual(new Set([1]));
+    expect(pace.between()).toBe(false);
   });
-  it.each([18, 20, 23])("shrinks as soon as too many of them are late, %i ms for a picture", (cost) => {
-    const sizes = play(cost);
-    expect(sizes.findIndex((s) => s < 1)).toBeGreaterThan(0);
-    // The first seconds are enough to see it.
-    expect(sizes.findIndex((s) => s < 1)).toBeLessThan(60 * 10);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(floorOf(2));
+  it.each([18, 20, 23])("shrinks behind the next curtain when too many of them are late, %i ms for a picture", (cost) => {
+    const { sizes, pace } = play(cost);
+    expect(new Set(sizes)).toEqual(new Set([1]));
+    expect(pace.between()).toBe(true);
+    expect(pace.scale).toBeLessThan(0.9);
+    expect(pace.scale).toBeGreaterThanOrEqual(floorOf(2));
   });
 });

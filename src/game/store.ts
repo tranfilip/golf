@@ -64,6 +64,8 @@ const SURVEY = 6;
 const PONDER = { time: 1, steps: 12 };
 /** Milliseconds after the golfer has reached the first ball of a hole until the next hole is made. */
 const AHEAD_AFTER = 900;
+/** Milliseconds after a shot until it is saved that it is over. */
+const KEEP_AFTER = 160;
 
 type Game = {
   phase: Phase;
@@ -331,8 +333,11 @@ export const useGame = create<Game>((set, get) => {
     prepareNext();
   };
 
-  /** Has the next hole made in the background, long before it is needed. */
-  const prepareNext = () => {
+  /**
+   * Has the next hole made in the background, long before it is needed.
+   * @param sending whether the graphics chip gets it as well. Not before this hole is over, while somebody plays nothing may hold up a picture.
+   */
+  const prepareNext = (sending = false) => {
     const { course, world } = get();
     if (!course || !world) return;
     const next = course.holes.indexOf(world.hole) + 1;
@@ -347,7 +352,7 @@ export const useGame = create<Game>((set, get) => {
       const made = await ready(course, next).catch(() => null);
       if (!made || !same()) return;
       void made.look(soil(course), null);
-      await (await import("@/scene/ahead")).sendAhead(made.parts);
+      if (sending) await (await import("@/scene/ahead")).sendAhead(made.parts);
     };
     setTimeout(make, AHEAD_AFTER);
   };
@@ -380,7 +385,7 @@ export const useGame = create<Game>((set, get) => {
     const feat = isFeat(scoreKey(round.scores[n], course.holes[n].par));
     pose(feat ? "triumph" : "dance", over < 0 ? 2 : over === 0 ? 1 : -1);
     enter("holed");
-    prepareNext();
+    prepareNext(true);
   };
 
   /** Saves the round after a shot, or its result when that was the last one. */
@@ -388,6 +393,22 @@ export const useGame = create<Game>((set, get) => {
     if (next.scores.length < course.holes.length) return saveRound(next);
     set({ newBest: recordBest(course.id, next.scores.reduce((a, b) => a + b, 0)) });
     clearRound(course.id);
+  };
+  /**
+   * The same a moment later: the picture in which the ball comes to rest has enough to do already. Until then the round is
+   * known with the shot that is on its way, see `comeBack`, so nothing gets lost with the page.
+   */
+  let owed: { timer: ReturnType<typeof setTimeout>; keep(): void } | null = null;
+  const keepSoon = (course: CourseData, next: Round) => {
+    keepNow();
+    owed = { timer: setTimeout(() => keepNow(), KEEP_AFTER), keep: () => keep(course, next) };
+  };
+  const keepNow = () => {
+    if (!owed) return;
+    const { timer, keep } = owed;
+    owed = null;
+    clearTimeout(timer);
+    keep();
   };
 
   /** Shows a round that somebody comes back to. A ball that was on its way then has come to its end in the meantime. */
@@ -521,6 +542,7 @@ export const useGame = create<Game>((set, get) => {
     learning: false,
 
     async open(courseId) {
+      keepNow();
       const ticket = ++request;
       startLoading();
       void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
@@ -556,6 +578,7 @@ export const useGame = create<Game>((set, get) => {
     },
 
     close() {
+      keepNow();
       request++;
       ahead = null;
       holdClock(false, "hole");
@@ -713,6 +736,7 @@ export const useGame = create<Game>((set, get) => {
       if (!live.pending) return;
       live.sim = new BallSim(world, ballPos(), live.pending);
       // From now on the stroke counts, even if the page is closed before the ball stops.
+      keepNow();
       if (!kept && !isStarted(round)) countRound();
       if (!kept) saveRound({ ...round, shot: { launch: live.pending, wind: world.wind, weather: underfoot } });
       void lookAhead(world, {
@@ -735,7 +759,7 @@ export const useGame = create<Game>((set, get) => {
       set({ shot: { length: dist(from, [sim.x, sim.y]), left: r.outcome === "holed" ? 0 : dist(r.ball, world.hole.pin) } });
       const next = count(round, r);
       // One that is only tried counts for nothing, see `practise`.
-      if (!kept) keep(course, next);
+      if (!kept) keepSoon(course, next);
       set({ round: next, outcome: r.outcome });
       enter("pause");
     },
@@ -775,6 +799,7 @@ export const useGame = create<Game>((set, get) => {
     restart() {
       const { course } = get();
       if (!course) return;
+      keepNow();
       clearRound(course.id);
       request++;
       // Nothing of the old round may still finish and be saved behind the curtain.

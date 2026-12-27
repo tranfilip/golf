@@ -53,6 +53,8 @@ export const live = {
   focus: { x: 0, y: 0, z: 0 },
   /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the home screen. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
+  /** Where the camera stands for a single picture that nobody sees, and what it looks at, see scene/tour.ts. */
+  tour: null as Record<"from" | "to", { x: number; y: number; z: number }> | null,
   /** Nobody is on the tee of the home page. The still that comes before the scene is made that way, it cannot know what the player wears. */
   empty: false,
   landing: null as Vec2 | null,

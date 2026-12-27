@@ -314,7 +314,13 @@ const ahead = new THREE.Vector3();
 /** The same thing for another scene. What it is made of is there only once and stays for the whole visit. */
 const again = <T extends THREE.Object3D>(name: string, make: () => T): T => forGood(name, make).clone();
 
-/** Sun, moon and sky, what falls from it, the fog and the lamps. It goes first, everything else in the scene is seen in this light. */
+/**
+ * Sun, moon and sky, what falls from it, the fog and the lamps. It goes first, everything else in the scene is seen in this light.
+ *
+ * There are always the same two lights, one with shadows and one without, and there always is a fog. The shaders of all
+ * materials are made for exactly that. So day and night, rain and fog only turn numbers up and down, and none of them ever
+ * adds a light, takes one away or makes it invisible: the browser would have to make every shader anew.
+ */
 export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terrain; decor: Decor }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -337,7 +343,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     };
   }, [gl, kit]);
 
-  /** Lamps of this hole. The light on the ground is worked out only when night falls. */
+  /** Lamps of this hole. */
   const night = useMemo(() => {
     const spots = haloSpots(decor, terrain);
     const geo = bulbs(world, terrain, decor);
@@ -373,7 +379,13 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     }
 
     // --- sun, moon and shadows ------------------------------------------------
-    if (kit.seen !== world) kit.level = levelOf(world);
+    if (kit.seen !== world) {
+      kit.level = levelOf(world);
+      // The light of the lamps on the ground is there from the first picture on, also by day. Nothing has to be made when night falls.
+      const { w, h, x, y } = terrain.shore;
+      shared.uGlow.value = night.map ??= lightMap(world, terrain, decor);
+      shared.uGlowArea.value.set(x - 0.5, y - 0.5, w, h);
+    }
     turnLight(kit.sun, world.box, kit.level);
     if (kit.drawn !== sky.drawn || kit.seen !== world || kit.shadow !== now.shadow) {
       kit.drawn = sky.drawn;
@@ -481,12 +493,6 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     night.halos.visible = on;
     if (night.bulbs) night.bulbs.visible = on;
     if (!on) return;
-    if (!night.map) {
-      const { w, h, x, y } = terrain.shore;
-      night.map = lightMap(world, terrain, decor);
-      shared.uGlowArea.value.set(x - 0.5, y - 0.5, w, h);
-    }
-    shared.uGlow.value = night.map;
     night.mat.opacity = sky.lamps;
     const pool = shared.uPool.value;
     pool.set(focus.x, focus.y, 0.13);
