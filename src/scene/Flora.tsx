@@ -29,40 +29,65 @@ function usePatches<T>(all: T[], shape: (one: T) => THREE.BufferGeometry, mat: T
   return patches;
 }
 
-/** Long grass of the rough. All clumps are copies of one model, one draw call for every patch in sight. */
+/** Long grass of the rough. All clumps are copies of one model and are drawn in one go, those of a patch only while it is in sight. */
 function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
   const kit = forGood("tufts", () => {
     const [clear, reach] = [{ value: new THREE.Vector2() }, { value: new THREE.Vector2() }];
     return { clear, reach, mat: tuftMaterial(reach, clear) };
   });
-  const patches = usePatches(tufts, (t) => tuftsOf(t, theme), kit.mat);
-  useFrame(() => {
+  const all = useMemo(() => {
+    const mesh = new THREE.Mesh(tuftsOf(tufts, theme), kit.mat);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    // The patches out of the picture have been left out already.
+    mesh.frustumCulled = false;
+    return { mesh, shown: new Float64Array(tufts.length).fill(-1) };
+  }, [tufts, theme, kit]);
+  useEffect(() => () => takeOff(all.mesh.geometry), [all]);
+  // After the camera has been moved, see `Director`.
+  useFrame(({ camera }) => {
     kit.clear.value.set(live.ball.x, -live.ball.y);
     const { grass, tufts: reach } = detail();
     kit.reach.value.fromArray(reach);
-    hideFar(patches, reach[1]);
-    for (const { geometry } of patches) (geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(geometry.getAttribute("foot").count * grass);
+    camera.updateMatrixWorld();
+    EDGES.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let same = true;
+    tufts.forEach(({ look, ball: [x, y, z, r] }, i) => {
+      BALL.center.set(x, y, z);
+      BALL.radius = r;
+      const many = isNear(BALL, reach[1]) && EDGES.intersectsSphere(BALL) ? Math.ceil((look.length / 2) * grass) : 0;
+      same &&= all.shown[i] === many;
+      all.shown[i] = many;
+    });
+    if (same) return;
+    const { geometry } = all.mesh;
+    const [feet, looks] = [geometry.getAttribute("foot"), geometry.getAttribute("look")] as THREE.InstancedBufferAttribute[];
+    let used = 0;
+    tufts.forEach(({ foot, look }, i) => {
+      const many = all.shown[i];
+      for (let k = 0; k < many * 4; k++) feet.array[used * 4 + k] = foot[k];
+      for (let k = 0; k < many * 2; k++) looks.array[used * 2 + k] = look[k];
+      used += many;
+    });
+    (geometry as THREE.InstancedBufferGeometry).instanceCount = used;
+    all.mesh.visible = used > 0;
+    for (const data of [feet, looks]) {
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, used * data.itemSize);
+      data.needsUpdate = true;
+    }
   });
-  return (
-    <group>
-      {patches.map((p) => (
-        <primitive key={p.uuid} object={p} />
-      ))}
-    </group>
-  );
+  return <primitive object={all.mesh} />;
 }
-/** Skips the patches whose plants are too far away to be seen at all. */
-function hideFar(patches: THREE.Mesh[], far: number): void {
+const [EDGES, VIEW, BALL] = [new THREE.Frustum(), new THREE.Matrix4(), new THREE.Sphere()];
+/** Whether something of a patch is close enough to be seen at all. */
+function isNear({ center, radius }: THREE.Sphere, far: number): boolean {
   const cam = live.camera;
-  for (const p of patches) {
-    const { center, radius } = p.geometry.boundingSphere!;
-    const x = center.x - cam.x;
-    const y = center.z + cam.y;
-    const z = center.y - cam.z;
-    p.visible = x * x + y * y + z * z < (far + radius) ** 2;
-  }
+  const x = center.x - cam.x;
+  const y = center.z + cam.y;
+  const z = center.y - cam.z;
+  return x * x + y * y + z * z < (far + radius) ** 2;
 }
-
 /** Grass, flowers, reeds and lilies. Patches further away than the plants can be seen are skipped entirely. */
 export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps[]; theme?: Theme }) {
   const { reach, mat } = forGood("flora", () => {
@@ -73,7 +98,7 @@ export function Flora({ plants, tufts, theme }: { plants: Model[]; tufts: Clumps
   useFrame(() => {
     const { plants: share, flora } = detail();
     reach.value.fromArray(flora);
-    hideFar(patches, flora[1]);
+    for (const p of patches) p.visible = isNear(p.geometry.boundingSphere!, flora[1]);
     // The plants stand in the list one after the other, three corners make a triangle.
     for (const { geometry } of patches) geometry.setDrawRange(0, Math.ceil((geometry.getAttribute("position").count / 3) * share) * 3);
   });

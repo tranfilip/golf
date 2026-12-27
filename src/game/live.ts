@@ -96,6 +96,19 @@ export function momentOf(stamp: number): number {
   return held ?? (stamp > 0 && stamp <= now ? stamp : now) / 1000 - lost;
 }
 
+/**
+ * Time of the page, in milliseconds, at which the clock of the game gets to `t`. Null while it stands still. For whatever
+ * the browser moves by itself, such as the needles of the two bars.
+ */
+export const pageTime = (t: number): number | null => (held === null ? (t + lost) * 1000 : null);
+
+const followers = new Set<() => void>();
+/** Tells whenever the clock stops or goes on. Gives back what to call when nobody wants to know any more. */
+export function onHold(follow: () => void): () => void {
+  followers.add(follow);
+  return () => void followers.delete(follow);
+}
+
 const holders = new Set<string>();
 /** Stops the clock and lets it go on from the same moment. It stands still for as long as anybody holds it. */
 export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause"): void {
@@ -103,7 +116,10 @@ export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause
   else holders.delete(who);
   const on = holders.size > 0;
   if (on === (held !== null)) return;
-  if (on) return void (held = nowSeconds());
-  lost = pictureTime() - held!;
-  held = null;
+  if (on) held = nowSeconds();
+  else {
+    lost = pictureTime() - held!;
+    held = null;
+  }
+  for (const follow of followers) follow();
 }

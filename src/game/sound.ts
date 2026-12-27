@@ -83,6 +83,11 @@ const SOAKED = 0.2;
 const isSolid = (on: Footing) => on === "wood" || on === "ice" || on === "snow" || on === "sand";
 
 export const sound = {
+  /** Gets all samples before the first of them is heard, so that nothing has to be computed in the middle of a stroke. */
+  ready() {
+    if (isHeard("effects") || isHeard("ambience")) void load();
+  },
+
   tick: () => play("tick", { gain: 0.16 }),
 
   /** The club through the air, loudest just before it meets the ball. */

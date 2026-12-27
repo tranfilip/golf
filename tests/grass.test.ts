@@ -8,7 +8,7 @@ import { reachOf } from "../src/game/reach.ts";
 import { advise, strike, targetPower } from "../src/game/rules.ts";
 import { rhythmOf } from "../src/game/stroke.ts";
 import { APRON, FIRST_CUT, isOpen, Surf, type SurfId } from "../src/game/surface.ts";
-import { levelOf, nestOf, squareOf } from "../src/scene/blades.ts";
+import { handfulFrom, levelOf, nestOf, squareOf } from "../src/scene/blades.ts";
 import { bladesOf, closesOver, isHidden, sinkOf } from "../src/scene/lie.ts";
 import { DETAIL } from "../src/scene/quality.ts";
 import { dist, type Vec2 } from "../src/game/geom.ts";
@@ -124,16 +124,35 @@ describe("a ball in the grass", () => {
 describe("a square of blades", () => {
   it("gets thinner step by step, and always has as many tufts as the shader wants to show", () => {
     const [many] = DETAIL.high.blades;
-    const shapes = squareOf("blades", many);
-    for (let share = 1; share > 0.02; share *= 0.93) expect(shapes[levelOf(share)].instanceCount).toBeGreaterThanOrEqual(Math.floor(share * many * PLOT * PLOT));
-    expect(shapes[levelOf(0.02)].instanceCount).toBeLessThan(many * PLOT * PLOT * 0.04);
+    const { levels, bunches } = squareOf("blades", many, 1);
+    const tufts = (share: number) => levels[levelOf(share)].handfuls * bunches[levels[levelOf(share)].bunch].handful;
+    for (let share = 1; share > 0.02; share *= 0.93) expect(tufts(share)).toBeGreaterThanOrEqual(Math.floor(share * many * PLOT * PLOT));
+    expect(tufts(0.02)).toBeLessThan(many * PLOT * PLOT * 0.04);
+  });
+  it("is drawn together with all others, one handful of tufts after the other", () => {
+    for (const { shape, handful, plots } of squareOf("stalks", 8, 5).bunches) {
+      expect(plots.meshPerAttribute).toBe(handful);
+      expect(shape.getAttribute("plot")).toBe(plots);
+      // The shader takes both numbers apart again.
+      for (const first of [0, handful, 1600]) {
+        const w = Math.fround(handfulFrom(first, handful));
+        expect([Math.floor(w), Math.floor((w % 1) * 256 + 0.5)]).toEqual([first, handful]);
+      }
+    }
+  });
+  it("never shows more tufts than there are", () => {
+    const { seeds, levels, bunches } = squareOf("blades", 46, 1);
+    const seed = seeds.image.data as unknown as Float32Array;
+    const last = levels[0].handfuls * bunches[0].handful;
+    expect(last * 4).toBeLessThanOrEqual(seed.length);
+    for (let i = 46 * PLOT * PLOT; i < last; i++) expect(seed[i * 4 + 2]).toBe(1);
   });
   it("has no bald spot at any distance", () => {
-    const seed = squareOf("blades", 40)[0].getAttribute("seed");
-    for (const n of [80, 400, seed.count]) {
+    const seed = squareOf("blades", 40, 1).seeds.image.data as unknown as Float32Array;
+    for (const n of [80, 400, 40 * PLOT * PLOT]) {
       const cells = Math.floor(Math.sqrt(n / 8));
       const count = new Array<number>(cells * cells).fill(0);
-      for (let i = 0; i < n; i++) count[Math.floor(seed.getY(i) * cells) * cells + Math.floor(seed.getX(i) * cells)]++;
+      for (let i = 0; i < n; i++) count[Math.floor(seed[i * 4 + 1] * cells) * cells + Math.floor(seed[i * 4] * cells)]++;
       expect(Math.min(...count), `${n} tufts`).toBeGreaterThan(2);
     }
   });

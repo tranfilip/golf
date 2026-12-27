@@ -104,13 +104,14 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     r.time = now;
     const px = world.hole.pin[0];
     const py = world.hole.pin[1];
-    const { golfer, cart, fate } = live;
+    const { golfer, cart } = live;
 
     // --- ball ---------------------------------------------------------------
     if (game.phase === "swing" && r.swung !== live.swungAt) {
       r.swung = live.swungAt;
       sound.swing(golfer.club, golfer.back, strikeDelay(golfer.club, golfer.back));
     }
+    if (game.phase === "swing") game.ponder();
     if (game.phase === "swing" && now - live.swungAt >= strikeDelay(golfer.club, golfer.back)) {
       game.impact();
       r.owed = r.seen = r.landed = r.bz = 0;
@@ -124,7 +125,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     }
     /** Seconds after the ball has stopped until its ribbon is gone. Nobody turns away before that. */
     const shown = r.landed && useSettings.getState().tracer ? r.landed + TRACE_SECONDS - live.since : 0;
-    const sim = live.sim;
+    const { sim, fate } = live;
     const phase = useGame.getState().phase;
     const inPhase = Math.max(0, now - live.since);
     /** Simulated seconds until the ball reaches the cup, negative once it is there. */

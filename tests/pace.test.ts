@@ -1,113 +1,187 @@
 import { describe, expect, it } from "vitest";
-import { Pace, SCALES } from "../src/scene/pace.ts";
+import { floorOf, Pace } from "../src/scene/pace.ts";
 
 /**
  * A device with a display that turns so many times a second and a chip that needs so many milliseconds for a picture of
- * full size, of which `fixed` do not depend on its pixels. A turn waits until the picture before is done.
+ * full size, of which `fixed` do not depend on its pixels. A turn waits until the picture before is done. In Safari it is
+ * told of the next one as soon as the chip is ready, wherever the display is.
  */
-type Device = { hz: number; cost: number; fixed?: number };
+type Device = { hz: number; cost: number | ((at: number) => number); fixed?: number; safari?: boolean };
 type Turn = { at: number; drawn: boolean; scale: number };
 
-function run(pace: Pace, device: Device, from: number, seconds: number, moving: (at: number) => boolean, hiccups = true): Turn[] {
-  const { hz, cost, fixed = 0 } = device;
+/** The large window of a computer with a fine display: five million pixels at two for one of the page. */
+const [PIXELS, SHARP] = [2940 * 1666, 2];
+function made(budget?: number): Pace {
+  const pace = new Pace();
+  pace.stage(PIXELS, SHARP);
+  pace.reset(budget);
+  return pace;
+}
+
+function run(pace: Pace, { hz, cost, fixed = 0, safari = false }: Device, from: number, seconds: number, hiccups = true): Turn[] {
   const out: Turn[] = [];
   let turn = Math.ceil(from * hz);
   for (let n = 0; turn / hz < from + seconds; n++) {
     const at = turn / hz;
-    const drawn = pace.turn(at, moving(at));
+    const drawn = pace.turn(at);
     out.push({ at, drawn, scale: pace.scale });
-    const busy = drawn ? (fixed + (cost - fixed) * pace.scale ** 2) * (hiccups && n % 40 === 39 ? 2 : 1) : 0;
-    turn += Math.max(1, Math.ceil((busy / 1000) * hz - 1e-6));
+    const full = typeof cost === "number" ? cost : cost(at);
+    const busy = drawn ? (fixed + (full - fixed) * pace.scale ** 2) * (hiccups && n % 40 === 39 ? 2 : 1) : 0;
+    const turns = (busy / 1000) * hz;
+    turn += Math.max(1, safari ? turns : Math.ceil(turns - 1e-6));
   }
   return out;
 }
 const rate = (turns: Turn[]) => turns.filter((t) => t.drawn).length / (turns[turns.length - 1].at - turns[0].at);
 const last = (turns: Turn[], seconds: number) => turns.filter((t) => t.at > turns[turns.length - 1].at - seconds);
-const always = () => true;
-const never = () => false;
+const changes = (turns: Turn[]) => turns.filter((t, i) => i && t.scale !== turns[i - 1].scale).length;
 
 describe("the pace of the pictures", () => {
-  it.each([60, 90, 120, 144])("shows every one of them while something moves and about 30 a second while nothing does, at %i Hz", (hz) => {
-    const pace = new Pace();
-    expect(rate(run(pace, { hz, cost: 3 }, 0, 6, always, false))).toBeCloseTo(hz, -1);
-    const calm = last(run(pace, { hz, cost: 3 }, 6, 6, never, false), 4);
-    expect(rate(calm)).toBeGreaterThan(29);
-    expect(rate(calm)).toBeLessThan(37);
-    // All of them come at the same distance.
-    const gaps = calm.filter((t) => t.drawn).map((t, i, all) => (i ? Math.round((t.at - all[i - 1].at) * hz) : 0)).slice(1);
-    expect(new Set(gaps).size).toBe(1);
-  });
-  it("draws at the very next turn when somebody touches the screen", () => {
-    const pace = new Pace();
-    run(pace, { hz: 60, cost: 3 }, 0, 5, never);
-    let at = 5;
-    while (pace.turn(at, false)) at += 1 / 60;
-    pace.stir();
-    for (let i = 1; i < 30; i++) expect(pace.turn(at + i / 60, false)).toBe(true);
-  });
-  it("goes on for a moment after everything has come to rest", () => {
-    const turns = run(new Pace(), { hz: 60, cost: 3 }, 0, 4, (at) => at < 2, false);
-    expect(turns.filter((t) => t.at < 2.5).every((t) => t.drawn)).toBe(true);
-    expect(turns.filter((t) => t.at > 3).every((t) => t.drawn)).toBe(false);
-  });
-  it("learns quickly that a phone shows only 30 pictures to save power, and leaves it alone", () => {
-    const turns = run(new Pace(), { hz: 30, cost: 5 }, 0, 600, always);
+  it.each([60, 90, 120, 144])("shows every one of them at %i Hz, however long nothing happens", (hz) => {
+    const turns = run(made(), { hz, cost: 3 }, 0, 60, false);
     expect(turns.every((t) => t.drawn)).toBe(true);
-    expect(last(turns, 590).every((t) => t.scale === 1)).toBe(true);
+    expect(rate(turns)).toBeCloseTo(hz, 0);
   });
-  it("looks again in the next scene, by then such a phone may have been charged", () => {
-    const pace = new Pace();
-    run(pace, { hz: 30, cost: 20 }, 0, 20, always);
-    pace.reset();
-    expect(rate(last(run(pace, { hz: 60, cost: 20 }, 20, 120, always), 60))).toBeGreaterThan(54);
+  it("shows even 60 pictures on a fast display that cannot be kept busy, with all their pixels", () => {
+    const end = last(run(made(), { hz: 120, cost: 12 }, 0, 30), 8);
+    expect(end.every((t) => t.scale === 1)).toBe(true);
+    expect(rate(end)).toBeGreaterThan(54);
+    expect(rate(end)).toBeLessThan(63);
   });
 });
 
 describe("the size of the pictures", () => {
   it.each([[60, 9], [60, 15], [90, 10], [120, 6]])("stays as it is on a device that keeps up, %i Hz and %i ms for a picture", (hz, cost) => {
-    const pace = new Pace();
-    expect(run(pace, { hz, cost }, 0, 60, always).every((t) => t.scale === 1)).toBe(true);
+    const pace = made();
+    expect(run(pace, { hz, cost }, 0, 60).every((t) => t.scale === 1)).toBe(true);
     expect(pace.open).toBe(false);
+    expect(pace.last).toBeNull();
+    expect(pace.limit).toBe(Infinity);
   });
-  it.each([18, 20, 22])("shrinks a little when that is enough for 60 of them a second, %i ms for a picture", (cost) => {
-    const turns = run(new Pace(), { hz: 60, cost, fixed: 1 }, 0, 120, always);
-    expect(Math.min(...turns.map((t) => t.scale))).toBeGreaterThanOrEqual(0.85);
+
+  it.each([18, 20.4, 23, 26])("shrinks when Safari calls less often than 60 times a second, %d ms for a picture", (cost) => {
+    // That is how a chip that cannot keep up looks there: 48 to 50 even turns a second and none of them missed.
+    const pace = made();
+    const turns = run(pace, { hz: 60, cost, fixed: 3, safari: true }, 0, 60, false);
+    expect(turns.find((t) => t.scale < 1)!.at).toBeLessThan(1.6);
+    // One or two steps, and then it is quiet.
+    expect(changes(turns.filter((t) => t.at < 10))).toBeLessThanOrEqual(2);
+    expect(rate(turns.filter((t) => t.at > 4 && t.at < 10))).toBeGreaterThan(58.5);
+    expect(rate(last(turns, 30))).toBeGreaterThan(57.5);
+    expect(pace.last!.time).toBeGreaterThan(16);
+    expect(pace.limit).toBeLessThan(PIXELS);
+  });
+  it.each([18, 20, 24])("shrinks when a display of 60 Hz misses turns, %i ms for a picture", (cost) => {
+    const turns = run(made(), { hz: 60, cost, fixed: 1 }, 0, 120);
+    expect(turns.find((t) => t.scale < 1)!.at).toBeLessThan(3);
     // From time to time it tries whether there is room for more again.
     expect(rate(last(turns, 60))).toBeGreaterThan(54);
-    expect(turns.find((t) => t.scale < 1)!.at).toBeLessThan(3);
   });
+  it("keeps enough pixels for a picture that nobody can tell from a full one", () => {
+    expect(floorOf(2) * 2).toBeCloseTo(1.4, 9);
+    expect(floorOf(1.5)).toBe(0.85);
+    expect(floorOf(1)).toBe(0.85);
+    expect(Math.min(...run(made(), { hz: 60, cost: 60 }, 0, 20).map((t) => t.scale))).toBeCloseTo(0.7, 9);
+  });
+
+  it("changes nothing while a needle runs or a ball flies, but remembers what it has seen", () => {
+    const pace = made();
+    pace.hold = true;
+    const slow: Device = { hz: 60, cost: 20.4, fixed: 3, safari: true };
+    expect(run(pace, slow, 0, 8).every((t) => t.scale === 1)).toBe(true);
+    pace.hold = false;
+    expect(run(pace, slow, 8, 0.1)[0].scale).toBeLessThan(1);
+  });
+  it("gives nothing back either while a ball flies", () => {
+    const pace = made();
+    run(pace, { hz: 60, cost: 20 }, 0, 8);
+    const { scale } = pace;
+    expect(scale).toBeLessThan(1);
+    pace.hold = true;
+    expect(run(pace, { hz: 60, cost: 8 }, 8, 60).every((t) => t.scale === scale)).toBe(true);
+  });
+
   it("comes back when the hard part is over", () => {
-    const pace = new Pace();
-    run(pace, { hz: 60, cost: 20 }, 0, 8, always);
+    const pace = made();
+    run(pace, { hz: 60, cost: 20 }, 0, 8);
     expect(pace.scale).toBeLessThan(1);
-    run(pace, { hz: 60, cost: 10 }, 8, 60, always);
+    run(pace, { hz: 60, cost: 10 }, 8, 200);
     expect(pace.scale).toBe(1);
+    expect(pace.last!.why).toBe("room");
+    expect(pace.limit).toBe(Infinity);
+  });
+  it("seldom tries a size again that has been too large", () => {
+    const turns = run(made(), { hz: 60, cost: 20.4, fixed: 2, safari: true }, 0, 600, false);
+    expect(changes(turns)).toBeLessThan(24);
+    expect(rate(last(turns, 500))).toBeGreaterThan(58);
   });
   it("comes back when it was not the pixels that took so long", () => {
-    const turns = run(new Pace(), { hz: 60, cost: 26, fixed: 25 }, 0, 40, always);
+    const pace = made();
+    const turns = run(pace, { hz: 60, cost: 26, fixed: 25 }, 0, 40);
     expect(turns.some((t) => t.scale < 1)).toBe(true);
     expect(last(turns, 25).every((t) => t.scale === 1)).toBe(true);
+    expect(pace.last!.why).toBe("useless");
+  });
+  it("is not misled by a scene that grows just when the pixels get fewer", () => {
+    const pace = made();
+    run(pace, { hz: 60, cost: (at) => (at < 1.2 ? 20 : 27), fixed: 3, safari: true }, 0, 30, false);
+    expect(pace.scale).toBeLessThan(0.8);
+  });
+  it("finds out that fewer pixels do help when everything has become slower at the same time", () => {
+    const pace = made();
+    const turns = run(pace, { hz: 60, cost: (at) => (at < 1.2 ? 25 : 60), fixed: 5, safari: true }, 0, 30, false);
+    expect(changes(turns)).toBeLessThanOrEqual(4);
+    expect(last(turns, 20).every((t) => t.scale === floorOf(SHARP))).toBe(true);
+  });
+  it("hardly bothers a phone that shows only 30 pictures to save power", () => {
+    const turns = run(made(), { hz: 30, cost: 5 }, 0, 600);
+    expect(turns.every((t) => t.drawn)).toBe(true);
+    expect(turns.filter((t) => t.scale === 1).length / turns.length).toBeGreaterThan(0.96);
   });
   it("leaves the rest to the level of detail when the device is far too slow", () => {
-    const pace = new Pace();
+    const pace = made();
     expect(pace.open).toBe(true);
     // It has to know that soon, somebody is waiting for a smooth picture.
-    run(pace, { hz: 60, cost: 60 }, 0, 2, always);
+    run(pace, { hz: 60, cost: 60 }, 0, 2);
     expect(pace.open).toBe(false);
-    run(pace, { hz: 60, cost: 60 }, 2, 12, always);
+    run(pace, { hz: 60, cost: 60 }, 2, 12);
     expect(pace.open).toBe(false);
     pace.reset();
     expect(pace.scale).toBe(1);
   });
-  it("shows even 60 pictures on a fast display that cannot be kept busy, with all their pixels", () => {
-    const turns = run(new Pace(), { hz: 120, cost: 12 }, 0, 30, always);
-    const end = last(turns, 8);
-    expect(end.every((t) => t.scale === 1)).toBe(true);
-    expect(rate(end)).toBeGreaterThan(54);
-    expect(rate(end)).toBeLessThan(63);
+});
+
+describe("the budget of pixels", () => {
+  it("holds for the next visit and for a window of any size", () => {
+    const pace = made(2.8e6);
+    expect(pace.scale).toBeCloseTo(0.75, 9);
+    expect(pace.last!.why).toBe("known");
+    // The same device has enough pixels for a small window.
+    pace.stage(2.5e6, SHARP);
+    expect(pace.scale).toBe(1);
+    pace.stage(PIXELS, SHARP);
+    expect(pace.scale).toBeCloseTo(0.75, 9);
   });
-  it("only ever takes one of three sizes, none of them below 85 %", () => {
-    expect(Math.min(...SCALES)).toBe(0.85);
-    expect(SCALES[0]).toBe(1);
+  it("is told to whoever keeps it", () => {
+    const pace = made();
+    const told: number[] = [];
+    pace.onBudget = (pixels) => told.push(pixels);
+    run(pace, { hz: 60, cost: 20.4, fixed: 3, safari: true }, 0, 5);
+    expect(told.at(-1)).toBe(pace.limit);
+    expect(pace.limit).toBeCloseTo(PIXELS * pace.scale ** 2, -1);
+  });
+  it("begins with a careful guess from what a picture has cost behind the loading screen", () => {
+    const pace = made();
+    pace.guess(0.012);
+    expect(pace.scale).toBe(1);
+    pace.guess(0.018);
+    expect(pace.scale).toBeLessThan(1);
+    expect(pace.scale).toBeGreaterThanOrEqual(0.85);
+    expect(pace.last!.why).toBe("cost");
+    // The scene begins anew with the budget that has been found.
+    const { scale, limit } = pace;
+    pace.reset(limit);
+    expect(pace.scale).toBe(scale);
+    expect(pace.last!.why).toBe("cost");
   });
 });

@@ -7,41 +7,59 @@ import { MOWN, PLOT, TALL, type Lawn as Grass } from "@/game/lawn";
 import { live } from "@/game/live";
 import { clamp } from "@/game/geom";
 import type { Terrain } from "@/game/terrain";
-import { bladeMaterial, levelOf, nest, nestOf, relief, squareOf, standing, WIDER, type Reach } from "./blades";
+import { bladeMaterial, handfulFrom, levelOf, nest, nestOf, relief, squareOf, standing, WIDER, type Bunch, type Reach, type Share } from "./blades";
 import { forGood } from "./chip";
 import { heightsOf } from "./groundwork";
 import { DETAIL, detail } from "./quality";
 import { fields } from "./sward";
 
-/** All squares of one kind of grass: shapes for every distance, and as many meshes as there are squares in sight. */
-type Field = { side: number; most: number; reach: Reach; shapes: THREE.InstancedBufferGeometry[]; mat: THREE.Material; pool: THREE.Mesh[] };
-function field(kind: "blades" | "stalks"): Field {
+/** All squares of one kind of grass. `next` holds where each of those in sight begins, how high the ground is and its level, the closest ones first. `now` is what is being drawn. */
+type Field = { side: number; many: number; reach: Reach; levels: Share[]; bunches: (Bunch & { mesh: THREE.Mesh; used: number })[]; used: number; rings: Uint8Array; next: Float32Array; now: Float32Array };
+function field(kind: "blades" | "stalks", group: THREE.Group): Field {
   const reach = kind === "blades" ? fields.uReach : { value: new THREE.Vector2(1, 2) };
-  const [most] = DETAIL.high[kind];
-  return { side: kind === "blades" ? PLOT : PLOT * WIDER, most, reach, shapes: squareOf(kind, most), mat: bladeMaterial(kind, reach), pool: [] };
+  const [many, , far] = DETAIL.high[kind];
+  const side = kind === "blades" ? PLOT : PLOT * WIDER;
+  const most = Math.ceil((2 * far) / side + 1) ** 2;
+  const { seeds, levels, bunches } = squareOf(kind, many, most);
+  const mat = bladeMaterial(kind, reach, seeds);
+  return {
+    side, many, reach, levels, used: 0, rings: new Uint8Array(most), next: new Float32Array(most * 4), now: new Float32Array(most * 4 + 1),
+    bunches: bunches.map((bunch) => {
+      const mesh = new THREE.Mesh(bunch.shape, mat);
+      mesh.receiveShadow = true;
+      // Before the ground, which then has nothing to paint behind them.
+      mesh.renderOrder = -1;
+      // The squares out of the picture have been left out already.
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      return { ...bunch, mesh, used: 0 };
+    }),
+  };
 }
 const kit = () => {
   const around = new THREE.Mesh(nestOf(), bladeMaterial("nest", { value: new THREE.Vector2(1, 2) }));
   around.frustumCulled = false;
   around.receiveShadow = true;
-  return { blades: field("blades"), stalks: field("stalks"), around, group: new THREE.Group() };
+  const group = new THREE.Group();
+  return { blades: field("blades", group), stalks: field("stalks", group), around, group };
 };
 
-/** Puts a mesh on every square within reach that has such grass. Goes through all of them for every picture, so it must not leave anything behind. */
-function spread(f: Field, group: THREE.Group, amount: readonly [number, number, number], grass: Grass, terrain: Terrain, kind: number): void {
+const [EDGES, VIEW, BALL] = [new THREE.Frustum(), new THREE.Matrix4(), new THREE.Sphere()];
+/** Finds every square within reach and in the picture that has such grass. Goes through all of them for every picture, so it must not leave anything behind. */
+function spread(f: Field, amount: readonly [number, number, number], grass: Grass, terrain: Terrain, kind: number): void {
   const many = amount[0];
   const near = amount[1];
   const far = amount[2];
   const { shore: { x: x0, y: y0 } } = terrain;
   const { plots, across } = grass;
-  const { side, pool } = f;
+  const { side } = f;
   const wide = side / PLOT;
   const rows = plots.length / across;
   const { x, y, z } = live.camera;
   // Fewer blades near the camera means that they begin to thin out earlier.
-  const full = near * Math.sqrt(many / f.most);
+  const full = near * Math.sqrt(many / f.many);
   f.reach.value.set(full, far);
-  let used = 0;
+  f.used = 0;
   const i0 = Math.max(0, Math.floor((x - far - x0) / side));
   const i1 = Math.min(Math.ceil(across / wide) - 1, Math.floor((x + far - x0) / side));
   const j0 = Math.max(0, Math.floor((y - far - y0) / side));
@@ -61,23 +79,60 @@ function spread(f: Field, group: THREE.Group, amount: readonly [number, number, 
       // Slopes may bring it closer.
       const away = Math.sqrt(flat + Math.max(0, Math.abs(z - ground) - side * 0.3) ** 2);
       if (away > far) continue;
-      const mesh = (pool[used] ??= square(f, group));
-      used++;
-      mesh.geometry = f.shapes[levelOf((full / Math.max(full, away)) ** 2)];
-      mesh.position.set(px, ground, -py);
-      mesh.updateMatrixWorld();
-      mesh.visible = true;
+      // Hills go up and down within a square.
+      BALL.center.set(px + side / 2, ground + 0.4, -py - side / 2);
+      BALL.radius = side * 0.71 + 1.3;
+      if (EDGES.intersectsSphere(BALL)) put(f, px, ground, py, levelOf((full / Math.max(full, away)) ** 2), away / side);
     }
-  for (let i = used; i < pool.length; i++) pool[i].visible = false;
+  show(f);
 }
-function square({ shapes, mat }: Field, group: THREE.Group): THREE.Mesh {
-  const mesh = new THREE.Mesh(shapes[0], mat);
-  mesh.receiveShadow = true;
-  // Before the ground, which then has nothing to paint behind them.
-  mesh.renderOrder = -1;
-  group.add(mesh);
-  return mesh;
+/** The closer a square is, the earlier it gets drawn. What stands behind it is not painted then. */
+function put(f: Field, px: number, ground: number, py: number, level: number, away: number): void {
+  const { next, rings } = f;
+  const ring = Math.floor(away);
+  let at = f.used++;
+  for (; at > 0 && rings[at - 1] > ring; at--) {
+    rings[at] = rings[at - 1];
+    next.copyWithin(at * 4, at * 4 - 4, at * 4);
+  }
+  rings[at] = ring;
+  next[at * 4] = px;
+  next[at * 4 + 1] = ground;
+  next[at * 4 + 2] = py;
+  next[at * 4 + 3] = level;
 }
+/** Tells the graphics chip where the tufts stand. Mostly the camera stands still or the same squares stay in the picture, then there is nothing to tell. */
+function show({ used, next, now, levels, bunches }: Field): void {
+  let same = now[used * 4] === END;
+  for (let i = 0; i < used * 4 && same; i++) same = now[i] === next[i];
+  if (same) return;
+  for (let i = 0; i < used * 4; i++) now[i] = next[i];
+  now[used * 4] = END;
+  for (const bunch of bunches) bunch.used = 0;
+  for (let i = 0; i < used * 4; i += 4) {
+    const { bunch, handfuls } = levels[next[i + 3]];
+    const b = bunches[bunch];
+    const { array } = b.plots;
+    if (!b.used) b.mesh.position.set(next[i], next[i + 1], -next[i + 2]);
+    for (let k = 0; k < handfuls; k++) {
+      const at = b.used++ * 4;
+      array[at] = next[i];
+      array[at + 1] = next[i + 1];
+      array[at + 2] = next[i + 2];
+      array[at + 3] = handfulFrom(k * b.handful, b.handful);
+    }
+  }
+  for (const { mesh, shape, plots, handful, used } of bunches) {
+    mesh.visible = used > 0;
+    if (!used) continue;
+    shape.instanceCount = used * handful;
+    plots.clearUpdateRanges();
+    plots.addUpdateRange(0, used * 4);
+    plots.needsUpdate = true;
+  }
+}
+/** Comes after the last square of `now`. */
+const END = -1e9;
 
 /** Rough, first cut and tall grass around the camera. Everything on it is the same on every hole, only the maps differ. */
 export function Lawn({ terrain, lawn }: { terrain: Terrain; lawn: Grass }) {
@@ -88,15 +143,14 @@ export function Lawn({ terrain, lawn }: { terrain: Terrain; lawn: Grass }) {
     relief.uLevel.value.set(lawn.low, lawn.unit);
     return () => heights.dispose();
   }, [heights, lawn]);
-  useLayoutEffect(() => {
-    // One of each is always there, so that the shaders can be made ahead.
-    for (const f of [blades, stalks]) f.pool[0] ??= square(f, group);
-  }, [blades, stalks, group]);
   useEffect(() => () => void (nest.uHeld.value.y = 0), []);
-  useFrame(() => {
+  // After the camera has been moved, see `Director`.
+  useFrame(({ camera }) => {
     const now = detail();
-    spread(blades, group, now.blades, lawn, terrain, MOWN);
-    spread(stalks, group, now.stalks, lawn, terrain, TALL);
+    camera.updateMatrixWorld();
+    EDGES.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    spread(blades, now.blades, lawn, terrain, MOWN);
+    spread(stalks, now.stalks, lawn, terrain, TALL);
     around.visible = nest.uHeld.value.y > 0.02;
     const { golfer, cart } = live;
     standing.uBodies.value[0].set(golfer.x, golfer.y, 0.95, 0.2);

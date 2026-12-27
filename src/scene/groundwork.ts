@@ -66,12 +66,13 @@ export const mapsOf = ({ shore: { w, h }, turf }: TerrainData, banks: Uint8Array
 /** Height of the ground under every metre of these maps, for all the grass that stands on it. */
 export const heightsOf = ({ heights }: Lawn, { w, h }: ShoreMap) => dataTexture(heights, w, h, THREE.RGFormat);
 
-/** One patch of long grass. All clumps are copies of one model. */
-export const tuftsOf = madeOf(({ foot, look, ball }: Clumps, theme?: Theme) => {
+/** Room for all clumps of long grass on a hole. They are copies of one model, Flora.tsx puts in those that can be seen. */
+export const tuftsOf = madeOf((tufts: Clumps[], theme?: Theme) => {
   const g = borrow(new THREE.InstancedBufferGeometry(), forGood(`clump ${theme}`, () => clump(theme)));
-  g.setAttribute("foot", new THREE.InstancedBufferAttribute(foot, 4));
-  g.setAttribute("look", new THREE.InstancedBufferAttribute(look, 2));
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(ball[0], ball[1], ball[2]), ball[3]);
+  const many = Math.max(1, tufts.reduce((n, { look }) => n + look.length / 2, 0));
+  for (const [name, size] of [["foot", 4], ["look", 2]] as const)
+    g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(many * size), size).setUsage(THREE.DynamicDrawUsage));
+  g.instanceCount = 0;
   return g;
 });
 
@@ -79,7 +80,7 @@ export const tuftsOf = madeOf(({ foot, look, ball }: Clumps, theme?: Theme) => {
 export function thingsOf({ terrain, banks, lawn, models, theme }: Parts): { shapes: THREE.BufferGeometry[]; maps: THREE.Texture[] } {
   const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts, ground } = models;
   return {
-    shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, foam, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), ...tufts.map((t) => tuftsOf(t, theme))],
+    shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, foam, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), tuftsOf(tufts, theme)],
     maps: [...Object.values(mapsOf(terrain, banks)), heightsOf(lawn, terrain.shore)],
   };
 }

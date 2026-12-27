@@ -912,6 +912,21 @@ export class HoleWorld {
     return (Math.floor(x / TILE) + 4096) * 8192 + Math.floor(y / TILE) + 4096;
   }
 
+  /**
+   * Works out where the paths are laid and then all tiles of the hole, one at a time. Otherwise that happens when a ball first
+   * gets there, and then the picture stands still: for the paths alone or for a tile with a river it takes longer than one may.
+   */
+  *survey(): Generator<void> {
+    void this.strips;
+    yield;
+    const [x0, y0, x1, y1] = this.view;
+    for (let y = y0; y < y1 + TILE; y += TILE)
+      for (let x = x0; x < x1 + TILE; x += TILE) {
+        this.tile(x, y);
+        yield;
+      }
+  }
+
   /** Shapes that can influence anything inside the tile, reduced to the edges that matter. */
   private tile(x: number, y: number): Tile {
     const key = this.tileKey(x, y);

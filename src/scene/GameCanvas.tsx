@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import { live } from "@/game/live";
 import { loaded } from "@/game/loading";
 import type { Place } from "@/game/prepare";
@@ -19,7 +19,6 @@ import { Life } from "./Life";
 import { Flag, Props } from "./Props";
 import { Ripple } from "./Ripple";
 import { Sky } from "./Sky";
-import { sky } from "./skylight";
 import { Slopes } from "./Slopes";
 import { Rehearsal, Stage, useCrew, WarmUp } from "./Stage";
 import { standIn } from "./standin";
@@ -50,17 +49,18 @@ const watched = () => {
   return isAiming(phase) || phase === "tap" || phase === "swing" || phase === "flight" ? live.golfer : null;
 };
 
-/** While the player takes aim or only looks around, everybody stands still and it neither rains nor gets dark. */
-const calm = () => {
-  const { act, back, capped } = live.golfer;
-  return useGame.getState().phase === "aim" && act === "address" && !back && !capped && !sky.turning && sky.rain < 0.01 && sky.snow < 0.01;
+/** While a needle runs or the ball is on its way, nothing about the pictures may change, see pace.ts. */
+const played = () => {
+  const { phase } = useGame.getState();
+  return phase === "line" || phase === "locked" || phase === "power" || phase === "tap" || phase === "swing" || phase === "flight";
 };
 
-export function GameCanvas({ paused }: { paused: boolean }) {
+/** The page around it changes with every phase of a stroke. The scene looks at the game by itself, so it is not put together anew each time. */
+export const GameCanvas = memo(function GameCanvas({ paused }: { paused: boolean }) {
   const place = useGame((s) => s.place);
   const crew = useCrew();
-  return <Stage paused={paused} measure calm={calm}>{(place || crew) && <Hole {...(place ?? standIn())} real={!!place} />}</Stage>;
-}
+  return <Stage paused={paused} measure watched={played}>{(place || crew) && <Hole {...(place ?? standIn())} real={!!place} />}</Stage>;
+});
 
 const shown = () => useGame.getState().show();
 const shaders = (share: number) => loaded("shaders", share);

@@ -372,12 +372,21 @@ Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostře
 
 ### Tempo a rozlišení
 
-O tom, kdy se kreslí a s kolika body, rozhoduje `src/scene/pace.ts`. Nic se tím nezpomalí, všechno se hýbe podle času, ne podle počtu snímků.
+O tom, s kolika body se kreslí, rozhoduje `src/scene/pace.ts`. Nic se tím nezpomalí, všechno se hýbe podle času, ne podle počtu snímků.
 
-- **Míření v klidu.** Když se kromě větru, vody a ptáků nic nehýbe, stačí 30 snímků za sekundu. Dotyk, klávesa nebo změna ve hře vrátí plné tempo hned s příštím snímkem a to pak drží ještě 0,6 s po tom, co se všechno zastaví. Lišta síly, švih, let, jízda, déšť, sníh i úvodní stránka běží pořád naplno.
-- **Rozlišení.** Když snímky nestíhají, zmenší se obraz na 92 % a pak nejvýš na 85 % na každé straně. Po deseti plynulých vteřinách se zkusí vrátit, po každém nezdařeném pokusu čeká dvakrát déle. Když menší obraz nepomůže, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
+- **Každý snímek displeje.** Vlajka, tráva, voda a ptáci se hýbou pořád, proto se vždycky kreslí naplno, i při míření v klidu.
+- **Rozpočet pixelů.** Hra měří, jak dlouho snímky opravdu trvají, a podle toho drží počet pixelů, které grafický čip stihne. Počítá s tím, že Safari přetížený displej nevynechává, ale volá hru méně často, třeba 48krát za sekundu místo 60krát. Obraz se zmenší nejvýš na 1,4 bodu na bod stránky u jemných displejů a na 85 % u obyčejných. Stačí na to jeden nebo dva kroky.
+- **Návrat.** Po deseti plynulých vteřinách se zkusí kousek přidat. Velikost, která už jednou nestačila, se zkouší znovu až za minutu a půl a pak čím dál méně často. Když menší obraz nic nezrychlí, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
+- **Nikdy během baru a letu.** Dokud běží jezdec nebo letí míček, velikost obrazu ani kvalita se nemění. Co se mezitím naměřilo, se použije hned potom.
+- **Příště rovnou.** Rozpočet se pamatuje pro každou úroveň kvality v prohlížeči. První odhad vznikne už za načítací obrazovkou.
 - **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet.
 - **Nejvýš dva body.** Na jeden bod stránky připadnou nejvýš dva body obrazu, i na telefonech, které jich umí tři.
+
+### Bary
+
+Jezdce směru a síly posouvá prohlížeč sám jako animaci `transform` na vlastní vrstvě (`src/ui/Meter.tsx`). Její začátek je čas hry, takže poloha se vždycky dá spočítat z času a nezávisí na tom, jestli hra zrovna stíhá kreslit. Klepnutí platí v okamžiku `pointerdown` podle `event.timeStamp`, ne až ho hra dostane.
+
+Po klepnutí na sílu je potřeba najít rychlost míčku, spočítat celý let a připravit švih. První krok proběhne hned, zbytek se rozdělí po milisekundě do snímků během švihu (`think` a `ponder` v `src/game/store.ts`). Do úderu je hotovo. Plátno se při změně fáze hry znovu neskládá.
 
 ### Safari
 
@@ -390,7 +399,7 @@ Safari a všechny prohlížeče na iPhonu jsou uvnitř WebKit a chovají se jina
 
 ### Přehled výkonu
 
-S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejpomalejších, graf délky snímků za posledních 6 vteřin, počet záseků delších než 50 ms, rozlišení, DPR, kvalitu, volání grafického čipu a trojúhelníky. Funguje i v ostré verzi a drží do zavření karty nebo do `?perf=0`. Ťuknutím na přehled se počítá od začátku. Čáry v grafu jsou 60 a 30 snímků za sekundu a 50 ms. Šedé snímky patří ke klidnému míření, kde je polovina snímků schválně. Kdo přehled nezapne, tomu se ani nenačte.
+S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejpomalejších, graf délky snímků za posledních 6 vteřin, počet záseků delších než 50 ms, délku snímku při posledním kliknutí na bar a nejdelší snímek v půl vteřině po něm, rozlišení, DPR, rozpočet pixelů s důvodem poslední změny, kvalitu, volání grafického čipu a trojúhelníky. Funguje i v ostré verzi a drží do zavření karty nebo do `?perf=0`. Ťuknutím na přehled se počítá od začátku. Čáry v grafu jsou 60 a 30 snímků za sekundu a 50 ms. Přehled se kreslí až po snímku hry, graf desetkrát za sekundu a čísla ještě méně často, takže měření sám neovlivní. Kdo přehled nezapne, tomu se ani nenačte.
 
 ### Co se nekreslí
 
@@ -398,6 +407,7 @@ S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejp
 - **Modely kolem jamky** (domy, ploty, kameny) jsou seřazené tam a zpátky podél hrací linie, takže z každého stačí nakreslit souvislý úsek, který je v záběru (`src/scene/slices.ts`). U drobností, které se v dálce ztrácejí, se vynechá i to, co je za hranicí, kde z nich nezbude ani jeden bod. Řadí je worker.
 - **Mraky a kachny** mimo záběr se na grafický čip vůbec neposílají (`crowd` v `src/scene/shapes.ts`), postavička, vozítko a krytky holí taky ne.
 - **Stromy** se kreslí odpředu dozadu, zakryté se tak nemalují zbytečně.
+- **Stébla trávy** se kreslí najednou pro celé okolí kamery, jedno volání čipu na každý tvar trsu. Jeden trs má na každém čtverci stejné místo v seznamu, shader si podle čísla kopie najde čtverec i trs (`src/scene/blades.ts`). Čtverce mimo záběr se do seznamu nedostanou. Stejně se kreslí i trsy v roughu.
 - **Tráva** v shaderu země se počítá odshora. Jakmile je bod zakrytý horní vrstvou, spodní vrstvy ani půda pod nimi se už nepočítají. Přesný tvar okrajů se dopočítává jen těsně u nich.
 - **Voda** počítá pěnu jen u břehu a záblesky slunce jen v místech, kde nějaký může být.
 
@@ -408,8 +418,8 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
 
 1. **Zkouška nanečisto.** Zatímco worker skládá jamku, přeloží se všechny shadery na malé náhradní jamce, na které stojí od každého druhu věcí jedna (`src/scene/standin.ts`).
-2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a nakreslí se první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
-3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po kouscích, když má prohlížeč volno (`src/scene/ahead.ts`).
+2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a od každé věci se nakreslí jeden trojúhelník: čip v iPhonu si data srovná až při prvním kreslení a to nesmí přijít za letu. Dopředu se spočítají i dlaždice terénu, po kterých míček poletí. Pak se nakreslí první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
+3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po půl megabajtu, když má prohlížeč volno, ale nikdy během baru a letu (`src/scene/ahead.ts`).
 
 Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
 
@@ -421,37 +431,39 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 
 ### Výkonový rozpočet
 
-`npm run bench` sestaví hru zvlášť do `.next-bench`, projede osm scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi dvě a půl minuty a potřebuje Playwright: `npm i --no-save playwright && npx playwright install chromium webkit`.
+`npm run bench` sestaví hru zvlášť do `.next-bench`, projede deset scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi čtyři minuty a potřebuje Playwright: `npm i --no-save playwright && npx playwright install chromium webkit`.
 
 | Limit | Nejvýš | Naměřeno |
 |---|---|---|
-| Volání grafického čipu na snímek | 110 | 98 |
-| Trojúhelníky na snímek | 580 000 | 525 000 |
-| Práce procesoru na snímek (medián na počítači) | 4 ms | 1,5 ms |
+| Volání grafického čipu na snímek | 110 | 106 |
+| Trojúhelníky na snímek | 580 000 | 554 000 |
+| Práce procesoru na snímek (medián na počítači) | 5 ms | 3,8 ms při otáčení na velkém displeji, jinde do 2,1 ms |
 | Odpad v paměti na snímek (průměr scény) | 240 kB | 166 kB |
 | Změny Reactu na snímek při míření, letu a kutálení | 0,2 | 0,02 |
-| Textury | 60 MB | 54 MB |
+| Textury | 60 MB | 57 MB |
 | Modely | 65 MB | 59 MB |
 | Paměť stránky | 170 MB | 143 MB |
 | Shadery | 75 | 70 |
 | Shadery přeložené až během hry | 0 | 0 |
 | Nejdelší zásek při změně jamky | 150 ms | pod 50 ms |
+| Nejdelší snímek v půl vteřině po klepnutí na bar | 34 ms | 16,8 ms |
 | Co zůstane v paměti po šesti jamkách: textury, modely, počet modelů | 1 MB, 1 MB, 5 | 0, 0,02 MB, 1 |
 
-Platí vždy nejhorší ze všech scén. Jsou mezi nimi česká, ikonická i vymyšlená hřiště, den, noc, západ slunce a déšť, na každém míření, otáčení, let, jízda, kutálení a změna jamky, k tomu celé kolo a úvodní stránka. Seznam je v `scripts/bench.mjs`.
+Platí vždy nejhorší ze všech scén. Jsou mezi nimi česká, ikonická i vymyšlená hřiště, den, noc, západ slunce a déšť, na každém míření, otáčení, let, jízda, kutálení a změna jamky, k tomu celé kolo, úvodní stránka a klepání na bary. Scéna `desk` je velké okno počítače s dvojnásobným rozlišením, kde je toho vidět nejvíc najednou. Seznam je v `scripts/bench.mjs`.
 
-Dvě scény se hrají i ve WebKitu, protože to, co v Safari zdržuje, jinde často nestojí nic. Limity pro něj jsou v `perf-budget.json` pod `webkit`:
+Dvě scény a klepání na bary se hrají i ve WebKitu, protože to, co v Safari zdržuje, jinde často nestojí nic. Limity pro něj jsou v `perf-budget.json` pod `webkit`:
 
 | Limit ve WebKitu | Nejvýš | Naměřeno |
 |---|---|---|
 | Čekání na grafický čip během hry | 0 | 0 |
 | Překreslená plocha stránky nad obrazem na snímek (v obrazovkách) | 0,2 | 0,01 |
 | Práce procesoru na snímek (medián na počítači) | 6 ms | 4 ms |
-| Čas od snímku ke snímku při otáčení | 19 ms | 16,7 ms |
+| Čas od snímku ke snímku při otáčení | 19 ms | 16,2 ms |
+| Nejdelší snímek v půl vteřině po klepnutí na bar | 40 ms | 31 ms |
 
 První dva na počítači nezávisí. `--browser webkit` nebo `--browser chromium` pustí jen jeden prohlížeč.
 
-Počítač bez grafické karty by při malování měřil jen sám sebe. Benchmark proto na čip nic neposílá a jen počítá, co by poslal. Hodiny stránky se s každým snímkem posunou přesně o šedesátinu vteřiny, takže volání a trojúhelníky vyjdou všude stejně. Na skutečné snímky za sekundu je přepínač `--live`, k němu `--slow 4` zpomalí procesor zhruba na telefon. `--paint` navíc změří, jak dlouho scénu maluje softwarový renderer. To číslo má smysl jen vedle jiného ze stejného počítače.
+Počítač bez grafické karty by při malování měřil jen sám sebe. Benchmark proto na čip nic neposílá a jen počítá, co by poslal. Ve WebKitu přesto skládá stránku procesor, takže snímky po klepnutí na bar tam vyjdou delší než na skutečném zařízení, a to stejně dlouhé i před klepnutím. Hodiny stránky se s každým snímkem posunou přesně o šedesátinu vteřiny, takže volání a trojúhelníky vyjdou všude stejně. Na skutečné snímky za sekundu je přepínač `--live`, k němu `--slow 4` zpomalí procesor zhruba na telefon. `--paint` navíc změří, jak dlouho scénu maluje softwarový renderer. To číslo má smysl jen vedle jiného ze stejného počítače.
 
 Limity jsou asi o desetinu nad tím, co hra potřebuje dnes. Když je změna překročí, hledej nejdřív, čím hru zpomalila.
 

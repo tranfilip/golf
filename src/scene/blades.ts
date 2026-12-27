@@ -2,6 +2,7 @@
  * Blades that really stand on the ground: a thick carpet around the camera, stalks with ears in the tall grass, and a nest
  * around the ball. Nothing of it is stored anywhere. A square of the course is one handful of numbers that says where in it
  * the tufts stand, and the shader asks the maps of the hole for each of them what grows there and how high the ground is.
+ * All squares with the same shape of tufts are drawn in one go.
  *
  * Every tuft has a rank. The farther away it is, the fewer ranks are left, and those that are get wider. The last ones sink
  * into the ground, where the layers of Ground.tsx have the same tone. So nothing ever pops up.
@@ -83,21 +84,46 @@ const levelShare = (level: number) => 2 ** (-level / 2);
 /** The level with enough tufts for this share of them. */
 export const levelOf = (share: number): number => Math.max(0, Math.min(LEVELS - 1, Math.floor(-2 * Math.log2(Math.max(1e-6, share)) + 1e-6)));
 
-/** The tufts of one square, at every level of detail. Any part of the list from the start on is spread evenly over the square. */
-export function squareOf(kind: "blades" | "stalks", many: number): THREE.InstancedBufferGeometry[] {
+/** Seeds in one row of their list. */
+const ROW = 64;
+/** All tufts of one shape. They are drawn in handfuls of so many, `plots` says for each of these where it belongs, see `SEED`. */
+export type Bunch = { shape: THREE.InstancedBufferGeometry; handful: number; plots: THREE.InstancedBufferAttribute };
+/** What a square gets at one level of detail: tufts of which shape, and how many handfuls of them. */
+export type Share = { bunch: number; handfuls: number };
+/**
+ * The tufts of a square, at every level of detail. Any part of the list of seeds from the start on is spread evenly over the square.
+ * @param most squares there can be at the same time
+ */
+export function squareOf(kind: "blades" | "stalks", many: number, most: number): { seeds: THREE.DataTexture; levels: Share[]; bunches: Bunch[] } {
   const side = kind === "blades" ? PLOT : PLOT * WIDER;
   const n = Math.max(1, Math.round(many * side * side));
-  const seed = new Float32Array(n * 4);
+  const rows = Math.ceil(n / ROW);
+  // A handful may reach beyond the end of the list. The last rank of all is never shown.
+  const seed = new Float32Array(rows * ROW * 4).fill(1);
   for (let i = 0; i < n; i++) {
     // Steps of the plastic number never come close to a place where they have been before. A little chance hides their order.
     const loose = 0.42 / Math.sqrt(i + 1);
     const [x, y] = [0.5 + i * 0.7548776662466927 + (hash2(i, 5, 91) - 0.5) * loose, 0.5 + i * 0.5698402909980532 + (hash2(i, 6, 91) - 0.5) * loose];
     seed.set([x - Math.floor(x), y - Math.floor(y), i / n, hash2(i, 7, 91)], i * 4);
   }
-  const counts = Array.from({ length: LEVELS }, (_, k) => Math.ceil(n * levelShare(k)));
-  const seeds = new THREE.InstancedBufferAttribute(seed, 4);
-  if (kind === "stalks") return [...shapes(stalks(5), seeds, side, counts.slice(0, COARSE)), ...shapes(stalks(5, false), seeds, side, counts.slice(COARSE))];
-  return [...shapes(tuft(FULL), seeds, side, counts.slice(0, COARSE)), ...shapes(tuft(FEW), seeds, side, counts.slice(COARSE, PLAIN)), ...shapes(tuft(FEW, false), seeds, side, counts.slice(PLAIN))];
+  const seeds = new THREE.DataTexture(seed, ROW, rows, THREE.RGBAFormat, THREE.FloatType);
+  seeds.needsUpdate = true;
+  /** Shapes with the level from which on each of them is good enough. */
+  const kinds: [from: number, handful: number, one: THREE.BufferGeometry][] =
+    kind === "stalks" ? [[0, 64, stalks(5)], [COARSE, 16, stalks(5, false)]] : [[0, 64, tuft(FULL)], [COARSE, 32, tuft(FEW)], [PLAIN, 16, tuft(FEW, false)]];
+  const levels = Array.from({ length: LEVELS }, (_, k): Share => {
+    const bunch = kinds.findLastIndex(([from]) => k >= from);
+    return { bunch, handfuls: Math.ceil(Math.ceil(n * levelShare(k)) / kinds[bunch][1]) };
+  });
+  const bunches = kinds.map(([from, handful, one]): Bunch => {
+    const plots = new THREE.InstancedBufferAttribute(new Float32Array(most * levels[from].handfuls * 4), 4, false, handful);
+    plots.setUsage(THREE.DynamicDrawUsage);
+    const shape = borrow(new THREE.InstancedBufferGeometry(), one);
+    shape.setAttribute("plot", plots);
+    shape.instanceCount = 0;
+    return { shape, handful, plots };
+  });
+  return { seeds, levels, bunches };
 }
 /** Three rows of tufts around the ball, and more and more scattered ones up to where nobody looks for it. Here the places are radii of the ball. */
 export function nestOf(): THREE.InstancedBufferGeometry {
@@ -108,30 +134,25 @@ export function nestOf(): THREE.InstancedBufferGeometry {
       const r = from + (to - from) * hash2(i, row + 5, 93);
       seed.push(Math.cos(way) * r, Math.sin(way) * r, 0, hash2(i, row + 9, 93));
     }
-  return shapes(tuft(FULL), Float32Array.from(seed), 1, [seed.length / 4])[0];
+  const g = borrow(new THREE.InstancedBufferGeometry(), tuft(FULL));
+  g.setAttribute("seed", new THREE.InstancedBufferAttribute(Float32Array.from(seed), 4));
+  return g;
 }
 
-function shapes(one: THREE.BufferGeometry, seed: Float32Array | THREE.InstancedBufferAttribute, side: number, counts: readonly number[]): THREE.InstancedBufferGeometry[] {
-  one.setAttribute("seed", seed instanceof Float32Array ? new THREE.InstancedBufferAttribute(seed, 4) : seed);
-  // Hills go up and down within a square.
-  const ball = new THREE.Sphere(new THREE.Vector3(side / 2, 0.4, -side / 2), side * 0.71 + 1.3);
-  return counts.map((n) => {
-    const g = borrow(new THREE.InstancedBufferGeometry(), one);
-    g.instanceCount = n;
-    g.boundingSphere = ball;
-    return g;
-  });
-}
-
+/** Which tuft of which square it is. `plot` holds where the square begins with the height of the ground in its middle, and the first tuft of the handful. Behind the point is how many there are in one. */
+export const handfulFrom = (first: number, handful: number): number => first + handful / 256;
+const SEED = `
+    int own = int(plot.w) + gl_InstanceID % int(fract(plot.w) * 256.0 + 0.5);
+    vec4 seed = texelFetch(uSeeds, ivec2(own % ${ROW}, own / ${ROW}), 0);`;
 /** Where the foot of the tuft is, what grows there and how it stands. */
 const STANDS: Record<Kind, string> = {
   blades: `
-    vec2 plot = vec2(modelMatrix[3].x, -modelMatrix[3].z);
-    vec2 at = plot + fract(seed.xy + plot * vec2(0.0371, 0.0617)) * ${f(PLOT)};
+    ${SEED}
+    vec2 at = plot.xz + fract(seed.xy + plot.xz * vec2(0.0371, 0.0617)) * ${f(PLOT)};
     float size = 1.0;`,
   stalks: `
-    vec2 plot = vec2(modelMatrix[3].x, -modelMatrix[3].z);
-    vec2 at = plot + fract(seed.xy + plot * vec2(0.0293, 0.0173)) * ${f(PLOT * WIDER)};
+    ${SEED}
+    vec2 at = plot.xz + fract(seed.xy + plot.xz * vec2(0.0293, 0.0173)) * ${f(PLOT * WIDER)};
     float size = 1.0;`,
   nest: `
     vec2 at = uNest.xy + seed.xy * uNest.w;
@@ -141,18 +162,19 @@ const STANDS: Record<Kind, string> = {
 /**
  * Grass that stands. All three kinds are made of the same lines, only the place of a tuft and its height differ.
  * @param reach see `Reach`
+ * @param seeds see `squareOf`, the nest brings its own
  */
-export function bladeMaterial(kind: Kind, reach: Reach): THREE.MeshLambertMaterial {
+export function bladeMaterial(kind: Kind, reach: Reach, seeds: THREE.Texture | null = null): THREE.MeshLambertMaterial {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   mat.customProgramCacheKey = () => `grass ${kind}`;
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, fields, grassInks, wind, cast, nest, relief, standing, { uFull: reach, uGrain: { value: grain() }, uWet: shared.uWet });
+    Object.assign(s.uniforms, fields, grassInks, wind, cast, nest, relief, standing, { uFull: reach, uSeeds: { value: seeds }, uGrain: { value: grain() }, uWet: shared.uWet });
     s.vertexShader = s.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
-        attribute vec4 blade, seed;
-        uniform sampler2D uGrain, uHeights;
+        attribute vec4 blade, ${kind === "nest" ? "seed" : "plot"};
+        uniform sampler2D uGrain, uHeights, uSeeds;
         uniform vec4 uNest, uBodies[2];
         uniform vec3 uCast;
         uniform vec2 uFull, uHeld, uLevel;
@@ -169,12 +191,12 @@ export function bladeMaterial(kind: Kind, reach: Reach): THREE.MeshLambertMateri
         vec3 stands = vec3(0.0);
         vec3 facing = vec3(0.0, 1.0, 0.0);
         ${STANDS[kind]}
-        float hold = uHeld.y * ${kind === "nest" ? "1.0" : "step(abs(uNest.z - modelMatrix[3].y), 30.0)"};
+        float hold = uHeld.y * ${kind === "nest" ? "1.0" : "step(abs(uNest.z - plot.y), 30.0)"};
         float off = distance(at, uNest.xy);
         ${
           kind === "nest"
             ? "float thin = 1.0;\nfloat kept = hold;"
-            : `float away = distance(cameraPosition, vec3(at.x, modelMatrix[3].y, -at.y));
+            : `float away = distance(cameraPosition, vec3(at.x, plot.y, -at.y));
         // Always as many of them on the same piece of the picture.
         float thin = max(1.0, away / uFull.x);
         float left = 1.0 / (thin * thin);
@@ -257,7 +279,7 @@ export function bladeMaterial(kind: Kind, reach: Reach): THREE.MeshLambertMateri
             vColor.rgb = tone;
           }
         }
-        // A square knows where it stands.
+        // They are drawn from the closest square on, so close to the camera no number is large.
         stands -= ${kind === "nest" ? "vec3(0.0)" : "modelMatrix[3].xyz * step(0.0001, dot(stands, stands))"};`,
       )
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing;")

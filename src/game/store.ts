@@ -11,10 +11,10 @@ import { dist, type Vec2 } from "./geom";
 import { holdClock, live, nowSeconds } from "./live";
 import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
-import { BallSim, foresee, preview, type Preview } from "./physics";
+import { BallSim, Foresight, preview, type Launch, type Preview } from "./physics";
 import { courseUrl, lookAhead, lookAround, prepare, stockUp, type Place, type Ready } from "./prepare";
 import { cupPutt, pinPower } from "./reach";
-import { advise, count, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, playOut, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
+import { advise, count, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, playOut, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, sizeUpStroke, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
 import { BREATH } from "./strokeconfig";
@@ -58,6 +58,10 @@ const FILL = 600;
 /** A hole is shown when all of it is ready, however long that takes. Only when nothing at all has happened for this many milliseconds it is shown as it is. */
 const STUCK = 8000;
 const LOOK = 500;
+/** Milliseconds that the page works on the ground of a hole before it takes a breath, behind the loading screen or the curtain. */
+const SURVEY = 6;
+/** So much of the flight is worked out ahead in one picture while the club comes down: milliseconds, and steps of the simulation between two looks at the clock. */
+const PONDER = { time: 1, steps: 12 };
 /** Milliseconds after the golfer has reached the first ball of a hole until the next hole is made. */
 const AHEAD_AFTER = 900;
 
@@ -131,6 +135,8 @@ type Game = {
   hit(power: number): void;
   /** Finishes the hole from a short distance. */
   tapIn(): void;
+  /** Called with every picture while the club comes down: a little of what has to be known when it meets the ball. */
+  ponder(): void;
   /** The club meets the ball. */
   impact(): void;
   shotEnded(): void;
@@ -284,6 +290,25 @@ export const useGame = create<Game>((set, get) => {
     refresh();
   };
 
+  /**
+   * What has to be known when the club meets the ball: how it is struck and where it will go. All of that at once would hold
+   * up the picture that shows the tap, so it is done a little at a time while the club comes down.
+   */
+  let swinging: Iterator<void> | null = null;
+  function* think(world: HoleWorld, struck: () => Launch, before?: Iterable<void>): Generator<void> {
+    if (before) yield* before;
+    const launch = (live.pending = struck());
+    const way = new Foresight(world, ballPos(), launch);
+    while (!(live.fate = way.look(PONDER.steps))) yield;
+  }
+  const startThinking = (all: Iterator<void>) => {
+    live.pending = live.fate = null;
+    swinging = all;
+    all.next();
+  };
+  /** False when nothing is left. */
+  const thinkOn = () => !!swinging && (!swinging.next().done || ((swinging = null), false));
+
   const pose = (act: Act, mood: Mood = 0) => Object.assign(live.golfer, { act, mood, t: 0, back: 0, speed: 0, up: 0, board: 0, armed: true });
 
   /** The golfer has a club at the ball that he has not taken out of the bag before everybody's eyes, so its cover still has to come off. */
@@ -406,6 +431,15 @@ export const useGame = create<Game>((set, get) => {
     set({ place, world, terrain, drawn: false, round, learning: isLearning(round), outcome: null, shot: null, auto: false });
     placeBall(round.ball ?? hole.line[0]);
     address();
+    // Nobody sees anything yet, so this is the time for it.
+    const all = world.survey();
+    const survey = () => {
+      if (ticket !== request || get().place !== place) return;
+      const until = performance.now() + SURVEY;
+      while (performance.now() < until) if (all.next().done) return;
+      setTimeout(survey);
+    };
+    setTimeout(survey);
     void lookAround(world, ballPos());
     const { club } = get();
     const { yaw } = live;
@@ -535,6 +569,7 @@ export const useGame = create<Game>((set, get) => {
       const start = () => {
         holdClock(false, "hole");
         set({ drawn: true, curtain: false });
+        sound.ready();
       };
       // Behind the curtain there is no bar to wait for.
       if (curtain) return start();
@@ -626,8 +661,9 @@ export const useGame = create<Game>((set, get) => {
 
     startPower() {
       if (get().phase !== "locked") return;
+      // Whoever is told of the phase wants to know at once when the gauge begins to fill.
+      live.strokeStart = nowSeconds() + BREATH;
       enter("power");
-      live.strokeStart = live.since + BREATH;
     },
 
     look: (sway) => (swung = plan(live.power, sway, swung)),
@@ -636,9 +672,8 @@ export const useGame = create<Game>((set, get) => {
       const { phase, world, club, lie, sway, round } = get();
       const { yaw } = live;
       if (phase !== "power" || !world || !round) return;
-      const from = ballPos();
-      live.pending = strike(world, from, lie, club, yaw, Math.max(0.02, power), sway, rollLuck());
-      live.fate = foresee(world, from, live.pending);
+      const [hard, luck] = [Math.max(0.02, power), rollLuck()];
+      startThinking(think(world, () => strike(world, ballPos(), lie, club, yaw, hard, sway, luck), sizeUpStroke(world, lie, club, hard)));
       live.heading = yaw;
       pose("swing");
       live.golfer.back = isPutter(clubById(club)) ? puttSwing(power, live.load) : power;
@@ -655,17 +690,24 @@ export const useGame = create<Game>((set, get) => {
         set({ auto: false });
         return enter("aim");
       }
-      live.pending = l;
-      live.fate = foresee(world, ballPos(), l);
+      startThinking(think(world, () => l));
       pose("swing");
       live.golfer.back = 0.12;
       enter("swing");
       live.swungAt = live.since;
     },
 
+    ponder() {
+      const until = performance.now() + PONDER.time;
+      while (performance.now() < until && thinkOn());
+    },
+
     impact() {
       const { phase, world, club, lie, round, course, kept } = get();
-      if (phase !== "swing" || !world || !live.pending || !round || !course) return;
+      if (phase !== "swing" || !world || !round || !course) return;
+      // Mostly all of it is known by now.
+      while (thinkOn());
+      if (!live.pending) return;
       live.sim = new BallSim(world, ballPos(), live.pending);
       // From now on the stroke counts, even if the page is closed before the ball stops.
       if (!kept && !isStarted(round)) countRound();

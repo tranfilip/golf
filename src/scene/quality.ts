@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { smoothstep } from "@/game/geom";
 import { useSettings } from "@/lib/settings";
-import { LEVELS, loadLevel, saveLevel, type Level } from "@/lib/storage";
+import { LEVELS, loadBudgets, loadLevel, saveBudgets, saveLevel, type Budgets, type Level } from "@/lib/storage";
 
 export type Detail = {
   /** Pixels of the picture for one pixel of the page, at most, and how many millions of them there may be on a large screen. */
@@ -215,6 +215,14 @@ let first: Level | null = null;
 export function levelNow(): Level {
   const { quality } = useSettings.getState();
   return quality !== "auto" ? quality : (useQuality.getState().own ?? (first ??= firstLevel()));
+}
+
+/** Pixels this device can draw in time at each level, see pace.ts. Known from the last visit, so the first picture is no larger than that. */
+let budgets: Budgets | null = null;
+export const budgetFor = (level: Level): number => (budgets ??= loadBudgets())[level] ?? Infinity;
+export function setBudget(level: Level, pixels: number): void {
+  budgets = { ...(budgets ?? loadBudgets()), [level]: Number.isFinite(pixels) ? pixels : undefined };
+  saveBudgets(budgets);
 }
 
 /** Seconds in which one level turns into another while somebody is looking. */

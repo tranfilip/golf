@@ -1,40 +1,85 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
-import { live, momentOf, powerNow, swayNow } from "@/game/live";
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { live, momentOf, nowSeconds, onHold, pageTime } from "@/game/live";
 import { sound } from "@/game/sound";
-import { useGame } from "@/game/store";
+import { useGame, type Phase } from "@/game/store";
 import { powerAt, swayAt, WIDE, zoneOf, type Zone } from "@/game/stroke";
 import { POWER_LIGHT, POWER_MAX, WIDE_WIDTH } from "@/game/strokeconfig";
 import { useText, type Key } from "@/i18n";
+import { watcher } from "@/lib/watcher";
 import { Icon } from "./Icon";
 
 /** Last stopped power, it stays visible while the ball is moving. */
 export const reading = { power: 0 };
 
-/** The needle on the screen. `move` takes it to a place on the bar, from 0 at the left end to 1 at the right one. It is null while there is no gauge. */
+/** The needle on the screen. `move` stops it at a place on the bar, from 0 at the left end to 1 at the right one. It is null while there is no gauge. */
 export const needle = { move: null as ((at: number) => void) | null };
 
-/** Puts the needle where `place` says, in every frame while `running`, otherwise once. */
-function useNeedle(running: boolean, place: () => number, move: (at: number) => void): void {
-  useEffect(() => {
-    needle.move = move;
-    move(place());
-    let raf = 0;
-    const loop = () => {
-      move(place());
-      raf = requestAnimationFrame(loop);
+/** One of the two bars: the phase in which its needle runs, where it is after so many seconds and where it stands otherwise. */
+type Bar = { phase: Phase; at(seconds: number): number; rest(): number };
+/** Something that follows the needle, and what it looks like with the needle at a place on a bar that is so many pixels wide. */
+type Part = { el: HTMLElement; look(at: number, width: number): string };
+
+/** The way there and back is cut into so many straight pieces. Between them the needle is never off by more than a tenth of a pixel. */
+const PIECES = 128;
+
+/** The slide is as wide as the bar and carries the needle at its left end. */
+const SLIDE = (at: number, width: number) => `translateX(${(at * width).toFixed(2)}px)`;
+const FILL = (at: number) => `scaleX(${at.toFixed(4)})`;
+
+/**
+ * Runs the needle of a bar. The browser is told its whole way at once and moves it on a layer of its own, with every turn of
+ * the display: neither a picture of the scene that takes long nor anything else the page does can hold it up. Where it is
+ * depends on nothing but the time, the same time that `strokeTap` goes by.
+ */
+function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObject<HTMLElement | null>): void {
+  const running = useGame((s) => s.phase === bar.phase);
+  // Before the first picture with the bar in it, so nobody sees the needle anywhere else.
+  useLayoutEffect(() => {
+    const parts: Part[] = [{ el: slide.current!, look: SLIDE }];
+    if (fill) parts.push({ el: fill.current!, look: FILL });
+    let { width } = slide.current!.getBoundingClientRect();
+    let runs: Animation[] = [];
+    const stop = (at: number) => {
+      for (const { el, look } of parts) el.style.transform = look(at, width);
+      for (const run of runs) run.cancel();
+      runs = [];
     };
-    if (running) raf = requestAnimationFrame(loop);
+    const start = () => {
+      // Asks the game itself: between a tap and the next render the needle has been stopped already.
+      if (useGame.getState().phase !== bar.phase) return stop(bar.rest());
+      stop(bar.at(0));
+      const seconds = 2 * live.rhythm.cross;
+      const begin = pageTime(live.strokeStart);
+      runs = parts.map(({ el, look }) => {
+        const way = Array.from({ length: PIECES + 1 }, (_, i) => ({ transform: look(bar.at((seconds * i) / PIECES), width) }));
+        const run = el.animate(way, { duration: seconds * 1000, iterations: Infinity, fill: "backwards" });
+        if (begin !== null) run.startTime = begin;
+        else {
+          run.pause();
+          run.currentTime = (nowSeconds() - live.strokeStart) * 1000;
+        }
+        return run;
+      });
+    };
+    start();
+    needle.move = stop;
+    const letGo = onHold(start);
+    const watch = new ResizeObserver(([{ contentRect }]) => {
+      if (Math.abs(contentRect.width - width) < 0.01) return;
+      width = contentRect.width;
+      start();
+    });
+    watch.observe(slide.current!);
     return () => {
       needle.move = null;
-      cancelAnimationFrame(raf);
+      watch.disconnect();
+      letGo();
+      for (const run of runs) run.cancel();
     };
-  });
+  }, [running, bar, slide, fill]);
 }
-
-/** The slide is as wide as the bar, so its own width is the way of the needle. Nothing has to be laid out again when it moves. */
-const slideTo = (slide: HTMLElement | null, at: number) => slide && (slide.style.transform = `translateX(${100 * at}%)`);
 
 /** Name of a zone. A putt has no curve, so it only goes to one of the sides. */
 export const zoneKey = (zone: Zone, putt: boolean): Key =>
@@ -49,6 +94,9 @@ const placeOf = (sway: number) => 0.5 - 0.5 * sway;
 /** Small marks on both sides of the middle line, evenly spaced up to the red bands. The first two are longer. */
 const TICKS = [1, 2, 3, 4, 5].flatMap((n) => [n, -n]).map((n) => ({ n, left: percent(placeOf((WIDE * n) / 6)) }));
 
+const SWAY: Bar = { phase: "line", at: (seconds) => placeOf(swayAt(seconds, live.rhythm)), rest: () => placeOf(useGame.getState().sway) };
+const POWER: Bar = { phase: "power", at: (seconds) => powerAt(seconds, live.rhythm) / POWER_MAX, rest: () => reading.power / POWER_MAX };
+
 /** First tap: how far the aiming line is from the chosen direction. The needle copies the line in the scene.
  *  Once it is stopped it stays there, the way back to the middle line is filled and the tag says how far it is. */
 export function SwayGauge() {
@@ -57,11 +105,7 @@ export function SwayGauge() {
   const sway = useGame((s) => s.sway);
   const putt = useGame((s) => s.club === "putter");
   const slide = useRef<HTMLDivElement>(null);
-  useNeedle(running, () => {
-    // Asks the game itself: a picture between the tap and the next render must already show where the needle was stopped.
-    const now = useGame.getState();
-    return placeOf(now.phase === "line" ? swayNow() : now.sway);
-  }, (at) => slideTo(slide.current, at));
+  useNeedle(SWAY, slide);
   const hit = running ? null : zoneOf(sway);
   const at = placeOf(sway);
   const text = hit && (hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("percent", { n: offPercent(sway) })}`);
@@ -100,17 +144,13 @@ const share = (power: number) => `${(power / POWER_MAX) * 100}%`;
 /** Second tap: power, with bands for an easy swing, the full one and an overswing. Where the last two meet is 100 %, the length shown next to the club. The only line is the hole. */
 export function PowerGauge() {
   const { t } = useText();
-  const running = useGame((s) => s.phase === "power");
   const mark = useGame((s) => s.mark);
   // Where no power on the gauge gets to the hole, the line stands at the longest shot without an overswing.
   const far = mark > POWER_MAX;
   const line = far ? 1 : mark;
   const slide = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
-  useNeedle(running, () => (useGame.getState().phase === "power" ? powerNow() : reading.power) / POWER_MAX, (at) => {
-    slideTo(slide.current, at);
-    if (fill.current) fill.current.style.transform = `scaleX(${at})`;
-  });
+  useNeedle(POWER, slide, fill);
   return (
     <div className="gauge power" role="img" aria-label={t("hud.power")}>
       <div className="gauge-track">
@@ -164,4 +204,5 @@ export function strokeTap(stamp: number): void {
     freeze(reading.power / POWER_MAX);
     hit(reading.power);
   }
+  watcher.tap?.();
 }
