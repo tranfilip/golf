@@ -147,6 +147,8 @@ describe("the levels", () => {
     const phone = 390 * 844;
     expect(LEVELS.map((l) => sharpnessOf(DETAIL[l], phone, 3))).toEqual([1, 1.5, 2]);
     expect(LEVELS.map((l) => sharpnessOf(DETAIL[l], phone, 1))).toEqual([1, 1, 1]);
+    // Whatever a level asks for one day, two is where it ends.
+    expect(sharpnessOf({ ...DETAIL.high, sharp: 3, millions: 20 }, phone, 3)).toBe(2);
     const wall = 3840 * 2160;
     for (const l of LEVELS) expect(sharpnessOf(DETAIL[l], wall, 1)).toBeLessThanOrEqual(1);
     expect(sharpnessOf(DETAIL.low, wall, 1)).toBeGreaterThanOrEqual(0.7);

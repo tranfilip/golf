@@ -13,6 +13,7 @@ import { countriesOf, countryName, findCourses, NO_FILTER, placeName, regionsOf,
 import { calm } from "@/lib/motion";
 import { isStarted, type Best } from "@/lib/storage";
 import { Icon } from "./Icon";
+import { useStrip } from "./useStrip";
 
 export const courses = index as CourseSummary[];
 
@@ -25,6 +26,8 @@ const SETTLE = 350;
 /** A mouse wheel moves the strip by one card for each notch: pixels it has to turn by and the shortest time between two cards. */
 const NOTCH = 30;
 const NEXT_NOTCH = 150;
+/** Milliseconds after a movement to the side in which the wheel does not turn up or down. */
+const SIDEWAYS = 150;
 
 type CardProps = { course: CourseSummary; best?: Best; round?: Round | null; active: boolean; near: boolean; onPick(id: string): void };
 
@@ -35,6 +38,9 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
   const done = round?.scores.length ?? 0;
   const action = t(going ? "home.continue" : "home.play");
   const title = titleOf(course, lang);
+  // Once there the button stays, if only out of sight. A phone would lose the finger that has begun to swipe on it.
+  const [button, setButton] = useState(active);
+  if (active && !button) setButton(true);
   return (
     <li className="course" data-active={active || undefined}>
       <button type="button" className="course-pick" aria-current={active || undefined} aria-label={t("home.select", { name: title })} onClick={() => onPick(course.id)} />
@@ -66,7 +72,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
               </strong>
             )}
           </p>
-          {active && <Link className="btn" href={pathOf(lang, course.id)} aria-label={`${action}: ${title}`}>{action}</Link>}
+          {button && <Link className="btn" style={active ? undefined : { display: "none" }} href={pathOf(lang, course.id)} aria-label={`${action}: ${title}`}>{action}</Link>}
         </div>
       </div>
     </li>
@@ -167,38 +173,30 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
   // A course that the filter has taken away comes back with the filter gone.
   const at = Math.max(0, list.findIndex((c) => c.id === (wanted ?? saved.last)));
   const active = list[at]?.id;
-  const strip = useRef<HTMLUListElement>(null);
-  /** Card the strip is running to by itself. Those it passes on the way do not count. */
-  const goal = useRef<number | null>(null);
+  const cards = useRef<HTMLUListElement>(null);
   const touched = useRef(false);
   const refocus = useRef(false);
 
-  /** How far the strip is scrolled for each card, in pixels. The last ones share the end of the strip. */
-  const stops = () => {
-    const el = strip.current;
-    if (!el) return [];
-    const cards = [...el.children] as HTMLElement[];
-    const end = el.scrollWidth - el.clientWidth;
-    return cards.map((card) => Math.min(end, card.offsetLeft - cards[0].offsetLeft));
-  };
-  const scroll = (n: number, smooth: boolean) => {
-    const el = strip.current;
-    const left = stops()[n];
-    goal.current = null;
-    if (!el || left === undefined || Math.abs(el.scrollLeft - left) < 2) return;
-    if (smooth) goal.current = n;
-    el.scrollTo({ left, behavior: smooth ? "smooth" : "instant" });
-  };
+  const strip = useStrip(cards, (place, stops) => {
+    const off = stops.map((stop) => Math.abs(place - stop));
+    const nearest = Math.min(...off);
+    // Of the cards that share the end of the strip, the picked one stays picked.
+    if (off[at] === nearest) return;
+    const now = list[off.indexOf(nearest)];
+    if (!now || now.id === active) return;
+    touched.current = true;
+    setWanted(now.id);
+  });
   const go = (n: number) => {
     const course = list[n];
     if (!course) return;
     touched.current = true;
-    if (n === at && goal.current === null) onPick(course.id);
+    if (n === at && strip.current.goal === null) onPick(course.id);
     setWanted(course.id);
-    scroll(n, !calm());
+    strip.current.show(n, !calm());
   };
   const move = (by: number, focus = false) => {
-    const n = Math.min(list.length - 1, Math.max(0, (goal.current ?? at) + by));
+    const n = Math.min(list.length - 1, Math.max(0, (strip.current.goal ?? at) + by));
     if (n === at) return;
     refocus.current = focus;
     go(n);
@@ -213,41 +211,47 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
     setWanted(findCourses(courses, { ...filter, ...patch })[0]?.id ?? null);
   };
 
-  const latest = useRef({ go, move, scroll, at, list });
+  const latest = useRef({ go, move, at, list });
   useLayoutEffect(() => {
-    latest.current = { go, move, scroll, at, list };
+    latest.current = { go, move, at, list };
   });
   // Another list, another start or another size of the window: the same card is at the left edge again, without any running.
   useLayoutEffect(() => {
-    latest.current.scroll(latest.current.at, false);
-  }, [list, saved.last]);
+    strip.current.show(latest.current.at, false);
+  }, [strip, list, saved.last]);
   useEffect(() => {
-    const watch = new ResizeObserver(() => latest.current.scroll(latest.current.at, false));
-    if (strip.current) watch.observe(strip.current);
+    const watch = new ResizeObserver(() => strip.current.show(latest.current.at, false));
+    if (cards.current) watch.observe(cards.current.parentElement!);
     return () => watch.disconnect();
-  }, []);
+  }, [strip]);
 
   useEffect(() => {
-    if (refocus.current) strip.current?.querySelector<HTMLElement>("[data-active] .btn")?.focus({ preventScroll: true });
+    if (refocus.current) cards.current?.querySelector<HTMLElement>("[data-active] .btn")?.focus({ preventScroll: true });
     refocus.current = false;
     if (!touched.current || !active) return;
     const later = setTimeout(() => onPick(active), SETTLE);
     return () => clearTimeout(later);
   }, [active, onPick]);
 
-  const wheel = useRef({ sum: 0, last: 0, free: 0 });
+  const wheel = useRef({ sum: 0, last: 0, free: 0, aside: 0 });
   useEffect(() => {
     if (asleep) return;
     const turn = (e: WheelEvent) => {
       if (e.ctrlKey || !(e.target instanceof Element)) return;
-      const aside = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-      // Two fingers to the side on a touchpad move the strip by themselves.
-      if (aside && strip.current?.contains(e.target)) return void (goal.current = null);
+      // Always, or Safari takes two fingers to the side for a turn to the page before.
       e.preventDefault();
-      const by = (aside ? e.deltaX : e.deltaY) * (e.deltaMode ? 33 : 1);
+      const w = wheel.current;
+      const line = e.deltaMode ? 33 : 1;
+      let aside = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (cards.current?.parentElement!.contains(e.target)) {
+        // A swipe to the side stays one, even if the fingers go up or down a little on the way.
+        if (aside) w.aside = e.timeStamp;
+        else aside = e.timeStamp - w.aside < SIDEWAYS;
+        if (aside) return strip.current.swipe(e.deltaX * line, e.timeStamp);
+      }
+      const by = (aside ? e.deltaX : e.deltaY) * line;
       const pills = e.target.closest(".pills");
       if (pills && pills.scrollWidth > pills.clientWidth + 1) return void (pills.scrollLeft += by);
-      const w = wheel.current;
       if (e.timeStamp - w.last > 300 || by * w.sum < 0) w.sum = 0;
       w.last = e.timeStamp;
       if (e.timeStamp < w.free) return;
@@ -271,22 +275,6 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
     };
   }, [asleep]);
 
-  const onScroll = () => {
-    const el = strip.current!;
-    const off = stops().map((left) => Math.abs(el.scrollLeft - left));
-    if (goal.current !== null) {
-      if (off[goal.current] < 2) goal.current = null;
-      return;
-    }
-    const nearest = Math.min(...off);
-    // Of the cards that share the end of the strip, the picked one stays picked.
-    if (off[at] === nearest) return;
-    const now = list[off.indexOf(nearest)];
-    if (!now || now.id === active) return;
-    touched.current = true;
-    setWanted(now.id);
-  };
-  const letGo = () => void (goal.current = null);
   const pick = useCallback((id: string) => latest.current.go(latest.current.list.findIndex((c) => c.id === id)), []);
 
   return (
@@ -303,11 +291,13 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
           </button>
         </div>
       </div>
-      <ul className="strip" ref={strip} hidden={!list.length} onScroll={onScroll} onScrollEnd={letGo} onPointerDown={letGo}>
-        {list.map((c, i) => (
-          <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} active={c.id === active} near={Math.abs(i - at) < 3} onPick={pick} />
-        ))}
-      </ul>
+      <div className="strip" hidden={!list.length}>
+        <ul ref={cards}>
+          {list.map((c, i) => (
+            <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} active={c.id === active} near={Math.abs(i - at) < 3} onPick={pick} />
+          ))}
+        </ul>
+      </div>
       <div className="nothing" role="status">
         {!list.length && (
           <>

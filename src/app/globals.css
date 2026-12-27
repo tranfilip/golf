@@ -177,19 +177,19 @@ a { color: inherit; }
   .pills { margin-right: 0; padding-right: 3px; }
 }
 
-/* The strip always stops with a card at the left edge. The 4px are the frame of the picked card, which lines up with the filters. */
-.strip {
-  display: flex; margin: 0; padding: 7px calc(var(--right) + 4px) var(--under) calc(var(--left) + 4px); scroll-padding-left: calc(var(--left) + 4px); list-style: none;
-  overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x;
-}
+/*
+ * The strip always stops with a card at the left edge. The 4px are the frame of the picked card, which lines up with the filters.
+ * It does not scroll, useStrip.ts shifts the list as one picture. So neither page nor browser may take the swipe for one of theirs.
+ */
+.strip { overflow: hidden; overscroll-behavior: none; touch-action: none; }
 .strip[hidden] { display: none; }
-.strip::-webkit-scrollbar { display: none; }
+.strip ul { display: flex; width: max-content; margin: 0; padding: 7px calc(var(--right) + 4px) var(--under) calc(var(--left) + 4px); list-style: none; pointer-events: none; }
+/* A finger between two cards belongs to the strip itself. */
+.strip li { pointer-events: auto; }
 .course {
-  --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall); scroll-snap-align: start;
+  --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall);
   border-radius: var(--r-panel); background: var(--mist); color: var(--ink-soft); overflow: hidden;
-  transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, scroll-margin 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
-  /* Snapping goes by the shrunk card, this gives back what it lacks on the left. */
-  scroll-margin-left: calc(var(--card) * (1 - var(--size)) / 2);
+  transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
 }
 .course[data-active] { --size: 1; z-index: 1; background: var(--white); color: var(--ink); box-shadow: 0 0 0 4px var(--yellow), 0 5px 0 4px var(--yellow-edge); }
 .course[data-pressed]:not([data-active]) { --up: -3px !important; transition-duration: 0.04s; }
@@ -213,7 +213,7 @@ a { color: inherit; }
 .course-meta { margin-top: 5px; font-size: 14px; line-height: 1.3; font-weight: 700; color: var(--ink-soft); }
 .course-meta span + span { margin-left: 11px; }
 .course-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; margin-top: auto; padding-top: 8px; box-sizing: content-box; }
-.course-foot .btn { z-index: 2; flex: 0 1 180px; min-height: 52px; margin-bottom: 4px; padding: 0 14px 2px; font-size: 25px; white-space: nowrap; touch-action: pan-x; }
+.course-foot .btn { z-index: 2; flex: 0 1 180px; min-height: 52px; margin-bottom: 4px; padding: 0 14px 2px; font-size: 25px; white-space: nowrap; touch-action: none; }
 .course-best { font-size: 14px; line-height: 1.2; white-space: nowrap; }
 .course-best strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
 .course-best small { font-size: 18px; color: var(--ink-soft); }
@@ -266,7 +266,7 @@ a { color: inherit; }
   .home-head { top: 34px; left: 40px; right: 40px; }
   .home-name p { margin-top: 14px; font-size: 20px; }
   .filters { padding: 0 40px; margin-bottom: 4px; }
-  .strip { padding-inline: 44px; scroll-padding-left: 44px; }
+  .strip ul { padding-inline: 44px; }
   .course-body { padding: 13px 16px 16px; }
   .course h3 { font-size: 26px; }
   .course-meta { font-size: 15px; }
@@ -280,7 +280,7 @@ a { color: inherit; }
   .home-name { flex-basis: 720px; }
   .home-name p { font-size: 24px; }
   .filters { padding: 0 64px; margin-bottom: 8px; }
-  .strip { padding-inline: 68px; scroll-padding-left: 68px; }
+  .strip ul { padding-inline: 68px; }
   .course h3 { font-size: 30px; }
   .course-foot { min-height: 62px; }
   .course-foot .btn { flex-basis: 220px; min-height: 58px; font-size: 28px; }
@@ -295,6 +295,12 @@ a { color: inherit; }
 .play:is([data-phase="line"], [data-phase="power"], [data-phase="intro"], [data-phase="travel"], [data-phase="leave"]) .touch { cursor: pointer; }
 .play:is([data-phase="locked"], [data-phase="tap"], [data-phase="swing"], [data-phase="flight"], [data-phase="pause"], [data-phase="holed"], [data-phase="done"]) .touch { cursor: default; }
 .labels, .hud { pointer-events: none; }
+/*
+ * In Safari everything over the picture has a small layer of its own. Otherwise all of it shares one that is as large as the
+ * screen, and Safari paints and copies that one again for every picture in which a label, the arrow of the wind or the metres
+ * change. Other browsers don't mind. See Play.tsx for the mark.
+ */
+[data-webkit] :is(.labels > *, .hud > *, .wind) { will-change: transform; }
 .hud button, .hud a { pointer-events: auto; }
 
 .label { position: absolute; left: 0; top: 0; visibility: hidden; font: 700 17px/1 var(--head); }

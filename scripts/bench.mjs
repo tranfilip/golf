@@ -2,9 +2,11 @@
  * Measures how the game runs, always with the same scenes and the same dice, and fails when it takes more than
  * perf-budget.json allows.
  *
- *   npm i --no-save playwright && npm run bench
+ *   npm i --no-save playwright && npx playwright install chromium webkit && npm run bench
  *   npm run bench -- --only standrews,home --json result.json
  *
+ * --browser "chromium", "webkit" or both, which it is by default. Safari and all browsers on an iPhone are WebKit, and what is
+ *          slow there often costs nothing anywhere else. A scene in WebKit has "webkit" before its name.
  * --only   names of scenes, "round" is a whole round and "home" the home page
  * --json   file for all the numbers
  * --root   directory with the build, its own by default
@@ -23,7 +25,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { watchPage } from "./bench-page.js";
 
-const { chromium } = createRequire(import.meta.url)("playwright");
+const engines = createRequire(import.meta.url)("playwright");
 const option = (name, plain) => {
   const at = process.argv.indexOf(`--${name}`);
   return at < 0 ? plain : (process.argv[at + 1] ?? "").startsWith("--") || at + 1 === process.argv.length ? true : process.argv[at + 1];
@@ -31,6 +33,7 @@ const option = (name, plain) => {
 const own = fileURLToPath(new URL("..", import.meta.url));
 const root = option("root", own);
 const only = option("only", null)?.split(",");
+const browsers = option("browser", "chromium,webkit").split(",");
 const slow = Number(option("slow", 1));
 const port = Number(option("port", 3199));
 const base = `http://localhost:${port}`;
@@ -48,6 +51,9 @@ export const SCENES = [
   { name: "ponds", course: "rybniky", hole: 3, daytime: "sunset", weather: "clear", quality: "high" },
 ];
 
+/** The ones that WebKit plays as well: a clear day, and a night with rain. */
+const WEBKIT = ["hodkovicky", "castle"];
+
 const savedFor = (s) => ({
   settings: { lang: "cs", realWeather: false, daytime: s.daytime ?? "day", weather: s.weather ?? "clear", quality: s.quality ?? "medium", skipMoves: false },
   tutorial: true,
@@ -59,6 +65,7 @@ async function pageFor(browser, s, dry) {
   const page = await context.newPage();
   await page.addInitScript(`(${watchPage.toString()})(${JSON.stringify({ dry, saved: savedFor(s), seed: 7 })})`);
   page.on("pageerror", (e) => console.error(s.name, e.message));
+  if (browser.browserType().name() !== "chromium") return { page, close: () => context.close() };
   const cdp = await context.newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
   await cdp.send("HeapProfiler.enable");
@@ -107,6 +114,49 @@ const hit = async (page, power) => {
   await page.evaluate((p) => window.golfingers.game.getState().hit(p), power);
 };
 
+/** Turns the shot to one side and back again. */
+const sweep = (page) =>
+  page.evaluate(() => {
+    let left = 150;
+    const turn = () => {
+      window.golfingers.game.getState().turn(left > 75 ? 0.006 : -0.006);
+      if (--left) requestAnimationFrame(turn);
+    };
+    turn();
+  });
+
+/**
+ * The same shot in WebKit. It does not tell what is in its memory, but there is something else to be looked at: whether the
+ * page waits for the graphics chip, how much of it is painted anew over every picture, and how often a picture comes when
+ * the display sets the pace.
+ */
+async function playWebKit(browser, s) {
+  const { page, close } = await pageFor(browser, s, true);
+  const from = Date.now();
+  await page.goto(`${base}/hra/${s.course}`);
+  await drawn(page);
+  const out = { load: Date.now() - from };
+  await page.keyboard.press("Shift");
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await wait(page, 5, "aim");
+  await wait(page, 1.5);
+  out.aim = await during(page, 2);
+  await sweep(page);
+  out.turn = await during(page, 2.3);
+  await wait(page, 0.3);
+  const at = await place(page);
+  for (let i = 0; i < 2; i++) {
+    await sweep(page);
+    await page.waitForTimeout(2300);
+  }
+  out.shown = await since(page, at);
+  await hit(page, 0.93);
+  await wait(page, 5, "flight");
+  out.flight = await during(page, 60, "pause");
+  await close();
+  return out;
+}
+
 async function playScene(browser, s) {
   const { page, cdp, close } = await pageFor(browser, s, true);
   const from = Date.now();
@@ -122,14 +172,7 @@ async function playScene(browser, s) {
   out.holds = await holds(page, cdp);
   // Everything that can be seen in this very moment, always from the same place.
   out.aim = await during(page, 2);
-  await page.evaluate(() => {
-    let left = 150;
-    const turn = () => {
-      window.golfingers.game.getState().turn(left > 75 ? 0.006 : -0.006);
-      if (--left) requestAnimationFrame(turn);
-    };
-    turn();
-  });
+  await sweep(page);
   out.turn = await during(page, 2.3);
   await wait(page, 0.3);
   await hit(page, 0.93);
@@ -260,24 +303,31 @@ async function paintScene(browser, s) {
 
 const server = spawn(process.execPath, [`${root}/node_modules/next/dist/bin/next`, "start", "-p", String(port)], { cwd: root, env: { ...process.env, NEXT_PUBLIC_BENCH: "1" }, stdio: "ignore" });
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required"];
-let browser;
 const results = {};
+const JOBS = {
+  chromium: [
+    ...SCENES.map((s) => [s.name, async (browser) => ({ ...(await playScene(browser, s)), ...(option("paint", false) && { paint: await paintScene(browser, s) }) })]),
+    ["round", playRound],
+    ["home", visitHome],
+  ],
+  webkit: SCENES.filter((s) => WEBKIT.includes(s.name)).map((s) => [`webkit ${s.name}`, (browser) => playWebKit(browser, s)]),
+};
+let browser;
 try {
   for (let i = 0; i < 100; i++) {
     if (await fetch(base).then((r) => r.ok, () => false)) break;
     await new Promise((done) => setTimeout(done, 100));
   }
-  browser = await chromium.launch({ args });
-  const jobs = [
-    ...SCENES.map((s) => [s.name, async () => ({ ...(await playScene(browser, s)), ...(option("paint", false) && { paint: await paintScene(browser, s) }) })]),
-    ["round", () => playRound(browser)],
-    ["home", () => visitHome(browser)],
-  ];
-  for (const [name, job] of jobs) {
-    if (only && !only.includes(name)) continue;
-    const from = Date.now();
-    results[name] = await job();
-    console.error(name, `${((Date.now() - from) / 1000).toFixed(0)} s`);
+  for (const engine of browsers) {
+    const jobs = JOBS[engine].filter(([name]) => !only || only.includes(name) || only.includes(name.replace("webkit ", "")));
+    if (!jobs.length) continue;
+    browser = await engines[engine].launch(engine === "chromium" ? { args } : {});
+    for (const [name, job] of jobs) {
+      const from = Date.now();
+      results[name] = await job(browser);
+      console.error(name, `${((Date.now() - from) / 1000).toFixed(0)} s`);
+    }
+    await browser.close();
   }
 } finally {
   await browser?.close();
@@ -309,16 +359,28 @@ const LIMITS = {
   leftBuffers: [(s) => s.grown?.buffers, "MB of models left behind after six holes", 2],
   leftModels: [(s) => s.grown?.geometries, "models left behind after six holes", 1],
 };
+/** The same for WebKit, with limits of its own under "webkit". The first two do not depend on the machine at all. */
+const WEBKIT_LIMITS = {
+  waits: [most("waits"), "times waited for the graphics chip while playing", 0],
+  painted: [most("painted"), "screens of the page painted over one picture", 2],
+  cpu: [most("cpuHalf"), "ms of the processor for one picture", 2],
+  gap: [(s) => s.shown?.even, "ms from picture to picture on a display", 1],
+};
 const budget = JSON.parse(await readFile(new URL("../perf-budget.json", import.meta.url), "utf8"));
 let over = 0;
-for (const [key, [find, what, digits]] of Object.entries(LIMITS)) {
-  const all = Object.entries(results).map(([name, s]) => ({ name, value: find(s) })).filter((s) => Number.isFinite(s.value)).sort((a, b) => b.value - a.value);
-  if (!all.length) continue;
-  const [{ name, value }] = all;
-  const fine = value <= budget[key];
-  if (!fine) over++;
-  console.log(`${fine ? "  " : "✗ "}${value.toFixed(digits).padStart(8)} of ${String(budget[key]).padEnd(8)} ${what} (${name})`);
-}
+const check = (limits, most, scenes) => {
+  for (const [key, [find, what, digits]] of Object.entries(limits)) {
+    const all = scenes.map(([name, s]) => ({ name, value: find(s) })).filter((s) => Number.isFinite(s.value)).sort((a, b) => b.value - a.value);
+    if (!all.length) continue;
+    const [{ name, value }] = all;
+    const fine = value <= most[key];
+    if (!fine) over++;
+    console.log(`${fine ? "  " : "✗ "}${value.toFixed(digits).padStart(8)} of ${String(most[key]).padEnd(8)} ${what} (${name})`);
+  }
+};
+const inWebKit = ([name]) => name.startsWith("webkit ");
+check(LIMITS, budget, Object.entries(results).filter((r) => !inWebKit(r)));
+check(WEBKIT_LIMITS, budget.webkit, Object.entries(results).filter(inWebKit));
 if (over && !option("no-check", false)) {
   console.error(`${over} ${over > 1 ? "limits are" : "limit is"} exceeded. Find out what has made the game slower before you think of raising ${over > 1 ? "them" : "it"}.`);
   process.exitCode = 1;

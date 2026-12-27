@@ -3,6 +3,7 @@
 import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
+import { beat, turnOf } from "@/game/beat";
 import { holdClock, live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
@@ -11,7 +12,9 @@ import { sound } from "@/game/sound";
 import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
+import { hush } from "@/lib/hush";
 import { INSIDE, show } from "@/lib/inside";
+import { watcher } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
@@ -46,6 +49,16 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   return null;
 }
 
+/** Tells the hidden panel about a turn of the display, see ui/PerfPanel.tsx. */
+function tell(at: number, first: boolean, painted: boolean, work: number): void {
+  const { info, domElement: canvas } = renderer();
+  const { calls, triangles } = info.render;
+  watcher.turn!({ at, first, painted, full: pace.full, work, calls, triangles, scale: pace.scale, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
+  // What goes into one picture is drawn in several goes, and all of them count.
+  info.autoReset = false;
+  info.reset();
+}
+
 /** Everything a player can do reaches the game through one of these. */
 const INPUTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "wheel", "keydown", "keyup"] as const;
 /** The camera has come to rest when in a second it moves by less than so many metres, turns by less than so many radians and slides the picture by less than this share of it. */
@@ -71,12 +84,27 @@ function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?():
     const quiet = useGame.subscribe(stir);
     let before = performance.now();
     let moving = true;
+    let first = true;
     const from = new THREE.Vector3(Infinity, 0, 0);
     const way = new THREE.Quaternion();
     const slid = new THREE.Vector2();
-    const turn = (now: number) => {
+    const turn = (stamp: number) => {
       id = requestAnimationFrame(turn);
-      if (!pace.turn(now / 1000, moving)) return;
+      const now = turnOf(stamp);
+      holdClock(hush.on, "hush");
+      if (hush.on) {
+        pace.rest();
+        before = now;
+        first = true;
+        return;
+      }
+      const painted = pace.turn(now / 1000, moving, beat.slipped);
+      const began = watcher.turn && performance.now();
+      if (painted) paint(now);
+      if (began !== null) tell(stamp, first, painted, performance.now() - began);
+      first = false;
+    };
+    const paint = (now: number) => {
       const { clock, camera, viewport, setDpr, advance } = get();
       // Right before a picture, so that nobody ever sees the empty canvas.
       const dots = full.current * pace.scale;
@@ -93,6 +121,7 @@ function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?():
     let id = requestAnimationFrame(turn);
     return () => {
       cancelAnimationFrame(id);
+      holdClock(false, "hush");
       quiet();
       for (const kind of INPUTS) window.removeEventListener(kind, stir, { capture: true });
     };

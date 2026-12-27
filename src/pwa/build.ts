@@ -13,6 +13,9 @@ const mark = (data: Buffer | string) => createHash("sha256").update(data).digest
 
 export type Game = { version: string; pages: string[]; build: string[]; core: string[]; music: string[]; files: Record<string, string> };
 
+/** Folder with the scripts of this very build, see `distDir` in next.config.ts. */
+const BUILT = process.env.NEXT_PUBLIC_BENCH ? ".next-bench" : ".next";
+
 /** @param root folder of the project, after its scripts have been built */
 export async function listGame(root: string): Promise<Omit<Game, "version">> {
   const pub = join(root, "public");
@@ -20,7 +23,7 @@ export async function listGame(root: string): Promise<Omit<Game, "version">> {
   // Icons and the pictures for the start belong to the system, it asks for them on its own.
   for (const path of await below(pub)) if (/^\/(courses|img|music|sounds)\//.test(path)) files[path] = mark(await readFile(join(pub, path)));
   // Every browser with service workers reads woff2, so the older format stays away. Pictures in there are icons.
-  const build = (await below(join(root, ".next/static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
+  const build = (await below(join(root, BUILT, "static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
   const paths = Object.keys(files);
   return {
     pages: ["/", "/en", "/offline"],

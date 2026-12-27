@@ -1,4 +1,5 @@
 /** Values that change every frame. They stay out of React state on purpose. */
+import { lastTurn } from "./beat";
 import type { BallSim, Fate, Launch, Preview } from "./physics";
 import type { Vec2 } from "./geom";
 import { powerAt, swayAt, type Rhythm } from "./stroke";
@@ -79,7 +80,7 @@ let held: number | null = null;
 function pictureTime(): number {
   const now = performance.now();
   const frame = Number(globalThis.document?.timeline?.currentTime ?? now);
-  return (now - frame >= 0 && now - frame < 60 ? frame : now) / 1000;
+  return (now - frame >= 0 && now - frame < 60 ? lastTurn(frame) : now) / 1000;
 }
 
 /** Clock of the game. It stands still within one picture and while a panel covers the game. It never runs backwards. */
@@ -97,7 +98,7 @@ export function momentOf(stamp: number): number {
 
 const holders = new Set<string>();
 /** Stops the clock and lets it go on from the same moment. It stands still for as long as anybody holds it. */
-export function holdClock(hold: boolean, who: "pause" | "hole" = "pause"): void {
+export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause"): void {
   if (hold) holders.add(who);
   else holders.delete(who);
   const on = holders.size > 0;

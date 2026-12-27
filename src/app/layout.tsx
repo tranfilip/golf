@@ -17,6 +17,7 @@ import { KEEP_OFFER } from "@/lib/pwa";
 import { APPLE, iconUrl } from "@/pwa/icons";
 import { SPLASHES } from "@/pwa/splash";
 import { Keeper } from "@/ui/Keeper";
+import { Perf } from "@/ui/Perf";
 import { Press } from "@/ui/Press";
 import { Speaker } from "@/ui/Speaker";
 
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Press />
         <Speaker />
         <Keeper />
+        <Perf />
         <Analytics />
         <SpeedInsights />
       </body>

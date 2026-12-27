@@ -105,10 +105,10 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, pás karet, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
-npm run bench      # změří hru na osmi pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
+npm run bench      # změří hru v Chromiu a ve WebKitu na pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
 ```
 
 Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení ani proměnné prostředí, všechny stránky jsou statické.
@@ -377,6 +377,20 @@ O tom, kdy se kreslí a s kolika body, rozhoduje `src/scene/pace.ts`. Nic se tí
 - **Míření v klidu.** Když se kromě větru, vody a ptáků nic nehýbe, stačí 30 snímků za sekundu. Dotyk, klávesa nebo změna ve hře vrátí plné tempo hned s příštím snímkem a to pak drží ještě 0,6 s po tom, co se všechno zastaví. Lišta síly, švih, let, jízda, déšť, sníh i úvodní stránka běží pořád naplno.
 - **Rozlišení.** Když snímky nestíhají, zmenší se obraz na 92 % a pak nejvýš na 85 % na každé straně. Po deseti plynulých vteřinách se zkusí vrátit, po každém nezdařeném pokusu čeká dvakrát déle. Když menší obraz nepomůže, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
 - **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet.
+- **Nejvýš dva body.** Na jeden bod stránky připadnou nejvýš dva body obrazu, i na telefonech, které jich umí tři.
+
+### Safari
+
+Safari a všechny prohlížeče na iPhonu jsou uvnitř WebKit a chovají se jinak než Chrome:
+
+- **Čas snímku.** Chrome řekne, kdy se obnovil displej. Safari řekne, kdy se dostalo k práci, v celých milisekundách a po dlouhém snímku i o půl snímku později. Pohyb by podle toho poskakoval a zpoždění by se v průměru vyrovnalo, takže by se nezmenšilo ani rozlišení. `src/game/beat.ts` z těch časů najde rytmus displeje a podle něj běží celá hra. Jinde se nepoužije.
+- **Vrstvy nad obrazem.** Co se změní na velké vrstvě, kvůli tomu Safari překreslí a zkopíruje celou, u ovládání tedy celou obrazovku v každém snímku. Popisky, vítr, počítadlo a každý blok ovládání proto mají jen v Safari vlastní malou vrstvu (`[data-webkit]` v `globals.css`). Nový prvek nad obrazem patří do jedné z nich.
+- **Čekání na čip.** Stránka a kreslení jsou v Safari dva programy. Každý dotaz do WebGL (`getError`, `getParameter`, `readPixels`, `fenceSync` a podobné) stránku zastaví, dokud druhý program všechno nedožene. Během hry se proto neptáme nikdy.
+- **Pás karet na úvodní stránce.** Kdyby se pás posouval jako stránka, Safari by vodorovný tah vzalo jako krok zpět nebo vpřed v historii. Pás proto posouváme sami přes `transform` (`src/ui/useStrip.ts`, pohyb počítá `src/ui/glide.ts`) a prohlížeč tah vůbec nedostane. Rozměry se čtou jen při změně výběru nebo okna, nikdy během pohybu. Dokud se pás hýbe, scéna za ním stojí (`src/lib/hush.ts`). Platí to ve všech prohlížečích, jen zásah proti tahu od kraje displeje je jen pro Safari.
+
+### Přehled výkonu
+
+S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejpomalejších, graf délky snímků za posledních 6 vteřin, počet záseků delších než 50 ms, rozlišení, DPR, kvalitu, volání grafického čipu a trojúhelníky. Funguje i v ostré verzi a drží do zavření karty nebo do `?perf=0`. Ťuknutím na přehled se počítá od začátku. Čáry v grafu jsou 60 a 30 snímků za sekundu a 50 ms. Šedé snímky patří ke klidnému míření, kde je polovina snímků schválně. Kdo přehled nezapne, tomu se ani nenačte.
 
 ### Co se nekreslí
 
@@ -407,7 +421,7 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 
 ### Výkonový rozpočet
 
-`npm run bench` sestaví hru zvlášť do `.next-bench`, projede osm scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi dvě minuty a potřebuje Playwright: `npm i --no-save playwright`.
+`npm run bench` sestaví hru zvlášť do `.next-bench`, projede osm scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi dvě a půl minuty a potřebuje Playwright: `npm i --no-save playwright && npx playwright install chromium webkit`.
 
 | Limit | Nejvýš | Naměřeno |
 |---|---|---|
@@ -425,6 +439,17 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 | Co zůstane v paměti po šesti jamkách: textury, modely, počet modelů | 1 MB, 1 MB, 5 | 0, 0,02 MB, 1 |
 
 Platí vždy nejhorší ze všech scén. Jsou mezi nimi česká, ikonická i vymyšlená hřiště, den, noc, západ slunce a déšť, na každém míření, otáčení, let, jízda, kutálení a změna jamky, k tomu celé kolo a úvodní stránka. Seznam je v `scripts/bench.mjs`.
+
+Dvě scény se hrají i ve WebKitu, protože to, co v Safari zdržuje, jinde často nestojí nic. Limity pro něj jsou v `perf-budget.json` pod `webkit`:
+
+| Limit ve WebKitu | Nejvýš | Naměřeno |
+|---|---|---|
+| Čekání na grafický čip během hry | 0 | 0 |
+| Překreslená plocha stránky nad obrazem na snímek (v obrazovkách) | 0,2 | 0,01 |
+| Práce procesoru na snímek (medián na počítači) | 6 ms | 4 ms |
+| Čas od snímku ke snímku při otáčení | 19 ms | 16,7 ms |
+
+První dva na počítači nezávisí. `--browser webkit` nebo `--browser chromium` pustí jen jeden prohlížeč.
 
 Počítač bez grafické karty by při malování měřil jen sám sebe. Benchmark proto na čip nic neposílá a jen počítá, co by poslal. Hodiny stránky se s každým snímkem posunou přesně o šedesátinu vteřiny, takže volání a trojúhelníky vyjdou všude stejně. Na skutečné snímky za sekundu je přepínač `--live`, k němu `--slow 4` zpomalí procesor zhruba na telefon. `--paint` navíc změří, jak dlouho scénu maluje softwarový renderer. To číslo má smysl jen vedle jiného ze stejného počítače.
 
