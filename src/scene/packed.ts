@@ -27,6 +27,32 @@ export function modelOut({ data, index, ball, large, slices }: Model): THREE.Buf
   return g;
 }
 
+/** The same model with a list of faces that is so long. Those at its end have no size, so nothing of them can be seen. */
+export function roomy(model: Model, corners: number): Model {
+  const { index } = model;
+  if (!index || index.length >= corners) return model;
+  const longer = new (index.constructor as typeof Uint32Array)(corners);
+  longer.set(index);
+  return { ...model, index: longer };
+}
+/**
+ * Puts another model into a shape that is on the graphics chip already, into the very same memory.
+ * @returns false when there is no room for it. Nothing has changed then.
+ */
+export function refill(shape: THREE.BufferGeometry, { data, index, ball, slices }: Model): boolean {
+  const lists = [...data.map(({ name, array }) => [shape.getAttribute(name) as THREE.BufferAttribute | undefined, array] as const), [shape.index, index] as const];
+  if (lists.some(([there, array]) => there?.array.length !== array?.length || there?.array.constructor !== array?.constructor)) return false;
+  for (const [there, array] of lists) {
+    if (!there) continue;
+    there.array.set(array!);
+    there.needsUpdate = true;
+  }
+  shape.boundingSphere!.center.fromArray(ball);
+  shape.boundingSphere!.radius = ball[3];
+  shape.userData.slices = slices;
+  return true;
+}
+
 // ---- things that are the same on every hole -------------------------------------------------
 
 /** They take a while to make and stay for the whole visit. Whoever throws one away only frees its copy on the graphics chip. */

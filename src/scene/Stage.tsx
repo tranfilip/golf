@@ -3,7 +3,7 @@
 import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { beat, turnOf } from "@/game/beat";
+import { frameTime, onFrame, type Frame } from "@/game/frames";
 import { holdClock, live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
@@ -18,6 +18,7 @@ import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
 import { bend, budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, proof, setBudget, sizeOf, soften, useLevel, useQuality } from "./quality";
+import { letGo, sampleAnchors, takeTurns } from "./resident";
 import { drawn, trial } from "./trial";
 import { rehearse, warmUp } from "./warmup";
 import { freshNow, shadersNow } from "./watch";
@@ -39,7 +40,9 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   useEffect(() => forgetLevel, []);
   // Before everybody else, they all want to know how much there is to be drawn.
   useFrame((_, dt) => soften(paused ? 0 : dt), -2);
-  useFrame((_, dt) => {
+  useFrame(() => {
+    // How long the pictures really take, not the even steps that everything moves by.
+    const { took: dt } = pace;
     if (!auto || isCovered() || !pace.full) return;
     const { measured, found } = useQuality.getState();
     const now = levelNow();
@@ -98,7 +101,7 @@ function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean)
 
 /**
  * Draws one picture after the other, one with every turn of the display. Something always moves: the flag, the grass, the
- * water, the birds. See pace.ts for how large they are.
+ * water, the birds. See pace.ts for how large they are, and frames.ts for the time they show.
  * @param sharp   pixels of the picture for one pixel of the page when the device can keep up
  * @param watched whether the player is watching something so closely that nothing about the pictures may change
  * @param curtain whether there is something in front of the scene while it gets ready. Its pictures belong to warmup.ts alone then.
@@ -114,23 +117,21 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
   useLayoutEffect(() => void (full.current = sharp), [sharp]);
   useLayoutEffect(() => {
     if (paused) return;
-    let before = performance.now();
+    let before = frameTime();
     let first = true;
     pace.skipOne();
-    const turn = (stamp: number) => {
-      id = requestAnimationFrame(turn);
-      const now = turnOf(stamp);
+    const turn = ({ stamp, turn: now, slipped, time }: Frame) => {
       holdClock(hush.on, "hush");
       if (hush.on || (curtain && isCovered())) {
         pace.skipOne();
-        before = now;
+        before = time;
         first = true;
         return;
       }
       const seen = watcher.turn && listen(stamp);
       pace.hold = !!watched?.();
-      const painted = pace.turn(now / 1000, beat.slipped);
-      if (painted) paint(now);
+      const painted = pace.turn(now / 1000, slipped);
+      if (painted) paint(time);
       if (seen) tell(seen, first, painted);
       first = false;
     };
@@ -154,9 +155,10 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
       paint(before);
       pace.skipOne();
     };
-    let id = requestAnimationFrame(turn);
+    // The page comes first, what it does is small.
+    const stop = onFrame(turn, 1);
     return () => {
-      cancelAnimationFrame(id);
+      stop();
       // Whatever waits for a quiet moment may go on.
       pace.hold = false;
       trial.draw = null;
@@ -191,7 +193,16 @@ export function WarmUp({ world, played = false, onShown, onStep = ignore }: { wo
     });
     return () => void (gone = true);
   }, [get, world, played, warmed, onShown, onStep]);
-  return null;
+  // Before the next picture, which may come before the effects above are over.
+  useLayoutEffect(() => letGo, [world]);
+  useFrame(takeTurns, -2);
+  return <Samples />;
+}
+
+/** One of each kind of anchor, see resident.ts. */
+function Samples() {
+  const all = useMemo(sampleAnchors, []);
+  return all.map((o) => <primitive key={o.uuid} object={o} />);
 }
 
 /** Everything on stage is only a stand-in, but the shaders are the real ones. */
@@ -203,7 +214,7 @@ export function Rehearsal() {
     void rehearse(get, () => gone).catch(ignore);
     return () => void (gone = true);
   }, [get]);
-  return null;
+  return <Samples />;
 }
 
 /** Whether golfer, cart and noise are there. */

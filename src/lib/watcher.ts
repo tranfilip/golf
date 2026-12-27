@@ -1,7 +1,10 @@
 import type { Change } from "@/scene/pace";
 
-/** What has been drawn for the first time, by name: things, and ways of drawing that the graphics chip had to get ready. See scene/watch.ts. */
-export type Fresh = { things: string[]; ways: string[] };
+/**
+ * What has been drawn for the first time, by name: things whose data the graphics chip had to fetch, and ways of drawing that
+ * it had to get ready. Things that have only come into the picture, with all of their data there, are in `came`. See scene/watch.ts.
+ */
+export type Fresh = { things: string[]; ways: string[]; came: string[] };
 /** How many shaders, textures and shapes there are on the graphics chip. */
 export type Made = { shaders: number; maps: number; shapes: number };
 

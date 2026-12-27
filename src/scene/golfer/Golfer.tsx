@@ -10,8 +10,8 @@ import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/
 import { headOf } from "../clubheads";
 import { WEAR } from "../finish";
 import type { Hold } from "../Headcovers";
-import { brightMaterial, drawWithin, outlineOf, ownCopy } from "../shapes";
-import { pressAt, pressedShadow, SUN } from "../shadow";
+import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
+import { pressAt, pressedShadow } from "../shadow";
 import { dressed } from "./body";
 import { B, BONES } from "./figure";
 import { A, applyPose, inHand, mix, newPose, poseOf, twirl, uncovering, type Pose } from "./pose";
@@ -21,9 +21,6 @@ const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, addr
 const UP = new THREE.Vector3(0, 1, 0);
 /** Middle of a ball in the hand, seen from the wrist. The fingers point down the arm. */
 const PALM = new THREE.Vector3(0, -0.12, 0.02);
-
-/** The golfer never gets further away than this from the middle of his body, not even with the longest club in his hands and in the highest leap. Metres. */
-const REACH = { middle: 1.1, far: 3.4 };
 
 type Props = {
   state: GolferState; cart: CartState; floor(x: number, y: number): number; outfit: Outfit;
@@ -78,7 +75,8 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     const places = takingTurns(skeleton, gl);
     const outline = outlineOf(geometry);
     const meshes = [new THREE.SkinnedMesh(geometry, material), new THREE.SkinnedMesh(outline, shadow.material)].map((mesh) => {
-      drawWithin(mesh, [0, REACH.middle, 0], REACH.far);
+      // Also while nobody sees him: the chip must not forget the places of his bones, and he has to be there at once.
+      drawAlways(mesh);
       mesh.bind(skeleton, new THREE.Matrix4());
       return mesh;
     });
@@ -87,7 +85,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
-    return { geometry, outline, material, shadow, shade: meshes[1].boundingSphere!, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
+    return { geometry, outline, material, shadow, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
   }, [outfit, gl]);
   useEffect(
     () => () => {
@@ -174,10 +172,6 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     rig.root.position.set(g.x, y + (g.up ?? 0), -g.y);
     rig.root.quaternion.setFromAxisAngle(UP, g.face + Math.PI / 2 + twirl(g, body)).premultiply(rig.tilt);
     pressAt(rig.shadow, g.x, g.y, floor);
-    // His shadow lies on the ground on the other side of the sun, on a slope even a little further away.
-    const away = (REACH.middle + REACH.far + (g.up ?? 0)) / SUN.y;
-    rig.shade.center.copy(SUN).multiplyScalar(-away / 2).setY(0).applyQuaternion(rig.still.copy(rig.root.quaternion).invert());
-    rig.shade.radius = away * 0.8 + REACH.far;
     if (g.hand) {
       const { position, quaternion } = rig.bones[B.handL];
       Object.assign(g.hand, rig.palm.copy(PALM).applyQuaternion(quaternion).add(position).applyQuaternion(rig.root.quaternion).add(rig.root.position));

@@ -1,13 +1,14 @@
 /**
- * Tells the hidden panel what the graphics chip gets to see for the first time: a thing that has not been in any picture of
- * the game before, and a new way of drawing. A chip like that of an iPhone finishes its work on a shader only when it is
- * drawn, and does so once more for everything else that such a thing brings with it. All of that has to be over before the
- * scene is shown, see warmup.ts, and here it can be seen whether it was.
+ * Tells the hidden panel what the graphics chip gets to see for the first time: a thing whose data it has never worked with
+ * or not for so long that it may have let go of it, see resident.ts, and a new way of drawing. A chip like that of an iPhone
+ * finishes its work on a shader only when it is drawn, and does so once more for everything else that such a thing brings
+ * with it. All of that has to be over before the scene is shown, see warmup.ts, and here it can be seen whether it was.
  */
 import * as THREE from "three";
 import { wantsPanel, type Fresh } from "@/lib/watcher";
 import { PARTS } from "./parts";
 import { isCovered } from "./quality";
+import { isAnchor, isKept } from "./resident";
 import { leftOut, trial } from "./trial";
 
 type Program = { id: number; isReady(): boolean; getAttributes(): Record<string, unknown> };
@@ -25,12 +26,16 @@ export function wayOf(gl: THREE.WebGLRenderer, { type, geometry }: THREE.Mesh, m
   return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...kinds.sort()].join();
 }
 
+const nothing = (): Fresh => ({ things: [], ways: [], came: [] });
 /** What the last pictures have shown for the first time. */
-let fresh: Fresh = { things: [], ways: [] };
+let fresh = nothing();
+/** The same for all pictures without anything new. It never gets anything, whoever keeps it would find it in there later on. */
+const NONE = nothing();
 /** Gives away the list and begins a new one. */
 export function freshNow(): Fresh {
+  if (!fresh.things.length && !fresh.ways.length && !fresh.came.length) return NONE;
   const now = fresh;
-  if (now.things.length || now.ways.length) fresh = { things: [], ways: [] };
+  fresh = nothing();
   return now;
 }
 
@@ -50,7 +55,12 @@ export function shadersNow(gl: THREE.WebGLRenderer): { late: number } {
 const isEmpty = ({ geometry, count }: THREE.Mesh & { count?: number }) =>
   geometry.drawRange.count <= 0 || count === 0 || (geometry as THREE.InstancedBufferGeometry).instanceCount === 0;
 
+/** Milliseconds after which the chip may have let go of what nobody has drawn. */
+const FORGETS = 1000;
+/** When the data of a shape was drawn the last time. */
+const used = new WeakMap<object, number>();
 const seen = new WeakSet<object>();
+const tell = (names: string[], name: string) => void (names.includes(name) || names.push(name));
 const ways = new Set<string>();
 /** How each thing was drawn the last time, so that only a change has to be looked at closely. */
 const last = new WeakMap<object, { shape: object; program: unknown; state: number }>();
@@ -62,16 +72,19 @@ function look(gl: THREE.WebGLRenderer, o: THREE.Mesh, m: THREE.Material): void {
   const state = stateOf(m);
   const was = last.get(o);
   const name = PARTS[o.name]?.[0] ?? (o.name || m.name || m.type);
-  if (!isCovered() && !seen.has(o)) {
+  const now = performance.now();
+  if (!isCovered() && !isAnchor(o)) {
+    if (!(now - used.get(o.geometry)! < FORGETS) && !isKept(o.geometry)) tell(fresh.things, name);
+    else if (!seen.has(o)) tell(fresh.came, name);
     seen.add(o);
-    if (!fresh.things.includes(name)) fresh.things.push(name);
   }
+  used.set(o.geometry, now);
   if (was && was.shape === o.geometry && was.program === program && was.state === state) return;
   last.set(o, { shape: o.geometry, program, state });
   const way = wayOf(gl, o, m);
   if (!way || ways.has(way)) return;
   ways.add(way);
-  if (!isCovered() && !fresh.ways.includes(name)) fresh.ways.push(name);
+  if (!isCovered()) tell(fresh.ways, name);
 }
 
 /** Watches everything a renderer draws, if there is a panel that wants to know. Without one it stays as it is. */

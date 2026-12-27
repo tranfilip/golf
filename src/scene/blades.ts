@@ -72,8 +72,10 @@ function strips(count: number, seed: number, cuts: readonly (readonly [up: numbe
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("blade", new THREE.Float32BufferAttribute(own, 4));
   // Both come from the shader, but without them the material would be another one.
-  g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(pos.length).fill(255), 3, true));
-  g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(pos.length).fill(73), 3, true));
+  // Four bytes for each corner: Safari would make a copy of anything else before it is drawn for the first time. To the material a colour of four numbers is a different thing, so it gets three of them.
+  const n = pos.length / 3;
+  g.setAttribute("color", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Uint8Array(n * 4).fill(255), 4), 3, 0, true));
+  g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(n * 4).fill(73), 4, true));
   g.setIndex(index);
   return g;
 }

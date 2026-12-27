@@ -20,7 +20,7 @@ import { CLOTH_HIGH, CLOTH_TOP, clothGeometry, clothIn, clothMaterial, FLAG_GROW
 import { foamMaterial } from "./foam";
 import { shapeOf } from "./groundwork";
 import { at } from "./lamps";
-import { modelOut, type Model } from "./packed";
+import { modelOut, refill, type Model } from "./packed";
 import { detail } from "./quality";
 import { shadowsOf, type SceneModels } from "./scenemodels";
 import { brightMaterial, build, turned } from "./shapes";
@@ -167,7 +167,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       face.mesh.geometry.applyMatrix4(at(x, y, terrain.heightAt(x, y), turn, s));
       list.push(face.mesh);
     }
-    return { list, face, faint, laid, sun: new THREE.Vector3(...models.sun), asked: false, gone: false };
+    return { list, face, faint, laid, sun: new THREE.Vector3(...models.sun), asked: false, gone: false, /** Shadows that are about to take their place. */ fresh: [] as Model[] };
     // The materials are the same for good.
   }, [world, terrain, decor, models]);
 
@@ -187,12 +187,19 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
       const sun = SUN.toArray();
       void newShadows(world, sun).then((fresh) => {
         objects.asked = false;
-        if (objects.gone) return;
-        (fresh ?? shadowsOf(models.small, world, terrain, sun)).forEach((g, i) => {
-          objects.laid[i].geometry.dispose();
-          objects.laid[i].geometry = modelOut(g);
-        });
+        if (!objects.gone) objects.fresh = fresh ?? shadowsOf(models.small, world, terrain, sun);
       });
+    }
+    // One in each picture, and into the memory of the old ones.
+    const next = objects.fresh.pop();
+    if (next) {
+      const old = objects.laid[objects.fresh.length];
+      if (!refill(old.geometry, next)) {
+        old.geometry.dispose();
+        old.geometry = modelOut(next);
+      }
+      // Whoever comes back to this hole finds them the way they are now, or has all of them laid again if some are missing.
+      models.sun = objects.fresh.length ? [] : objects.sun.toArray();
     }
     const { small } = detail();
     far.small.value = REACH.small * small;

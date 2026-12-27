@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { turnOf } from "@/game/beat";
+import { onFrame } from "@/game/frames";
 import { live, nowSeconds } from "@/game/live";
 import { sound } from "@/game/sound";
 import { useGame, type Phase } from "@/game/store";
@@ -56,15 +56,10 @@ function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObj
       needle.drawn.push(performance.now());
       if (needle.drawn.length > KEPT) needle.drawn.shift();
     };
-    let id = 0;
-    const turn = (stamp: number) => {
-      id = requestAnimationFrame(turn);
-      turnOf(stamp);
-      draw();
-    };
+    let stop = () => {};
     if (running) {
       draw();
-      id = requestAnimationFrame(turn);
+      stop = onFrame(draw);
     } else put(bar.rest());
     const watch = new ResizeObserver(([{ contentRect }]) => {
       if (Math.abs(contentRect.width - width) < 0.01) return;
@@ -73,7 +68,7 @@ function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObj
     });
     watch.observe(slide.current!);
     return () => {
-      cancelAnimationFrame(id);
+      stop();
       watch.disconnect();
       if (running) needle.seconds = null;
     };

@@ -14,7 +14,7 @@ export function watchPage({ dry, saved, seed }) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  const now = { calls: 0, faces: 0, corners: 0, sent: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0 };
+  const now = { calls: 0, faces: 0, corners: 0, sent: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0, cold: 0 };
   const memory = { textures: 0, buffers: 0, targets: 0 };
   const programs = { count: 0 };
   const pictures = [];
@@ -91,6 +91,7 @@ export function watchPage({ dry, saved, seed }) {
   });
   after("clear", () => (begun = 0));
   after("bindVertexArray", (a) => (chipNow.array = a));
+  after("bindBuffer", (target) => target === 34963 && changed());
   for (const name of ["vertexAttribPointer", "vertexAttribIPointer", "enableVertexAttribArray", "disableVertexAttribArray", "vertexAttribDivisor"]) after(name, changed);
   after("enable", (what) => chipNow.on.add(what));
   after("disable", (what) => chipNow.on.delete(what));
@@ -112,17 +113,41 @@ export function watchPage({ dry, saved, seed }) {
       ways.thing = null;
     };
   };
+  /**
+   * An iPhone lets go of whatever no drawing has read for about a second, and the next one that needs it waits until it is
+   * back. So for every list of corners it is noted in which picture it was read last, and which ones come back later than that.
+   */
+  const FORGETS = 60;
+  const read = new WeakMap();
+  const colds = (bench.colds = new Map());
+  const reads = (list) => {
+    const at = pictures.length;
+    if (playing() && at - (read.get(list) ?? -Infinity) > FORGETS) {
+      now.cold++;
+      const { thing } = ways;
+      const name = thing ? thing.object.name || thing.object.parent?.name || thing.object.type : "?";
+      colds.set(name, (colds.get(name) ?? 0) + 1);
+    }
+    read.set(list, at);
+  };
   /** Called with every drawing. */
   const goes = (c, mode) => {
     named();
     const array = idOf(chipNow.array);
     if (!layouts.has(array)) {
       const all = [];
+      const lists = new Set([getParameter.call(c, 34965)]);
       for (let i = 0; i < 16; i++)
-        if (c.getVertexAttrib(i, 34338)) all.push([i, ...[34339, 34340, 34341, 34922, 35070].map((what) => c.getVertexAttrib(i, what)), c.getVertexAttribOffset(i, 34373)].join(":"));
-      layouts.set(array, all.join(" "));
+        if (c.getVertexAttrib(i, 34338)) {
+          all.push([i, ...[34339, 34340, 34341, 34922, 35070].map((what) => c.getVertexAttrib(i, what)), c.getVertexAttribOffset(i, 34373)].join(":"));
+          lists.add(c.getVertexAttrib(i, 34975));
+        }
+      lists.delete(null);
+      layouts.set(array, { key: all.join(" "), lists: [...lists] });
     }
-    const way = [idOf(chipNow.program), layouts.get(array), chipNow.on.has(BLEND) ? chipNow.blend : "-", chipNow.mask, chipNow.depth, chipNow.on.has(COVERAGE), chipNow.frame ? "map" : "picture", mode].join("|");
+    const { key, lists } = layouts.get(array);
+    lists.forEach(reads);
+    const way = [idOf(chipNow.program), key, chipNow.on.has(BLEND) ? chipNow.blend : "-", chipNow.mask, chipNow.depth, chipNow.on.has(COVERAGE), chipNow.frame ? "map" : "picture", mode].join("|");
     if (ways.known.has(way)) return;
     const { thing } = ways;
     const name = thing ? `${thing.object.name || thing.object.parent?.name || thing.object.type}/${thing.material.name || thing.material.type}` : "?";
@@ -270,7 +295,7 @@ export function watchPage({ dry, saved, seed }) {
     queue = new Map();
     // Whatever has been drawn until now is on the screen.
     begun = 0;
-    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, split: now.split, heap: performance.memory?.usedJSHeapSize ?? 0 };
+    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, split: now.split, cold: now.cold, works: [...works.values()].filter((work) => !work.ours).length, heap: performance.memory?.usedJSHeapSize ?? 0 };
     pictures.push(picture);
     const from = clock();
     for (const [id, work] of works) if (!gone.has(id)) work(t);
@@ -331,8 +356,8 @@ export function watchPage({ dry, saved, seed }) {
     const all = [];
     for (let i = from; i < to; i++) {
       const [p, q] = [pictures[i], pictures[i + 1]];
-      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "made", "audio", "automated", "commits", "waits", "painted", "split"].map((k) => [k, q[k] - p[k]]));
-      all.push({ ...drawn, cpu: p.cpu, gap: q.t - p.t, grown: q.heap - p.heap, t: p.t });
+      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "made", "audio", "automated", "commits", "waits", "painted", "split", "cold"].map((k) => [k, q[k] - p[k]]));
+      all.push({ ...drawn, works: p.works, cpu: p.cpu, gap: q.t - p.t, grown: q.heap - p.heap, t: p.t });
     }
     const painted = all.filter((p) => p.calls);
     if (!painted.length) return null;
@@ -350,7 +375,7 @@ export function watchPage({ dry, saved, seed }) {
       pictures: painted.length, fps: 1000 / mean(gaps), low: 1000 / mean(slowest), gap95: at(gaps, 0.95), worst: gaps.at(-1),
       cpu: mean(cpu), cpuHalf: at(cpu, 0.5), cpu95: at(cpu, 0.95), cpuMost: cpu.at(-1),
       calls: at(by("calls"), 0.5), callsMost: by("calls").at(-1), faces: at(by("faces"), 0.5), facesMost: by("faces").at(-1), corners: at(by("corners"), 0.5),
-      sent: mean(by("sent")), made: mean(by("made")), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), split: all.reduce((n, p) => n + p.split, 0) / painted.length, painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
+      sent: mean(by("sent")), made: all.reduce((n, p) => n + p.made, 0), cold: all.reduce((n, p) => n + p.cold, 0), works: Math.max(...all.map((p) => p.works)), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), split: all.reduce((n, p) => n + p.split, 0) / painted.length, painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
       // Whatever the heap grows by between two collections is garbage sooner or later.
       garbage: all.reduce((n, p) => n + Math.max(0, p.grown), 0) / painted.length,
       collected: all.filter((p) => p.grown < -2e5).length,

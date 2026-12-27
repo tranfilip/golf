@@ -4,30 +4,36 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { live, nowSeconds } from "@/game/live";
 import { useGame, type Phase } from "@/game/store";
 import { useTutorial } from "@/game/tutorial";
+import { Rhythm } from "@/lib/rhythm";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
 import { watcher, type Job, type Tap, type Turn } from "@/lib/watcher";
 import { chip } from "@/scene/chip";
 import type { Why } from "@/scene/pace";
+import { keptNow } from "@/scene/resident";
 import { dotsHere, priceNow, SWITCHES, trial, turn as turnSwitch, type Switch } from "@/scene/trial";
 
 /** A stall is a turn of the display that comes this many milliseconds after the one before. */
 const STALL = 50;
 /** Seconds that the graph shows, that count for the pictures a second, and for the slowest ones among them. */
 const SHOWN = { graph: 6, rate: 2, low: 10 };
-/** Milliseconds between two drawings of the graph, and between two looks at the numbers. More often would itself be what slows the game down. */
-const EVERY = { graph: 100, text: 400 };
+/** Milliseconds between two drawings of the graph, and between two looks at the numbers, never both after the same picture. More often would itself be what slows the game down. */
+const EVERY = { graph: 500, text: 1000 };
 /** Milliseconds after a tap on a bar in which the longest picture is looked for. */
 const TAPPED = 500;
 /** Size of the graph on the page, and the milliseconds at its upper end. */
 const GRAPH = { width: 268, height: 60, top: 66 };
-const LINES = 13;
+const LINES = 14;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
+/** What is counted on its own to tell how even the pictures are, and what belongs to it. */
+const BEATS: Record<string, readonly string[]> = { míření: ["míření"], bar: ["bar"], let: ["švih", "let", "dopad"], kutálení: ["kutálení"] };
+const beatOf = (phase: string) => Object.keys(BEATS).find((k) => BEATS[k].includes(phase.replace("tutoriál/", "")));
+const TABLE = (1 + Object.keys(BEATS).length) * LOG.line + 5;
 /** The button that opens the switches, and one of their rows: high enough for a finger. */
 const ROW = 25;
 const NAMES = Object.keys(SWITCHES) as Switch[];
-const TOP = LINES * LINE + GRAPH.height + 5 + ROW + 4;
+const TOP = LINES * LINE + TABLE + GRAPH.height + 5 + ROW + 4;
 const heightWith = (lines: number) => TOP + (lines && lines * LOG.line + 6);
 /** With the switches open: the pictures a second, the pixels, all of the switches, and the button that measures them one after the other. A phone held sideways has to scroll. */
 const OPEN = LINE + ROW + 4 + (NAMES.length + 2) * ROW + 6;
@@ -89,6 +95,7 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
     ...(extra.length ? [`  ${extra.join(", ")}`] : []),
     ...(fresh.ways.length ? [`  nová příprava na čipu: ${some(fresh.ways)}`] : []),
     ...(fresh.things.length ? [`  poprvé v obraze: ${some(fresh.things)}`] : []),
+    ...(fresh.came.length ? [`  přibylo, data už v paměti: ${some(fresh.came)}`] : []),
     ...(page.length ? [`  nová vrstva stránky: ${some(page)}`] : []),
   ];
 }
@@ -187,6 +194,7 @@ export function PerfPanel() {
   const still = useRef(() => {});
   const frame = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const graph = useRef<HTMLCanvasElement>(null);
   const reset = useRef(() => {});
@@ -212,9 +220,11 @@ export function PerfPanel() {
     /** The last tap on a bar, and the longest picture after it. */
     let tap: (Tap & { most: number }) | null = null;
     const parts = new Stalls();
+    const rhythm = new Rhythm();
     let lines = 0;
     reset.current = () => {
       stalls = longest = parts.list.length = 0;
+      rhythm.clear();
       shaders = last?.late ?? 0;
       since = n;
     };
@@ -256,6 +266,16 @@ export function PerfPanel() {
         change ? `  ${REASONS[change.why](number(change.time, 1))}` : "",
         `kvalita ${now.level}, JS ${number(work / count, 1)} ms`,
         `draw cally ${number(now.calls)}, ▲ ${number(now.triangles)}`,
+        `v paměti GPU se drží ${number((keptNow()?.bytes ?? 0) / 2 ** 20)} MB`,
+      ].join("\n");
+      const cells = (first: string, ...rest: string[]) => first.padEnd(11) + rest.map((cell) => cell.padStart(7)).join("");
+      table.current!.textContent = [
+        cells("ms po sobě", number(rhythm.tick, 1), number(2 * rhythm.tick, 1), "jiné", "odch."),
+        ...Object.keys(BEATS).map((part) => {
+          const { all, one, two, other, off } = rhythm.of(part);
+          const shared = (n: number) => (all ? `${number((100 * n) / all, 1)}%` : "–");
+          return cells(part, shared(one), shared(two), shared(other), all ? number(off, 1) : "–");
+        }),
       ].join("\n");
       turns = turned = 0;
       const all = parts.list.flatMap((stall) => told(stall, now.at));
@@ -287,7 +307,8 @@ export function PerfPanel() {
     const blind = watchLayers((name) => parts.layer(name));
     const clock = setInterval(() => parts.beat(performance.now()), BEAT);
     watcher.turn = (now) => {
-      parts.turn(now, playing(), STALL);
+      const phase = playing();
+      parts.turn(now, phase, STALL);
       const before = last;
       last = now;
       if (now.first || !before) {
@@ -297,6 +318,7 @@ export function PerfPanel() {
       const gap = now.at - before.at;
       turned += gap;
       turns++;
+      rhythm.turn(gap);
       longest = Math.max(longest, gap);
       if (gap > STALL) stalls++;
       if (!now.painted) return;
@@ -305,6 +327,8 @@ export function PerfPanel() {
         at[k] = now.at;
         gaps[k] = now.at - painted;
         works[k] = now.work;
+        const part = beatOf(phase);
+        if (part) rhythm.picture(part, gaps[k]);
         if (tap && now.at >= tap.at && now.at - tap.at < TAPPED) tap.most = Math.max(tap.most, gaps[k]);
       }
       painted = now.at;
@@ -315,8 +339,7 @@ export function PerfPanel() {
       setTimeout(() => {
         due = false;
         if (!text.current) return;
-        draw(now);
-        if (now.at - written < EVERY.text && now.at >= written) return;
+        if (now.at - written < EVERY.text && now.at >= written) return draw(now);
         written = now.at;
         write(now);
       });
@@ -344,6 +367,7 @@ export function PerfPanel() {
     <div ref={frame} style={box} aria-hidden="true">
       <div style={{ cursor: "pointer", pointerEvents: "auto" }} onClick={() => reset.current()}>
         <div ref={text} style={{ height: (open ? 1 : LINES) * LINE, contain: "strict" }}>{"FPS –"}</div>
+        <div ref={table} style={{ display: open ? "none" : "block", height: TABLE, paddingTop: 5, boxSizing: "border-box", fontSize: LOG.size, lineHeight: `${LOG.line}px`, contain: "strict" }} />
         <canvas ref={graph} style={{ display: open ? "none" : "block", width: GRAPH.width, height: GRAPH.height, marginTop: 5, willChange: "transform" }} />
       </div>
       <div style={{ ...row, marginTop: 4, color: "#ffc629" }} onClick={toggle}>{open ? "▾ přepínače" : "▸ přepínače: co kolik stojí"}</div>

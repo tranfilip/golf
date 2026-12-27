@@ -7,7 +7,7 @@ import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
 import { furnitureOf } from "./furniture";
 import { clumpsOf, patchesOf, type Clumps } from "./meadow";
-import { modelIn, modelOut, type Model } from "./packed";
+import { modelIn, modelOut, roomy, type Model } from "./packed";
 import { laidShadow } from "./shadow";
 import { towardsSun } from "./skylight";
 import { inSlices } from "./slices";
@@ -45,4 +45,5 @@ export function modelsOf({ world, terrain, decor }: Site, time: Daytime): SceneM
   };
 }
 
-export const shadowsOf = (small: Model[], world: HoleWorld, terrain: Terrain, sun: readonly number[]): Model[] => small.map((m) => spread(world)(laidShadow(modelOut(m), terrain, sun)));
+/** Shadows of the small things for this place of the sun. There is always room for all of the faces, so those for another place of the sun fit into the same memory. */
+export const shadowsOf = (small: Model[], world: HoleWorld, terrain: Terrain, sun: readonly number[]): Model[] => small.map((m) => roomy(spread(world)(laidShadow(modelOut(m), terrain, sun)), m.index!.length));

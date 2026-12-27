@@ -4,6 +4,7 @@
  * When the curtain falls, all of it is there already. Nothing of it is drawn before that, see warmup.ts.
  */
 import * as THREE from "three";
+import { nextFrame } from "@/game/frames";
 import { live, nowSeconds } from "@/game/live";
 import { useGame } from "@/game/store";
 import { hush } from "@/lib/hush";
@@ -88,7 +89,7 @@ const quiet = (timeout: number) =>
   new Promise<void>((done) => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(() => done(), { timeout });
     else if (document.hidden) setTimeout(done, timeout);
-    else requestAnimationFrame(() => setTimeout(done));
+    else nextFrame(() => setTimeout(done));
   });
 async function idle(how: keyof typeof QUIET): Promise<void> {
   do await quiet(QUIET[how]);

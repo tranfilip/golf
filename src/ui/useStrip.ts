@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { lastTurn } from "@/game/beat";
+import { nextFrame, type Frame } from "@/game/frames";
 import { WEBKIT } from "@/lib/engine";
 import { hush } from "@/lib/hush";
 import { Glide, Hand, PULL, pulled, stopFor, Swipe } from "./glide";
@@ -43,7 +43,8 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
     let stops: number[] = [];
     let end = 0;
     let goal: number | null = null;
-    let id = 0;
+    /** Calls off the next picture, null while none has been asked for. */
+    let next: (() => void) | null = null;
     /** Fingers on the touchpad: when they have moved last, and the pictures since then. */
     let pads: { at: number; pictures: number } | null = null;
     /** Finger on the strip: where it came down, where the strip was then, and whether it pulls already. */
@@ -85,9 +86,9 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
         if (style.pointerEvents !== events) style.pointerEvents = events;
       });
     };
-    const frame = (stamp: number) => {
-      id = 0;
-      const moves = glide.step(lastTurn(stamp));
+    const frame = ({ time }: Frame) => {
+      next = null;
+      const moves = glide.step(time);
       place();
       if (goal === null) tell.current(glide.at, stops);
       if (pads && ++pads.pictures > LIFTED.pictures && performance.now() - pads.at > LIFTED.time) {
@@ -101,7 +102,7 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
     };
     const ask = () => {
       hush.on = true;
-      id ||= requestAnimationFrame(frame);
+      next ??= nextFrame(frame);
     };
     const letGo = (from: number, speed: number) => {
       glide.to(stopFor(stops, from, glide.at, speed), PULL.swipe, speed);
@@ -209,7 +210,7 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
     box.addEventListener("focusin", focus);
     box.addEventListener("scroll", back);
     return () => {
-      cancelAnimationFrame(id);
+      next?.();
       hush.on = false;
       box.removeEventListener("pointerdown", down);
       box.removeEventListener("pointermove", move);
