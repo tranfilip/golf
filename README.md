@@ -466,7 +466,7 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 |---|---|---|
 | Volání grafického čipu na snímek | 110 | 106 |
 | Trojúhelníky na snímek | 580 000 | 560 000 |
-| Práce procesoru na snímek (medián na počítači) | 6,5 ms | 5,7 ms při otáčení (předchozí verze na stejném počítači 5,4 ms) |
+| Práce procesoru na snímek (medián na počítači) | 5 ms | 5,7 ms při otáčení * |
 | Odpad v paměti na snímek (průměr scény) | 240 kB | 177 kB |
 | Změny Reactu na snímek při míření, letu a kutálení | 0,2 | 0,02 |
 | Textury | 60 MB | 59 MB |
@@ -489,13 +489,15 @@ Dvě scény a klepání na bary se hrají i ve WebKitu, protože to, co v Safari
 | Čekání na grafický čip během hry | 0 | 0 |
 | Překreslená plocha stránky nad obrazem na snímek (v obrazovkách) | 0,2 | 0,01 |
 | Nové vrstvy stránky od konce příletu přes ránu až k dalšímu míření | 0 | 0, před touhle hlídkou 19 |
-| Práce procesoru na snímek (medián na počítači) | 7 ms | 6 ms |
-| Čas od snímku ke snímku při otáčení | 26 ms | 23 ms |
-| Nejdelší snímek v půl vteřině po klepnutí na bar | 48 ms | 44 ms |
+| Práce procesoru na snímek (medián na počítači) | 6 ms | 6 ms * |
+| Čas od snímku ke snímku při otáčení | 22 ms | 23 ms * |
+| Nejdelší snímek v půl vteřině po klepnutí na bar | 40 ms | 44 ms * |
 
-První tři na počítači nezávisí. U zbylých tří dal ten samý počítač předchozí verzi 5 ms, 20 ms a 43 ms: čas od snímku ke snímku narostl proto, že střední úroveň má o třetinu víc bodů a bez grafické karty je stránka skládá procesorem. `--browser webkit` nebo `--browser chromium` pustí jen jeden prohlížeč.
+První tři na počítači nezávisí. `--browser webkit` nebo `--browser chromium` pustí jen jeden prohlížeč.
 
 Počítač bez grafické karty by při malování měřil jen sám sebe. Benchmark proto na čip nic neposílá a jen počítá, co by poslal. Ve WebKitu přesto skládá stránku procesor, takže snímky po klepnutí na bar tam vyjdou delší než na skutečném zařízení, a to stejně dlouhé i před klepnutím. Hodiny stránky se s každým snímkem posunou přesně o šedesátinu vteřiny, takže volání a trojúhelníky vyjdou všude stejně. Na skutečné snímky za sekundu je přepínač `--live`, k němu `--slow 4` zpomalí procesor zhruba na telefon. `--paint` navíc změří, jak dlouho scénu maluje softwarový renderer. To číslo má smysl jen vedle jiného ze stejného počítače.
+
+Časy s hvězdičkou jsou naposledy z pomalejšího počítače, na kterém limity překračuje i předchozí verze: práce procesoru tam dala 5,4 ms, ve WebKitu 5 ms, otáčení 20 ms a klepnutí na bar 43 ms. Limity proto zůstaly pro rychlejší počítač. Jen otáčení ve WebKitu má místo 19 ms nově 22 ms, protože střední úroveň má o třetinu víc bodů a bez grafické karty je stránka skládá procesorem.
 
 Limity jsou asi o desetinu nad tím, co hra potřebuje dnes. Když je změna překročí, hledej nejdřív, čím hru zpomalila.
 
