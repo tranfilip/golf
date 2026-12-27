@@ -31,6 +31,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
   const kit = useMemo(() => {
     const dotMat = new THREE.MeshBasicMaterial({ color: C.white, depthTest: true, fog: false, ...UNTOUCHED });
     const dots = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), dotMat, DOTS);
+    dots.name = "aim-dots";
     drawAlways(dots);
     // On ground that falls away from the camera the ring is seen from below.
     const over = { depthTest: false, transparent: true, fog: false, side: THREE.DoubleSide, forceSinglePass: true, ...UNTOUCHED } as const;
@@ -140,10 +141,10 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     <group>
       <primitive object={kit.dots} />
       <group ref={ring} renderOrder={5}>
-        <mesh geometry={kit.ring} material={kit.ringMat} renderOrder={5} />
-        <mesh geometry={kit.core} material={kit.ringMat} renderOrder={5} />
+        <mesh name="aim-ring" geometry={kit.ring} material={kit.ringMat} renderOrder={5} />
+        <mesh name="aim-ring" geometry={kit.core} material={kit.ringMat} renderOrder={5} />
       </group>
-      <mesh ref={small} geometry={kit.small} material={kit.smallMat} renderOrder={5} />
+      <mesh name="putt-target" ref={small} geometry={kit.small} material={kit.smallMat} renderOrder={5} />
     </group>
   );
 }

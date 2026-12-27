@@ -1,7 +1,7 @@
 {
   "calls": 110,
   "faces": 580000,
-  "cpu": 5,
+  "cpu": 6.5,
   "garbage": 240,
   "commits": 0.2,
   "textures": 60,
@@ -9,6 +9,8 @@
   "heap": 170,
   "programs": 75,
   "late": 0,
+  "ways": 0,
+  "torn": 0.02,
   "blocked": 150,
   "leftTextures": 1,
   "leftBuffers": 1,
@@ -17,8 +19,9 @@
   "webkit": {
     "waits": 0,
     "painted": 0.2,
-    "cpu": 6,
-    "gap": 19,
-    "tap": 40
+    "layers": 0,
+    "cpu": 7,
+    "gap": 26,
+    "tap": 48
   }
 }

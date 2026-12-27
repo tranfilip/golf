@@ -10,9 +10,10 @@ import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
 import { layDesk, tryDesk } from "./ahead";
 import { isLaying, layPainter } from "./baked";
-import { WEATHER } from "./chip";
 import { pace } from "./pace";
-import { budgetFor, DETAIL, fitting, levelNow, setBudget, sharpnessOf, useQuality } from "./quality";
+import { WEATHER } from "./parts";
+import { bestAtFirst, budgetFor, climbs, fitting, levelNow, setBudget, sizeOf, useQuality } from "./quality";
+import { wayOf } from "./watch";
 
 type Get = () => RootState;
 
@@ -171,17 +172,6 @@ async function done(gl: THREE.WebGLRenderer, gone: () => boolean): Promise<void>
 
 /** Ways of drawing that the graphics chip has gone through already. */
 const tried = new Set<string>();
-/** Everything that some chips finish a shader for only when it is drawn for the first time. Null as long as the shader is not there. */
-function wayOf(gl: THREE.WebGLRenderer, { type, geometry, material }: THREE.Mesh): string | null {
-  const m = material as THREE.Material;
-  const { currentProgram } = gl.properties.get(m) as { currentProgram?: Program & { id: number } };
-  if (!currentProgram?.isReady()) return null;
-  const kinds = Object.entries(geometry.attributes).map(([name, a]) => {
-    const { array, itemSize, normalized } = a as THREE.BufferAttribute;
-    return `${name} ${array.constructor.name} ${itemSize} ${normalized} ${"meshPerAttribute" in a}`;
-  });
-  return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...kinds.sort()].join();
-}
 /** Pictures that may be on their way to the graphics chip at the same time. */
 const QUEUE = 3;
 
@@ -193,7 +183,7 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
   let until = Infinity;
   const { gl, scene } = get();
   const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
-  const rank = (o: THREE.Object3D) => (seen(o) ? 0 : o.name === WEATHER ? 2 : 1);
+  const rank = (o: THREE.Object3D) => (seen(o) ? 0 : WEATHER.has(o.name) ? 2 : 1);
   const rain = new Set<THREE.Object3D>();
   let left = drawn(scene).map((o) => ({ o, rank: rank(o) })).sort((a, b) => a.rank - b.rank).map(({ o, rank }) => (rank === 2 && rain.add(o), o));
   const running: (() => boolean)[] = [];
@@ -201,7 +191,7 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
     if (running[0]?.()) running.shift();
     let next: { o: THREE.Mesh; way: string } | null = null;
     left = left.filter((o) => {
-      const way = next ? null : wayOf(gl, o);
+      const way = next ? null : wayOf(gl, o, o.material as THREE.Material);
       if (way && !tried.has(way)) next = { o, way };
       return !way || next?.o === o;
     });
@@ -232,6 +222,17 @@ async function touchAll(get: Get, gone: () => boolean): Promise<void> {
     await done(get().gl, gone);
     stir();
   }
+  // Whoever changes his model on the way keeps all of them in `userData.models`.
+  for (const o of all) {
+    const { models } = o.userData as { models?: THREE.BufferGeometry[] };
+    const { geometry } = o;
+    for (const model of models ?? []) {
+      if (model === geometry || gone()) continue;
+      o.geometry = model;
+      touch(get(), new Set([o]), 1);
+      o.geometry = geometry;
+    }
+  }
 }
 
 /** Whether this visit has found its level already. */
@@ -239,10 +240,8 @@ let fitted = false;
 /** Milliseconds for the measuring of one level. */
 const TRIAL = 80;
 
-/** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. How many pixels are right only the real pictures can tell. */
-async function fit(get: Get, gone: () => boolean): Promise<boolean> {
-  if (fitted || useSettings.getState().quality !== "auto") return false;
-  fitted = true;
+/** Tries out levels of detail while nobody can see it, and puts the right one in its place. */
+function scales(get: Get, gone: () => boolean) {
   const pixel = new Uint8Array(4);
   const picture = () => {
     const { gl, clock, advance } = get();
@@ -255,8 +254,9 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
   };
   const sized = (level: Level, scale = 1) => {
     const { size, setDpr } = get();
-    const sharp = sharpnessOf(DETAIL[level], size.width * size.height, window.devicePixelRatio);
-    pace.stage(size.width * size.height * sharp * sharp, sharp);
+    const area = size.width * size.height;
+    const { sharp, least } = sizeOf(level, area, window.devicePixelRatio);
+    pace.stage(area * sharp * sharp, sharp, least);
     setDpr(sharp * scale);
   };
   const cost = async (level: Level) => {
@@ -272,14 +272,35 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
     await pause();
     return best;
   };
-  const level = await fitting(levelNow(), cost);
+  const take = (level: Level) => {
+    useQuality.getState().found(level, false);
+    sized(level);
+    pace.onBudget = (pixels) => setBudget(level, pixels);
+    pace.reset(budgetFor(level));
+    sized(level, pace.scale);
+  };
+  return { cost, take };
+}
+
+/** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. How many pixels are right only the real pictures can tell. */
+async function fit(get: Get, gone: () => boolean): Promise<boolean> {
+  if (fitted || useSettings.getState().quality !== "auto") return false;
+  fitted = true;
+  const { cost, take } = scales(get, gone);
+  const level = await fitting(levelNow(), cost, bestAtFirst());
   if (gone()) return (fitted = false);
-  useQuality.getState().found(level, false);
-  sized(level);
-  pace.onBudget = (pixels) => setBudget(level, pixels);
-  pace.reset(budgetFor(level));
-  sized(level, pace.scale);
+  take(level);
   return true;
+}
+
+/** Tries the finest level behind the curtain where the game has not begun with it, see `PROOF` in quality.ts. True when it has tried something. */
+async function climb(get: Get, gone: () => boolean): Promise<boolean> {
+  const { cost, take } = scales(get, gone);
+  const now = levelNow();
+  let tried = false;
+  const up = await climbs(now, (level) => ((tried = true), cost(level)));
+  if (tried && !gone()) take(up ? "high" : now);
+  return tried;
 }
 
 /** Makes the scene try out everything on a stand-in, see standin.ts, for as long as the real hole is not there yet. */
@@ -290,7 +311,7 @@ export async function rehearse(get: Get, gone: () => boolean): Promise<void> {
 }
 
 /** Milliseconds for snow, fog and the like that have not been tried out in the rehearsal. */
-const EXTRA = 400;
+const EXTRA = 2000;
 /** Most pictures for the shadows on the land, see baked.ts. */
 const LAYING = 10;
 
@@ -319,7 +340,7 @@ export async function warmUp(get: Get, first: boolean, gone: () => boolean, onSt
     onStep(0.9);
     // Another level may bring up something new.
     if (await fit(get, gone)) await picture();
-  }
+  } else if (await climb(get, gone)) await picture();
   // The shadows are painted a strip at a time. That is work as well, and the first pictures should not have to do it.
   for (let n = 0; n < LAYING && isLaying() && !gone(); n++) await picture();
   if (first) onStep(1);

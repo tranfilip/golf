@@ -112,8 +112,8 @@ function Practice({ crew, terrain, winter }: { crew: Crew; terrain: Place["terra
   return (
     <group ref={all}>
       <Duo golfer={crew.golfer} cart={crew.cart} floor={terrain.floorAt} outfit={outfit} />
-      <mesh ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
-      <mesh ref={peg} geometry={kit.peg} material={kit.pegMat} />
+      <mesh name="ball" ref={ball} geometry={kit.ball.geometry} material={kit.ball.material} />
+      <mesh name="peg" ref={peg} geometry={kit.peg} material={kit.pegMat} />
     </group>
   );
 }

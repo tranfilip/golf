@@ -14,7 +14,7 @@ export function watchPage({ dry, saved, seed }) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  const now = { calls: 0, faces: 0, corners: 0, sent: 0, made: 0, audio: 0, waits: 0, painted: 0 };
+  const now = { calls: 0, faces: 0, corners: 0, sent: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0 };
   const memory = { textures: 0, buffers: 0, targets: 0 };
   const programs = { count: 0 };
   const pictures = [];
@@ -24,6 +24,20 @@ export function watchPage({ dry, saved, seed }) {
   // --- graphics chip --------------------------------------------------------
   const gl = WebGL2RenderingContext.prototype;
   const { getParameter } = gl;
+  /**
+   * Things that have been drawn since the picture was begun. Whoever sends something to the chip after that tears the
+   * picture in two: an iPhone has to put away all four samples of what is there and fetch them again.
+   */
+  let begun = 0;
+  const cuts = (bench.cuts = new Map());
+  const cut = () => {
+    if (!begun) return;
+    now.split++;
+    begun = 0;
+    const { thing } = bench.ways;
+    const name = thing ? `${thing.object.name || thing.object.type}/${thing.material.name || thing.material.type}` : "?";
+    cuts.set(name, (cuts.get(name) ?? 0) + 1);
+  };
   const wrap = (name, make) => {
     const own = gl[name];
     gl[name] = make(own);
@@ -34,6 +48,8 @@ export function watchPage({ dry, saved, seed }) {
       const copies = copiesAt === undefined ? 1 : args[copiesAt];
       // Nothing of it or without an end: both are only ever asked for by mistake, and neither is drawn.
       if (!args[countAt] || !copies || !Number.isFinite(args[countAt] * copies)) return own.apply(this, args);
+      goes(this, args[0]);
+      begun++;
       now.calls++;
       now.faces += faces(args[0], args[countAt]) * copies;
       now.corners += args[countAt] * copies;
@@ -47,6 +63,72 @@ export function watchPage({ dry, saved, seed }) {
     programs.count++;
     own.call(this, p);
   });
+
+  /**
+   * What a chip like that of an iPhone has to get ready when something is drawn in a way that is new to it: the shader
+   * together with the layout of its corners, the blending and the kind of picture it paints on. It does so in the very
+   * moment of the first drawing, and everything waits. So the ways of drawing are kept, and whatever is new after the
+   * scene has been shown is told by its name.
+   */
+  const ways = (bench.ways = { known: new Map(), late: [], thing: null, chip: null });
+  const ids = new WeakMap();
+  let lastId = 0;
+  const idOf = (thing) => (thing ? (ids.get(thing) ?? (ids.set(thing, ++lastId), lastId)) : 0);
+  const chipNow = { program: null, frame: null, array: null, on: new Set(), blend: "", mask: "true,true,true,true", depth: true };
+  /** Layout of the corners for each list of them, forgotten as soon as something about it changes. */
+  const layouts = new Map();
+  const changed = () => layouts.delete(idOf(chipNow.array));
+  const after = (name, note) => wrap(name, (own) => function (...args) {
+    const out = own.apply(this, args);
+    note(...args);
+    return out;
+  });
+  after("useProgram", (p) => (chipNow.program = p));
+  after("bindFramebuffer", (target, f) => {
+    if (target === 36008) return;
+    if (chipNow.frame !== f) begun = 0;
+    chipNow.frame = f;
+  });
+  after("clear", () => (begun = 0));
+  after("bindVertexArray", (a) => (chipNow.array = a));
+  for (const name of ["vertexAttribPointer", "vertexAttribIPointer", "enableVertexAttribArray", "disableVertexAttribArray", "vertexAttribDivisor"]) after(name, changed);
+  after("enable", (what) => chipNow.on.add(what));
+  after("disable", (what) => chipNow.on.delete(what));
+  for (const name of ["blendFunc", "blendFuncSeparate", "blendEquation", "blendEquationSeparate"]) after(name, (...args) => (chipNow.blend = name.includes("Equation") ? `${args} ${chipNow.blend.split(" ")[1] ?? ""}` : `${chipNow.blend.split(" ")[0] ?? ""} ${args}`));
+  after("colorMask", (...args) => (chipNow.mask = String(args)));
+  after("depthMask", (on) => (chipNow.depth = on));
+  const [BLEND, COVERAGE] = [3042, 32926];
+  /** Whether the scene has been shown. */
+  const playing = () => !!(window.golfingers?.game?.getState().drawn || document.querySelector(".backdrop.ready"));
+  /** The renderer tells what it is about to draw. */
+  const named = () => {
+    const chip = window.golfingers?.chip?.();
+    if (!chip || chip === ways.chip) return;
+    ways.chip = chip;
+    const { renderBufferDirect } = chip;
+    chip.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+      ways.thing = { object, material };
+      renderBufferDirect(camera, scene, geometry, material, object, group);
+      ways.thing = null;
+    };
+  };
+  /** Called with every drawing. */
+  const goes = (c, mode) => {
+    named();
+    const array = idOf(chipNow.array);
+    if (!layouts.has(array)) {
+      const all = [];
+      for (let i = 0; i < 16; i++)
+        if (c.getVertexAttrib(i, 34338)) all.push([i, ...[34339, 34340, 34341, 34922, 35070].map((what) => c.getVertexAttrib(i, what)), c.getVertexAttribOffset(i, 34373)].join(":"));
+      layouts.set(array, all.join(" "));
+    }
+    const way = [idOf(chipNow.program), layouts.get(array), chipNow.on.has(BLEND) ? chipNow.blend : "-", chipNow.mask, chipNow.depth, chipNow.on.has(COVERAGE), chipNow.frame ? "map" : "picture", mode].join("|");
+    if (ways.known.has(way)) return;
+    const { thing } = ways;
+    const name = thing ? `${thing.object.name || thing.object.parent?.name || thing.object.type}/${thing.material.name || thing.material.type}` : "?";
+    ways.known.set(way, name);
+    if (playing()) ways.late.push({ name, way, phase: window.golfingers?.game?.getState().phase, t: performance.now() });
+  };
   const sizes = new WeakMap();
   const holds = (kind, thing, bytes) => {
     if (!thing) return;
@@ -73,10 +155,12 @@ export function watchPage({ dry, saved, seed }) {
     own.call(this, target, levels, format, w, h);
   });
   wrap("texImage2D", (own) => function (...args) {
+    cut();
     if (args.length === 9) holds("textures", getParameter.call(this, 32873), args[3] * args[4] * pointOf(args[2]));
     own.apply(this, args);
   });
   wrap("texSubImage2D", (own) => function (...args) {
+    cut();
     now.sent += args[8]?.byteLength ?? 0;
     own.apply(this, args);
   });
@@ -129,6 +213,27 @@ export function watchPage({ dry, saved, seed }) {
       now.painted += (width * height) / (innerWidth * innerHeight);
     }
   });
+
+  /**
+   * Parts of the page that get a picture of their own while the game is being played: something new that moves, or something
+   * that has only now begun to. Safari has to get memory for each of them and to paint it, and the next picture waits.
+   */
+  const born = (bench.born = []);
+  const nameOf = (el) => `${el.tagName.toLowerCase()}${[...el.classList].map((c) => `.${c}`).join("")}`;
+  const apart = new WeakSet();
+  const bear = (el, why) => {
+    if (apart.has(el) || !el.closest?.(".play")) return;
+    apart.add(el);
+    if (playing()) born.push({ name: `${nameOf(el)} (${why})`, phase: window.golfingers.game.getState().phase, t: performance.now() });
+  };
+  const grown = new MutationObserver((list) => {
+    for (const { addedNodes } of list)
+      for (const node of addedNodes)
+        if (node instanceof Element) for (const el of [node, ...node.querySelectorAll("*")]) if (isLayer(el) || /auto|scroll/.test(getComputedStyle(el).overflowX)) bear(el, "new");
+  });
+  for (const name of ["animationstart", "transitionrun"])
+    document.addEventListener(name, (e) => (e.animationName || /transform|opacity|translate|scale|rotate/.test(e.propertyName)) && !isLayer(e.target) && bear(e.target, e.animationName ?? e.propertyName), true);
+  document.addEventListener("DOMContentLoaded", () => grown.observe(document.body, { subtree: true, childList: true }));
   document.addEventListener("DOMContentLoaded", () => look.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["style"] }));
 
   // --- sound ----------------------------------------------------------------
@@ -163,7 +268,9 @@ export function watchPage({ dry, saved, seed }) {
   const turn = (t) => {
     const works = queue;
     queue = new Map();
-    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, heap: performance.memory?.usedJSHeapSize ?? 0 };
+    // Whatever has been drawn until now is on the screen.
+    begun = 0;
+    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, split: now.split, heap: performance.memory?.usedJSHeapSize ?? 0 };
     pictures.push(picture);
     const from = clock();
     for (const [id, work] of works) if (!gone.has(id)) work(t);
@@ -224,7 +331,7 @@ export function watchPage({ dry, saved, seed }) {
     const all = [];
     for (let i = from; i < to; i++) {
       const [p, q] = [pictures[i], pictures[i + 1]];
-      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "made", "audio", "automated", "commits", "waits", "painted"].map((k) => [k, q[k] - p[k]]));
+      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "made", "audio", "automated", "commits", "waits", "painted", "split"].map((k) => [k, q[k] - p[k]]));
       all.push({ ...drawn, cpu: p.cpu, gap: q.t - p.t, grown: q.heap - p.heap, t: p.t });
     }
     const painted = all.filter((p) => p.calls);
@@ -243,7 +350,7 @@ export function watchPage({ dry, saved, seed }) {
       pictures: painted.length, fps: 1000 / mean(gaps), low: 1000 / mean(slowest), gap95: at(gaps, 0.95), worst: gaps.at(-1),
       cpu: mean(cpu), cpuHalf: at(cpu, 0.5), cpu95: at(cpu, 0.95), cpuMost: cpu.at(-1),
       calls: at(by("calls"), 0.5), callsMost: by("calls").at(-1), faces: at(by("faces"), 0.5), facesMost: by("faces").at(-1), corners: at(by("corners"), 0.5),
-      sent: mean(by("sent")), made: mean(by("made")), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
+      sent: mean(by("sent")), made: mean(by("made")), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), split: all.reduce((n, p) => n + p.split, 0) / painted.length, painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
       // Whatever the heap grows by between two collections is garbage sooner or later.
       garbage: all.reduce((n, p) => n + Math.max(0, p.grown), 0) / painted.length,
       collected: all.filter((p) => p.grown < -2e5).length,

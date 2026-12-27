@@ -1,6 +1,6 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { clamp, long, smoothstep } from "@/game/geom";
@@ -36,17 +36,29 @@ type Props = {
 /**
  * The places of all bones go to the graphics chip as a small texture, anew for every picture. While the chip still paints
  * the picture before with it, writing to it can mean waiting for the end of that. So there are three that take turns.
+ *
+ * They have to be there before the picture is begun. The renderer itself would send them when the golfer's turn comes, and a
+ * chip like that of an iPhone cannot take anything in while it paints: it would have to put the half finished picture away
+ * with all of its samples, and fetch it again afterwards. On a large screen that takes longer than all of the painting.
  */
-function takingTurns(skeleton: THREE.Skeleton): { next(): void; dispose(): void } {
+function takingTurns(skeleton: THREE.Skeleton, gl: THREE.WebGLRenderer): { next(): void; dispose(): void } {
   const { image } = skeleton.computeBoneTexture().boneTexture!;
   const all = [skeleton.boneTexture!, ...[1, 2].map(() => new THREE.DataTexture(skeleton.boneMatrices!, image.width, image.height, THREE.RGBAFormat, THREE.FloatType))];
   let at = 0;
+  const { update } = skeleton;
+  // The renderer asks for the places once for every picture, before it has begun with it.
+  skeleton.update = () => {
+    update.call(skeleton);
+    gl.initTexture(skeleton.boneTexture!);
+  };
   return { next: () => void (skeleton.boneTexture = all[++at % all.length]), dispose: () => all.forEach((map) => map.dispose()) };
 }
 
 /** The golfer. Reads his state every frame and glides from pose to pose. A new outfit makes a new model, the movement goes on. */
 export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: Props) {
   const { body } = outfit;
+  // The dressing room has a renderer of its own.
+  const gl = useThree((s) => s.gl);
   const rig = useMemo(() => {
     const geometry = ownCopy(dressed(outfit));
     const material = brightMaterial(0.12, false, WEAR);
@@ -54,18 +66,20 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     const root = new THREE.Group();
     const bones = BONES.map(() => new THREE.Bone());
     const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
-    const places = takingTurns(skeleton);
+    const places = takingTurns(skeleton, gl);
     const outline = outlineOf(geometry);
     const meshes = [new THREE.SkinnedMesh(geometry, material), new THREE.SkinnedMesh(outline, shadow.material)].map((mesh) => {
       drawWithin(mesh, [0, REACH.middle, 0], REACH.far);
       mesh.bind(skeleton, new THREE.Matrix4());
       return mesh;
     });
+    meshes[0].name = "golfer";
+    meshes[1].name = "golfer-shadow";
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
     return { geometry, outline, material, shadow, shade: meshes[1].boundingSphere!, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
-  }, [outfit]);
+  }, [outfit, gl]);
   useEffect(
     () => () => {
       rig.geometry.dispose();

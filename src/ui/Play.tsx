@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { clubById, clubChoice, isPutter, liePower } from "@/game/clubs";
 import type { MadeTheme } from "@/game/course/types";
 import { timeOf } from "@/game/daylight";
@@ -109,14 +109,10 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
         <div className={curtain ? "curtain closed" : "curtain"} />
         <Touch />
         <Labels />
-        {!waiting && (
-          <>
-            <Hud onPanel={setPanel} />
-            <Tutorial opened={panel !== null} />
-          </>
-        )}
+        <Hud onPanel={setPanel} waiting={waiting} />
+        {!waiting && <Tutorial opened={panel !== null} />}
         {PuttDebug && <PuttDebug />}
-        {phase === "holed" && <HoleResult />}
+        <HoleResult />
         {phase === "done" && <RoundResult onLeave={leave} />}
         {panel === "card" && course && round && (
           <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
@@ -187,6 +183,21 @@ const NOBODY = -1;
 
 // The parts of the screen below are drawn again only when something of their own changes. A tap changes the phase, and nothing
 // that has nothing to do with it may take a part of the picture that follows.
+//
+// All of them are there from the first picture on, even those that are seen much later: a new part of the page needs a layer
+// of its own over the scene, and in Safari the same chip that draws the scene has to make and to fill it. A phone stands still
+// for a moment then. So whatever has its time later is only out of sight until then, see `.off` in globals.css, and `inert`
+// keeps it away from fingers, keys and readers.
+
+/** @param on whether it is seen right now */
+const seen = (on: boolean, name: string) => (on ? name : `${name} off`);
+
+/** The last text there was. A part that leaves keeps what it says, so that nothing has to be painted for it. */
+function useLast(text: string | null): string | null {
+  const [last, setLast] = useState(text);
+  if (text !== null && text !== last) setLast(text);
+  return text ?? last;
+}
 
 /**
  * Whole screen is the controller: drag to aim, tap to lock the direction and the power or to skip the fly-over.
@@ -259,7 +270,7 @@ const Touch = memo(function Touch() {
         if (e.repeat) return;
         const { step } = useTutorial.getState();
         if (step && !strikes(step)) return nextStep();
-        push(document.querySelector<HTMLElement>(".swing, .skip, .result .btn"));
+        push(document.querySelector<HTMLElement>(":is(.swing, .skip, .result .btn):not([inert], [inert] *)"));
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
         else if (g.phase === "aim") g.startStroke();
@@ -292,11 +303,13 @@ const Labels = memo(function Labels() {
   // The ball may be put somewhere else without a change of the phase.
   useGame((s) => s.round);
   const pin = world?.hole.pin;
-  const toPin = pin && isAiming(phase) ? dist([live.ball.x, live.ball.y], pin) : 0;
+  // While the ball moves nobody sees the label. As soon as it lies still the next text is known, long before it is needed.
+  const rests = isAiming(phase) || phase === "travel" || phase === "intro";
+  const toPin = useLast(pin && rests ? distance(dist([live.ball.x, live.ball.y], pin)) : null);
   return (
     <div className="labels" aria-hidden="true">
       <div className="label pin" ref={(el) => void (live.labels.pin = el)}>
-        <span>{distance(toPin)}</span>
+        <span>{toPin}</span>
       </div>
       <div className="label landing" ref={(el) => void (live.labels.landing = el)}>
         <span ref={carry} />
@@ -305,7 +318,7 @@ const Labels = memo(function Labels() {
   );
 });
 
-const Hud = memo(function Hud({ onPanel }: { onPanel(p: Panel): void }) {
+const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; waiting: boolean }) {
   const { t, count, distance } = useText();
   const phase = useGame((s) => s.phase);
   const course = useGame((s) => s.course);
@@ -320,12 +333,14 @@ const Hud = memo(function Hud({ onPanel }: { onPanel(p: Panel): void }) {
   const skipMoves = useSettings((s) => s.skipMoves);
   if (!course || !world || !round) return null;
   const { hole } = world;
+  const lost = phase === "pause" && (outcome === "water" || outcome === "out") ? outcome : null;
+  const skips = canSkip(phase) && !skipMoves;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
   const controls = !auto && (isAiming(phase) || phase === "swing" || phase === "flight" || (phase === "pause" && outcome !== "holed"));
   if (phase === "done") return null;
   return (
-    <div className="hud">
+    <div className="hud" inert={waiting}>
       <div className="hud-top">
         <section className="hole-card" aria-label={t("hud.hole", { n: hole.n })}>
           <strong className="hole-n">{hole.n}</strong>
@@ -356,18 +371,27 @@ const Hud = memo(function Hud({ onPanel }: { onPanel(p: Panel): void }) {
         </nav>
       </div>
       <Counter />
-      {phase === "pause" && (outcome === "water" || outcome === "out") && (
-        <div className="toast" role="status">
-          <span className={outcome}><Icon name={outcome === "water" ? "drop" : "fence"} size={28} /></span>
-          <div>
-            <strong>{t(outcome === "water" ? "toast.water" : "toast.out")}</strong>
-            <p>{t(outcome === "water" ? "toast.waterText" : "toast.outText")}</p>
-          </div>
-        </div>
-      )}
-      {canSkip(phase) && !skipMoves && <button type="button" className="btn plain skip" onClick={skip}>{t("hud.skip")}</button>}
-      {controls && <Controls />}
+      <div className="lost" role="status">
+        <Lost how="water" on={lost === "water"} />
+        <Lost how="out" on={lost === "out"} />
+      </div>
+      <button type="button" className={seen(skips, "btn plain skip")} inert={!skips} onClick={skip}>{t("hud.skip")}</button>
+      <Controls on={controls} />
       <Sources className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />
+    </div>
+  );
+});
+
+/** What became of a ball that does not lie on the course any more. */
+const Lost = memo(function Lost({ how, on }: { how: "water" | "out"; on: boolean }) {
+  const { t } = useText();
+  return (
+    <div className={seen(on, "toast")} inert={!on}>
+      <span className={how}><Icon name={how === "water" ? "drop" : "fence"} size={28} /></span>
+      <div>
+        <strong>{t(`toast.${how}`)}</strong>
+        <p>{t(`toast.${how}Text`)}</p>
+      </div>
     </div>
   );
 });
@@ -400,6 +424,9 @@ const WindSock = memo(function WindSock({ speed }: { speed: number }) {
   );
 });
 
+/** Seconds from one number of the counter to the next. Nobody reads faster, and each of them has to be painted. */
+const COUNTS = 1 / 16;
+
 /** Counts the metres to the pin down while the ball is moving, then says how long the shot was. On the green only what is left matters. */
 const Counter = memo(function Counter() {
   const { t, distance } = useText();
@@ -410,41 +437,46 @@ const Counter = memo(function Counter() {
   const lie = useGame((s) => s.lie);
   const text = useRef<HTMLElement>(null);
   const auto = useGame((s) => s.auto);
-  const moving = !auto && (phase === "swing" || phase === "flight");
-  useEffect(() => {
-    if (!moving || !world) return;
+  const flies = phase === "swing" || phase === "flight";
+  const moving = !auto && flies;
+  const taps = auto && (phase === "tap" || flies);
+  const over = !taps && !moving && !!shot && (phase === "pause" || phase === "travel");
+  // Until the next stroke it waits with the number that comes first then.
+  useLayoutEffect(() => {
+    if (!world || taps || over) return;
     let raf = 0;
-    const loop = () => {
+    let last = -Infinity;
+    const loop = (time: number) => {
+      raf = moving ? requestAnimationFrame(loop) : 0;
+      if (time - last < COUNTS * 1000) return;
+      last = time;
       const el = text.current;
       const now = distance(dist([live.ball.x, live.ball.y], world.hole.pin));
       if (el && el.textContent !== now) el.textContent = now;
-      raf = requestAnimationFrame(loop);
     };
-    loop();
+    loop(performance.now());
     return () => cancelAnimationFrame(raf);
-  }, [moving, world, distance]);
+  }, [moving, taps, over, world, distance]);
 
-  if (auto && (phase === "tap" || phase === "swing" || phase === "flight")) return <p className="counter" role="status">{t("hud.tap")} <strong>+1</strong></p>;
-  if (moving)
-    return (
-      <p className="counter">
-        <strong ref={text} /> {t("hud.toPin")}
-      </p>
-    );
-  if (!shot || (phase !== "pause" && phase !== "travel")) return null;
   // A holed putt began on the green, any other shot may be proud of its length.
-  const green = shot.left > 0 ? !!round?.ball && world?.surfaceAt(round.ball[0], round.ball[1]) === Surf.Green : lie === Surf.Green;
+  const green = over && (shot.left > 0 ? !!round?.ball && world?.surfaceAt(round.ball[0], round.ball[1]) === Surf.Green : lie === Surf.Green);
   return (
-    <p className="counter" role="status">
-      {!green && <>{t("hud.shot")} <strong>{distance(shot.length)}</strong><i /></>}
-      {shot.left > 0 ? <><strong>{distance(shot.left)}</strong> {t("hud.toPin")}</> : t("hud.inCup")}
-    </p>
+    <div className={seen(moving || taps || over, "counter")} aria-live={moving ? "off" : "polite"} aria-hidden={!(moving || taps || over)}>
+      {taps ? <p>{t("hud.tap")} <strong>+1</strong></p>
+        : over ? (
+          <p>
+            {!green && <>{t("hud.shot")} <strong>{distance(shot.length)}</strong><i /></>}
+            {shot.left > 0 ? <><strong>{distance(shot.left)}</strong> {t("hud.toPin")}</> : t("hud.inCup")}
+          </p>
+        ) : <p><strong ref={text} /> {t("hud.toPin")}</p>}
+    </div>
   );
 });
 
 /** All clubs that make sense from here, side by side. The strip slides, the chosen club moves to its middle. */
-function ClubStrip() {
+const ClubStrip = memo(function ClubStrip() {
   const { t, distance } = useText();
+  const aiming = useGame((s) => s.phase === "aim");
   const club = useGame((s) => s.club);
   const tip = useGame((s) => s.tip);
   const lie = useGame((s) => s.lie);
@@ -454,12 +486,13 @@ function ClubStrip() {
   const theme = useGame((s) => s.course?.theme);
   const ground = groundIn(useGame((s) => s.weather.kind), theme);
   const strip = useRef<HTMLDivElement>(null);
-  const drawn = useRef(false);
+  /** Whether the player has seen the strip as it was before. If not, the club is in its middle right away. */
+  const known = useRef(false);
   useEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>("[aria-checked=true]");
-    if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: drawn.current ? "smooth" : "instant" });
-    drawn.current = true;
-  }, [club, lie]);
+    if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: known.current && aiming ? "smooth" : "instant" });
+    known.current = aiming;
+  }, [club, lie, aiming]);
   return (
     <div
       className="clubs" role="radiogroup" aria-label={t("hud.clubs")} ref={strip}
@@ -481,9 +514,23 @@ function ClubStrip() {
       })}
     </div>
   );
+});
+
+/** Stops the needle like the area around it, and as directly. */
+function useStop(button: RefObject<HTMLButtonElement | null>): void {
+  useEffect(() => {
+    const el = button.current!;
+    const down = (e: globalThis.PointerEvent) => strokeTap(e.timeStamp);
+    el.addEventListener("pointerdown", down);
+    return () => el.removeEventListener("pointerdown", down);
+  }, [button]);
 }
 
-const Controls = memo(function Controls() {
+/**
+ * Clubs and gauges lie on top of each other in one place, and so do the two rows with the buttons below them.
+ * @param on whether there is a stroke to be made or to be watched
+ */
+const Controls = memo(function Controls({ on }: { on: boolean }) {
   const { t, distance } = useText();
   const phase = useGame((s) => s.phase);
   const club = useGame((s) => s.club);
@@ -498,14 +545,11 @@ const Controls = memo(function Controls() {
   /** How the controls work is explained in the first rounds only. */
   const learning = useGame((s) => s.learning);
   const { startStroke, cancelStroke } = useGame.getState();
-  /** Stops the needle like the area around it, and as directly. */
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const el = button.current!;
-    const down = (e: globalThis.PointerEvent) => strokeTap(e.timeStamp);
-    el.addEventListener("pointerdown", down);
-    return () => el.removeEventListener("pointerdown", down);
-  }, []);
+  /** The button that begins the stroke and strikes, and the longer one in between that stops the line. */
+  const strike = useRef<HTMLButtonElement>(null);
+  const lock = useRef<HTMLButtonElement>(null);
+  useStop(strike);
+  useStop(lock);
   const c = clubById(club);
   const putt = isPutter(c);
   const zone = zoneOf(sway);
@@ -516,9 +560,16 @@ const Controls = memo(function Controls() {
   const aiming = phase === "aim";
   const running = phase === "line" || phase === "power";
   const locked = phase === "locked";
-  /** The button has done its work and stays pushed in, until the gauge or the ball takes over. */
-  const held = locked || phase === "swing";
   const choosing = phase === "line" || locked;
+  /** The stroke is on its way. The button has done its work and stays pushed in until the ball takes over. */
+  const struck = on && !aiming && !running && !locked;
+  /** Whatever is not seen is ready for its next turn, so it has nothing to do when that comes. */
+  const fresh = aiming || !on;
+  // To the player both buttons are one, so the keys stay with it.
+  useLayoutEffect(() => {
+    const [from, to] = choosing ? [strike, lock] : [lock, strike];
+    if (document.activeElement === from.current) to.current!.focus({ preventScroll: true });
+  }, [choosing]);
   const hint: Key | null = guided || round.scores.length > 0 ? null
     : aiming && !putt && !round.strokes && theme ? `hint.${theme}`
     : !learning ? null
@@ -526,38 +577,49 @@ const Controls = memo(function Controls() {
     : round.strokes > 1 ? null
     : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")
     : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
+  const told = useLast(hint && t(hint));
   return (
-    <div className={`controls ${aiming || running || locked ? "" : "idle"}`}>
-      {hint && <p className="hint">{t(hint)}</p>}
-      <div className="slot">{aiming ? <ClubStrip /> : choosing ? <SwayGauge /> : <PowerGauge />}</div>
-      <div className="controls-row">
-        {choosing ? (
+    <div className={seen(on, struck ? "controls idle" : "controls")} inert={!on || struck}>
+      {told && <p className={seen(!!hint, aiming ? "hint high" : "hint")} aria-hidden={!hint}>{told}</p>}
+      <div className="slot">
+        <div className={seen(fresh, "pane")} inert={!fresh}><ClubStrip /></div>
+        <div className={seen(choosing, "pane")} inert={!choosing}><SwayGauge /></div>
+        <div className={seen(!fresh && !choosing, "pane")} inert={fresh || choosing}><PowerGauge /></div>
+      </div>
+      <div className="controls-rows">
+        <div className={seen(!choosing, "controls-row")} inert={choosing}>
+          <div className="club-panel" aria-live="polite">
+            <strong>{fresh || phase === "line" ? t(`club.${club}`) : t(zoneKey(zone, putt))}</strong>
+            <span>{fresh || phase === "line" ? `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}` : zone === "perfect" ? t("hud.locked") : t("hud.offLine", { n: offPercent(sway) })}</span>
+          </div>
+          <button
+            ref={strike} type="button" className={`btn swing ${fresh ? "" : "stop"} ${struck ? "held" : ""}`} aria-disabled={struck}
+            onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap(e.timeStamp))}
+          >
+            {t(fresh ? "hud.swing" : "hud.hit")}
+          </button>
+        </div>
+        <div className={seen(choosing, "controls-row")} inert={!choosing}>
           <button type="button" className="club-panel cancel" disabled={locked} onClick={cancelStroke} aria-label={t("hud.cancel")}>
             <Icon name="back" />
           </button>
-        ) : (
-          <div className="club-panel" aria-live="polite">
-            {phase === "power" ? <strong>{t(zoneKey(zone, putt))}</strong> : <strong>{t(`club.${club}`)}</strong>}
-            <span>{phase === "power" ? (zone === "perfect" ? t("hud.locked") : t("hud.offLine", { n: offPercent(sway) })) : `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}`}</span>
-          </div>
-        )}
-        <button
-          ref={button} type="button" className={`btn swing ${running || held ? "stop" : ""} ${choosing ? "long" : ""} ${held ? "held" : ""}`}
-          disabled={!aiming && !running && !held} aria-disabled={held}
-          onClick={(e) => (aiming ? startStroke() : e.detail === 0 && strokeTap(e.timeStamp))}
-        >
-          {t(locked ? "hud.locked" : phase === "line" ? "hud.lock" : phase === "power" || held ? "hud.hit" : "hud.swing")}
-        </button>
+          <button
+            ref={lock} type="button" className={`btn swing stop long ${locked ? "held" : ""}`} aria-disabled={locked}
+            onClick={(e) => e.detail === 0 && strokeTap(e.timeStamp)}
+          >
+            {t(locked ? "hud.locked" : "hud.lock")}
+          </button>
+        </div>
       </div>
     </div>
   );
 });
 
 /** Big sign for a hole in one, an albatross or an eagle. Letters jump in one after another. */
-function Feat({ text }: { text: string }) {
+function Feat({ text, on }: { text: string; on: boolean }) {
   let n = 0;
   return (
-    <div className="feat" aria-hidden="true">
+    <div className={seen(on, "feat")} aria-hidden="true">
       {text.split(" ").map((word, i) => (
         <span key={i}>
           {[...word].map((c, k) => <b key={k} style={{ animationDelay: `${0.12 + n++ * 0.06}s` }}>{c}</b>)}
@@ -567,34 +629,39 @@ function Feat({ text }: { text: string }) {
   );
 }
 
-function HoleResult() {
+/** What became of the hole. It is written as soon as the ball is in the cup and seen once everybody has watched it fall. */
+const HoleResult = memo(function HoleResult() {
   const { t, count } = useText();
-  const course = useGame((s) => s.course)!;
-  const round = useGame((s) => s.round)!;
+  const course = useGame((s) => s.course);
+  const round = useGame((s) => s.round);
   const next = useGame((s) => s.nextHole);
-  const n = round.scores.length;
-  const strokes = round.scores[n - 1];
+  const on = useGame((s) => s.phase === "holed");
+  const soon = useGame((s) => s.phase === "pause");
+  if (!course || !round) return null;
+  const n = Math.max(1, round.scores.length);
   const { par } = course.holes[n - 1];
+  const strokes = round.scores[n - 1] ?? par;
   const key = scoreKey(strokes, par);
   const last = n === course.holes.length;
-  const feat = isFeat(key);
   return (
     <>
-      {feat && <Feat text={t(`score.${key}`)} />}
-      <section className="result" aria-live="polite">
-        <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
-        <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
-        <div className="result-progress">
-          <progress className="bar" value={n} max={course.holes.length} aria-label={t("home.progress", { n, total: course.holes.length })} />
-          <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
-        </div>
-        <button type="button" className="btn wide" onClick={next}>
-          {t(last ? "result.finish" : "result.next")}
-        </button>
-      </section>
+      {isFeat(key) && (on || soon) && <Feat text={t(`score.${key}`)} on={on} />}
+      <div aria-live="polite">
+        <section className={seen(on, "result")} inert={!on}>
+          <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
+          <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
+          <div className="result-progress">
+            <progress className="bar" value={n} max={course.holes.length} aria-label={t("home.progress", { n, total: course.holes.length })} />
+            <span>{t("result.total", { total: formatToPar(toPar(round.scores, course.holes.map((h) => h.par))) })}</span>
+          </div>
+          <button type="button" className="btn wide" onClick={next}>
+            {t(last ? "result.finish" : "result.next")}
+          </button>
+        </section>
+      </div>
     </>
   );
-}
+});
 
 function RoundResult({ onLeave }: { onLeave(): void }) {
   const { t, lang } = useText();

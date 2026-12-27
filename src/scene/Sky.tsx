@@ -15,7 +15,7 @@ import { windVector } from "@/game/weather";
 import { FALLING } from "@/game/weatherconfig";
 import type { HoleWorld } from "@/game/world";
 import { shadowsMoved } from "./baked";
-import { forGood, WEATHER } from "./chip";
+import { forGood } from "./chip";
 import { bulbs, CART_LAMPS, halos, haloSpots, lanternGlass, lightMap } from "./lamps";
 import { detail, type Detail } from "./quality";
 import { blob, build, crowd, type Crowd } from "./shapes";
@@ -132,6 +132,7 @@ function dome(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
     side: THREE.BackSide, depthWrite: false,
   });
   const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), m);
+  mesh.name = "sky";
   mesh.frustumCulled = false;
   // Last of all solid things, so that only what is left of the picture gets painted.
   mesh.renderOrder = 9;
@@ -169,7 +170,7 @@ function stars(): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
     transparent: true, depthWrite: false,
   });
   const points = new THREE.Points(g, m);
-  points.name = WEATHER;
+  points.name = "stars";
   points.frustumCulled = false;
   points.renderOrder = -3;
   return points;
@@ -183,7 +184,7 @@ function clouds(): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshLambertMa
   const puff = (r: number, at: [number, number, number]) => ({ geo: blob(3), color: C.cloud, at, scale: [1.3 * r, 0.62 * r, r] as [number, number, number] });
   const geo = build([puff(12, [0, 0, 0]), puff(9, [13, -1, 3]), puff(8, [-12, -1.5, -2]), puff(6.5, [4, 4, -3])]);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#e4f4fa", emissiveIntensity: 0.5, color: "#d6dde0", fog: false });
-  return new THREE.InstancedMesh(geo, mat, CLOUDS.all);
+  return Object.assign(new THREE.InstancedMesh(geo, mat, CLOUDS.all), { name: "clouds" });
 }
 const CLOUD = { color: new THREE.Color("#d6dde0"), own: new THREE.Color("#e4f4fa") };
 const o = new THREE.Object3D();
@@ -260,7 +261,7 @@ function falling(kind: "rain" | "snow"): THREE.Mesh<THREE.InstancedBufferGeometr
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
   });
   const mesh = new THREE.Mesh(g, m);
-  mesh.name = WEATHER;
+  mesh.name = kind;
   mesh.frustumCulled = false;
   mesh.renderOrder = 8;
   mesh.visible = false;
@@ -300,7 +301,7 @@ function rings(): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
   });
   const mesh = new THREE.Mesh(g, m);
-  mesh.name = WEATHER;
+  mesh.name = "rings";
   mesh.frustumCulled = false;
   mesh.renderOrder = 4;
   mesh.visible = false;
@@ -341,7 +342,7 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     const spots = haloSpots(decor, terrain);
     const geo = bulbs(world, terrain, decor);
     const mat = forGood("bulbs", () => new THREE.MeshBasicMaterial({ color: "#ffcf73", transparent: true }));
-    return { spots, halos: halos(spots), mat, bulbs: geo && new THREE.Mesh(geo, mat), glass: lanternGlass(decor, terrain), map: null as THREE.DataTexture | null };
+    return { spots, halos: halos(spots), mat, bulbs: geo && Object.assign(new THREE.Mesh(geo, mat), { name: "bulbs" }), glass: lanternGlass(decor, terrain), map: null as THREE.DataTexture | null };
   }, [world, terrain, decor]);
   useEffect(
     () => () => {

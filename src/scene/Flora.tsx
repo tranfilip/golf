@@ -18,6 +18,7 @@ function usePatches<T>(all: T[], shape: (one: T) => THREE.BufferGeometry, mat: T
     () =>
       all.map((one) => {
         const mesh = new THREE.Mesh(shape(one), mat);
+        mesh.name = "plants";
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         return mesh;
@@ -37,6 +38,7 @@ function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
   });
   const all = useMemo(() => {
     const mesh = new THREE.Mesh(tuftsOf(tufts, theme), kit.mat);
+    mesh.name = "tufts";
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     // The patches out of the picture have been left out already.

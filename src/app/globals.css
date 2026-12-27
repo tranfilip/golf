@@ -301,9 +301,16 @@ a { color: inherit; }
  * change. Other browsers don't mind. See Play.tsx for the mark.
  */
 [data-webkit] :is(.labels > *, .hud > *, .wind) { will-change: transform; }
+/*
+ * Every layer costs Safari most when it is new: the chip that draws the scene has to make room for it, and a phone stands still
+ * for that long. So all that comes and goes during a hole keeps its layer from the start, and so does all that moves.
+ */
+[data-webkit] :is(.curtain, .toast, .slot, .pane, .hint, .controls-row > *, .gauge-said, .gauge-burst i, .result, .feat, .feat b) { will-change: transform, opacity; }
+/* Waits for its time. It is all there and painted already, only nobody sees it. Whatever must not be touched meanwhile is `inert`. */
+.play .off:not(.controls-row), .controls-row.off > * { opacity: 0; pointer-events: none; }
 .hud button, .hud a { pointer-events: auto; }
 
-.label { position: absolute; left: 0; top: 0; visibility: hidden; font: 700 17px/1 var(--head); }
+.label { position: absolute; left: 0; top: 0; opacity: 0; font: 700 17px/1 var(--head); }
 .label span { display: block; padding: 5px 8px 6px; border-radius: 8px; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap; }
 .label.pin span { background: var(--red); color: var(--white); }
 .label.landing span { background: var(--yellow); transform: translate(-50%, 16px); }
@@ -332,9 +339,10 @@ a { color: inherit; }
 .sky-icon .line.drop { stroke: var(--water); }
 .sky-icon .line.mist { stroke: var(--line); }
 
-.counter {
-  position: absolute; top: calc(var(--top) + 108px); left: 50%; transform: translateX(-50%);
-  display: flex; align-items: baseline; gap: 6px; width: max-content; max-width: calc(100% - 24px); padding: 8px 15px 10px;
+/* Its layer is as wide as the screen, so it stays the same while the number in the middle gets shorter and shorter. */
+.counter { position: absolute; top: calc(var(--top) + 108px); left: 12px; right: 12px; display: flex; justify-content: center; }
+.counter p {
+  display: flex; align-items: baseline; gap: 6px; width: max-content; max-width: 100%; padding: 8px 15px 10px;
   border-radius: 12px; background: var(--ink); color: var(--white); font: 700 19px/1 var(--head); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .counter strong { font-weight: 800; font-size: 28px; }
@@ -342,6 +350,7 @@ a { color: inherit; }
 /* Only while developing, see PuttDebug.tsx. */
 .putt-debug { position: absolute; z-index: 2; top: calc(var(--top) + 160px); left: var(--left); margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--ink); color: var(--white); font: 700 13px/1.4 monospace; pointer-events: none; }
 
+.lost { display: contents; }
 .toast {
   position: absolute; top: calc(var(--top) + 164px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(360px, calc(100% - 24px));
@@ -360,22 +369,25 @@ a { color: inherit; }
   width: min(520px, calc(100% - var(--left) - var(--right)));
 }
 /* The button that ended the stroke is still seen going down. */
-.controls.idle .controls-row { visibility: hidden; transition: visibility 0s 0.16s; }
+.controls.idle .controls-row > * { opacity: 0; transition: opacity 0s 0.16s, transform 0.04s, box-shadow 0.04s, background-color 0.04s; }
 /* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
 .controls.idle .slot { opacity: 0; transition: opacity 0.3s 0.9s; }
-.hint { width: max-content; max-width: 100%; margin: 0 auto 32px; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
+.hint { position: absolute; bottom: calc(100% + 32px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
 /* Its upper edge is always just below the ball. A second line fits in above the clubs, over the gauge there is the flag instead. */
-.controls:has(.clubs) .hint { position: absolute; top: -65px; left: 50%; transform: translateX(-50%); margin: 0; }
+.hint.high { top: -65px; bottom: auto; }
 
 /* Clubs, or one of the two gauges. All of them are equally high, so nothing jumps between the taps. */
 .slot { display: grid; align-items: end; height: 59px; }
-.clubs { display: flex; gap: 6px; padding: 2px 0 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
+.pane { grid-area: 1 / 1; min-width: 0; }
+.clubs { position: relative; display: flex; gap: 6px; padding: 2px 0 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
 .clubs::-webkit-scrollbar { display: none; }
 .club { position: relative; flex: none; min-width: 61px; height: 52px; padding: 0 7px 2px; border-radius: 12px; background: var(--white); text-align: center; touch-action: pan-x; }
 .club strong { display: block; font: 800 22px/1 var(--head); }
 .club span { display: block; margin-top: 3px; font: 700 14.5px/1 var(--head); color: var(--ink-soft); white-space: nowrap; }
 .club .icon { position: absolute; top: 3px; right: 3px; color: var(--red); }
 .club[data-pressed] { background: var(--mist); }
+/* A plate on its way down has a layer of its own for that time. These are so small that nobody misses the way. */
+[data-webkit] .club { transition: background-color 0.12s; }
 .club[aria-checked="true"] { --edge: var(--yellow-edge); background: var(--yellow); }
 .club[aria-checked="true"] span { color: var(--ink); }
 .club:focus-visible { --ring: 0 0 0 0 var(--white) !important; outline-offset: -3px !important; }
@@ -416,15 +428,18 @@ a { color: inherit; }
 /* Carries the needle at its left end. It is moved by the time alone, a transition would leave it behind. */
 .gauge-slide { position: absolute; inset: 0; will-change: transform; }
 .gauge-needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; border: 2px solid var(--ink); border-radius: 4px; background: var(--white); }
-/* The tag slides along itself as it nears an end of the bar, so it never leaves the screen. */
-.gauge-tag { position: absolute; bottom: calc(100% + 9px); translate: var(--at) 0; font: 800 23px/1 var(--head); white-space: nowrap; }
-.gauge-tag span { position: relative; display: block; padding: 6px 13px 8px; border-radius: 10px; background: var(--yellow); animation: tag 0.22s; }
-.gauge-tag:is(.wildLeft, .wildRight) span { background: var(--red); color: var(--white); }
-.gauge-tag.perfect { font-size: 30px; }
-.gauge-tag.perfect span { background: var(--grass); animation: tag 0.3s; }
+/* The tag slides along itself as it nears an end of the bar, so it never leaves the screen. It jumps in around its own middle, see Meter.tsx. */
+.gauge-said { position: absolute; left: 0; right: 0; bottom: calc(100% + 9px); height: 44px; transform-origin: var(--middle, 50%) calc(100% - var(--half, 19px)); }
+.gauge-said.on { animation: tag 0.22s; }
+.gauge-said.on:has(.perfect) { animation-duration: 0.3s; }
+.gauge-tag { position: absolute; bottom: 0; translate: var(--at) 0; padding: 6px 13px 8px; border-radius: 10px; background: var(--yellow); font: 800 23px/1 var(--head); white-space: nowrap; }
+.gauge-tag:is(.wildLeft, .wildRight) { background: var(--red); color: var(--white); }
+.gauge-tag.perfect { background: var(--grass); font-size: 30px; }
 @keyframes tag { 0% { transform: translateY(12px) scale(0.7); } 70% { transform: translateY(-2px) scale(1.06); } }
-.gauge-tag i { position: absolute; left: 50%; bottom: 40%; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: var(--yellow); transform-origin: 50% 100%; opacity: 0; animation: burst 0.6s 0.08s ease-out; }
-.gauge-tag i:nth-of-type(even) { background: var(--white); }
+.gauge-burst { position: absolute; left: var(--middle, 50%); bottom: calc(100% + 27px); }
+.gauge-burst i { position: absolute; left: 0; bottom: 0; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: var(--yellow); transform-origin: 50% 100%; opacity: 0; }
+.gauge-burst i:nth-of-type(even) { background: var(--white); }
+.gauge-burst.on i { animation: burst 0.6s 0.08s ease-out; }
 @keyframes burst { 0% { opacity: 1; transform: rotate(var(--turn)) translateY(0); } 70% { opacity: 1; } 100% { opacity: 1; transform: rotate(var(--turn)) translateY(-62px) scaleY(0.2); } }
 /* The hole: as yellow as the buttons, a little higher than the whole gauge. */
 .gauge-mark { position: absolute; top: -3px; bottom: -3px; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--yellow); box-shadow: 0 0 0 1.5px var(--ink); }
@@ -439,7 +454,9 @@ a { color: inherit; }
 /* The hole is farther than the club gets: the longer name stays within the bar. */
 .gauge-mark.far span { --room: 0px; }
 
-.controls-row { display: flex; gap: 10px; margin-top: 10px; }
+/* Two rows in the same place, only one of them is seen. */
+.controls-rows { display: grid; margin-top: 10px; }
+.controls-row { grid-area: 1 / 1; min-width: 0; display: flex; gap: 10px; }
 .club-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; height: 64px; padding: 0 14px 2px; background: var(--white); border-radius: var(--r-panel); }
 .club-panel:not(.cancel) { box-shadow: 0 4px 0 var(--line); }
 .club-panel strong { font: 800 24px/1 var(--head); white-space: nowrap; }
@@ -496,6 +513,7 @@ a { color: inherit; }
 .feat { position: absolute; top: calc(var(--top) + 108px); left: 0; right: 0; display: flex; justify-content: center; gap: 0.42em; font: 800 min(9.2vw, 78px)/1 var(--head); text-transform: uppercase; pointer-events: none; }
 .feat span { display: flex; gap: 0.07em; }
 .feat b { display: grid; place-items: center; width: 0.84em; height: 1.16em; padding-bottom: 0.06em; border-radius: 0.14em; background: var(--yellow); box-shadow: 0 0.07em 0 var(--yellow-edge); animation: hop 0.55s backwards, bob 1.6s ease-in-out 1.6s infinite; }
+.feat.off b { animation: none; }
 .feat b:nth-child(3n + 2) { background: var(--white); box-shadow: 0 0.07em 0 var(--line); }
 .feat b:nth-child(3n) { background: var(--red); color: var(--white); box-shadow: 0 0.07em 0 var(--red-edge); }
 @keyframes hop { 0% { transform: translateY(-90vh) rotate(-24deg); } 60% { transform: translateY(0.12em) rotate(5deg); } 80% { transform: translateY(-0.1em) rotate(-2deg); } 100% { transform: none; } }
@@ -741,13 +759,13 @@ a { color: inherit; }
 
 @media (orientation: landscape) and (max-height: 540px) {
   .controls { width: auto; left: var(--left); right: var(--right); bottom: calc(var(--bottom) + 6px); transform: none; display: grid; grid-template-columns: 190px 1fr 128px; align-items: end; gap: 14px; }
-  .controls-row { display: contents; }
+  .controls-rows, .controls-row { display: contents; }
   .club-panel { grid-column: 1; grid-row: 1; height: 58px; }
   .club-panel.cancel { justify-self: end; }
   .slot { grid-column: 2; grid-row: 1; min-width: 0; }
   .swing { grid-column: 3; grid-row: 1; height: 58px; min-width: 0; padding: 0 8px 2px; }
   .swing.long { font-size: 21px; }
-  .hint, .controls:has(.clubs) .hint { position: absolute; top: auto; bottom: calc(100% + 18px); left: 50%; transform: translateX(-50%); margin: 0; }
+  .hint, .hint.high { top: auto; bottom: calc(100% + 18px); }
   .result { left: auto; right: var(--right); transform: none; bottom: var(--bottom); width: 330px; padding: 18px 20px 20px; }
   /* The controls fill the whole bottom, so it sits above them. */
   .sources.on-map { bottom: calc(var(--bottom) + 74px); }
@@ -773,7 +791,7 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button, .course, .course-img img, .fitting-hint { transition: none; }
   .search { animation: none; }
-  .gauge-tag :is(span, i) { animation: none !important; }
+  .gauge-said, .gauge-burst i { animation: none !important; }
   .feat b { animation: none; }
   .tour-drag { animation: none; }
 }

@@ -53,6 +53,9 @@ export function Cart({ state, floor, watched, outfit, hold }: { state: CartState
     const lightMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
     const lights = new THREE.Mesh(geos.lights, lightMaterial);
     body.add(shell, helm, glass, lights);
+    shell.name = helm.name = "cart";
+    glass.name = "cart-glass";
+    lights.name = "cart-lights";
     // With a material of its own: one that is used for single and for repeated meshes changes its shader all the time.
     const wheelMaterial = brightMaterial(0.12, false, RIDE);
     const wheels = new THREE.InstancedMesh(geos.wheel, wheelMaterial, WHEELS.length);
@@ -61,6 +64,8 @@ export function Cart({ state, floor, watched, outfit, hold }: { state: CartState
     wheel.rotation.order = "YXZ";
     // One flat shadow for all of it, the wheels are plain discs there.
     const flat = new THREE.Mesh(geos.shade, shadow.material);
+    wheels.name = "cart-wheels";
+    flat.name = "cart-shadow";
     flat.renderOrder = 2;
     root.add(body, wheels, flat);
     // The same once more for a cart that is in the way: first only its depth, then its colour, so that one sees through all of it at once.
@@ -75,6 +80,7 @@ export function Cart({ state, floor, watched, outfit, hold }: { state: CartState
           (ghost as THREE.InstancedMesh).instanceMatrix = wheels.instanceMatrix;
           drawWithin(ghost as THREE.InstancedMesh, ...ROLLING);
         }
+        ghost.name = "cart-ghost";
         ghost.renderOrder = 7 + i * 0.5;
         ghost.visible = false;
         if (part === helm) helm.add(ghost);

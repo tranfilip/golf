@@ -50,7 +50,8 @@ function viewOf(step: Step, tried: boolean, phase: Phase, near: boolean): View |
   }
 }
 
-const find = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+/** Some things are on the page twice, but only one of them is seen, see Play.tsx. */
+const find = (selector: string) => document.querySelector(`${selector}:not([inert], [inert] *)`)?.getBoundingClientRect();
 /** A phone held sideways has the card at its left side, see the end of globals.css. */
 const isSideways = () => window.matchMedia("(orientation: landscape) and (max-height: 540px)").matches;
 

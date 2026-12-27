@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import "./quiet";
+import { watchDraws } from "./watch";
 
 let made: THREE.WebGLRenderer | null = null;
 
@@ -16,6 +17,7 @@ export function renderer(): THREE.WebGLRenderer {
   made?.dispose();
   made = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: "high-performance" });
   keepSize(made.domElement);
+  watchDraws(made);
   // React Three Fiber throws the context away together with the scene. The next scene needs it.
   made.forceContextLoss = () => {};
   // Looking for mistakes in a shader means waiting for it.
@@ -37,9 +39,6 @@ function keepSize(canvas: HTMLCanvasElement): void {
     });
   }
 }
-
-/** Name of all that is there only at night or in some weather. See warmup.ts, it can wait the longest. */
-export const WEATHER = "weather";
 
 const things = new Map<string, unknown>();
 /** Something that is the same on every hole of every course, above all materials. It is made once and never thrown away. */

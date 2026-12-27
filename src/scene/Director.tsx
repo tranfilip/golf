@@ -529,8 +529,9 @@ function label(
   if (!el) return;
   v.set(x, z, -y).project(camera);
   const ok = show && v.z < 1 && Math.abs(v.x) < 1 && v.y > -1 && v.y < 2.5;
-  const visible = ok ? "visible" : "hidden";
-  if (el.style.visibility !== visible) el.style.visibility = visible;
+  // It goes on being there, see `.off` in globals.css.
+  const seen = ok ? "1" : "0";
+  if (el.style.opacity !== seen) el.style.opacity = seen;
   if (!ok) return;
   const sx = clamp(((v.x + 1) / 2) * size.width, insets.left + 40, size.width - insets.right - 40);
   // Next to the cards at the top there is no room, below them there is. On the right wind and weather hang there too.

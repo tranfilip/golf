@@ -21,13 +21,25 @@ const LOOK: Record<Kind, { colors: string[]; up: number; out: number; size: numb
   party: { colors: [C.yellow, C.red, C.white, C.water, C.fairway], up: 3.6, out: 1.5, size: 0.055, life: 2.4 },
 };
 
-const queue: { kind: Kind; x: number; y: number; z: number; n: number }[] = [];
+type Throw = { kind: Kind; x: number; y: number; z: number; n: number };
+/** What is to be thrown with the next picture. The same few places are used again and again, so nobody has to clean up in the middle of a shot. More than that at once cannot be told apart anyway. */
+const queue: Throw[] = Array.from({ length: 12 }, () => ({ kind: "rock", x: 0, y: 0, z: 0, n: 0 }));
+let waiting = 0;
 /** Throws a handful of soft crumbs into the air. */
-export const burst = (kind: Kind, x: number, y: number, z: number, n: number) => void queue.push({ kind, x, y, z, n });
+export function burst(kind: Kind, x: number, y: number, z: number, n: number): void {
+  if (waiting === queue.length) return;
+  const q = queue[waiting++];
+  q.kind = kind;
+  q.x = x;
+  q.y = y;
+  q.z = z;
+  q.n = n;
+}
 
 export function Effects() {
   const { mesh, bits } = useMemo(() => {
     const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
+    mesh.name = "burst";
     drawAlways(mesh);
     const bits: Bit[] = Array.from({ length: POOL }, () => ({ light: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, full: 1, size: 0, spin: 0, color: "" }));
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -51,22 +63,29 @@ export function Effects() {
 
   useFrame((_, raw) => {
     const dt = Math.min(raw, 0.05);
-    while (queue.length) {
-      const q = queue.pop()!;
+    while (waiting > 0) {
+      const q = queue[--waiting];
       const look = LOOK[q.kind];
       let left = q.n;
       // Crumbs keep a sensible size on the screen both next to the golfer and far down the fairway.
       const scale = q.kind === "party" ? 1 : Math.min(1.3, Math.max(0.3, Math.hypot(live.camera.x - q.x, live.camera.y - q.y, live.camera.z - q.z) / 26));
       for (let i = 0; i < POOL && left > 0; i++) {
-        if (bits[i].life > 0) continue;
+        const b = bits[i];
+        if (b.life > 0) continue;
         left--;
         const a = Math.random() * Math.PI * 2;
         const r = look.out * (0.4 + 0.6 * scale) * (0.3 + Math.random());
-        bits[i] = {
-          light: q.kind === "party",
-          x: q.x, y: q.y, z: q.z + 0.1, vx: Math.cos(a) * r, vy: Math.sin(a) * r, vz: look.up * (0.45 + 0.55 * scale) * (0.5 + Math.random() * 0.7),
-          life: look.life, full: look.life, size: look.size * scale * (0.6 + Math.random() * 0.8), spin: Math.random() * 6, color: look.colors[i % look.colors.length],
-        };
+        b.light = q.kind === "party";
+        b.x = q.x;
+        b.y = q.y;
+        b.z = q.z + 0.1;
+        b.vx = Math.cos(a) * r;
+        b.vy = Math.sin(a) * r;
+        b.vz = look.up * (0.45 + 0.55 * scale) * (0.5 + Math.random() * 0.7);
+        b.life = b.full = look.life;
+        b.size = look.size * scale * (0.6 + Math.random() * 0.8);
+        b.spin = Math.random() * 6;
+        b.color = look.colors[i % look.colors.length];
       }
     }
     if (!mesh.visible && !bits.some((b) => b.life > 0)) return;

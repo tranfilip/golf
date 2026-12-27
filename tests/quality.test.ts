@@ -5,7 +5,7 @@ import { useGame } from "../src/game/store.ts";
 import { planTerrain } from "../src/game/terrain.ts";
 import { useSettings } from "../src/lib/settings.ts";
 import { countRound, isLearning, LEVELS, loadLevel, loadRounds, loadSettings, saveRound, saveSettings, type Level } from "../src/lib/storage.ts";
-import { cover, DETAIL, detail, fitting, forgetLevel, Judge, levelNow, sharpnessOf, soften, useQuality, type Detail } from "../src/scene/quality.ts";
+import { bestAtFirst, climbs, cover, DETAIL, detail, firstLevel, fitting, forgetLevel, Judge, levelNow, Proof, proof, prove, sharpnessOf, sizeOf, soften, useQuality, type Detail } from "../src/scene/quality.ts";
 import { worldOf } from "./helpers.ts";
 
 const saved = new Map<string, string>();
@@ -134,24 +134,88 @@ describe("the watch over the rest of the game", () => {
   });
 });
 
+describe("the finest level in Safari", () => {
+  const hole = (p: Proof, { seconds = 60, late = 0, whole = true } = {}) => {
+    const pictures = seconds * 60;
+    for (let i = 0; i < pictures; i++) p.look(i < pictures * late ? 1 / 30 : 1 / 60, whole);
+  };
+  beforeEach(() => {
+    forgetLevel();
+    proof.clear();
+    // A new choice of the player also forgets what has been tried.
+    useSettings.setState({ quality: "low" });
+    useSettings.setState({ quality: "auto" });
+  });
+  it("is not where the game begins, whatever has been saved", () => {
+    expect([bestAtFirst(true), bestAtFirst(false)]).toEqual(["medium", "high"]);
+    for (const [was, begins] of [["high", "medium"], ["medium", "medium"], ["low", "low"]] as const) {
+      saved.set("golfingers.tier", JSON.stringify(was));
+      expect(firstLevel(true)).toBe(begins);
+    }
+  });
+  it("is tried once, after a hole without trouble, and only taken with a lot of time left", async () => {
+    const tried: Level[] = [];
+    const cost = (ms: number) => async (l: Level) => (tried.push(l), ms);
+    expect(await climbs("medium", cost(5), true)).toBe(false);
+    for (const trouble of [{ seconds: 20 }, { late: 0.01 }, { whole: false }]) {
+      hole(proof, trouble);
+      expect(await climbs("medium", cost(5), true)).toBe(false);
+    }
+    hole(proof);
+    expect(await climbs("medium", cost(5), false)).toBe(false);
+    expect(tried).toEqual([]);
+    hole(proof);
+    expect(await climbs("medium", cost(12), true)).toBe(false);
+    hole(proof);
+    expect(await climbs("medium", cost(5), true)).toBe(false);
+    expect(tried).toEqual(["high"]);
+  });
+  it("goes for good as soon as it is too much", async () => {
+    hole(proof);
+    expect(await climbs("medium", async () => 5, true)).toBe(true);
+    for (let i = 0; i < 3000; i++) expect(prove("high", 1 / 60, true, true, true)).toBe("high");
+    // Not in the middle of a stroke, but right after it.
+    expect(prove("high", 1 / 60, false, false, true)).toBe("high");
+    expect(prove("high", 1 / 60, true, true, true)).toBe("medium");
+    // Neither on the next visit.
+    hole(proof);
+    expect(await climbs("medium", async () => 5, true)).toBe(false);
+  });
+});
+
 describe("the levels", () => {
-  it("save more and more, in every single way", () => {
+  it("save more and more, and none of them ever draws more than the one above it", () => {
     const cost = (d: Detail): number[] => [
       d.sharp, d.millions, ...Object.values(d.shadow), ...d.reach, d.woods, d.grass, d.plants, ...d.tufts, ...d.flora,
       d.small, -d.ground, d.bits, d.flocks, d.butterflies, d.pattern, d.mirror,
     ];
     const [low, medium, high] = LEVELS.map((l) => cost(DETAIL[l]));
-    low.forEach((v, i) => expect(v < medium[i] && medium[i] < high[i], `number ${i}`).toBe(true));
+    low.forEach((v, i) => expect(v < medium[i] && medium[i] <= high[i], `number ${i}`).toBe(true));
+  });
+  it("have the same colours, the same light and the same grass on the ground in the middle as at the top", () => {
+    const { medium, high } = DETAIL;
+    for (const same of ["shadow", "woods", "shells", "pattern", "mirror"] as const) expect(medium[same], same).toEqual(high[same]);
   });
   it("draw a phone in its own pixels at the most, and a large screen in no more than the device can bear", () => {
     const phone = 390 * 844;
-    expect(LEVELS.map((l) => sharpnessOf(DETAIL[l], phone, 3))).toEqual([1, 1.5, 2]);
+    expect(LEVELS.map((l) => sharpnessOf(DETAIL[l], phone, 3))).toEqual([1, 1.75, 2]);
     expect(LEVELS.map((l) => sharpnessOf(DETAIL[l], phone, 1))).toEqual([1, 1, 1]);
     // Whatever a level asks for one day, two is where it ends.
     expect(sharpnessOf({ ...DETAIL.high, sharp: 3, millions: 20 }, phone, 3)).toBe(2);
     const wall = 3840 * 2160;
     for (const l of LEVELS) expect(sharpnessOf(DETAIL[l], wall, 1)).toBeLessThanOrEqual(1);
     expect(sharpnessOf(DETAIL.low, wall, 1)).toBeGreaterThanOrEqual(0.7);
+  });
+  it("never get blurred on an iPhone or a Mac", () => {
+    const [phone, air, studio] = [430 * 932, 1470 * 775, 2560 * 1300];
+    for (const level of LEVELS) {
+      expect(sizeOf(level, phone, 3, true).sharp).toBeGreaterThanOrEqual(1.5);
+      expect(sizeOf(level, phone, 3, true).least).toBe(1.5);
+      for (const area of [air, studio]) expect(sizeOf(level, area, 2, true).least).toBeGreaterThanOrEqual(1);
+      // Anybody else keeps what they have had.
+      expect(sizeOf(level, phone, 3, false)).toEqual({ sharp: sharpnessOf(DETAIL[level], phone, 3), least: 0 });
+    }
+    expect(sizeOf("medium", air, 2, true)).toEqual({ sharp: 1.75, least: 1.5 });
   });
   it("are the choice of the player before that of the game", () => {
     expect(loadSettings().quality).toBe("auto");

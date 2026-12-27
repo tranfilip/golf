@@ -1,4 +1,5 @@
 /** Keeps the samples of all sounds except the music. Where they come from, a file or synth.ts, makes no difference to whoever plays them. */
+import { timed } from "@/lib/watcher";
 import { RECORDINGS } from "./recordings";
 import { LOOPS, SOUNDS, synth, type SoundName } from "./synth";
 import type { Bake, Baked } from "./synth.worker";
@@ -70,7 +71,11 @@ function bake(names: SoundName[]): void {
   };
   try {
     const worker = new Worker(new URL("./synth.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data: { name, take, data } }: MessageEvent<Baked>) => keep(name, take, data);
+    worker.onmessage = (e: MessageEvent<Baked>) =>
+      timed("tones", () => {
+        const { name, take, data } = e.data;
+        keep(name, take, data);
+      });
     worker.onerror = () => {
       worker.terminate();
       alone();

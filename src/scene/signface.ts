@@ -151,6 +151,7 @@ export function signFace(world: HoleWorld): { mesh: THREE.Mesh; dispose(): void 
   const material = new THREE.MeshLambertMaterial({ map: texture, transparent: true, emissive: "#ffffff", emissiveMap: texture, emissiveIntensity: 0.4 });
   const geometry = new THREE.PlaneGeometry(SIGN.w, SIGN.h).translate(0, SIGN.y, SIGN.z);
   const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "sign";
   mesh.receiveShadow = true;
   // The face can be read at night, it only stops glowing white.
   mesh.onBeforeRender = () => void material.emissive.copy(shared.uOwn.value);

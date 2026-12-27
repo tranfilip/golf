@@ -4,6 +4,7 @@ import { mend, type Keys, type Outfit } from "@/game/outfit";
 import type { Round, Shot } from "@/game/rules";
 import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
 import { langOf } from "./address";
+import { timed } from "./watcher";
 
 const PREFIX = "golfingers.";
 /** The game used to have another name. Rounds and best scores saved under it are still found. */
@@ -14,9 +15,10 @@ const KEY = {
   outfit: "outfit",
   last: "last",
   tutorial: "tutorial",
-  level: "level",
-  // What was saved as "pixels" may have come from a few single stalls.
-  pixels: "budget",
+  // What was saved as "level" and "budget" belongs to other levels than those there are now.
+  level: "tier",
+  pixels: "allowance",
+  modest: "modest",
   rounds: "rounds",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
@@ -71,9 +73,11 @@ function read<T>(key: string): T | null {
 
 function write(key: string, value: unknown): void {
   try {
-    if (value === null) window.localStorage.removeItem(PREFIX + key);
-    else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
-    window.localStorage.removeItem(OLD_PREFIX + key);
+    timed("save", () => {
+      if (value === null) window.localStorage.removeItem(PREFIX + key);
+      else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+      window.localStorage.removeItem(OLD_PREFIX + key);
+    });
   } catch {
     // Private mode or a full disk: the game goes on, it just will not remember.
   }
@@ -114,6 +118,10 @@ export const saveSettings = (s: Settings) => write(KEY.settings, s);
 /** The level that was right for this device the last time, the next visit begins with it. */
 export const loadLevel = (): Level | null => LEVELS.find((l) => l === read(KEY.level)) ?? null;
 export const saveLevel = (l: Level) => write(KEY.level, l);
+
+/** Whether this device has once been given the finest level by the game and could not keep up with it after all. */
+export const loadModest = (): boolean => read(KEY.modest) === true;
+export const saveModest = (modest: boolean) => write(KEY.modest, modest || null);
 
 /** How many pixels the graphics chip has been able to keep up with at each of the levels. Those without a number may have all of them. */
 export type Budgets = Partial<Record<Level, number>>;

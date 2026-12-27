@@ -1,5 +1,7 @@
 import type { Change } from "@/scene/pace";
 
+/** What has been drawn for the first time, by name: things, and ways of drawing that the graphics chip had to get ready. See scene/watch.ts. */
+export type Fresh = { things: string[]; ways: string[] };
 /** How many shaders, textures and shapes there are on the graphics chip. */
 export type Made = { shaders: number; maps: number; shapes: number };
 
@@ -28,6 +30,8 @@ export type Turn = {
   dots: number;
   size: readonly [number, number];
   level: string;
+  /** Names of all that has been drawn for the first time in this picture. */
+  fresh: Fresh;
 };
 
 /** A tap that has stopped a needle. */
@@ -39,8 +43,8 @@ export type Tap = {
   more: number;
 };
 
-/** Work outside of the pictures that is worth a name: a tap on a bar, the tutorial that begins, the next hole on its way to the chip, the sound that is switched on. */
-export type Job = "tap" | "tutorial" | "ahead" | "sound";
+/** Work outside of the pictures that is worth a name: a tap on a bar, the tutorial that begins, the next hole on its way to the chip, the sound that is switched on, what the workers send, and the round that is saved. */
+export type Job = "tap" | "tutorial" | "ahead" | "sound" | "worker" | "tones" | "save";
 
 /** Whoever wants to know of every turn, of every tap that stops a needle and of how long some work has taken, see ui/PerfPanel.tsx. In a normal game nobody does, and then nothing is counted. */
 export const watcher = {

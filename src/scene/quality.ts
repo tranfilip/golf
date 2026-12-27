@@ -4,8 +4,9 @@
  */
 import { create } from "zustand";
 import { smoothstep } from "@/game/geom";
+import { APPLE, WEBKIT } from "@/lib/engine";
 import { useSettings } from "@/lib/settings";
-import { LEVELS, loadBudgets, loadLevel, saveBudgets, saveLevel, type Budgets, type Level } from "@/lib/storage";
+import { LEVELS, loadBudgets, loadLevel, loadModest, saveBudgets, saveLevel, saveModest, type Budgets, type Level } from "@/lib/storage";
 
 export type Detail = {
   /** Pixels of the picture for one pixel of the page, at most, and how many millions of them there may be on a large screen. */
@@ -37,27 +38,46 @@ export type Detail = {
   mirror: number;
 };
 
+/** One for both upper levels, so that the map stays as it is on the way from one to the other. */
+const SHADOW = { size: 2048, around: 70, trees: 140, soft: 2.4 };
 export const DETAIL: Record<Level, Detail> = {
   low: {
     sharp: 1, millions: 1, shadow: { size: 1024, around: 44, trees: 80, soft: 0 }, reach: [0, 26, 80], woods: 0.5, grass: 0.45, plants: 0.45,
     tufts: [22, 38], flora: [26, 44], shells: 2, blades: [30, 4, 18], stalks: [5, 6, 36], small: 0.45, ground: 2, bits: 0.3, flocks: 1, butterflies: 5, pattern: 0, mirror: 0,
   },
+  // Looks almost like the finest one. Colours, light, shadows and the grass that the ground paints are the same, it only saves
+  // where nobody sees it: pixels between the finest ones, blades a little further away, the finest models of far trees.
   medium: {
-    sharp: 1.5, millions: 2.6, shadow: { size: 1536, around: 58, trees: 110, soft: 1.6 }, reach: [24, 80, 170], woods: 0.8, grass: 0.7, plants: 0.75,
-    tufts: [30, 50], flora: [40, 64], shells: 3, blades: [38, 5, 25], stalks: [6.5, 7.5, 56], small: 0.7, ground: 1, bits: 0.6, flocks: 2, butterflies: 9, pattern: 0.5, mirror: 0.5,
+    sharp: 1.75, millions: 4.7, shadow: SHADOW, reach: [34, 100, 205], woods: 1, grass: 0.9, plants: 0.85,
+    tufts: [36, 60], flora: [46, 74], shells: 4, blades: [42, 4.8, 24], stalks: [7.5, 7.5, 60], small: 0.9, ground: 1, bits: 0.8, flocks: 2, butterflies: 11, pattern: 1, mirror: 1,
   },
   high: {
-    sharp: 2, millions: 9, shadow: { size: 2048, around: 70, trees: 140, soft: 2.4 }, reach: [46, 120, 240], woods: 1, grass: 1, plants: 1,
+    sharp: 2, millions: 9, shadow: SHADOW, reach: [46, 120, 240], woods: 1, grass: 1, plants: 1,
     tufts: [40, 66], flora: [52, 84], shells: 4, blades: [46, 6.5, 32], stalks: [8, 9, 80], small: 1, ground: 0, bits: 1, flocks: 3, butterflies: 14, pattern: 1, mirror: 1,
   },
 };
 /** The softest picture anybody gets, however large the screen, and the sharpest one. A phone could show three pixels for one of the page, but nobody sees more than two and its chip would have to paint twice as many. */
 const [BLURRED, SHARPEST] = [0.7, 2];
 
+/** A fine screen has two pixels or more for one of the page. On one of those a picture that has less than one looks like seen through milk. */
+const FINE = 2;
 /** Pixels of the picture for one pixel of the page. `area` is the size of the picture on the page, `screen` what the screen could show. */
 export function sharpnessOf({ sharp, millions }: Detail, area: number, screen: number): number {
   const most = area > 0 ? Math.sqrt((millions * 1e6) / area) : sharp;
-  return Math.min(sharp, SHARPEST, Math.max(1, screen), Math.max(BLURRED, most));
+  return Math.min(sharp, SHARPEST, Math.max(1, screen), Math.max(screen >= FINE ? 1 : BLURRED, most));
+}
+/** Pixels of the page that a phone has at most. */
+const HANDY = 6e5;
+/**
+ * Pixels for one of the page: how many there are, and how many have to be left when the device does not keep up. The chips
+ * of Apple can always draw a sharp picture. What holds them up is something else, and their screens show every pixel that
+ * is missing. Elsewhere it is up to pace.ts.
+ */
+export function sizeOf(level: Level, area: number, screen: number, apple = APPLE): { sharp: number; least: number } {
+  const sharp = sharpnessOf(DETAIL[level], area, screen);
+  if (!apple || screen < FINE) return { sharp, least: 0 };
+  if (area < HANDY) return { sharp: Math.max(1.5, sharp), least: 1.5 };
+  return { sharp, least: level === "low" ? 1 : Math.min(1.5, sharp) };
 }
 
 // ---- measuring -----------------------------------------------------------------
@@ -84,11 +104,12 @@ const FITS = 900 / SMOOTH;
  * Finds the level to begin with before anybody sees the scene, from what a picture really costs. What it settles on may
  * be lowered by the `Judge` later on, but details never have to be added in front of everybody's eyes.
  */
-export async function fitting(start: Level, cost: (level: Level) => Promise<number>): Promise<Level> {
-  let at = LEVELS.indexOf(start);
+export async function fitting(start: Level, cost: (level: Level) => Promise<number>, best: Level = "high"): Promise<Level> {
+  const top = LEVELS.indexOf(best);
+  let at = Math.min(top, LEVELS.indexOf(start));
   let time = await cost(LEVELS[at]);
   if (time <= FITS) {
-    while (at < LEVELS.length - 1 && (await cost(LEVELS[at + 1])) <= FITS) at++;
+    while (at < top && (await cost(LEVELS[at + 1])) <= FITS) at++;
     return LEVELS[at];
   }
   while (at > 0 && time > FITS) {
@@ -119,6 +140,10 @@ export class Judge {
     this.best = Math.max(this.level, LEVELS.indexOf(best));
   }
 
+  /** The level it is listening to. */
+  get at(): Level {
+    return LEVELS[this.level];
+  }
   /** True once the level has been found. */
   get settled(): boolean {
     return !this.measuring;
@@ -180,11 +205,82 @@ export class Judge {
   }
 }
 
+// ---- the finest level in Safari ------------------------------------------------------
+
+/**
+ * In Safari a picture that comes in time says little about the next one, and a chip that has just a little too much to do
+ * makes the whole page stand still. So there the game always begins with the level in the middle, which looks almost like
+ * the finest one. That one is tried only behind the curtain between two holes, and only if a whole hole went by without
+ * trouble: so many seconds of pictures, of which no more than this share were late, that is longer than so many seconds.
+ */
+const PROOF = { seconds: 40, share: 0.004, late: 0.025 };
+/** Milliseconds that a picture of the finest level may take then, waited for to its very end. That leaves half of the time as a reserve. */
+const ROOMY = 9;
+/** The highest level that is tried before the first picture. */
+export const bestAtFirst = (webkit = WEBKIT): Level => (webkit ? "medium" : "high");
+
+/** Watches the pictures of one hole and knows whether the device has had an easy time with them. */
+export class Proof {
+  private seconds = 0;
+  private pictures = 0;
+  private late = 0;
+  private less = false;
+
+  /** @param whole whether the picture has all of its pixels */
+  look(dt: number, whole: boolean): void {
+    if (dt > PAUSE) return;
+    this.seconds += dt;
+    this.pictures++;
+    if (dt > PROOF.late) this.late++;
+    if (!whole) this.less = true;
+  }
+  /** A new hole, or a new level. */
+  clear(): void {
+    this.seconds = this.pictures = this.late = 0;
+    this.less = false;
+  }
+  get easy(): boolean {
+    return this.seconds >= PROOF.seconds && !this.less && this.late <= this.pictures * PROOF.share;
+  }
+  /** Whether it was more than the device can do: pixels had to go, or late pictures came again and again. */
+  get hard(): boolean {
+    return this.less || (this.seconds >= PROOF.seconds / 2 && this.late > this.pictures * PROOF.share * 5);
+  }
+}
+export const proof = new Proof();
+/** Whether the finest level has been tried on this visit, whatever came of it. */
+let climbed = false;
+
+/**
+ * Behind the curtain: whether the next hole gets the finest level, see `PROOF`.
+ * @param cost milliseconds of a picture at a level
+ */
+export async function climbs(now: Level, cost: (level: Level) => Promise<number>, webkit = WEBKIT): Promise<boolean> {
+  const { easy } = proof;
+  proof.clear();
+  if (!webkit || useSettings.getState().quality !== "auto" || now !== "medium" || !easy || climbed || loadModest()) return false;
+  climbed = true;
+  return (await cost("high")) <= ROOMY;
+}
+/**
+ * Called for every picture of the game that came right after another one. Gives back the level to go on with: the finest
+ * one goes as soon as it turns out to be too much, and never comes back.
+ * @param free false while a bar runs or a ball is in the air, then the level has to stay
+ */
+export function prove(now: Level, dt: number, whole: boolean, free: boolean, webkit = WEBKIT): Level {
+  proof.look(dt, whole);
+  if (!webkit || !free || now !== "high" || !proof.hard) return now;
+  proof.clear();
+  saveModest(true);
+  return "medium";
+}
+
 // ---- the level right now -----------------------------------------------------------
 
 /** Where the measuring begins: with whatever was right the last time, or with a guess. */
-export function firstLevel(): Level {
+export function firstLevel(webkit = WEBKIT): Level {
   if (typeof window === "undefined") return "high";
+  if (webkit) return loadLevel() === "low" ? "low" : "medium";
   const weak = (navigator.hardwareConcurrency ?? 8) <= 4 || window.matchMedia("(pointer: coarse)").matches;
   return loadLevel() ?? (weak ? "medium" : "high");
 }
@@ -203,12 +299,16 @@ export const useQuality = create<Store>((set, get) => ({
     measured ||= get().measured;
     // What is only being tried out is nothing to begin with the next time.
     if (measured) saveLevel(own);
+    if (own !== get().own) proof.clear();
     set({ own, measured });
   },
 }));
 /** The choice may be left to the game again at any time, then it takes a fresh look. */
 useSettings.subscribe((now, before) => {
-  if (before.ready && now.quality === "auto" && before.quality !== "auto") useQuality.setState({ measured: false });
+  if (!before.ready || now.quality !== "auto" || before.quality === "auto") return;
+  useQuality.setState({ measured: false });
+  climbed = false;
+  saveModest(false);
 });
 
 let first: Level | null = null;
@@ -261,8 +361,21 @@ export function forgetLevel(): void {
   shown = way = null;
 }
 
+/** What the hidden panel wants to have otherwise, see trial.ts, and the last level that has been bent that way. */
+let wish: Partial<Detail> | null = null;
+let bent: { from: Detail; to: Detail } | null = null;
+export function bend(by: Partial<Detail> | null): void {
+  wish = by;
+  bent = null;
+}
+
 /** Everything that is drawn asks here, picture by picture. */
-export const detail = (): Detail => way?.now ?? DETAIL[shown ?? levelNow()];
+export function detail(): Detail {
+  const now = way?.now ?? DETAIL[shown ?? levelNow()];
+  if (!wish) return now;
+  if (bent?.from !== now) bent = { from: now, to: { ...now, ...wish } };
+  return bent.to;
+}
 /** The same for components, they are told when the level changes. */
 export function useLevel(): Level {
   useQuality((q) => q.own);

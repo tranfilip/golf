@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { live, nowSeconds } from "@/game/live";
 import { useGame, type Phase } from "@/game/store";
 import { useTutorial } from "@/game/tutorial";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
 import { watcher, type Job, type Tap, type Turn } from "@/lib/watcher";
+import { chip } from "@/scene/chip";
 import type { Why } from "@/scene/pace";
+import { dotsHere, priceNow, SWITCHES, trial, turn as turnSwitch, type Switch } from "@/scene/trial";
 
 /** A stall is a turn of the display that comes this many milliseconds after the one before. */
 const STALL = 50;
@@ -22,7 +24,13 @@ const LINES = 12;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
-const heightWith = (lines: number) => LINES * LINE + GRAPH.height + 5 + (lines && lines * LOG.line + 6);
+/** The button that opens the switches, and one of their rows: high enough for a finger. */
+const ROW = 25;
+const NAMES = Object.keys(SWITCHES) as Switch[];
+const TOP = LINES * LINE + GRAPH.height + 5 + ROW + 4;
+const heightWith = (lines: number) => TOP + (lines && lines * LOG.line + 6);
+/** With the switches open: the pictures a second, the pixels, all of the switches, and the button that measures them one after the other. A phone held sideways has to scroll. */
+const OPEN = LINE + ROW + 4 + (NAMES.length + 2) * ROW + 6;
 /** Pictures that are remembered: ten seconds of the fastest display. */
 const KEPT = 2400;
 
@@ -32,6 +40,7 @@ const box: CSSProperties = {
   borderRadius: 10, background: "rgb(23 50 44 / 0.88)", color: "#fff", font: `500 12px/${LINE}px ui-monospace, Menlo, Consolas, monospace`, whiteSpace: "pre",
   // A tap on the log goes to the game below it. It would be easy to hit with a needle running, and then all of it would be gone.
   pointerEvents: "none",
+  maxHeight: "calc(100dvh - var(--top) - 100px)", overflow: "hidden auto", overscrollBehavior: "contain", scrollbarWidth: "none",
   contain: "strict", willChange: "transform", userSelect: "none", WebkitUserSelect: "none",
 };
 const number = (v: number, digits = 0) => (Number.isFinite(v) ? v.toLocaleString("cs", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "–");
@@ -62,11 +71,13 @@ function playing(): string {
   return useTutorial.getState().step ? `tutoriál/${now}` : now;
 }
 
-const JOBS: Record<Job, string> = { tap: "klik na bar", tutorial: "začátek tutoriálu", ahead: "příští jamka na čip", sound: "zapnutí zvuku" };
+const JOBS: Record<Job, string> = { tap: "klik na bar", tutorial: "začátek tutoriálu", ahead: "příští jamka na čip", sound: "zapnutí zvuku", worker: "zpráva z workeru", tones: "hotové zvuky", save: "uložení" };
+/** A few names are enough, the picture right after the loading screen shows everything for the first time. */
+const some = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} a další ${names.length - 3}` : names.join(", "));
 /** The toolbar that Vercel puts into every preview. It looks through the page in the background, on the same thread as the game. */
 const toolbar = () => !!document.querySelector("vercel-live-feedback, script[src*='vercel.live']");
-/** Two or three lines about a stall. */
-function told({ at, long, from, to, game, drawing, others, waiting, made, resized, jobs }: Stall, now: number): string[] {
+/** A few lines about a stall. */
+function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs }: Stall, now: number): string[] {
   const { shaders, maps, shapes } = made;
   const extra = [
     shaders > 0 && `nové shadery ${shaders}`, maps > 0 && `textury ${maps}`, shapes > 0 && `modely ${shapes}`, resized && "nové plátno",
@@ -76,11 +87,104 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
     `${number(long)} ms ${from === to ? from : `${from} → ${to}`}, před ${number((now - at) / 1000)} s`,
     `  JS ${number(game)}, kreslení ${number(drawing)}, jiné ${number(others)}, GPU ${number(waiting)}`,
     ...(extra.length ? [`  ${extra.join(", ")}`] : []),
+    ...(fresh.ways.length ? [`  nová příprava na čipu: ${some(fresh.ways)}`] : []),
+    ...(fresh.things.length ? [`  poprvé v obraze: ${some(fresh.things)}`] : []),
+    ...(page.length ? [`  nová vrstva stránky: ${some(page)}`] : []),
   ];
+}
+
+/** Tells of every part of the page over the scene that gets a layer of its own: a new one, or one that begins to move. Gives back what ends it. */
+function watchLayers(tell: (name: string) => void): () => void {
+  const inPlay = (el: unknown): el is HTMLElement => el instanceof HTMLElement && !!el.closest(".play");
+  const name = (el: Element) => el.classList[0] ?? el.localName;
+  const moves = (e: Event) => {
+    if (!inPlay(e.target) || (e instanceof TransitionEvent && !/opacity|transform|scale|rotate|translate/.test(e.propertyName))) return;
+    // Whoever has announced it has had that layer all along.
+    if (!/transform|opacity/.test(getComputedStyle(e.target).willChange)) tell(name(e.target));
+  };
+  const watch = new MutationObserver((all) => {
+    for (const { addedNodes } of all) for (const el of addedNodes) if (inPlay(el)) tell(name(el));
+  });
+  watch.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("animationstart", moves);
+  document.addEventListener("transitionrun", moves);
+  return () => {
+    watch.disconnect();
+    document.removeEventListener("animationstart", moves);
+    document.removeEventListener("transitionrun", moves);
+  };
+}
+
+const row: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", height: ROW, width: "100%", borderTop: "1px solid rgb(255 255 255 / 0.18)", cursor: "pointer", pointerEvents: "auto", touchAction: "pan-y" };
+/** What a switch has changed: milliseconds for one picture before and after. */
+type Price = { from: number; to: number };
+const priced = ({ from, to }: Price) => `${number(from, 1)} → ${number(to, 1)} (${to > from ? "+" : "−"}${number(Math.abs(to - from), 1)})`;
+
+/** Leaves out parts of the picture while the game goes on. Each tap measures what one picture costs before and after it. */
+function Switches({ onStill }: { onStill(): void }) {
+  const [, again] = useState(0);
+  const [prices, setPrices] = useState<Partial<Record<Switch | "dots", Price>>>({});
+  const [busy, setBusy] = useState("");
+  const price = () => {
+    const gl = chip();
+    const time = gl ? priceNow(gl) : NaN;
+    // The game stands still for that long, and that is no stall.
+    onStill();
+    return time;
+  };
+  const change = (what: Switch | "dots", how: () => void) => {
+    const from = price();
+    how();
+    const to = price();
+    setPrices((p) => ({ ...p, [what]: { from, to } }));
+    again((n) => n + 1);
+  };
+  const flip = (what: Switch) => change(what, () => turnSwitch(what, trial.off.has(what)));
+  const dots = () => {
+    const all = [null, ...dotsHere()];
+    change("dots", () => void (trial.dots = all[(all.indexOf(trial.dots) + 1) % all.length]));
+  };
+  /** One after the other is left out for a moment. What is measured before and after it makes up for the scene that goes on. */
+  const all = async () => {
+    const found: typeof prices = {};
+    for (const what of NAMES) {
+      if (trial.off.has(what)) continue;
+      setBusy(SWITCHES[what]);
+      await new Promise((done) => setTimeout(done, 120));
+      const before = price();
+      turnSwitch(what, false);
+      const to = price();
+      turnSwitch(what, true);
+      found[what] = { from: (before + price()) / 2, to };
+      setPrices({ ...found });
+    }
+    setBusy("");
+  };
+  const saves = (what: Switch) => (prices[what] ? prices[what].from - prices[what].to : -Infinity);
+  // The most expensive one comes first as soon as all of them have been measured.
+  const sorted = NAMES.every((what) => prices[what]) && !busy ? [...NAMES].sort((a, b) => saves(b) - saves(a)) : NAMES;
+  return (
+    <div style={{ marginTop: 6, fontSize: LOG.size }}>
+      <div style={row} onClick={dots}>
+        <span>pixely: {trial.dots === null ? "podle úrovně" : `${number(trial.dots, 1)}×`}</span>
+        <span>{prices.dots && priced(prices.dots)}</span>
+      </div>
+      {sorted.map((what) => (
+        <div key={what} style={row} onClick={() => !busy && flip(what)}>
+          <span>{trial.off.has(what) ? "☐" : "☑"} {SWITCHES[what]}</span>
+          <span>{prices[what] && priced(prices[what])}</span>
+        </div>
+      ))}
+      <div style={{ ...row, color: "#ffc629" }} onClick={() => !busy && void all()}>{busy ? `měřím: ${busy}…` : "změřit všechno (ms na snímek)"}</div>
+    </div>
+  );
 }
 
 /** For comparing browsers and devices: pictures a second, how even they are and how much there is in them. A tap starts counting anew. */
 export function PerfPanel() {
+  const [open, setOpen] = useState(false);
+  const opened = useRef(open);
+  const still = useRef(() => {});
   const frame = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -153,7 +257,9 @@ export function PerfPanel() {
       const all = parts.list.flatMap((stall) => told(stall, now.at));
       if (all.length && toolbar()) all.push("(běží i lišta Vercelu)");
       if (all.length || lines) log.current!.textContent = all.join("\n");
-      if (all.length !== lines) frame.current!.style.height = `${heightWith((lines = all.length))}px`;
+      lines = all.length;
+      const height = `${opened.current ? OPEN : heightWith(lines)}px`;
+      if (frame.current!.style.height !== height) frame.current!.style.height = height;
     };
 
     const draw = (now: Turn) => {
@@ -174,6 +280,7 @@ export function PerfPanel() {
 
     watcher.tap = (now) => void (tap = { ...now, most: 0 });
     watcher.did = (job, time) => parts.did(job, time);
+    const blind = watchLayers((name) => parts.layer(name));
     const clock = setInterval(() => parts.beat(performance.now()), BEAT);
     watcher.turn = (now) => {
       parts.turn(now, playing(), STALL);
@@ -215,20 +322,29 @@ export function PerfPanel() {
       last = null;
       parts.skip();
     };
+    still.current = away;
     document.addEventListener("visibilitychange", away);
     return () => {
       watcher.turn = watcher.tap = watcher.did = null;
       clearInterval(clock);
+      blind();
       document.removeEventListener("visibilitychange", away);
     };
   }, []);
+  const toggle = () => {
+    opened.current = !open;
+    frame.current!.style.height = `${open ? heightWith(0) : OPEN}px`;
+    setOpen(!open);
+  };
   return (
     <div ref={frame} style={box} aria-hidden="true">
       <div style={{ cursor: "pointer", pointerEvents: "auto" }} onClick={() => reset.current()}>
-        <div ref={text} style={{ height: LINES * LINE, contain: "strict" }}>{"FPS –"}</div>
-        <canvas ref={graph} style={{ display: "block", width: GRAPH.width, height: GRAPH.height, marginTop: 5, willChange: "transform" }} />
+        <div ref={text} style={{ height: (open ? 1 : LINES) * LINE, contain: "strict" }}>{"FPS –"}</div>
+        <canvas ref={graph} style={{ display: open ? "none" : "block", width: GRAPH.width, height: GRAPH.height, marginTop: 5, willChange: "transform" }} />
       </div>
-      <div ref={log} style={{ marginTop: 6, fontSize: LOG.size, lineHeight: `${LOG.line}px` }} />
+      <div style={{ ...row, marginTop: 4, color: "#ffc629" }} onClick={toggle}>{open ? "▾ přepínače" : "▸ přepínače: co kolik stojí"}</div>
+      {open && <Switches onStill={() => still.current()} />}
+      <div ref={log} style={{ display: open ? "none" : "block", marginTop: 6, fontSize: LOG.size, lineHeight: `${LOG.line}px` }} />
     </div>
   );
 }

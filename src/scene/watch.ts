@@ -1,0 +1,71 @@
+/**
+ * Tells the hidden panel what the graphics chip gets to see for the first time: a thing that has not been in any picture of
+ * the game before, and a new way of drawing. A chip like that of an iPhone finishes its work on a shader only when it is
+ * drawn, and does so once more for everything else that such a thing brings with it. All of that has to be over before the
+ * scene is shown, see warmup.ts, and here it can be seen whether it was.
+ */
+import * as THREE from "three";
+import { wantsPanel, type Fresh } from "@/lib/watcher";
+import { PARTS } from "./parts";
+import { isCovered } from "./quality";
+import { leftOut, trial } from "./trial";
+
+type Program = { id: number; isReady(): boolean };
+
+/** Everything that some chips finish a shader for only when it is drawn for the first time. Null as long as the shader is not there. */
+export function wayOf(gl: THREE.WebGLRenderer, { type, geometry }: THREE.Mesh, m: THREE.Material): string | null {
+  const { currentProgram } = gl.properties.get(m) as { currentProgram?: Program };
+  if (!currentProgram?.isReady()) return null;
+  const kinds = Object.entries(geometry.attributes).map(([name, a]) => {
+    const { array, itemSize, normalized } = a as THREE.BufferAttribute;
+    return `${name} ${array.constructor.name} ${itemSize} ${normalized} ${"meshPerAttribute" in a}`;
+  });
+  return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...kinds.sort()].join();
+}
+
+/** What the last pictures have shown for the first time. */
+let fresh: Fresh = { things: [], ways: [] };
+/** Gives away the list and begins a new one. */
+export function freshNow(): Fresh {
+  const now = fresh;
+  if (now.things.length || now.ways.length) fresh = { things: [], ways: [] };
+  return now;
+}
+
+const seen = new WeakSet<object>();
+const ways = new Set<string>();
+/** How each thing was drawn the last time, so that only a change has to be looked at closely. */
+const last = new WeakMap<object, { shape: object; program: unknown; state: number }>();
+const stateOf = (m: THREE.Material) =>
+  m.side + 4 * +m.transparent + 8 * +m.depthWrite + 16 * +m.depthTest + 32 * +m.colorWrite + 64 * +m.stencilWrite + 128 * +m.polygonOffset + 256 * m.blending;
+
+function look(gl: THREE.WebGLRenderer, o: THREE.Mesh, m: THREE.Material): void {
+  const { currentProgram: program } = gl.properties.get(m) as { currentProgram?: Program };
+  const state = stateOf(m);
+  const was = last.get(o);
+  const name = PARTS[o.name]?.[0] ?? (o.name || m.name || m.type);
+  if (!isCovered() && !seen.has(o)) {
+    seen.add(o);
+    if (!fresh.things.includes(name)) fresh.things.push(name);
+  }
+  if (was && was.shape === o.geometry && was.program === program && was.state === state) return;
+  last.set(o, { shape: o.geometry, program, state });
+  const way = wayOf(gl, o, m);
+  if (!way || ways.has(way)) return;
+  ways.add(way);
+  if (!isCovered() && !fresh.ways.includes(name)) fresh.ways.push(name);
+}
+
+/** Watches everything a renderer draws, if there is a panel that wants to know. Without one it stays as it is. */
+export function watchDraws(gl: THREE.WebGLRenderer): void {
+  if (!wantsPanel()) return;
+  const draw = gl.renderBufferDirect;
+  gl.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    if (leftOut(object)) return;
+    const lit = object.receiveShadow;
+    if (lit && trial.off.has("shadows")) object.receiveShadow = false;
+    draw.call(gl, camera, scene, geometry, material, object, group);
+    object.receiveShadow = lit;
+    if ((object as THREE.Mesh).geometry) look(gl, object as THREE.Mesh, material);
+  };
+}

@@ -620,11 +620,11 @@ export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; te
   return (
     <group>
       {/* After all that stands on it: whatever is hidden behind a tree or a wall does not have to be painted. */}
-      <mesh geometry={parts.land} material={mats.land} receiveShadow renderOrder={2} />
-      {wet && <mesh geometry={parts.bed} material={mats.bed} receiveShadow renderOrder={2} />}
+      <mesh name="land" geometry={parts.land} material={mats.land} receiveShadow renderOrder={2} />
+      {wet && <mesh name="bed" geometry={parts.bed} material={mats.bed} receiveShadow renderOrder={2} />}
       {/* Before everything else that can be seen through: shadows and rings lie on the water. */}
-      {wet && <mesh geometry={parts.water} material={mats.water} renderOrder={-1} />}
-      {terrain.ribbons.position.length > 0 && <mesh geometry={parts.ribbons} material={mats.ribbons} receiveShadow renderOrder={1} />}
+      {wet && <mesh name="water" geometry={parts.water} material={mats.water} renderOrder={-1} />}
+      {terrain.ribbons.position.length > 0 && <mesh name="ribbons" geometry={parts.ribbons} material={mats.ribbons} receiveShadow renderOrder={1} />}
     </group>
   );
 }

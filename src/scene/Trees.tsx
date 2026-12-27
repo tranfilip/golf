@@ -146,6 +146,7 @@ class Woods {
     });
     const add = (kind: number, level: Level, size: number, mat: THREE.Material) => {
       const mesh = new THREE.InstancedMesh(modelOf(NAMES[kind], level), mat, size);
+      mesh.name = mat === fading ? "trees-fading" : mat === clear || mat === deep ? "trees-glass" : mat === unseen ? "trees-shadow" : "trees";
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.matrixAutoUpdate = false;
       drawAlways(mesh);
