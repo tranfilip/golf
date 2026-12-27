@@ -202,12 +202,13 @@ export const sound = {
     } else if (channel !== "music") play("tick", { gain: 0.16 });
   },
 
-  fanfare: (good: boolean) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: 0.2 }),
+  /** @param soon seconds from now until its time has come */
+  fanfare: (good: boolean, soon = 0) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: soon + 0.2 }),
 
   /** For a hole in one, an albatross or an eagle: horns and people clapping. */
-  triumph() {
-    play("triumph", { gain: 0.42, at: 0.1 });
-    play("applause", { gain: 0.5, at: 0.35 });
-    play("applause", { gain: 0.34, at: 1.9 });
+  triumph(soon = 0) {
+    play("triumph", { gain: 0.42, at: soon + 0.1 });
+    play("applause", { gain: 0.5, at: soon + 0.35 });
+    play("applause", { gain: 0.34, at: soon + 1.9 });
   },
 };

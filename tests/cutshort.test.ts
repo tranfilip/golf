@@ -47,7 +47,7 @@ function hit(round: Round, power: number, sway: number) {
 }
 
 describe("a stroke that is cut short", () => {
-  it("ends just like one that somebody has watched", () => {
+  it("ends just like one that somebody has watched", async () => {
     for (const [n, power, sway] of [[0, 1, 0], [0, 1.1, 0.8], [2, 0.7, -0.4], [3, 1.2, 1], [8, 0.9, 0.2]]) {
       store.clear();
       const start: Round = { ...newRound(course.id, 7), scores: Array(n).fill(4), ball: null };
@@ -62,8 +62,10 @@ describe("a stroke that is cut short", () => {
       const sim = live.sim!;
       while (!sim.done) sim.step();
       useGame.getState().shotEnded();
+      // That it is over is saved a moment later. Whoever closes the page until then still has the shot itself.
+      expect(loadRound(course.id, course.holes.length)!.shot).toEqual(shot);
+      await vi.waitUntil(() => !loadRound(course.id, course.holes.length)!.shot);
       const watched = loadRound(course.id, course.holes.length)!;
-      expect(watched.shot).toBeUndefined();
       expect(back.round).toEqual(watched);
       expect(back.round.strokes).toBeGreaterThan(0);
       expect(back.outcome).toBe(useGame.getState().outcome);

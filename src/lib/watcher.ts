@@ -32,6 +32,8 @@ export type Turn = {
   level: string;
   /** Names of all that has been drawn for the first time in this picture. */
   fresh: Fresh;
+  /** Shaders that have been made while somebody was looking, on all of this visit. There should be none, see scene/watch.ts. */
+  late: number;
 };
 
 /** A tap that has stopped a needle. */

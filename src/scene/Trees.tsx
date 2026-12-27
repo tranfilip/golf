@@ -126,6 +126,8 @@ class Woods {
     this.order = new Int32Array(n);
     this.ring = new Uint8Array(n);
     const count = new Int32Array(NAMES.length);
+    /** The first tree of each kind. */
+    const one = new Int32Array(NAMES.length);
     const throwing = new Int32Array(NAMES.length);
     trees.forEach((tree, i) => {
       const h = hash2(Math.round(tree.x * 3), Math.round(tree.y * 3));
@@ -141,7 +143,7 @@ class Woods {
       // Woods beyond the course are never in the way of anything.
       this.inPlay[i] = i < close || world.inside(tree.x, tree.y) ? 1 : 0;
       if (!this.inPlay[i]) this.from[i] = hash2(Math.round(tree.x * 2), Math.round(tree.y * 2), 9);
-      count[this.kind[i]]++;
+      if (!count[this.kind[i]]++) one[this.kind[i]] = i;
       if (i < casting) throwing[this.kind[i]]++;
     });
     const add = (kind: number, level: Level, size: number, mat: THREE.Material) => {
@@ -151,7 +153,8 @@ class Woods {
       mesh.matrixAutoUpdate = false;
       drawAlways(mesh);
       mesh.visible = false;
-      return mesh;
+      // A real tree from the start, so that every model has something to show when all of them are drawn once, see warmup.ts.
+      return this.write(mesh, 0, one[kind], 1);
     };
     for (let kind = 0; kind < NAMES.length; kind++) {
       for (const level of LEVELS) {
@@ -164,6 +167,7 @@ class Woods {
         // The models for those close by come first, for the same reason.
         mesh.renderOrder = 0.1 * (level + 1);
         mesh.instanceColor = colors(count[kind]);
+        this.paint(mesh, 0, one[kind]);
         this.slots.push(mesh);
         this.meshes.push(mesh);
         const many = Math.min(FADERS, count[kind]);
@@ -171,6 +175,8 @@ class Woods {
         const { geo, seen } = withSeen(fader.geometry, many);
         fader.geometry = geo;
         fader.instanceColor = colors(many);
+        this.paint(fader, 0, one[kind]);
+        seen.array[0] = 1;
         this.faders.push({ mesh: fader, seen });
       }
       if (count[kind])
@@ -180,6 +186,8 @@ class Woods {
           depth.geometry = color.geometry = geo;
           color.instanceMatrix = depth.instanceMatrix;
           color.instanceColor = depth.instanceColor = colors(PANES);
+          this.paint(color, 0, one[kind]);
+          seen.array[0] = GLASS;
           depth.renderOrder = 7;
           color.renderOrder = 7.5;
           this.panes[kind * 2 + level] = this.glass.push({ depth, color, seen }) - 1;
@@ -356,7 +364,8 @@ class Woods {
     this.last.copy(camera.position);
     if (!(this.eye.distanceToSquared(camera.position) <= STEP * STEP) || DIRECTION.dot(this.look) < Math.cos(SWING) || Math.abs(this.lens - lensOf(camera)) > 0.02)
       this.choose(camera, calm);
-    const step = dt * 5;
+    // Nobody sees it, so there is no need for a way from one to the other.
+    const step = isCovered() ? 1 : dt * 5;
     this.shown.fill(0);
     this.busy.fill(0);
     for (let k = 0; k < this.seenCount; k++) {

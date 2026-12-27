@@ -5,7 +5,7 @@ import { useGame } from "../src/game/store.ts";
 import { planTerrain } from "../src/game/terrain.ts";
 import { useSettings } from "../src/lib/settings.ts";
 import { countRound, isLearning, LEVELS, loadLevel, loadRounds, loadSettings, saveRound, saveSettings, type Level } from "../src/lib/storage.ts";
-import { bestAtFirst, climbs, cover, DETAIL, detail, firstLevel, fitting, forgetLevel, Judge, levelNow, Proof, proof, prove, sharpnessOf, sizeOf, soften, useQuality, type Detail } from "../src/scene/quality.ts";
+import { bestAtFirst, climbs, cover, DETAIL, detail, firstLevel, fitting, forgetLevel, Judge, levelNow, Proof, proof, sharpnessOf, sizeOf, soften, useQuality, type Detail } from "../src/scene/quality.ts";
 import { worldOf } from "./helpers.ts";
 
 const saved = new Map<string, string>();
@@ -156,30 +156,34 @@ describe("the finest level in Safari", () => {
   it("is tried once, after a hole without trouble, and only taken with a lot of time left", async () => {
     const tried: Level[] = [];
     const cost = (ms: number) => async (l: Level) => (tried.push(l), ms);
-    expect(await climbs("medium", cost(5), true)).toBe(false);
+    expect(await climbs("medium", cost(5), true)).toBe("medium");
     for (const trouble of [{ seconds: 20 }, { late: 0.01 }, { whole: false }]) {
       hole(proof, trouble);
-      expect(await climbs("medium", cost(5), true)).toBe(false);
+      expect(await climbs("medium", cost(5), true)).toBe("medium");
     }
     hole(proof);
-    expect(await climbs("medium", cost(5), false)).toBe(false);
+    expect(await climbs("medium", cost(5), false)).toBe("medium");
     expect(tried).toEqual([]);
     hole(proof);
-    expect(await climbs("medium", cost(12), true)).toBe(false);
+    expect(await climbs("medium", cost(12), true)).toBe("medium");
     hole(proof);
-    expect(await climbs("medium", cost(5), true)).toBe(false);
+    expect(await climbs("medium", cost(5), true)).toBe("medium");
     expect(tried).toEqual(["high"]);
   });
   it("goes for good as soon as it is too much", async () => {
     hole(proof);
-    expect(await climbs("medium", async () => 5, true)).toBe(true);
-    for (let i = 0; i < 3000; i++) expect(prove("high", 1 / 60, true, true, true)).toBe("high");
-    // Not in the middle of a stroke, but right after it.
-    expect(prove("high", 1 / 60, false, false, true)).toBe("high");
-    expect(prove("high", 1 / 60, true, true, true)).toBe("medium");
+    const cost = async () => 5;
+    expect(await climbs("medium", cost, true)).toBe("high");
+    // It stays for as long as the holes are played without trouble.
+    hole(proof);
+    expect(await climbs("high", cost, true)).toBe("high");
+    hole(proof, { late: 0.05 });
+    expect(await climbs("high", cost, false)).toBe("high");
+    hole(proof, { late: 0.05 });
+    expect(await climbs("high", cost, true)).toBe("medium");
     // Neither on the next visit.
     hole(proof);
-    expect(await climbs("medium", async () => 5, true)).toBe(false);
+    expect(await climbs("medium", cost, true)).toBe("medium");
   });
 });
 

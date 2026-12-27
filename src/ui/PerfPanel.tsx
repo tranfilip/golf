@@ -20,7 +20,7 @@ const EVERY = { graph: 100, text: 400 };
 const TAPPED = 500;
 /** Size of the graph on the page, and the milliseconds at its upper end. */
 const GRAPH = { width: 268, height: 60, top: 66 };
-const LINES = 12;
+const LINES = 13;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
@@ -203,6 +203,8 @@ export function PerfPanel() {
     let painted = -1;
     let stalls = 0;
     let longest = 0;
+    /** Shaders that were made late before the last tap on the panel. */
+    let shaders = 0;
     let since = 0;
     let drawn = 0;
     let written = 0;
@@ -213,6 +215,7 @@ export function PerfPanel() {
     let lines = 0;
     reset.current = () => {
       stalls = longest = parts.list.length = 0;
+      shaders = last?.late ?? 0;
       since = n;
     };
     const pen = graph.current!.getContext("2d")!;
@@ -243,6 +246,7 @@ export function PerfPanel() {
         `FPS ${number((1000 * count) / sum).padStart(3)}  1% low ${number(1000 / late).padStart(3)}`,
         `takt prohlížeče ${number(turned / turns ? 1000 / (turned / turns) : NaN)} Hz`,
         `záseky > ${STALL} ms: ${stalls}, nejdelší ${number(longest)} ms`,
+        `nové shadery během hry: ${number(now.late - shaders)}`,
         `klik na bar: ${tap ? `jezdec stojí za ${number(tap.late)} ms` : "–"}`,
         tap ? `  po dotyku +${tap.more} sn., pak ≤ ${number(tap.most)} ms` : "",
         `rozlišení ${share(scale)} %, ${number(now.dots, 2)} z DPR ${number(window.devicePixelRatio, 2)}`,

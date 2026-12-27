@@ -252,27 +252,21 @@ export const proof = new Proof();
 let climbed = false;
 
 /**
- * Behind the curtain: whether the next hole gets the finest level, see `PROOF`.
+ * Behind the curtain: the level of the next hole. The finest one comes when the last hole has been easy, see `PROOF`. It goes
+ * as soon as a hole with it was too much, and never comes back.
  * @param cost milliseconds of a picture at a level
  */
-export async function climbs(now: Level, cost: (level: Level) => Promise<number>, webkit = WEBKIT): Promise<boolean> {
-  const { easy } = proof;
+export async function climbs(now: Level, cost: (level: Level) => Promise<number>, webkit = WEBKIT): Promise<Level> {
+  const { easy, hard } = proof;
   proof.clear();
-  if (!webkit || useSettings.getState().quality !== "auto" || now !== "medium" || !easy || climbed || loadModest()) return false;
+  if (!webkit || useSettings.getState().quality !== "auto") return now;
+  if (now === "high" && hard) {
+    saveModest(true);
+    return "medium";
+  }
+  if (now !== "medium" || !easy || climbed || loadModest()) return now;
   climbed = true;
-  return (await cost("high")) <= ROOMY;
-}
-/**
- * Called for every picture of the game that came right after another one. Gives back the level to go on with: the finest
- * one goes as soon as it turns out to be too much, and never comes back.
- * @param free false while a bar runs or a ball is in the air, then the level has to stay
- */
-export function prove(now: Level, dt: number, whole: boolean, free: boolean, webkit = WEBKIT): Level {
-  proof.look(dt, whole);
-  if (!webkit || !free || now !== "high" || !proof.hard) return now;
-  proof.clear();
-  saveModest(true);
-  return "medium";
+  return (await cost("high")) <= ROOMY ? "high" : now;
 }
 
 // ---- the level right now -----------------------------------------------------------

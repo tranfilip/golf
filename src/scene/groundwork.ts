@@ -43,11 +43,11 @@ function allLevels(land: THREE.BufferGeometry, coarse: Uint32Array[]): THREE.Buf
   return land.setIndex(new THREE.BufferAttribute(all, 1));
 }
 
-export const groundOf = ({ land, bed, water, ribbons }: TerrainData, coarse: Uint32Array[]) => ({
-  land: allLevels(soft(land, { tint: land.tint, lane: land.lane }), coarse),
-  bed: soft(bed),
-  water: soft(water, { wet: water.wet }),
-  ribbons: soft(ribbons, { edge: ribbons.edge }),
+const landOf = ({ land }: TerrainData, coarse: Uint32Array[]) => allLevels(soft(land, { tint: land.tint, lane: land.lane }), coarse);
+const waterOf = ({ water }: TerrainData) => soft(water, { wet: water.wet });
+const ribbonsOf = ({ ribbons }: TerrainData) => soft(ribbons, { edge: ribbons.edge });
+export const groundOf = (terrain: TerrainData, coarse: Uint32Array[]) => ({
+  land: landOf(terrain, coarse), bed: soft(terrain.bed), water: waterOf(terrain), ribbons: ribbonsOf(terrain),
 });
 
 /** A map of numbers for the shaders, nothing of it is ever drawn as a picture. */
@@ -76,11 +76,15 @@ export const tuftsOf = madeOf((tufts: Clumps[], theme?: Theme) => {
   return g;
 });
 
-/** All shapes and maps of a hole. */
-export function thingsOf({ terrain, banks, lawn, models, theme }: Parts): { shapes: THREE.BufferGeometry[]; maps: THREE.Texture[] } {
-  const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts, ground } = models;
-  return {
-    shapes: [...Object.values(groundOf(terrain, ground)), ...[large, deep, small, foam, bright, houses, marks, laid, plants].flat().map((m) => shapeOf(m)), tuftsOf(tufts, theme)],
-    maps: [...Object.values(mapsOf(terrain, banks)), heightsOf(lawn, terrain.shore)],
-  };
+/** All maps and shapes of a hole. Each of them is made only when its turn comes, all at once would hold up a picture. */
+export function* thingsOf({ terrain, banks, lawn, models, theme }: Parts): Generator<THREE.Texture | THREE.BufferGeometry> {
+  yield* Object.values(mapsOf(terrain, banks));
+  yield heightsOf(lawn, terrain.shore);
+  yield landOf(terrain, models.ground);
+  yield soft(terrain.bed);
+  yield waterOf(terrain);
+  yield ribbonsOf(terrain);
+  const { large, deep, small, foam, bright, houses, marks, laid, plants, tufts } = models;
+  for (const model of [large, deep, small, foam, bright, houses, marks, laid, plants].flat()) yield shapeOf(model);
+  yield tuftsOf(tufts, theme);
 }

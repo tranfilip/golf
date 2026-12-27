@@ -5,14 +5,19 @@
 import type { RootState } from "@react-three/fiber";
 import * as THREE from "three";
 import { stir } from "@/game/loading";
+import { live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
+import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
 import { layDesk, tryDesk } from "./ahead";
 import { isLaying, layPainter } from "./baked";
 import { pace } from "./pace";
 import { WEATHER } from "./parts";
+import { overviewPose } from "./pose";
 import { bestAtFirst, budgetFor, climbs, fitting, levelNow, setBudget, sizeOf, useQuality } from "./quality";
+import { eyeOf } from "./sight";
+import { tourOf } from "./tour";
 import { wayOf } from "./watch";
 
 type Get = () => RootState;
@@ -102,10 +107,10 @@ type Stage = Pick<RootState, "gl" | "scene" | "camera">;
 /** A layer for whatever is to be drawn alone. */
 const ALONE = 31;
 /**
- * Draws a few faces of these things into a single pixel, also when they are hidden, out of the picture or only wait for
- * their moment.
+ * Draws these things and nothing else, also when they are hidden, out of the picture or only wait for their moment.
+ * @param arrange how much of each thing is drawn, everything as it is before that. Gives back what makes it as it was.
  */
-function touch({ gl, scene, camera }: Stage, things: ReadonlySet<THREE.Object3D>, faces: number): void {
+function alone({ gl, scene, camera }: Stage, things: ReadonlySet<THREE.Object3D>, arrange: (o: THREE.Mesh) => () => void): void {
   const undo: (() => void)[] = [];
   scene.traverse((o) => {
     const { visible, frustumCulled } = o;
@@ -116,35 +121,50 @@ function touch({ gl, scene, camera }: Stage, things: ReadonlySet<THREE.Object3D>
       o.layers.mask = mask;
     });
     if (isLight || things.has(o)) o.layers.enable(ALONE);
+    else o.layers.disable(ALONE);
     if (isLight) return;
     Object.assign(o, { visible: true, frustumCulled: false });
-    const { geometry } = o as THREE.Mesh;
-    if (!geometry || !things.has(o)) return;
-    const { start, count } = geometry.drawRange;
-    geometry.setDrawRange(start, faces * 3);
-    undo.push(() => geometry.setDrawRange(start, count));
-    if (o instanceof THREE.InstancedMesh && o.instanceMatrix.count > 0) {
-      const { count } = o;
-      o.count = 1;
-      undo.push(() => void (o.count = count));
-    } else if (geometry instanceof THREE.InstancedBufferGeometry) {
-      const { instanceCount } = geometry;
-      geometry.instanceCount = 1;
-      undo.push(() => void (geometry.instanceCount = instanceCount));
-    }
+    if ((o as THREE.Mesh).geometry && things.has(o)) undo.push(arrange(o as THREE.Mesh));
   });
   const { mask } = camera.layers;
-  const [test, box] = [gl.getScissorTest(), gl.getScissor(new THREE.Vector4())];
   camera.layers.set(ALONE);
-  gl.setScissorTest(true);
-  gl.setScissor(0, 0, 1, 1);
   try {
     gl.render(scene, camera);
   } finally {
     camera.layers.mask = mask;
+    for (const back of undo.reverse()) back();
+  }
+}
+/** Has so many faces of a thing drawn, and so many copies of it if there are any. */
+function show(o: THREE.Mesh, start: number, count: number, copies: number): () => void {
+  const { geometry } = o;
+  const { drawRange } = geometry;
+  const before = { ...drawRange };
+  geometry.setDrawRange(start, count);
+  const back = () => geometry.setDrawRange(before.start, before.count);
+  if (o instanceof THREE.InstancedMesh && o.instanceMatrix.count > 0) {
+    const { count } = o;
+    o.count = copies;
+    return () => (back(), void (o.count = count));
+  }
+  if (geometry instanceof THREE.InstancedBufferGeometry) {
+    const { instanceCount } = geometry;
+    geometry.instanceCount = copies;
+    return () => (back(), void (geometry.instanceCount = instanceCount));
+  }
+  return back;
+}
+/** Draws a single face of these things into a single pixel. */
+function touch(stage: Stage, things: ReadonlySet<THREE.Object3D>): void {
+  const { gl } = stage;
+  const [test, box] = [gl.getScissorTest(), gl.getScissor(new THREE.Vector4())];
+  gl.setScissorTest(true);
+  gl.setScissor(0, 0, 1, 1);
+  try {
+    alone(stage, things, (o) => show(o, o.geometry.drawRange.start, 3, 1));
+  } finally {
     gl.setScissor(box);
     gl.setScissorTest(test);
-    for (const back of undo.reverse()) back();
   }
 }
 const drawn = (scene: THREE.Scene): THREE.Mesh[] => {
@@ -201,7 +221,7 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
     }
     const { o, way } = next as { o: THREE.Mesh; way: string };
     if (until === Infinity && rain.has(o)) until = performance.now() + time;
-    touch(get(), new Set([o]), 1);
+    touch(get(), new Set([o]));
     tried.add(way);
     running.push(mark(gl));
     stir();
@@ -210,29 +230,84 @@ async function tryOut(get: Get, gone: () => boolean, time = Infinity): Promise<v
 
 /** So many things are drawn in one go. */
 const HANDFUL = 48;
+/** Whoever changes his model on the way keeps all of them in `userData.models`. */
+const modelsOf = (o: THREE.Mesh): THREE.BufferGeometry[] => ((o.userData as { models?: THREE.BufferGeometry[] }).models ?? []).filter((model) => model !== o.geometry);
+/** Does something with a thing while it has another model. */
+function dressed(o: THREE.Mesh, model: THREE.BufferGeometry, work: () => void): void {
+  const { geometry } = o;
+  o.geometry = model;
+  work();
+  o.geometry = geometry;
+}
 /**
  * Draws a single face of everything there is, also of what stands behind the camera, of trees that are far away for now and
- * of whatever only comes with a stroke. Sending the data is not enough: a chip like that of an iPhone arranges it in its own
- * way when it draws a thing for the first time, and that must not happen while a ball is in the air.
+ * of whatever only comes with a stroke. That is enough for the home page, where nobody plays.
  */
-async function touchAll(get: Get, gone: () => boolean): Promise<void> {
-  const all = drawn(get().scene);
+async function touchAll(get: Get, gone: () => boolean, all = drawn(get().scene)): Promise<void> {
   for (let i = 0; i < all.length && !gone(); i += HANDFUL) {
-    touch(get(), new Set(all.slice(i, i + HANDFUL)), 1);
+    touch(get(), new Set(all.slice(i, i + HANDFUL)));
     await done(get().gl, gone);
     stir();
   }
-  // Whoever changes his model on the way keeps all of them in `userData.models`.
-  for (const o of all) {
-    const { models } = o.userData as { models?: THREE.BufferGeometry[] };
-    const { geometry } = o;
-    for (const model of models ?? []) {
-      if (model === geometry || gone()) continue;
-      o.geometry = model;
-      touch(get(), new Set([o]), 1);
-      o.geometry = geometry;
+  for (const o of all) for (const model of modelsOf(o)) if (!gone()) dressed(o, model, () => touch(get(), new Set([o])));
+}
+
+/** Most faces in one picture of those things. */
+const FACES = 400_000;
+const facesOf = ({ index, attributes: { position } }: THREE.BufferGeometry) => Math.ceil((index?.count ?? position?.count ?? 0) / 3);
+/** How many copies of a thing there is room for. */
+function roomFor(o: THREE.Mesh): number {
+  if (o instanceof THREE.InstancedMesh) return o.instanceMatrix.count;
+  if (!(o.geometry instanceof THREE.InstancedBufferGeometry)) return 1;
+  const each = Object.values(o.geometry.attributes).filter((data) => data instanceof THREE.InstancedBufferAttribute);
+  return each.reduce((n, { count, meshPerAttribute }) => Math.min(n, count * meshPerAttribute), Infinity);
+}
+/** All that has been drawn from its first face to its last one, for each renderer. Golfer, cart and materials go from hole to hole. */
+const complete = new WeakMap<THREE.WebGLRenderer, WeakSet<object>>();
+/**
+ * Draws everything there is once and from its first face to its last one, every model on every level of detail and as many
+ * copies as there is room for, whether it can be seen from anywhere or not. Sending the data is not enough, nor is a single
+ * face of it: a chip like that of an iPhone gets hold of the memory only when it reads it for the first time, and that must
+ * not happen while a ball is in the air.
+ * @param until when the time for it is up. Whatever is left then is only touched.
+ */
+async function showAll(get: Get, gone: () => boolean, world: HoleWorld, until: number): Promise<void> {
+  const { gl, scene, camera, size } = get();
+  if (!complete.has(gl)) complete.set(gl, new WeakSet());
+  const there = complete.get(gl)!;
+  /** Looks at all of the hole from above, so that as little as possible lies outside of the picture. */
+  const eye = (camera as THREE.PerspectiveCamera).clone();
+  eye.clearViewOffset();
+  const pose = overviewPose(world, size.width / size.height);
+  const { x, y, z } = eyeOf({ x: 0, y: 0, z: 0 }, pose);
+  eye.position.set(x, z, -y);
+  eye.lookAt(pose.x, pose.z, -pose.y);
+  const all = drawn(scene).filter((o) => !there.has(o) || !there.has(o.geometry));
+  const copiesOf = (o: THREE.Mesh) => Math.max(1, Math.min(roomFor(o), Math.floor(FACES / Math.max(1, facesOf(o.geometry)))));
+  const draw = async (things: THREE.Mesh[]) => {
+    alone({ gl, scene, camera: eye }, new Set(things), (o) => show(o, 0, Infinity, copiesOf(o)));
+    for (const o of things) there.add(o).add(o.geometry);
+    await done(gl, gone);
+    stir();
+  };
+  const isOver = () => gone() || performance.now() > until;
+  let at = 0;
+  while (at < all.length && !isOver()) {
+    const things: THREE.Mesh[] = [];
+    for (let faces = 0; at < all.length && things.length < HANDFUL; at++) {
+      faces += facesOf(all[at].geometry) * copiesOf(all[at]);
+      if (things.length && faces > FACES) break;
+      things.push(all[at]);
     }
+    await draw(things);
   }
+  if (at < all.length) await touchAll(get, gone, all.slice(at));
+  for (const o of all)
+    for (const model of modelsOf(o)) {
+      if (gone()) return;
+      dressed(o, model, () => alone({ gl, scene, camera: eye }, new Set([o]), (it) => show(it, 0, Infinity, copiesOf(it))));
+    }
+  await done(gl, gone);
 }
 
 /** Whether this visit has found its level already. */
@@ -272,14 +347,16 @@ function scales(get: Get, gone: () => boolean) {
     await pause();
     return best;
   };
+  /** The size that goes with what is known about the device by now. */
+  const settle = () => sized(levelNow(), pace.scale);
   const take = (level: Level) => {
     useQuality.getState().found(level, false);
     sized(level);
     pace.onBudget = (pixels) => setBudget(level, pixels);
     pace.reset(budgetFor(level));
-    sized(level, pace.scale);
+    settle();
   };
-  return { cost, take };
+  return { cost, take, settle };
 }
 
 /** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. How many pixels are right only the real pictures can tell. */
@@ -293,14 +370,20 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
   return true;
 }
 
-/** Tries the finest level behind the curtain where the game has not begun with it, see `PROOF` in quality.ts. True when it has tried something. */
+/**
+ * Behind the curtain: how fine the next hole is, see `PROOF` in quality.ts, and how many pixels it gets, see `between` in
+ * pace.ts. It stays like that for all of the hole. True when something has changed.
+ */
 async function climb(get: Get, gone: () => boolean): Promise<boolean> {
-  const { cost, take } = scales(get, gone);
+  const { cost, take, settle } = scales(get, gone);
   const now = levelNow();
+  const resized = pace.between();
   let tried = false;
-  const up = await climbs(now, (level) => ((tried = true), cost(level)));
-  if (tried && !gone()) take(up ? "high" : now);
-  return tried;
+  const next = await climbs(now, (level) => ((tried = true), cost(level)));
+  if (gone()) return false;
+  if (tried || next !== now) take(next);
+  else if (resized) settle();
+  return tried || next !== now || resized;
 }
 
 /** Makes the scene try out everything on a stand-in, see standin.ts, for as long as the real hole is not there yet. */
@@ -314,34 +397,58 @@ export async function rehearse(get: Get, gone: () => boolean): Promise<void> {
 const EXTRA = 2000;
 /** Most pictures for the shadows on the land, see baked.ts. */
 const LAYING = 10;
+/** Milliseconds in which everything is drawn once and the camera flies over the hole, for the first hole and for all others. A slow device sees less of it. */
+const TOUR = { first: 3500, next: 1500 };
 
 /**
  * Does all of it. When it is over, the next picture is the first one that may be seen.
  * @param first false when one hole takes the place of another one. All shaders are there then, and usually the hole as well, see ahead.ts.
+ * @param world the hole that is going to be played, null when it is only looked at
  */
-export async function warmUp(get: Get, first: boolean, gone: () => boolean, onStep: OnStep): Promise<void> {
+export async function warmUp(get: Get, first: boolean, world: HoleWorld | null, gone: () => boolean, onStep: OnStep): Promise<void> {
   await compile(get(), gone, (share) => onStep(0.6 * share));
   if (gone()) return;
   tryDesk(get().gl);
   const picture = async () => {
     get().advance(get().clock.elapsedTime);
     await done(get().gl, gone);
+    stir();
   };
   if (first) {
-    onStep(0.7);
+    onStep(0.6);
     await tryOut(get, gone, EXTRA);
   }
-  await touchAll(get, gone);
+  if (!world) await touchAll(get, gone);
   if (gone()) return;
   // Everybody finds their place, and the shadows are drawn.
   await picture();
   if (gone()) return;
   if (first) {
-    onStep(0.9);
+    onStep(0.7);
     // Another level may bring up something new.
     if (await fit(get, gone)) await picture();
   } else if (await climb(get, gone)) await picture();
+  if (world && !gone()) {
+    const from = performance.now();
+    const until = from + (first ? TOUR.first : TOUR.next);
+    await showAll(get, gone, world, from + (until - from) * 0.7);
+    if (first) onStep(0.85);
+    const { width, height } = get().size;
+    try {
+      for (const stop of tourOf(world, live.cart, width / height)) {
+        if (gone() || performance.now() > until) break;
+        live.tour = stop;
+        await picture();
+      }
+    } finally {
+      live.tour = null;
+    }
+  }
+  if (gone()) return;
+  if (first) onStep(0.95);
   // The shadows are painted a strip at a time. That is work as well, and the first pictures should not have to do it.
   for (let n = 0; n < LAYING && isLaying() && !gone(); n++) await picture();
+  // The camera is back where it belongs, and so is everybody who goes by it.
+  if (world && !gone()) await picture();
   if (first) onStep(1);
 }

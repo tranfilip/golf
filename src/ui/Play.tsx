@@ -34,6 +34,7 @@ import { Scorecard } from "./Scorecard";
 import { Settings, Sources } from "./Settings";
 import { Sheet } from "./Sheet";
 import { SkyIcon } from "./SkyIcon";
+import { usePhase } from "./steps";
 import { Tutorial } from "./Tutorial";
 import { useAddress } from "./useAddress";
 
@@ -55,7 +56,7 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   const dress = useWardrobe((s) => s.init);
   const open = useGame((s) => s.open);
   const close = useGame((s) => s.close);
-  const phase = useGame((s) => s.phase);
+  const phase = usePhase("page");
   const error = useGame((s) => s.error);
   const course = useGame((s) => s.course);
   const round = useGame((s) => s.round);
@@ -299,7 +300,7 @@ const Labels = memo(function Labels() {
     live.labels.carry();
     return () => void (live.labels.carry = null);
   }, [distance]);
-  const phase = useGame((s) => s.phase);
+  const phase = usePhase("hud");
   // The ball may be put somewhere else without a change of the phase.
   useGame((s) => s.round);
   const pin = world?.hole.pin;
@@ -320,7 +321,7 @@ const Labels = memo(function Labels() {
 
 const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; waiting: boolean }) {
   const { t, count, distance } = useText();
-  const phase = useGame((s) => s.phase);
+  const phase = usePhase("hud");
   const course = useGame((s) => s.course);
   const world = useGame((s) => s.world);
   const round = useGame((s) => s.round);
@@ -430,7 +431,7 @@ const COUNTS = 1 / 16;
 /** Counts the metres to the pin down while the ball is moving, then says how long the shot was. On the green only what is left matters. */
 const Counter = memo(function Counter() {
   const { t, distance } = useText();
-  const phase = useGame((s) => s.phase);
+  const phase = usePhase("hud");
   const world = useGame((s) => s.world);
   const round = useGame((s) => s.round);
   const shot = useGame((s) => s.shot);
@@ -532,7 +533,7 @@ function useStop(button: RefObject<HTMLButtonElement | null>): void {
  */
 const Controls = memo(function Controls({ on }: { on: boolean }) {
   const { t, distance } = useText();
-  const phase = useGame((s) => s.phase);
+  const phase = usePhase("hud");
   const club = useGame((s) => s.club);
   const lie = useGame((s) => s.lie);
   const sway = useGame((s) => s.sway);
@@ -635,8 +636,8 @@ const HoleResult = memo(function HoleResult() {
   const course = useGame((s) => s.course);
   const round = useGame((s) => s.round);
   const next = useGame((s) => s.nextHole);
-  const on = useGame((s) => s.phase === "holed");
-  const soon = useGame((s) => s.phase === "pause");
+  const on = usePhase("result") === "holed";
+  const signed = usePhase("feat");
   if (!course || !round) return null;
   const n = Math.max(1, round.scores.length);
   const { par } = course.holes[n - 1];
@@ -645,7 +646,7 @@ const HoleResult = memo(function HoleResult() {
   const last = n === course.holes.length;
   return (
     <>
-      {isFeat(key) && (on || soon) && <Feat text={t(`score.${key}`)} on={on} />}
+      {isFeat(key) && (signed === "holed" || signed === "pause") && <Feat text={t(`score.${key}`)} on={signed === "holed"} />}
       <div aria-live="polite">
         <section className={seen(on, "result")} inert={!on}>
           <h2>{t(`score.${key}`, { d: strokes - par })}</h2>

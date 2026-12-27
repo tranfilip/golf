@@ -10,13 +10,15 @@ import { PARTS } from "./parts";
 import { isCovered } from "./quality";
 import { leftOut, trial } from "./trial";
 
-type Program = { id: number; isReady(): boolean };
+type Program = { id: number; isReady(): boolean; getAttributes(): Record<string, unknown> };
 
 /** Everything that some chips finish a shader for only when it is drawn for the first time. Null as long as the shader is not there. */
 export function wayOf(gl: THREE.WebGLRenderer, { type, geometry }: THREE.Mesh, m: THREE.Material): string | null {
   const { currentProgram } = gl.properties.get(m) as { currentProgram?: Program };
   if (!currentProgram?.isReady()) return null;
-  const kinds = Object.entries(geometry.attributes).map(([name, a]) => {
+  // Data that this shader does not read makes no difference.
+  const read = currentProgram.getAttributes();
+  const kinds = Object.entries(geometry.attributes).filter(([name]) => name in read).map(([name, a]) => {
     const { array, itemSize, normalized } = a as THREE.BufferAttribute;
     return `${name} ${array.constructor.name} ${itemSize} ${normalized} ${"meshPerAttribute" in a}`;
   });
@@ -31,6 +33,22 @@ export function freshNow(): Fresh {
   if (now.things.length || now.ways.length) fresh = { things: [], ways: [] };
   return now;
 }
+
+/** Shaders that have been made since the page was opened. Those that are gone count as well, their numbers go on and on. */
+const madeOn = (gl: THREE.WebGLRenderer) => ((gl.info.programs ?? []) as unknown as Program[]).reduce((n, { id }) => Math.max(n, id + 1), 0);
+/** How many there were the last time, and how many have come while somebody was looking. */
+let [there, late] = [0, 0];
+/** Counts the shaders. Asked with every picture and once more before the scene is shown, so whatever was made behind the loading screen or the curtain does not count as late. */
+export function shadersNow(gl: THREE.WebGLRenderer): { late: number } {
+  const now = madeOn(gl);
+  if (!isCovered()) late += Math.max(0, now - there);
+  there = now;
+  return { late };
+}
+
+/** Whether nothing at all is drawn although the thing is there. */
+const isEmpty = ({ geometry, count }: THREE.Mesh & { count?: number }) =>
+  geometry.drawRange.count <= 0 || count === 0 || (geometry as THREE.InstancedBufferGeometry).instanceCount === 0;
 
 const seen = new WeakSet<object>();
 const ways = new Set<string>();
@@ -66,6 +84,6 @@ export function watchDraws(gl: THREE.WebGLRenderer): void {
     if (lit && trial.off.has("shadows")) object.receiveShadow = false;
     draw.call(gl, camera, scene, geometry, material, object, group);
     object.receiveShadow = lit;
-    if ((object as THREE.Mesh).geometry) look(gl, object as THREE.Mesh, material);
+    if ((object as THREE.Mesh).geometry && !isEmpty(object as THREE.Mesh)) look(gl, object as THREE.Mesh, material);
   };
 }

@@ -352,14 +352,14 @@ Barvy u břehu míchá shader v `src/scene/Ground.tsx` podle vzdálenosti od bř
 
 ### Kvalita grafiky
 
-V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je „Automaticky“. Automatika si ještě za načítací obrazovkou zkusí nakreslit několik snímků a začne na nejvyšší úrovni, kterou zařízení stíhá. V prvních vteřinách hry pak měří, jak dlouho snímky trvají doopravdy. Když je hra pod 50 snímky za sekundu, zkusí nižší úroveň, a pokud ta nic neušetří, vrátí se zpátky: některé telefony ukazují 30 snímků schválně, aby šetřily baterii. Během hry už úroveň jen snižuje, a to když je snímků 8 sekund v kuse méně než 30. Před očima hráče se tak detaily nikdy nepřidávají. Výsledek si pamatuje pro příště.
+V nastavení jde vybrat nízká, střední nebo vysoká kvalita, výchozí je „Automaticky“. Automatika si ještě za načítací obrazovkou zkusí nakreslit několik snímků a začne na nejvyšší úrovni, kterou zařízení stíhá. V prvních vteřinách hry pak měří, jak dlouho snímky trvají doopravdy. Když je hra pod 50 snímky za sekundu, zkusí nižší úroveň, a pokud ta nic neušetří, vrátí se zpátky: některé telefony ukazují 30 snímků schválně, aby šetřily baterii. Během hry už úroveň jen snižuje, a to když je snímků 8 sekund v kuse méně než 30. Měří to a mění jen při příletu nad jamku a cestou k míčku, nikdy při míření, baru a letu. Před očima hráče se tak detaily nikdy nepřidávají. Výsledek si pamatuje pro příště.
 
 V Safari na Macu a ve všech prohlížečích na iPhonu a iPadu začíná automatika vždycky na střední úrovni. Vypadá skoro jako vysoká: barvy, světlo, stíny, voda i tráva, kterou maluje shader země, jsou stejné. Šetří jen tam, kde to není vidět, tedy na počtu bodů, na dálce, do které stojí jednotlivá stébla, a na modelech vzdálených stromů. Na vysokou přejde jen mezi dvěma jamkami, a to když (`PROOF` v `quality.ts`):
 
 1. poslední jamka měla aspoň 40 vteřin hry, nejvýš 0,4 % snímků přišlo pozdě a rozlišení se ani jednou nezmenšilo,
 2. zkušební snímek vysoké úrovně, nakreslený za oponou, je na čipu hotový do 9 ms, tedy s polovinou času v záloze.
 
-Zkouší to jednou za návštěvu. Když se na vysoké úrovni začne rozlišení zmenšovat nebo se opozdí víc než 2 % snímků, vrátí se hra na střední a na tomhle zařízení už to nezkouší. Znovu začne, až když hráč v nastavení automatiku vypne a zapne.
+Zkouší to jednou za návštěvu. Když se na vysoké úrovni začne rozlišení zmenšovat nebo se opozdí víc než 2 % snímků, vrátí se hra od příští jamky na střední a na tomhle zařízení už to nezkouší. Znovu začne, až když hráč v nastavení automatiku vypne a zapne.
 
 | | Nízká | Střední | Vysoká |
 |---|---|---|---|
@@ -384,12 +384,13 @@ Všechna čísla jsou v `src/scene/quality.ts`. Úroveň jde přepnout uprostře
 O tom, s kolika body se kreslí, rozhoduje `src/scene/pace.ts`. Nic se tím nezpomalí, všechno se hýbe podle času, ne podle počtu snímků.
 
 - **Každý snímek displeje.** Vlajka, tráva, voda a ptáci se hýbou pořád, proto se vždycky kreslí naplno, i při míření v klidu.
-- **Rozpočet pixelů.** Hra měří, jak dlouho snímky opravdu trvají, a podle toho drží počet pixelů, které grafický čip stihne. Počítá s tím, že Safari přetížený displej nevynechává, ale volá hru méně často, třeba 48krát za sekundu místo 60krát. Obraz se zmenší nejvýš na 1,4 bodu na bod stránky u jemných displejů a na 85 % u obyčejných. Stačí na to jeden nebo dva kroky. Na iPhonu nikdy neklesne pod 1,5 bodu a na Macu s jemným displejem pod 1 bod, ani na nízké úrovni (`sizeOf` v `quality.ts`): jejich čipy rozmazaným obrazem nic nezískají.
-- **Jednotlivý zásek nic nemění.** Každé měření (50 snímků) se rozdělí na pět skupin a platí průměr té prostřední. Pár dlouhých snímků tak zkazí jen svoje skupiny, ale displej, který vynechává pořád, je vidět ve všech. Zmenšuje se až po dvou pomalých měřeních za sebou. Začíná se vždycky v plném rozlišení, z načítání se neodhaduje nic.
-- **Návrat.** Po třech plynulých vteřinách se obraz zvětší o 15 procentních bodů, z nejmenšího do plného se tak vrátí do deseti vteřin. Velikost, která už jednou nestačila, se zkouší znovu za osm vteřin a pak pokaždé za dvakrát delší dobu. Když menší obraz nic nezrychlí, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
-- **Nikdy během baru a letu.** Dokud běží jezdec nebo letí míček, velikost obrazu ani kvalita se nemění. Co se mezitím naměřilo, se použije hned potom.
+- **Rozpočet pixelů.** Hra měří, jak dlouho snímky opravdu trvají, a podle toho drží počet pixelů, které grafický čip stihne. Počítá s tím, že Safari přetížený displej nevynechává, ale volá hru méně často, třeba 48krát za sekundu místo 60krát. Obraz se zmenší nejvýš na 1,4 bodu na bod stránky u jemných displejů a na 85 % u obyčejných. Na iPhonu nikdy neklesne pod 1,5 bodu a na Macu s jemným displejem pod 1 bod, ani na nízké úrovni (`sizeOf` v `quality.ts`): jejich čipy rozmazaným obrazem nic nezískají.
+- **Jednotlivý zásek nic nemění.** Každé měření (50 snímků) se rozdělí na pět skupin a platí průměr té prostřední. Pár dlouhých snímků tak zkazí jen svoje skupiny, ale displej, který vynechává pořád, je vidět ve všech. Začíná se vždycky v plném rozlišení, z načítání se neodhaduje nic.
+- **Rozlišení se mění jen mezi jamkami.** Každá změna znamená nové plátno a prohlížeč na jeho paměť čeká. Hra proto během jamky jen měří a rozhodne se až za oponou (`between`). Když bylo pozdě víc než 20 % měření, obraz se zmenší aspoň o 15 procentních bodů, a to tak, aby zbylo 15 % času v záloze. Když jsou dvě jamky za sebou v klidu, o 15 procentních bodů se zvětší. Na velikost, která už jednou nestačila, se během návštěvy nevrátí, takže rozlišení nekolísá, a k něčemu menšímu než ona se vrací až po šesti klidných jamkách.
+- **Výjimka pro nouzi.** Když snímky trvají o 60 % déle, než mají, zmenší se obraz rovnou na nejmenší, jednou za jamku. Na první jamce hra o zařízení ještě nic neví, tak se smí jednou zmenšit i tam. Obojí jen během příletu nad jamku nebo cesty k míčku. Při míření, baru, letu, kutálení ani v jamce se velikost obrazu a kvalita nemění nikdy.
+- **Zbytečné zmenšení.** Když menší obraz nic nezrychlí, vrátí se na příští jamce zpátky. Teprve pak přijde na řadu nižší úroveň kvality.
 - **Příště rovnou.** Rozpočet se pamatuje pro každou úroveň kvality v prohlížeči.
-- **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet.
+- **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet. Velikost plátna se tím nemění.
 - **Nejvýš dva body.** Na jeden bod stránky připadnou nejvýš dva body obrazu, i na telefonech, které jich umí tři.
 
 ### Bary
@@ -426,6 +427,8 @@ Pod nimi je, co se v tom snímku objevilo poprvé:
 - **poprvé v obraze:** efekt nebo věc, která se od načtení ještě nekreslila, třeba hlína a písek, prach, stopa míčku nebo déšť. Názvy jsou v `src/scene/parts.ts`,
 - **nová vrstva stránky:** prvek nad hrou, který v té chvíli dostal vlastní vrstvu.
 
+Nad záseky je řádek **nové shadery během hry**. Počítá programy, které na čipu vznikly od chvíle, kdy zmizela načítací obrazovka, mimo změny jamky za oponou. Má tam být pořád 0.
+
 Další řádek je tam, jen když během záseku přibyly na čipu shadery, textury nebo modely, když se změnila velikost plátna nebo když proběhla práce, která má jméno (klik na bar, začátek tutoriálu, příští jamka, zapnutí zvuku, zpráva z workeru, hotové zvuky, uložení). Náhledy na Vercelu mají v sobě lištu Vercelu, která stránku prohlíží na pozadí ve stejném vlákně jako hra. Když v náhledu běží, přehled to pod záseky napíše. Záseky může přidat i systém, třeba když ukládá snímek obrazovky.
 
 Tlačítko „přepínače“ v přehledu otevře seznam, ve kterém jde za hry vypínat jednotlivé prvky: hustotu pixelů, stíny, detail země, stébla, vysokou trávu, vodu, stromy, drobné objekty, částice, barevné ladění a vyhlazení hran (`src/scene/trial.ts`). U každého ukáže, kolik milisekund trval snímek před přepnutím a po něm, měřeno až do chvíle, kdy ho čip opravdu dokončil. „Změřit všechno“ je na chvíli vypne jeden po druhém a seřadí od nejdražšího. Hra při tom vždycky na okamžik stojí a do záseků se to nepočítá. Přepínače nic neukládají, po obnovení stránky je všechno zpátky.
@@ -447,8 +450,12 @@ Jamku skládá web worker (`src/game/prepare.worker.ts`), a to i s modely a tras
 Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže:
 
 1. **Zkouška nanečisto.** Zatímco worker skládá jamku, přeloží se všechny shadery na malé náhradní jamce, na které stojí od každého druhu věcí jedna (`src/scene/standin.ts`).
-2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a od každé věci se nakreslí jeden trojúhelník: čip v iPhonu si data srovná až při prvním kreslení a to nesmí přijít za letu. Platí to i pro všechno, co je zatím schované: hlínu, drny a prach od odpalu, šplouchnutí, stopu míčku, čáru puttu, vlnky u jamky, průhledné vozítko, déšť, sníh i noční světla. Když si věc zblízka vymění model za podrobnější, pošlou se dopředu oba (`userData.models`). Dopředu se spočítají i dlaždice terénu, po kterých míček poletí. Pak se nakreslí první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
-3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po čtvrt megabajtu, a to jen když hráč v klidu míří nebo je po jamce, nikdy během baru, letu a jízdy (`src/scene/ahead.ts`).
+2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, a na grafický čip se pošlou všechny mapy a modely. Každá věc se pak jednou opravdu nakreslí celá, se všemi kopiemi a všemi modely pro různé vzdálenosti, i když by v záběru nebyla (`showAll` v `src/scene/warmup.ts`): čip v iPhonu si data srovná až při prvním kreslení a to nesmí přijít za hry. Platí to i pro všechno, co je zatím schované: hlínu, drny a prach od odpalu, šplouchnutí, stopu míčku, čáru puttu, vlnky u jamky, průhledné vozítko, déšť, sníh i noční světla. Potom kamera za oponou obletí hřiště podél hrací linie, vozítko i jamku (`src/scene/tour.ts`), aby se připravilo i to, co se vybírá podle pohledu. Dopředu se spočítají i dlaždice terénu, po kterých míček poletí. Nakonec se nakreslí první snímek. Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
+3. **Příští jamka.** Worker ji skládá, zatímco se hraje. Na čip se ale posílá, jen když nikdo nehraje: dvě vteřiny potom, co se ukáže výsledek jamky, nebo za oponou (`src/scene/ahead.ts`). Jde tam po jednotlivých polích bodů, nejvýš po čtvrt megabajtu na jeden snímek (větší pole a textura jde sama), a nic se přitom nekreslí. Při míření, baru, letu, jízdě ani tutoriálu neodchází nic.
+
+Světla jsou po celou hru stejná: jedno slunce nebo měsíc se stínem, jedno světlo oblohy a mlha. Den, noc, počasí ani příjezd vozítka žádné nepřidají a nevypnou, mění se jen barva a síla. Lampy, okna a světla vozítka jsou jen svítící tvary. Shader se proto během hry nepřekládá žádný.
+
+Když míček spadne do jamky, rozdělí se práce do několika snímků: fanfára se připraví už při pádu, stránka, ovládání, výsledek a hláška se vymění jedno po druhém (`src/ui/steps.ts`) a kolo se uloží až o chvíli později.
 
 Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
 
