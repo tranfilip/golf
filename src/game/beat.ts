@@ -1,8 +1,8 @@
 /**
  * The time at which the display has turned. Other browsers say it with every picture. Safari says when it has got round
  * to its work instead, in whole milliseconds: a little later each time, and much later after a picture that took long.
- * Whatever moves by that time jerks, even when no picture is missing. And because the next picture then comes early, the
- * pictures seem to be in time on average, so nobody would notice that the device cannot keep up.
+ * And because the next picture then comes early, the pictures seem to be in time on average, so nobody would notice that the
+ * device cannot keep up.
  */
 import { WEBKIT } from "@/lib/engine";
 
@@ -11,6 +11,8 @@ const RATES = [240, 165, 144, 120, 100, 90, 75, 60, 50, 48, 30];
 /** So many turns tell how fast the display is, if most of them take the same time but for so many milliseconds. */
 const TURNS = 20;
 const EVEN = 3;
+/** The ones in the middle, sorted by their time. The others are stalls and the turns after them. */
+const [FIRST, LAST] = [TURNS * 0.15, TURNS * 0.85 - 1];
 /** Share by which a speed may be off to be one of those above. */
 const NEAR = 0.03;
 /** Longer than this is no turn but a pause, in milliseconds. */
@@ -20,13 +22,44 @@ const [EARLY, HARDLY, LATE] = [0.1, 0.04, 0.25];
 /** Nothing ever comes before its turn, so what does moves the beat at once. What comes after it is mostly just late, it moves the beat by so many milliseconds at most. */
 const PULL = { back: 0.5, on: 0.02, most: 0.08 };
 
-/** All times are in milliseconds. */
+/** Finds out how long a turn of the display takes, from the times between them. Whoever moves by it moves evenly. All times are in milliseconds. */
+export class Tick {
+  /** One turn, that of most displays until it is known better. */
+  time = 1000 / 60;
+  private readonly gaps = new Float64Array(TURNS);
+  private n = 0;
+
+  /** Takes note of the time between two turns. True when that has told how fast the display is. */
+  learn(gap: number): boolean {
+    const { gaps } = this;
+    gaps[this.n++] = gap;
+    if (this.n < TURNS) return false;
+    this.n = 0;
+    gaps.sort();
+    if (gaps[LAST] - gaps[FIRST] > EVEN) return false;
+    let mean = 0;
+    for (let i = FIRST; i <= LAST; i++) mean += gaps[i] / (LAST - FIRST + 1);
+    for (let i = 0; i < RATES.length; i++)
+      if (Math.abs((mean * RATES[i]) / 1000 - 1) < NEAR) {
+        this.time = 1000 / RATES[i];
+        return true;
+      }
+    return false;
+  }
+  forget(): void {
+    this.n = 0;
+  }
+}
+
+/**
+ * The turns of the display themselves, found again in what the browser says about them. The size of the pictures goes by
+ * that, see scene/pace.ts, and so does whoever asks for the time while nothing moves. All times are in milliseconds.
+ */
 export class Beat {
-  private tick = 1000 / 60;
+  private readonly tick = new Tick();
   /** The last turn of the display, and when the browser told of it. */
   private last = -1;
   private heard = -1;
-  private readonly gaps: number[] = [];
   private late = false;
   /** Whether the display has turned once without a new picture just now, though the time does not show it. */
   slipped = false;
@@ -37,12 +70,12 @@ export class Beat {
     const gap = stamp - this.heard;
     this.heard = stamp;
     if (this.last < 0 || !(gap > 0 && gap < PAUSE)) {
-      this.gaps.length = 0;
+      this.tick.forget();
       this.late = this.slipped = false;
       return (this.last = stamp);
     }
-    this.learn(gap);
-    const { tick } = this;
+    this.tick.learn(gap);
+    const tick = this.tick.time;
     const even = gap < tick * (1 + LATE);
     let next = this.last + Math.max(1, Math.floor((stamp - this.last) / tick + (even ? EARLY : HARDLY))) * tick;
     let off = stamp - next;
@@ -60,19 +93,7 @@ export class Beat {
   time(stamp: number): number {
     if (this.last < 0) return stamp;
     if (stamp === this.heard) return this.last;
-    return this.last + Math.max(0, Math.floor((stamp - this.last) / this.tick + EARLY)) * this.tick;
-  }
-
-  private learn(gap: number): void {
-    const { gaps } = this;
-    if (gaps.push(gap) < TURNS) return;
-    gaps.sort((a, b) => a - b);
-    const middle = gaps.slice(TURNS * 0.15, TURNS * 0.85);
-    gaps.length = 0;
-    if (middle[middle.length - 1] - middle[0] > EVEN) return;
-    const mean = middle.reduce((sum, g) => sum + g, 0) / middle.length;
-    const rate = RATES.find((r) => Math.abs((mean * r) / 1000 - 1) < NEAR);
-    if (rate) this.tick = 1000 / rate;
+    return this.last + Math.max(0, Math.floor((stamp - this.last) / this.tick.time + EARLY)) * this.tick.time;
   }
 }
 

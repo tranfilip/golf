@@ -31,10 +31,14 @@ const FOLLOW = 0.05;
 const FADE = 0.09;
 
 /** What a rolling ball sounds like at some speed: loudness from 0 to 1, speed of the tape and brightness from 0 to 1. */
-export const rollAt = (speed: number) => {
+export function rollAt(speed: number, out = { loud: 0, rate: 0, bright: 0 }): { loud: number; rate: number; bright: number } {
   const s = clamp((speed - STILL) / (FAST - STILL), 0, 1);
-  return { loud: s ** 0.75, rate: 0.72 + 0.55 * s ** 0.6, bright: s ** 0.7 };
-};
+  out.loud = s ** 0.75;
+  out.rate = 0.72 + 0.55 * s ** 0.6;
+  out.bright = s ** 0.7;
+  return out;
+}
+const now = rollAt(0);
 
 /** One for every kind of ground, made when a ball rolls there for the first time. Null while its sound is not there yet. */
 function make({ ctx, effects }: Mixer, name: SoundName) {
@@ -80,7 +84,7 @@ export function rollBall(on: Footing | null, speed = 0): void {
   if (!m || !voice || m.ctx.state !== "running") return;
   running ??= start(m, voice);
   if (!running) return;
-  const { loud, rate, bright } = rollAt(speed);
+  const { loud, rate, bright } = rollAt(speed, now);
   const t = m.ctx.currentTime;
   running.loud.to(voice.gain * loud, t);
   running.rate.to(rate, t);

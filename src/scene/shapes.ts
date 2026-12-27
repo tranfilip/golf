@@ -580,6 +580,18 @@ export function brightMaterial(own = 0.2, snow = false, finishes: readonly Finis
   return mat;
 }
 
+const ranges = new WeakMap<THREE.BufferAttribute, { start: number; count: number }>();
+/** Sends the first `count` places of a list to the graphics chip. three.js would make a new note of it each time, this one is used again and again. */
+export function send(data: THREE.BufferAttribute, count: number): void {
+  let range = ranges.get(data);
+  if (!range) ranges.set(data, (range = { start: 0, count: 0 }));
+  range.start = 0;
+  range.count = count * data.itemSize;
+  data.updateRanges.length = 0;
+  data.updateRanges.push(range);
+  data.needsUpdate = true;
+}
+
 /**
  * For meshes that are never left out of the picture. Without a sphere of their own three.js would measure every single
  * copy of the model when it draws them for the first time.

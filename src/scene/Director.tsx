@@ -69,14 +69,17 @@ const memory = () => ({
   from: [0, 0] as Vec2,
   move: [0, 0] as Vec2, pivot: [0, 0] as Vec2, spot: [0, 0] as Vec2,
   feet: { x: 0, y: 0, z: 0 },
+  /** What `onFoot` and `onTheWay` have to know about this picture. */
+  now: { x: 0, y: 0, z: 0, reach: 0, putting: false, aspect: 1, trip: null as Trip | null },
 });
+type Memory = ReturnType<typeof memory>;
 
 /** Runs the ball, the golfer and the camera, once per frame and in that order. */
 export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrain }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
   const glide = useRef(new Glide());
-  const run = useRef<ReturnType<typeof memory>>(null);
+  const run = useRef<Memory>(null);
   const sight = useMemo(() => new Sight(world), [world]);
   const target = useRef(new THREE.Vector3());
   const insets = useRef<Insets>({ top: 0, left: 0, right: 0 });
@@ -169,13 +172,13 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       if (sim.landed && !r.landed) r.landed = now;
       if (sim.done) game.shotEnded();
     } else if (phase === "pause" && inPhase > (game.outcome === "rest" ? Math.max(0.5, shown) : game.outcome === "holed" ? FALLEN.over : 1.6)) {
-      if (game.outcome === "holed" && r.cheered !== live.since) cheer(0);
+      if (game.outcome === "holed" && r.cheered !== live.since) cheer(r, 0);
       game.resume();
     } else if (phase === "pause" && game.outcome === "holed" && inPhase > FALLEN.ready) {
       // One thing in each picture.
-      if (r.cheered !== live.since) cheer(FALLEN.over - inPhase);
+      if (r.cheered !== live.since) cheer(r, FALLEN.over - inPhase);
       else if (!r.roomy) {
-        lookForRoom(".result", r.feat);
+        lookForRoom(r, now, ".result", r.feat, size, insets.current);
         r.roomy = true;
       }
     } else if (phase === "locked" && inPhase >= LOCK_HOLD) game.startPower();
@@ -223,30 +226,28 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (act !== "travel" && act !== "leave" && act !== "intro") r.part = -1;
     // One foot comes down in the middle of a stride, the other one at its end.
     const foot = golfer.act === "walk" ? Math.floor((2 * golfer.t) / gait(golfer.speed).stride) : 0;
-    const under = (x: number, y: number) => footingAt(world, x, y, sky.snow > SNOWY);
-    if (foot !== r.foot && golfer.act === "walk" && act !== "intro") sound.step(golfer.speed, under(golfer.x, golfer.y), inPuddle(world, golfer.x, golfer.y));
+    if (foot !== r.foot && golfer.act === "walk" && act !== "intro") sound.step(golfer.speed, under(world, golfer.x, golfer.y), inPuddle(world, golfer.x, golfer.y));
     r.foot = foot;
     const aboard = (golfer.act === "ride" || golfer.act === "climb") && act !== "intro";
     const board = golfer.board ?? 0;
     if (aboard && golfer.act === "climb") {
-      const passes = (at: number) => (r.board < at && board >= at) || (r.board > at && board <= at);
-      if (passes(SEATED)) (board > r.board ? sound.sit : sound.rise)();
-      if (passes(ABOARD)) sound.board();
+      if (passes(r.board, board, SEATED)) (board > r.board ? sound.sit : sound.rise)();
+      if (passes(r.board, board, ABOARD)) sound.board();
     }
     r.board = board;
     // --- club, bag and headcover, each at its moment
     if (act !== "intro") {
       const { act: does, t } = golfer;
-      const passes = (at: number) => (r.did === does ? r.since : 0) < at && t >= at && t < at + 0.3;
+      const since = r.did === does ? r.since : 0;
       if (does === "draw") {
         const { drawCapped, coverOff, draw } = AT_BAG;
-        if (passes((golfer.capped ? drawCapped : draw) * (golfer.capped ? DRAW_CAPPED : DRAW))) sound.bag(true);
-        if (golfer.capped && passes(coverOff * DRAW_CAPPED)) sound.cover(true);
+        if (begins(since, t, (golfer.capped ? drawCapped : draw) * (golfer.capped ? DRAW_CAPPED : DRAW))) sound.bag(true);
+        if (golfer.capped && begins(since, t, coverOff * DRAW_CAPPED)) sound.cover(true);
       } else if (does === "stow") {
         const { stowCapped, coverOn, stow } = AT_BAG;
-        if (golfer.capped && passes(coverOn * STOW_CAPPED)) sound.cover(false);
-        if (passes((golfer.capped ? stowCapped : stow) * (golfer.capped ? STOW_CAPPED : STOW))) sound.bag(false);
-      } else if (does === "unveil" && passes(AT_BAG.unveil)) sound.cover(true);
+        if (golfer.capped && begins(since, t, coverOn * STOW_CAPPED)) sound.cover(false);
+        if (begins(since, t, (golfer.capped ? stowCapped : stow) * (golfer.capped ? STOW_CAPPED : STOW))) sound.bag(false);
+      } else if (does === "unveil" && begins(since, t, AT_BAG.unveil)) sound.cover(true);
       r.did = does;
       r.since = t;
     }
@@ -256,7 +257,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       r.waggled = round;
       if (act === "aim" && golfer.act === "address" && !golfer.back && !putting && Math.random() < 0.6) sound.waggle(golfer.club);
     }
-    if (aboard) sound.cart(cart.speed, under(cart.x, cart.y), true);
+    if (aboard) sound.cart(cart.speed, under(world, cart.x, cart.y), true);
     else sound.cart(0);
 
     // --- camera -------------------------------------------------------------
@@ -267,6 +268,14 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const gx = golfer.x;
     const gy = golfer.y;
     const gz = terrain.floorAt(gx, gy) + (golfer.up ?? 0);
+    const here = r.now;
+    here.x = gx;
+    here.y = gy;
+    here.z = gz;
+    here.reach = reach;
+    here.putting = putting;
+    here.aspect = aspect;
+    here.trip = trip;
 
     const cam = glide.current;
     /** One of the poses at hand, or something new written into this one. */
@@ -282,10 +291,10 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     if (act === "intro" && !(inPhase > INTRO_SECONDS && shot)) {
       introPose(want, world, clamp(inPhase / INTRO_SECONDS, 0, 1), aspect, aim);
       // Comes down right to the cart that is just pulling in.
-      if (shot) between(want, want, onTheWay(r.other, shot), smoothstep((inPhase - INTRO_SECONDS + 1.3) / 1.3));
+      if (shot) between(want, want, onTheWay(r, r.other, shot, size), smoothstep((inPhase - INTRO_SECONDS + 1.3) / 1.3));
       stiff = 7;
     } else if (shot && act !== "aim") {
-      onTheWay(want, shot);
+      onTheWay(r, want, shot, size);
       // Speed of whoever is being followed. A cut in the film or a step to somebody else is no speed.
       const riding = golfer.act === "ride";
       const fx = riding ? cart.x : gx;
@@ -306,7 +315,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       r.move[1] = r.vy;
       stiff = riding ? 4.6 : 3;
       swivel = riding ? 2 : 1.7;
-      if (shot === "ball") pivot = around(gx, gy);
+      if (shot === "ball") pivot = put(r.pivot, gx, gy);
     } else if (game.overview && act === "aim") {
       copyPose(want, above(world, aspect));
     } else if (act === "flight" || act === "pause") {
@@ -329,7 +338,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         copyPose(want, r.stay);
       } else if (putting && act === "pause" && game.outcome === "rest") {
         // Back to the golfer before he sets off, otherwise the camera would start right above his head.
-        onFoot(want, cam.at?.yaw ?? live.heading, long(ball.x - gx, ball.y - gy));
+        onFoot(r, want, cam.at?.yaw ?? live.heading, long(ball.x - gx, ball.y - gy), size);
       } else if (putting) {
         // Stay put and pan gently, so that the line of the putt remains readable.
         aimPose(want, ball, live.heading, Math.max(2.5, toPin), size, 0, true).yaw = cam.at?.yaw ?? live.heading;
@@ -351,13 +360,13 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       if (act === "pause" && !done) stiff = putting ? 4 : 2.6;
     } else if (act === "swing") {
       stiff = 2.4;
-      pivot = around(ball.x, ball.y);
+      pivot = put(r.pivot, ball.x, ball.y);
     } else if (act === "holed" || act === "done") {
       // Around the golfer, with his face in the picture. He stands where the panel with the result leaves room.
       const over = act === "done";
       const feat = golfer.act === "triumph";
       if (over) r.roomy = false;
-      if (r.roomy ? inPhase > 0.5 && now - r.looked > 0.5 : r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) lookForRoom(over ? ".round-inner" : ".result", feat);
+      if (r.roomy ? inPhase > 0.5 && now - r.looked > 0.5 : r.act !== act || now - r.looked > 0.5 || inPhase < 0.15) lookForRoom(r, now, over ? ".round-inner" : ".result", feat, size, insets.current);
       const yaw = golfer.face + Math.PI + 0.55 + (over ? Math.sin(inPhase * 0.22) * 0.6 : Math.sin(inPhase * 0.35) * 0.25);
       // The panel needs a moment before its size is known.
       cut = !over && (r.act !== act || inPhase < 0.15);
@@ -373,8 +382,8 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const held = Math.max(smoothstep((inPhase - 0.7) / 0.8), live.turnedAt === null ? 0 : smoothstep((now - live.turnedAt) / 0.15));
       stiff = lerp(3.4, 7, held);
       swivel = lerp(3.4, 24, held);
-      pivot = around(ball.x, ball.y);
-    } else pivot = around(ball.x, ball.y);
+      pivot = put(r.pivot, ball.x, ball.y);
+    } else pivot = put(r.pivot, ball.x, ball.y);
     const come = (act === "aim" || act === "tap") && (live.leap || r.act !== act);
     if (come && (live.leap || !isAiming(r.act as Phase)) && cam.at && useSettings.getState().skipMoves) {
       copyPose(r.hop, cam.at);
@@ -397,7 +406,10 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
 
     const way = smoothstep(hop);
     const p = live.still ? cam.cut(live.still) : hopping ? cam.cut(between(r.other, r.hop, want, way)) : cut ? cam.cut(want, r.move) : cam.to(want, stiff, swivel || stiff, dt, r.move, pivot);
-    const { x: cx, y: cy, z: cz } = live.still ? eyeOf(live.camera, live.still) : hopping ? sight.hop(live.camera, p, r.hopOff, want, way) : sight.stand(live.camera, p, dt, cut);
+    const eye = live.still ? eyeOf(live.camera, live.still) : hopping ? sight.hop(live.camera, p, r.hopOff, want, way) : sight.stand(live.camera, p, dt, cut);
+    const cx = eye.x;
+    const cy = eye.y;
+    const cz = eye.z;
     const onGolfer = shot !== null || act === "holed" || act === "done" || act === "tap" || act === "swing" || isAiming(act);
     live.focus.x = onGolfer ? gx : ball.x;
     live.focus.y = onGolfer ? gy : ball.y;
@@ -414,7 +426,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     camera.updateMatrixWorld();
 
     // --- labels -------------------------------------------------------------
-    if (live.labels.wind) turnTo(live.labels.wind, WEBKIT ? `rotate(${Math.round(((p.yaw - world.wind.to) * 180) / Math.PI)}deg)` : `rotate(${(p.yaw - world.wind.to).toFixed(3)}rad)`);
+    if (live.labels.wind) turnTo(live.labels.wind, p.yaw - world.wind.to);
     const base = world.height(px, py);
     const flagTop = base + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz - base) / 48));
     const showPin = isAiming(act) && toPin > 1.2;
@@ -423,53 +435,69 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     const showLanding = act === "aim" && !putting && !game.overview && !!l && long(l[0] - px, l[1] - py) > 12;
     if (l) label(live.labels.landing, showLanding, l[0], l[1], world.height(l[0], l[1]), camera, size, insets.current);
     else label(live.labels.landing, false, 0, 0, 0, camera, size, insets.current);
-
-    /** @param soon seconds until the golfer begins to dance */
-    function cheer(soon: number): void {
-      r.cheered = live.since;
-      r.roomy = false;
-      const n = game.round!.scores.length - 1;
-      const [strokes, { par }] = [game.round!.scores[n], game.course!.holes[n]];
-      r.feat = isFeat(scoreKey(strokes, par));
-      if (r.feat) sound.triumph(soon);
-      else sound.fanfare(strokes <= par, soon);
-    }
-
-    /** Asks the page where the panel with the result leaves room for the golfer. */
-    function lookForRoom(panel: string, feat: boolean): void {
-      r.looked = now;
-      r.room = findRoom(panel, size, lowered(insets.current) + (panel === ".result" ? (feat ? 150 : 70) : 8), shareFor(SHARE.hole, aspect));
-    }
-
-    function around(x: number, y: number): Vec2 {
-      r.pivot[0] = x;
-      r.pivot[1] = y;
-      return r.pivot;
-    }
-
-    /**
-     * On a long way to the ball he is followed like the cart is, over the last metres the camera moves in. From then on, and
-     * on short ways from the start, the picture is the one for aiming, only around the golfer instead of the ball. So neither
-     * the angle nor the distance changes any more until he stands there. `left` are the metres he still has to go.
-     */
-    function onFoot(out: Pose, yaw: number, left: number): Pose {
-      r.feet.x = gx;
-      r.feet.y = gy;
-      r.feet.z = gz;
-      const near = aimPose(r.foothold, r.feet, yaw, reach, size, 0, putting);
-      const far = followPose(out, gx, gy, gz, yaw, aspect);
-      between(near, near, far, smoothstep((left - MOVE_UP[1]) / (MOVE_UP[0] - MOVE_UP[1])));
-      return between(out, near, aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
-    }
-
-    function onTheWay(out: Pose, kind: Shot): Pose {
-      const face = golfer.act === "cheer" || golfer.act === "sad" || golfer.act === "watch";
-      const end = (trip as Trip).end.golfer;
-      return kind === "ball" && !face && golfer.act !== "ride" ? onFoot(out, live.heading, long(end.x - gx, end.y - gy)) : tripPose(out, golfer, cart, gz, aspect, (trip as Trip).cart ? cart.yaw + BESIDE : live.heading);
-    }
   }, -1);
 
   return null;
+}
+
+// Whatever the loop above needs in every picture stands down here: made anew each time, somebody would have to clean up after it.
+type Size = { width: number; height: number };
+
+/** @param soon seconds until the golfer begins to dance */
+function cheer(r: Memory, soon: number): void {
+  const { round, course } = useGame.getState();
+  r.cheered = live.since;
+  r.roomy = false;
+  const n = round!.scores.length - 1;
+  const [strokes, { par }] = [round!.scores[n], course!.holes[n]];
+  r.feat = isFeat(scoreKey(strokes, par));
+  if (r.feat) sound.triumph(soon);
+  else sound.fanfare(strokes <= par, soon);
+}
+
+/** Asks the page where the panel with the result leaves room for the golfer. */
+function lookForRoom(r: Memory, now: number, panel: string, feat: boolean, size: Size, insets: Insets): void {
+  r.looked = now;
+  r.room = findRoom(panel, size, lowered(insets) + (panel === ".result" ? (feat ? 150 : 70) : 8), shareFor(SHARE.hole, size.width / size.height));
+}
+
+function put(out: Vec2, x: number, y: number): Vec2 {
+  out[0] = x;
+  out[1] = y;
+  return out;
+}
+
+const under = (world: HoleWorld, x: number, y: number) => footingAt(world, x, y, sky.snow > SNOWY);
+
+/** Whether something that was at `was` in the last picture and is at `is` now has come past `at`, from either side. */
+const passes = (was: number, is: number, at: number): boolean => (was < at && is >= at) || (was > at && is <= at);
+/** Whether it is just the time for something that begins `at` so many seconds. */
+const begins = (since: number, t: number, at: number): boolean => since < at && t >= at && t < at + 0.3;
+
+/**
+ * On a long way to the ball he is followed like the cart is, over the last metres the camera moves in. From then on, and
+ * on short ways from the start, the picture is the one for aiming, only around the golfer instead of the ball. So neither
+ * the angle nor the distance changes any more until he stands there. `left` are the metres he still has to go.
+ */
+function onFoot(r: Memory, out: Pose, yaw: number, left: number, size: Size): Pose {
+  const { x, y, z, reach, putting, aspect } = r.now;
+  r.feet.x = x;
+  r.feet.y = y;
+  r.feet.z = z;
+  const near = aimPose(r.foothold, r.feet, yaw, reach, size, 0, putting);
+  const far = followPose(out, x, y, z, yaw, aspect);
+  between(near, near, far, smoothstep((left - MOVE_UP[1]) / (MOVE_UP[0] - MOVE_UP[1])));
+  return between(out, near, r.aim, smoothstep(1 - left / (isTall(aspect) ? 3.2 : 5)));
+}
+
+function onTheWay(r: Memory, out: Pose, kind: Shot, size: Size): Pose {
+  const { golfer, cart } = live;
+  const { x, y, z, aspect } = r.now;
+  // The one that was played in this picture, he may just have arrived.
+  const trip = r.now.trip!;
+  const face = golfer.act === "cheer" || golfer.act === "sad" || golfer.act === "watch";
+  const end = trip.end.golfer;
+  return kind === "ball" && !face && golfer.act !== "ride" ? onFoot(r, out, live.heading, long(end.x - x, end.y - y), size) : tripPose(out, golfer, cart, z, aspect, trip.cart ? cart.yaw + BESIDE : live.heading);
 }
 
 /** Puts the camera somewhere else for a single picture. */
@@ -548,12 +576,22 @@ function react(e: BallEvent, now: number, world: HoleWorld): void {
 /** The cards at the top are 12 px from the edge, or as low as a phone with a camera in its screen wants them, see --top in globals.css. */
 const lowered = ({ top }: Insets) => Math.max(0, top - 12);
 
-/** What each element has been told last. Most of the time nothing has changed since, and then the page has nothing to do. */
-const told = new WeakMap<Element, string>();
-function turnTo(el: HTMLElement | SVGElement, transform: string): void {
-  if (told.get(el) === transform) return;
-  told.set(el, transform);
-  el.style.transform = transform;
+/** What each element has been told last. Most of the time nothing has changed since, and then the page has nothing to do and nobody has to write a new line for it. */
+const told = new WeakMap<Element, { a: number; b: number }>();
+function news(el: Element, a: number, b: number): boolean {
+  const was = told.get(el);
+  if (was && was.a === a && was.b === b) return false;
+  if (was) {
+    was.a = a;
+    was.b = b;
+  } else told.set(el, { a, b });
+  return true;
+}
+/** In Safari whole degrees will do for so small an arrow, elsewhere it costs nothing to be more exact. */
+const TURNS = WEBKIT ? { per: 180 / Math.PI, unit: "deg" } : { per: 1000, unit: "e-3rad" };
+function turnTo(el: HTMLElement | SVGElement, yaw: number): void {
+  const n = Math.round(yaw * TURNS.per);
+  if (news(el, n, 0)) el.style.transform = `rotate(${n}${TURNS.unit})`;
 }
 
 const v = new THREE.Vector3();
@@ -573,7 +611,8 @@ function label(
   // A pole taller than the picture keeps its label.
   const sy = Math.max(((1 - v.y) / 2) * size.height, lowered(insets) + (sx > size.width - insets.right - 200 ? 150 : sx < insets.left + 230 || sx > size.width - insets.right - 230 ? 112 : 44));
   // In Safari on whole pixels of the screen: a layer of its own is only as sharp as the place it lies on, see globals.css.
-  const dots = window.devicePixelRatio || 1;
-  const place = (n: number) => (WEBKIT ? Math.round(n * dots) / dots : n.toFixed(1));
-  turnTo(el, `translate(${place(sx)}px, ${place(sy)}px)`);
+  const dots = WEBKIT ? window.devicePixelRatio || 1 : 10;
+  const px = Math.round(sx * dots);
+  const py = Math.round(sy * dots);
+  if (news(el, px, py)) el.style.transform = `translate(${px / dots}px, ${py / dots}px)`;
 }

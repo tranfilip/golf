@@ -30,7 +30,11 @@ export function windFrom(speed: number, from: number): Wind {
   return { speed: Math.min(WIND_MAX, Math.max(0, speed)), to: ((to % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) };
 }
 
-export const windVector = (w: Wind): Vec2 => [Math.cos(w.to) * w.speed, Math.sin(w.to) * w.speed];
+export function windVector(w: Wind, out: Vec2 = [0, 0]): Vec2 {
+  out[0] = Math.cos(w.to) * w.speed;
+  out[1] = Math.sin(w.to) * w.speed;
+  return out;
+}
 
 /** Close to the ground trees and grass hold the wind back, high up it blows with full strength and more. */
 export const windShare = (height: number) => Math.min(1.25, 0.35 + Math.max(0, height) / 22);

@@ -72,7 +72,8 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     if (small.current) small.current.visible = show && !!live.target;
     const goal = live.landing ?? live.target;
     if (!show || !guide || !goal) return;
-    [tip[0], tip[1]] = goal;
+    tip[0] = goal[0];
+    tip[1] = goal[1];
     if (putt) {
       const { x, y, z } = live.ball;
       // Turned around the ball by as much as the stroke will be, see `strike`.
@@ -89,17 +90,12 @@ export function Guide({ terrain }: { terrain: Terrain }) {
     tip[2] = terrain.topAt(tip[0], tip[1]) + LIFT;
     const path = putt ? straight : guide.path;
     const last = path.length - 1;
-    const point = (i: number) => (i === last ? tip : path[i]);
 
     // Even spacing along the path, drifting forward to show the direction.
     let total = 0;
     const sums = lengths.current;
-    sums.length = 0;
-    sums.push(0);
-    for (let i = 1; i < path.length; i++) {
-      total += far(point(i), path[i - 1]);
-      sums.push(total);
-    }
+    sums[0] = 0;
+    for (let i = 1; i <= last; i++) sums[i] = total += far(i === last ? tip : path[i], path[i - 1]);
     const count = putt ? Math.min(DOTS, Math.max(4, Math.round(total / 0.28))) : DOTS - 5;
     const gap = total / count;
     const flow = (clock.elapsedTime * 0.7) % 1;
@@ -111,7 +107,7 @@ export function Guide({ terrain }: { terrain: Terrain }) {
         while (j < last && sums[j] < s) j++;
         const t = (s - sums[j - 1]) / (sums[j] - sums[j - 1] || 1);
         const a = path[j - 1];
-        const b = point(j);
+        const b = j === last ? tip : path[j];
         const x = a[0] + (b[0] - a[0]) * t;
         const y = a[1] + (b[1] - a[1]) * t;
         const z = putt ? terrain.topAt(x, y) + LIFT : a[2] + (b[2] - a[2]) * t;

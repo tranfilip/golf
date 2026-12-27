@@ -286,24 +286,10 @@ const GAIT = { run: 0, stride: 0, half: 0, duty: 0 };
 /** `m` metres after the start. A foot on the ground stays where it is, so nobody skates over the grass. */
 function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
   const p = upright(len);
-  const { run, stride, half, duty } = gait(speed, GAIT);
-  const at = (shift: number) => (((m / stride + shift) % 1) + 1) % 1;
-  const foot = (to: Pose["footL"], s: number, k: number): void => {
-    const x = s * lerp(she ? 0.045 : 0.085, she ? 0.05 : 0.065, run);
-    if (k < duty) {
-      const q = k / duty;
-      // Lands on the heel, rolls over the sole and pushes off with the toes.
-      const off = smoothstep((q - 0.62) / 0.38);
-      return set(to, x, A + off * lerp(0.055, 0.075, run), lerp(half, -half, q) + off * 0.02, s * 0.1, off * 0.75 - (1 - smoothstep(q / 0.2)) * lerp(0.32, 0.12, run));
-    }
-    const q = (k - duty) / (1 - duty);
-    const go = lerp(q, smoothstep(q), 0.65);
-    const lift = Math.sin(Math.PI * Math.min(1, q ** 0.8));
-    set(to, x, A + lift * lerp(0.1, 0.23, run) + (1 - q) ** 2 * lerp(0.055, 0.075, run), lerp(-half + 0.02, half, go) + lift * 0.03, s * 0.1, lerp(0.75, lerp(-0.32, -0.12, run), smoothstep(q * 1.1)) + lift * 0.35 * run);
-  };
-  const l = at(0);
-  foot(p.footL, 1, l);
-  foot(p.footR, -1, at(0.5));
+  const { run, stride, duty } = gait(speed, GAIT);
+  const l = turnOf(m / stride);
+  walkFoot(p.footL, 1, l);
+  walkFoot(p.footR, -1, turnOf(m / stride + 0.5));
   // The leg that carries is in its middle twice per cycle: a walker is highest there, a runner lowest.
   const beat = Math.cos(4 * Math.PI * (l - duty / 2));
   const swing = Math.cos(2 * Math.PI * (l - 0.04));
@@ -312,12 +298,7 @@ function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
   set(p.hipYaw, -swing * lerp(she ? 0.27 : 0.14, she ? 0.26 : 0.2, run));
   set(p.chest, lerp(she ? 0.01 : 0.06, she ? 0.15 : 0.2, run), swing * lerp(she ? 0.12 : 0.16, 0.24, run), sway * (she ? 0.035 : -0.03));
   set(p.head, lerp(0, -0.04, run) - beat * 0.02, 0, swing * 0.025 - (she ? sway * 0.05 : 0));
-  const arm = (to: V, s: number, k: number): void => {
-    const bend = lerp(she ? 0.0 : 0.03, she ? 0.2 : 0.17, run);
-    // Hers hang closer in front and further out behind, and when she runs the elbows stay high.
-    set(to, s * (lerp(she ? 0.262 : 0.28, she ? 0.225 : 0.245, run) - (she ? k * 0.035 : 0)), 0.61 + bend + Math.max(0, k) * lerp(she ? 0.05 : 0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(she ? 0.2 : 0.17, 0.23, run));
-  };
-  arm(p.handL, 1, -swing);
+  walkArm(p.handL, 1, -swing);
   if (armed) {
     carry(p);
     const [up, on] = [beat * lerp(0.008, -0.03, run) + (she ? run * 0.07 : 0), swing * (she ? 0.06 : 0.015)];
@@ -325,9 +306,31 @@ function walkPose(m: number, speed: number, armed: boolean, len: number): Pose {
     p.grip[1] += up;
     p.handR[2] += on;
     p.grip[2] += on;
-  } else arm(p.handR, -1, swing);
+  } else walkArm(p.handR, -1, swing);
   set(p.brow, 0.35, 0.1);
   return p;
+}
+const turnOf = (n: number) => ((n % 1) + 1) % 1;
+/** One foot of the gait in `GAIT`, `s` is its side and `k` how far it is in its double step. */
+function walkFoot(to: Pose["footL"], s: number, k: number): void {
+  const { run, half, duty } = GAIT;
+  const x = s * lerp(she ? 0.045 : 0.085, she ? 0.05 : 0.065, run);
+  if (k < duty) {
+    const q = k / duty;
+    // Lands on the heel, rolls over the sole and pushes off with the toes.
+    const off = smoothstep((q - 0.62) / 0.38);
+    return set(to, x, A + off * lerp(0.055, 0.075, run), lerp(half, -half, q) + off * 0.02, s * 0.1, off * 0.75 - (1 - smoothstep(q / 0.2)) * lerp(0.32, 0.12, run));
+  }
+  const q = (k - duty) / (1 - duty);
+  const go = lerp(q, smoothstep(q), 0.65);
+  const lift = Math.sin(Math.PI * Math.min(1, q ** 0.8));
+  set(to, x, A + lift * lerp(0.1, 0.23, run) + (1 - q) ** 2 * lerp(0.055, 0.075, run), lerp(-half + 0.02, half, go) + lift * 0.03, s * 0.1, lerp(0.75, lerp(-0.32, -0.12, run), smoothstep(q * 1.1)) + lift * 0.35 * run);
+}
+function walkArm(to: V, s: number, k: number): void {
+  const { run } = GAIT;
+  const bend = lerp(she ? 0.0 : 0.03, she ? 0.2 : 0.17, run);
+  // Hers hang closer in front and further out behind, and when she runs the elbows stay high.
+  set(to, s * (lerp(she ? 0.262 : 0.28, she ? 0.225 : 0.245, run) - (she ? k * 0.035 : 0)), 0.61 + bend + Math.max(0, k) * lerp(she ? 0.05 : 0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(she ? 0.2 : 0.17, 0.23, run));
 }
 
 const board: Boarding = { f: 0, l: 0, face: 0, up: 0 };
@@ -388,19 +391,12 @@ function climbPose(q: number, len: number): Pose {
   set(p.hips, 0.02 * effort, lerp(0.605, 0.415, sit) - (she ? 0.045 : 0.075) * effort, lerp(-0.02, she ? -0.015 : -0.05, effort));
   set(p.chest, 0.05 + (she ? 0.1 : 0.34) * effort, (she ? 0.28 : 0.1) * effort, she ? -0.07 * effort : 0);
   set(p.head, (she ? 0.02 : 0.16) * effort, (she ? 0.35 : 0.15) * effort, 0);
-  /** Along an arc between two places, both given on the cart. */
-  const step = (to: Pose["footL"], a: V, b: V, k: number, high: number, turn: number): void => {
-    const e = smoothstep(k);
-    fromCart(q, to, lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], Math.min(1, e * 1.25)) + Math.sin(Math.PI * clamp(k, 0, 1)) * high);
-    to[3] = turn * e - Math.PI / 2 * (1 - e) - face;
-    to[4] = Math.sin(Math.PI * clamp(k, 0, 1)) * 0.35;
-  };
-  if (q < 0.55) step(p.footL, GROUND[0], SILL, (q - 0.02) / 0.3, 0.12, -0.7);
+  if (q < 0.55) climbStep(q, face, p.footL, GROUND[0], SILL, (q - 0.02) / 0.3, 0.12, -0.7);
   else {
-    step(p.footL, SILL, INSIDE[body][0], (q - 0.55) / 0.35, 0.03, 0.12);
+    climbStep(q, face, p.footL, SILL, INSIDE[body][0], (q - 0.55) / 0.35, 0.03, 0.12);
     p.footL[3] = lerp(-0.7, 0.12, smoothstep((q - 0.55) / 0.35)) - face;
   }
-  step(p.footR, GROUND[1], INSIDE[body][1], (q - 0.38) / 0.42, she ? 0.23 : 0.17, -0.12);
+  climbStep(q, face, p.footR, GROUND[1], INSIDE[body][1], (q - 0.38) / 0.42, she ? 0.23 : 0.17, -0.12);
   // One hand reaches for the helm, the other one for the arm rest.
   const rest = smoothstep(q / 0.22);
   onHelm(q, p.handL, 0, 1);
@@ -417,6 +413,13 @@ function climbPose(q: number, len: number): Pose {
   same(p.grip, p.handR);
   set(p.brow, 0.3, 0.05);
   return p;
+}
+/** A foot along an arc between two places, both given on the cart. */
+function climbStep(q: number, face: number, to: Pose["footL"], a: V, b: V, k: number, high: number, turn: number): void {
+  const e = smoothstep(k);
+  fromCart(q, to, lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], Math.min(1, e * 1.25)) + Math.sin(Math.PI * clamp(k, 0, 1)) * high);
+  to[3] = turn * e - Math.PI / 2 * (1 - e) - face;
+  to[4] = Math.sin(Math.PI * clamp(k, 0, 1)) * 0.35;
 }
 const mixed = (out: V, a: V, b: V, k: number): void => set(out, lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k));
 
@@ -963,12 +966,18 @@ function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
 const euler = (p: V, order: THREE.EulerOrder) => quaternion().setFromEuler(bent.set(p[0], p[1], p[2], order));
 const MOUTHS = [{ n: "smile", y: 0.186, z: 0.245 }, { n: "laugh", y: 0.138, z: 0.238 }, { n: "frown", y: 0.09, z: 0.236 }] as const;
 
+/** A place given in the frame of a bone at `at` that is turned by `q`. */
+const on = (x: number, y: number, z: number, q: THREE.Quaternion, at: THREE.Vector3) => v3(x, y, z).applyQuaternion(q).add(at);
+let moving: THREE.Bone[] = [];
+/** One of the bones that `applyPose` is busy with. */
+const bone = (n: (typeof BONES)[number]) => moving[B[n]];
+
 /** `bare` is how much of the club head has come out of its cover. */
 export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number, who: Body = "man", bare = 1): void {
   turnTo(who);
   vector.again();
   quaternion.again();
-  const bone = (n: (typeof BONES)[number]) => bones[B[n]];
+  moving = bones;
   const hips = vec(p.hips);
   const yaw = about(Y, p.hipYaw[0]);
   bone("hips").position.copy(hips);
@@ -978,7 +987,6 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   const waist = v3(hips.x, hips.y + 0.03, hips.z);
   bone("chest").position.copy(waist);
   bone("chest").quaternion.copy(spine);
-  const on = (x: number, y: number, z: number, q: THREE.Quaternion, at: THREE.Vector3) => v3(x, y, z).applyQuaternion(q).add(at);
 
   const headAt = on(0, SIZE.neck, 0, spine, waist);
   const headTurn = euler(p.head, "YXZ");

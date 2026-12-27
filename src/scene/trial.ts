@@ -3,6 +3,7 @@
  * hidden panel turns them, see ui/PerfPanel.tsx. In a normal game all of it is there and nobody asks.
  */
 import * as THREE from "three";
+import { awaitPicture } from "./chip";
 import { PARTS, type Group } from "./parts";
 import { bend } from "./quality";
 
@@ -40,7 +41,6 @@ export function leftOut({ name }: THREE.Object3D): boolean {
 
 /** Milliseconds for one measurement, and how many pictures there are in it. */
 const PRICE = { time: 150, least: 4, most: 60 };
-const pixel = new Uint8Array(4);
 /**
  * Milliseconds that one picture costs: the game, the drawing and the graphics chip one after the other. The pictures of the
  * game itself cannot tell, a display with sixty of them a second shows no more however little work they are.
@@ -48,11 +48,9 @@ const pixel = new Uint8Array(4);
 export function priceNow(gl: THREE.WebGLRenderer): number {
   const { draw } = trial;
   if (!draw) return NaN;
-  const c = gl.getContext();
   const one = () => {
     draw();
-    // Whoever wants to know a colour has to wait for the picture.
-    c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, pixel);
+    awaitPicture(gl);
   };
   // The first two get the chip used to what has changed.
   one();

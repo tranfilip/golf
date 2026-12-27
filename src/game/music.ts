@@ -3,6 +3,7 @@
  * the next: it begins while the last tones of the one before are still fading, on the clock of the sound card.
  */
 import { useSettings } from "@/lib/settings";
+import { timed } from "@/lib/watcher";
 import { decode } from "./bank";
 import { isHeard, mixer, type Mixer } from "./mixer";
 import { TRACKS } from "./recordings";
@@ -98,6 +99,6 @@ export function startMusic(): void {
   if (started) return;
   started = true;
   check();
-  setInterval(check, 1000);
+  setInterval(() => timed("sounds", check), 1000);
   useSettings.subscribe(check);
 }

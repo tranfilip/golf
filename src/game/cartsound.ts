@@ -24,10 +24,13 @@ const STILL = 0.15;
 const TOP = 10.5;
 
 /** What the motor does at a speed: its pitch in Hz and how loud it is, from 0 to 1. */
-export const motorAt = (speed: number) => {
+export function motorAt(speed: number, out = { hz: 0, loud: 0 }): { hz: number; loud: number } {
   const v = clamp(Math.abs(speed), 0, TOP);
-  return { hz: TONE[0] + TONE[1] * v, loud: v < STILL ? 0 : 0.35 + 0.65 * (v / TOP) };
-};
+  out.hz = TONE[0] + TONE[1] * v;
+  out.loud = v < STILL ? 0 : 0.35 + 0.65 * (v / TOP);
+  return out;
+}
+const now = motorAt(0);
 
 /** Motor and tyres. They are built for the first ride and stay for all others. Null while one of the sounds is not there yet. */
 function build({ ctx, effects }: Mixer) {
@@ -69,7 +72,7 @@ function build({ ctx, effects }: Mixer) {
     /** Everything glides, so neither the pitch nor the change from one ground to the next ever jumps. */
     drive(speed: number, on: Footing) {
       const t = ctx.currentTime;
-      const { hz: even, loud } = motorAt(speed);
+      const { hz: even, loud } = motorAt(speed, now);
       // The ground is never quite flat. Without this the motor would sound like a test tone.
       const hz = even * (1 + 0.006 * Math.sin(t * 4.3) + 0.004 * Math.sin(t * 11.7));
       for (const { pitch, times } of tones) pitch.to(hz * times, t);

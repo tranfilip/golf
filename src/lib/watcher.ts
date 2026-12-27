@@ -32,6 +32,11 @@ export type Turn = {
   change: Change | null;
   dots: number;
   size: readonly [number, number];
+  /** The time that the game shows, in milliseconds, how long one turn of the display takes, and where the camera and the ball are, in meters. */
+  time: number;
+  tick: number;
+  camera: readonly [number, number, number];
+  ball: readonly [number, number, number];
   level: string;
   /** Names of all that has been drawn for the first time in this picture. */
   fresh: Fresh;
@@ -51,18 +56,28 @@ export type Tap = {
 /** Work outside of the pictures that is worth a name: a tap on a bar, the tutorial that begins, the next hole on its way to the chip, the sound that is switched on, what the workers send, and the round that is saved. */
 export type Job = "tap" | "tutorial" | "ahead" | "sound" | "worker" | "tones" | "save";
 
-/** Whoever wants to know of every turn, of every tap that stops a needle and of how long some work has taken, see ui/PerfPanel.tsx. In a normal game nobody does, and then nothing is counted. */
+/** Everybody who keeps the page busy between two pictures and can be told apart: React, what listens to fingers and keys, the sounds, and what the game itself writes on the page with every turn of the display. */
+export type Who = "react" | "events" | "sounds" | "page" | Job;
+
+/**
+ * Whoever wants to know of every turn, of every tap that stops a needle, and of when somebody begins to work and is done, see
+ * ui/PerfPanel.tsx. In a normal game nobody does, and then nothing is counted.
+ */
 export const watcher = {
   turn: null as ((turn: Turn) => void) | null,
   tap: null as ((tap: Tap) => void) | null,
-  did: null as ((job: Job, time: number) => void) | null,
+  begin: null as ((who: Who) => void) | null,
+  end: null as (() => void) | null,
+  /** Whether the scene is working on its picture right now. */
+  scene: false,
 };
 /** Does something and tells the panel how long it has taken. */
-export function timed(job: Job, work: () => void): void {
-  if (!watcher.did) return work();
-  const from = performance.now();
+export function timed(who: Who, work: () => void): void {
+  const { begin, end } = watcher;
+  if (!begin || !end) return work();
+  begin(who);
   work();
-  watcher.did(job, performance.now() - from);
+  end();
 }
 
 const KEY = "golfingers.perf";

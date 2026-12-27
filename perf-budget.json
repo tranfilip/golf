@@ -2,7 +2,7 @@
   "calls": 130,
   "faces": 580000,
   "cpu": 5,
-  "garbage": 240,
+  "garbage": 175,
   "commits": 0.2,
   "textures": 60,
   "buffers": 65,

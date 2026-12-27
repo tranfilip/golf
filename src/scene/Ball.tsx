@@ -70,17 +70,19 @@ export function Ball({ world }: { world: HoleWorld }) {
     const teed = !sim && phase !== "pause" && onTee(world, x, y);
     const calm = sim ? (sim.rolling && !sim.captured ? 1 - smoothstep((long(sim.vx, sim.vy) - 0.15) / 0.9) : 0) : 1;
     const same = b.world === world;
-    const soft = (rate: number) => (same ? 1 - Math.exp(-rate * Math.min(dt, 0.05)) : 1);
     if (!same) b.peg = null;
     const inside = long(x - world.hole.pin[0], y - world.hole.pin[1]) < 0.2;
-    const goal = (v: number) => (teed || inside ? 0 : v * calm);
-    b.up += ((teed ? teeHeight(club) : 0) - b.up) * soft(sim ? 5 : 12);
-    b.sink += (goal(sinkOf(lie)) - b.sink) * soft(sim && !sim.rolling ? 40 : 7);
-    b.grass += (goal(bladesOf(lie, world.frozen)) - b.grass) * soft(sim && !sim.rolling ? 30 : 7);
+    /** How deep it gets into its bed, and the seconds it has to do so. A new hole has no time to lose. */
+    const bedded = teed || inside ? 0 : calm;
+    const time = same ? Math.min(dt, 0.05) : Infinity;
+    const flies = !!sim && !sim.rolling;
+    b.up += ((teed ? teeHeight(club) : 0) - b.up) * soft(sim ? 5 : 12, time);
+    b.sink += (sinkOf(lie) * bedded - b.sink) * soft(flies ? 40 : 7, time);
+    b.grass += (bladesOf(lie, world.frozen) * bedded - b.grass) * soft(flies ? 30 : 7, time);
     const closes = world.frozen ? 0 : closesOver(lie);
-    if (closes) b.high += (closes - b.high) * (b.closed < 0.05 ? 1 : soft(7));
-    b.closed += (goal(closes ? 1 : 0) - b.closed) * soft(sim && !sim.rolling ? 30 : 7);
-    b.sand += (goal(lie === Surf.Bunker ? 1 : 0) - b.sand) * soft(sim && !sim.rolling ? 30 : 9);
+    if (closes) b.high += (closes - b.high) * (b.closed < 0.05 ? 1 : soft(7, time));
+    b.closed += ((closes ? bedded : 0) - b.closed) * soft(flies ? 30 : 7, time);
+    b.sand += ((lie === Surf.Bunker ? bedded : 0) - b.sand) * soft(flies ? 30 : 9, time);
     b.world = world;
     // Over the hole it rests on the grass in full size, inside of it the drawn size counts.
     const z = live.ball.z + (b.up - b.sink) * r;
@@ -109,14 +111,8 @@ export function Ball({ world }: { world: HoleWorld }) {
         } else flyTee(peg, b.peg, b.peg.yaw, b.peg.r, nowSeconds() - b.hit, b.peg.thrown);
       }
     }
-    const lay = (m: THREE.Mesh | null, size: number) => {
-      if (!m) return;
-      m.visible = size > 0.04 && !wet;
-      m.position.set(x, ground, -y);
-      m.scale.set(r, r * size, r);
-    };
-    lay(props.blades.current, b.grass);
-    lay(props.crater.current, b.sand);
+    lay(props.blades.current, x, y, ground, r, wet ? 0 : b.grass);
+    lay(props.crater.current, x, y, ground, r, wet ? 0 : b.sand);
     // The grass around it is part of the lawn, see blades.ts.
     nest.uNest.value.set(x, y, ground, r);
     nest.uHeld.value.set(b.high, wet || hand ? 0 : b.closed);
@@ -151,7 +147,7 @@ export function Ball({ world }: { world: HoleWorld }) {
       last.current[0] = x;
       last.current[1] = y;
       // Teed up with its front towards the player and its line along the shot. On the green he turns it the same way before he putts.
-      if (teed || (lie === Surf.Green && isAiming(phase))) ball.current.quaternion.slerp(facing(front, live.yaw), teed && !isAiming(phase) ? 1 : soft(9));
+      if (teed || (lie === Surf.Green && isAiming(phase))) ball.current.quaternion.slerp(facing(front, live.yaw), teed && !isAiming(phase) ? 1 : soft(9, time));
       if (hand) {
         ball.current.position.set(hand.x, hand.y, hand.z);
         ball.current.scale.setScalar(IN_HAND);
@@ -178,4 +174,13 @@ export function Ball({ world }: { world: HoleWorld }) {
       </group>
     </group>
   );
+}
+/** The share of the way to its goal that something gets in so many seconds. */
+const soft = (rate: number, time: number) => 1 - Math.exp(-rate * time);
+/** Puts what surrounds the ball under it, `size` is how much of it there is. */
+function lay(m: THREE.Mesh | null, x: number, y: number, ground: number, r: number, size: number): void {
+  if (!m) return;
+  m.visible = size > 0.04;
+  m.position.set(x, ground, -y);
+  m.scale.set(r, r * size, r);
 }

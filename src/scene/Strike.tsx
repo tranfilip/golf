@@ -147,11 +147,12 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
   );
   const tmp = useMemo(() => ({ o: new THREE.Object3D(), color: new THREE.Color(), q: new THREE.Quaternion(), v: new THREE.Vector3(), at: [0, 0, 0] as XYZ, next: [0, 0, 0] as XYZ }), []);
 
-  useFrame(() => {
-    const now = nowSeconds();
+  // Everything the loop needs is made here, once for each hole.
+  const play = useMemo(() => {
     const { meshes, dust, pieces } = kit;
     const { o, color, q, v, at, next } = tmp;
     const floor = terrain.floorAt;
+    const flying = [{ mesh: meshes.crumbs, bits: kit.crumbs }, { mesh: meshes.blades, bits: kit.blades }];
 
     /** Turns the way up of something into the slope of the ground at a place. */
     const slope = (x: number, y: number, out: THREE.Quaternion) =>
@@ -166,126 +167,129 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       place(mesh, i, 0, 0, 0);
     };
 
-    if (kit.world !== world) {
-      // The greenkeeper has been here: a new hole begins without a single mark.
-      kit.world = world;
-      kit.turf = kit.scars = kit.dents = kit.busy = 0;
-      hit = null;
-      for (const mesh of Object.values(meshes)) {
-        mesh.visible = false;
-        mesh.count = 0;
+    return () => {
+      const now = nowSeconds();
+      if (kit.world !== world) {
+        // The greenkeeper has been here: a new hole begins without a single mark.
+        kit.world = world;
+        kit.turf = kit.scars = kit.dents = kit.busy = 0;
+        hit = null;
+        for (const mesh of Object.values(meshes)) {
+          mesh.visible = false;
+          mesh.count = 0;
+        }
+        dust.visible = false;
+        for (const p of pieces) p.on = false;
+        for (let i = 0; i < pieces.length; i++) nothing(meshes.top, i);
       }
-      dust.visible = false;
-      for (const p of pieces) p.on = false;
-      for (let i = 0; i < pieces.length; i++) nothing(meshes.top, i);
-    }
 
-    if (hit) {
-      throwUp(hit);
-      hit = null;
-    }
-    // After a long hiccup the turf still has to get to its place.
-    if (now > kit.busy && !pieces.some((p) => p.on)) {
-      meshes.crumbs.visible = meshes.blades.visible = dust.visible = false;
-      return;
-    }
+      if (hit) {
+        throwUp(hit);
+        hit = null;
+      }
+      // After a long hiccup the turf still has to get to its place.
+      if (now > kit.busy && !pieces.some(isOn)) {
+        meshes.crumbs.visible = meshes.blades.visible = dust.visible = false;
+        return;
+      }
 
-    // --- crumbs, drops and blades -------------------------------------------------
-    for (const [mesh, bits] of [[meshes.crumbs, kit.crumbs], [meshes.blades, kit.blades]] as const) {
-      let any = false;
-      for (let i = 0; i < mesh.count; i++) {
-        const b = bits[i];
-        if (!b.on) continue;
-        any = true;
-        const age = now - b.born;
-        if (b.down < 0) {
-          flyTo(b, age, at);
-          const falling = b.vz * Math.exp(-b.drag * age) < (9.81 / b.drag) * (1 - Math.exp(-b.drag * age));
-          const ground = falling || age > 0.4 ? floor(at[0], at[1]) + b.wide * 0.5 : -Infinity;
-          if (at[2] <= ground) {
-            b.down = age;
-            b.rest[0] = at[0];
-            b.rest[1] = at[1];
-            b.rest[2] = ground;
+      // --- crumbs, drops and blades -------------------------------------------------
+      for (const { mesh, bits } of flying) {
+        let any = false;
+        for (let i = 0; i < mesh.count; i++) {
+          const b = bits[i];
+          if (!b.on) continue;
+          any = true;
+          const age = now - b.born;
+          if (b.down < 0) {
+            flyTo(b, age, at);
+            const falling = b.vz * Math.exp(-b.drag * age) < (9.81 / b.drag) * (1 - Math.exp(-b.drag * age));
+            const ground = falling || age > 0.4 ? floor(at[0], at[1]) + b.wide * 0.5 : -Infinity;
+            if (at[2] <= ground) {
+              b.down = age;
+              b.rest[0] = at[0];
+              b.rest[1] = at[1];
+              b.rest[2] = ground;
+            }
+          }
+          const lying = b.down >= 0;
+          // What has come down sinks into the sand or between the blades.
+          const s = lying ? 1 - smoothstep((age - b.down - b.stay) / 0.35) : Math.min(1, 0.35 + age * 14);
+          if (lying && s <= 0) {
+            b.on = false;
+            nothing(mesh, i);
+            continue;
+          }
+          const p = lying ? b.rest : at;
+          if (b.drop && !lying) {
+            flyTo(b, age + 0.02, next);
+            o.quaternion.setFromUnitVectors(UP, v.set(next[0] - at[0], next[2] - at[2], at[1] - next[1]).normalize());
+          } else if (lying && mesh === meshes.blades) o.quaternion.setFromAxisAngle(v.set(Math.cos(b.turn), 0, Math.sin(b.turn)), Math.PI / 2);
+          else o.quaternion.setFromAxisAngle(b.axis, b.turn + b.spin * Math.min(age, lying ? b.down : age));
+          o.scale.set(b.wide * s, b.tall * s, b.wide * s);
+          place(mesh, i, p[0], p[1], p[2]);
+        }
+        mesh.visible = any;
+        if (any) mesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // --- turf -----------------------------------------------------------------------
+      let moved = false;
+      for (let i = 0; i < pieces.length; i++) {
+        const p = pieces[i];
+        if (!p.on) continue;
+        moved = true;
+        const age = now - p.born;
+        const after = age - p.lands;
+        const k = clamp(age / p.lands, 0, 1);
+        const slid = clamp(after / SLIDE, 0, 1);
+        if (after < 0) flyTo(p, age, at);
+        else {
+          // A last small hop, then it lies there.
+          const go = slid * (2 - slid);
+          for (let j = 0; j < 2; j++) at[j] = lerp(p.at[j], p.end[j], go);
+          at[2] = floor(at[0], at[1]) + p.size * 0.12 + Math.sin(Math.PI * slid) * 0.07 * (1 - slid);
+          if (p.sunk) {
+            burst("splash", at[0], at[1], at[2], 6);
+            p.on = false;
+            nothing(meshes.top, i);
+            continue;
           }
         }
-        const lying = b.down >= 0;
-        // What has come down sinks into the sand or between the blades.
-        const s = lying ? 1 - smoothstep((age - b.down - b.stay) / 0.35) : Math.min(1, 0.35 + age * 14);
-        if (lying && s <= 0) {
-          b.on = false;
-          nothing(mesh, i);
-          continue;
-        }
-        const p = lying ? b.rest : at;
-        if (b.drop && !lying) {
-          flyTo(b, age + 0.02, next);
-          o.quaternion.setFromUnitVectors(UP, v.set(next[0] - at[0], next[2] - at[2], at[1] - next[1]).normalize());
-        } else if (lying && mesh === meshes.blades) o.quaternion.setFromAxisAngle(v.set(Math.cos(b.turn), 0, Math.sin(b.turn)), Math.PI / 2);
-        else o.quaternion.setFromAxisAngle(b.axis, b.turn + b.spin * Math.min(age, lying ? b.down : age));
-        o.scale.set(b.wide * s, b.tall * s, b.wide * s);
-        place(mesh, i, p[0], p[1], p[2]);
+        // It turns over and over and has just finished when it comes down.
+        o.quaternion.copy(p.lie);
+        o.quaternion.premultiply(q.setFromAxisAngle(UP, p.twist * (1 - k)));
+        o.quaternion.premultiply(q.setFromAxisAngle(p.axis, after < 0 ? -p.turns * Math.PI * 2 * (1 - k) : Math.sin(Math.PI * slid) * 0.34 * (1 - slid)));
+        const s = p.size * (1 - smoothstep((after - p.stay) / 0.4));
+        o.scale.setScalar(s);
+        place(meshes.top, i, at[0], at[1], at[2]);
+        if (slid >= 1 && (p.stay === Infinity || s <= 0)) p.on = false;
       }
-      mesh.visible = any;
-      if (any) mesh.instanceMatrix.needsUpdate = true;
-    }
+      if (moved) meshes.top.instanceMatrix.needsUpdate = true;
 
-    // --- turf -----------------------------------------------------------------------
-    let moved = false;
-    for (let i = 0; i < pieces.length; i++) {
-      const p = pieces[i];
-      if (!p.on) continue;
-      moved = true;
-      const age = now - p.born;
-      const after = age - p.lands;
-      const k = clamp(age / p.lands, 0, 1);
-      const slid = clamp(after / SLIDE, 0, 1);
-      if (after < 0) flyTo(p, age, at);
-      else {
-        // A last small hop, then it lies there.
-        const go = slid * (2 - slid);
-        for (let j = 0; j < 2; j++) at[j] = lerp(p.at[j], p.end[j], go);
-        at[2] = floor(at[0], at[1]) + p.size * 0.12 + Math.sin(Math.PI * slid) * 0.07 * (1 - slid);
-        if (p.sunk) {
-          burst("splash", at[0], at[1], at[2], 6);
-          p.on = false;
-          nothing(meshes.top, i);
-          continue;
+      // --- dust -------------------------------------------------------------------------
+      if (dust.visible) {
+        const spots = dust.geometry.getAttribute("spot") as THREE.InstancedBufferAttribute;
+        const looks = dust.geometry.getAttribute("look") as THREE.InstancedBufferAttribute;
+        let any = false;
+        for (let i = 0; i < dust.geometry.instanceCount; i++) {
+          const p = kit.puffs[i];
+          const age = now - p.born;
+          const k = clamp(age / p.life, 0, 1);
+          flyTo(p, age, at);
+          const ground = floor(at[0], at[1]);
+          const size = p.size * (0.3 + 0.7 * (1 - (1 - k) ** 3));
+          // Dust does not fall like a stone, it hangs in the air and slowly settles.
+          const high = Math.max(ground + size * 0.35, at[2] + hover(p, age));
+          spots.setXYZW(i, at[0], high, -at[1], size);
+          looks.setXYZ(i, p.show * Math.min(1, age / 0.07) * (1 - smoothstep(k)), ground, p.seed);
+          any ||= k < 1;
         }
+        spots.needsUpdate = looks.needsUpdate = true;
+        dust.visible = any;
+        dust.material.uniforms.uTint.value.set("#fff4d2").multiply(sky.flat);
       }
-      // It turns over and over and has just finished when it comes down.
-      o.quaternion.copy(p.lie);
-      o.quaternion.premultiply(q.setFromAxisAngle(UP, p.twist * (1 - k)));
-      o.quaternion.premultiply(q.setFromAxisAngle(p.axis, after < 0 ? -p.turns * Math.PI * 2 * (1 - k) : Math.sin(Math.PI * slid) * 0.34 * (1 - slid)));
-      const s = p.size * (1 - smoothstep((after - p.stay) / 0.4));
-      o.scale.setScalar(s);
-      place(meshes.top, i, at[0], at[1], at[2]);
-      if (slid >= 1 && (p.stay === Infinity || s <= 0)) p.on = false;
-    }
-    if (moved) meshes.top.instanceMatrix.needsUpdate = true;
-
-    // --- dust -------------------------------------------------------------------------
-    if (dust.visible) {
-      const spots = dust.geometry.getAttribute("spot") as THREE.InstancedBufferAttribute;
-      const looks = dust.geometry.getAttribute("look") as THREE.InstancedBufferAttribute;
-      let any = false;
-      for (let i = 0; i < dust.geometry.instanceCount; i++) {
-        const p = kit.puffs[i];
-        const age = now - p.born;
-        const k = clamp(age / p.life, 0, 1);
-        flyTo(p, age, at);
-        const ground = floor(at[0], at[1]);
-        const size = p.size * (0.3 + 0.7 * (1 - (1 - k) ** 3));
-        // Dust does not fall like a stone, it hangs in the air and slowly settles.
-        const high = Math.max(ground + size * 0.35, at[2] + hover(p, age));
-        spots.setXYZW(i, at[0], high, -at[1], size);
-        looks.setXYZ(i, p.show * Math.min(1, age / 0.07) * (1 - smoothstep(k)), ground, p.seed);
-        any ||= k < 1;
-      }
-      spots.needsUpdate = looks.needsUpdate = true;
-      dust.visible = any;
-      dust.material.uniforms.uTint.value.set("#fff4d2").multiply(sky.flat);
-    }
+    };
 
     /** Lets everything go at once. */
     function throwUp(h: Hit): void {
@@ -444,7 +448,8 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       if (sandy) last = Math.max(last, 2);
       kit.busy = born + last + 0.5;
     }
-  });
+  }, [kit, tmp, world, terrain]);
+  useFrame(play);
 
   return (
     <>
@@ -453,6 +458,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     </>
   );
 }
+const isOn = ({ on }: Piece): boolean => on;
 const wetTone = new THREE.Color();
 /** Lifts a puff of dust back up by most of the way it would have fallen. */
 const hover = ({ drag }: Flight, age: number) => 0.93 * (9.81 / drag) * (age - (1 - Math.exp(-drag * age)) / drag);

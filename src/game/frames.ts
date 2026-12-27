@@ -1,35 +1,52 @@
 /**
- * The one loop of the page: every turn of the display asks for the next one once, whoever wants to do something with it
- * does so in here, one after the other. All of them get the same time, and that is the time everything moves by.
+ * The one loop of the page, as plain as it gets: every turn of the display asks for the next one once, everything moves on by
+ * one step, and one picture is drawn. Whoever wants to do something with a picture does so in here, one after the other, and
+ * all of them get the same time.
  *
- * It is not simply the time that has passed. When a picture comes a turn too late, whoever goes by the clock takes a step
- * twice as long with the next one, and that can be seen as a jerk of the camera, the ball and the needle. So the steps are
- * evened out, see `Even`.
+ * The step is the time that one turn of the display takes, and not the time that has passed since the last picture. Safari
+ * tells the time in whole milliseconds and a little late, each time by another amount, so whoever goes by it moves by a bit
+ * more in one picture and by a bit less in the next one. And after a missed turn he would take a step twice as long.
  */
-import { beat, lastTurn, turnOf } from "./beat";
+import { WEBKIT } from "@/lib/engine";
+import { watcher } from "@/lib/watcher";
+import { beat, lastTurn, Tick, turnOf } from "./beat";
 
-/** The steps are the mean of so many, about an eighth of a second. */
-const STEPS = 8;
-/** A single wait counts for no more than so many usual ones. What is beyond that is forgotten, the game goes on where it has stopped. */
+/** So many turns tell whether the pictures take longer than one turn all the time, about a second. */
+const TURNS = 64;
+/** Up to this share of time may be missing before that counts. A few missed turns are over in no time, and nobody sees that a ball flies a little slower. */
+const MISSED = 0.1;
+/** One turn of the fastest display there is, in milliseconds. */
+const FASTEST = 1000 / 240;
+/** From one step to the next they change by this share of a turn at most, so nobody sees it. */
+const GENTLE = 0.015;
+/** A single wait counts for no more than so many steps. What is beyond that is forgotten, the game goes on where it has stopped. */
 const MOST = 2;
 
 /**
- * Evens out the steps of a clock: a turn that is missed makes the next few steps a little longer, and none of them much. On
- * a device that needs two turns for every picture all of them are twice as long. All times are in milliseconds.
+ * Counts the time in steps, one for each picture and all of them the same. A turn that is missed is not made up for: the game
+ * stands still for that moment and goes on as before. Only when a device misses so many that the game would be slow, the steps
+ * get longer, all of them by the same. All times are in milliseconds.
  */
-export class Even {
-  private readonly gaps = new Float64Array(STEPS).fill(1000 / 60);
-  private readonly sorted = new Float64Array(STEPS);
-  /** What each of them counts for. */
-  private readonly steps = new Float64Array(STEPS).fill(1000 / 60);
+export class Steps {
+  private readonly tick = new Tick();
+  /** Whether it is known by now how long a turn takes. A device that is always late never tells. */
+  private known = false;
+  private readonly gaps = new Float64Array(TURNS).fill(1000 / 60);
+  private sum = TURNS * (1000 / 60);
   private at = 0;
   private real = 0;
   /** The time that is shown. */
   time = 0;
+  /** The last step. */
+  step = 1000 / 60;
 
   /** How far the time that is shown is behind the clock. */
   get behind(): number {
     return this.real - this.time;
+  }
+  /** One turn of the display. */
+  get turnTime(): number {
+    return this.tick.time;
   }
   /**
    * Goes on after a while without any turns, and as much later as the clock says.
@@ -38,20 +55,34 @@ export class Even {
   wake(now: number, least = -Infinity): number {
     const { behind } = this;
     this.real = now;
+    this.tick.forget();
     return (this.time = Math.max(this.time, least, now - behind));
   }
   turn(now: number): number {
-    const { gaps, sorted, steps } = this;
+    const { tick, gaps } = this;
     const gap = Math.max(0, now - this.real);
     this.real = now;
-    const k = this.at++ % STEPS;
-    gaps[k] = gap;
-    sorted.set(gaps);
-    sorted.sort();
-    steps[k] = Math.min(gap, MOST * sorted[STEPS >> 1]);
-    let sum = 0;
-    for (let i = 0; i < STEPS; i++) sum += steps[i];
-    return (this.time += sum / STEPS);
+    const before = tick.time;
+    if (tick.learn(gap)) {
+      // Another display, or the same one at another speed. What was before says nothing about it.
+      if (!this.known || tick.time !== before) {
+        gaps.fill(tick.time);
+        this.sum = TURNS * tick.time;
+        this.step = tick.time;
+      }
+      this.known = true;
+    }
+    const counted = Math.min(gap, MOST * Math.max(tick.time, this.step));
+    if (!this.at) this.sum = TURNS * (this.step = gaps.fill(Math.max(counted, FASTEST))[0]);
+    const k = this.at++ % TURNS;
+    this.sum += counted - gaps[k];
+    gaps[k] = counted;
+    const usual = this.sum / TURNS;
+    // As long as nobody knows the display, what the turns have taken so far is the best there is, but never a single one of them.
+    const aim = this.known && Math.abs(usual / tick.time - 1) <= MISSED ? tick.time : usual;
+    const most = GENTLE * tick.time;
+    this.step += Math.min(most, Math.max(-most, aim - this.step));
+    return (this.time += this.step);
   }
 }
 
@@ -62,13 +93,14 @@ export type Frame = {
   turn: number;
   /** Whether the display had to show the picture before the last one once more, though the time does not tell. */
   slipped: boolean;
-  /** The time that everything moves by, in even steps. */
+  /** The time that everything moves by, in even steps, and how long a turn of the display takes. */
   time: number;
+  tick: number;
 };
 type Work = { do(frame: Frame): void; order: number; gone: boolean };
 
-const even = new Even();
-const frame: Frame = { stamp: 0, turn: 0, slipped: false, time: 0 };
+const steps = new Steps();
+const frame: Frame = { stamp: 0, turn: 0, slipped: false, time: 0, tick: 1000 / 60 };
 let works: Work[] = [];
 let asked = 0;
 /** Whether the display has turned since then. */
@@ -76,33 +108,70 @@ let running = false;
 /** The last time that anybody has been told while it did not. */
 let told = -Infinity;
 
+/**
+ * Whether the scene is drawn right after a turn of the display instead of in the middle of it. The picture is shown with the
+ * next turn then.
+ *
+ * Safari hands a picture on only when the graphics chip has finished it, and until then the page waits as well. Whatever is
+ * drawn during a turn has to be ready before the next one, the work of the game, that of the chip and that of Safari
+ * together. If it is late by a millisecond, the display shows the old picture once more, though no clock of the game tells
+ * so. A picture that is drawn right after a turn is long finished when Safari comes to fetch it with the next one. So the
+ * chip may take as long for one of them as there is time between two. Other browsers have a queue for that.
+ */
+export const early = { on: WEBKIT };
+let port: MessagePort | null = null;
+/** Whether the scene has not been drawn yet since the last turn. */
+let owed = false;
+/** Tells the page to do something as soon as this turn is over. */
+function soon(): void {
+  if (!port) {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => void (owed && scene());
+    port = port2;
+  }
+  owed = true;
+  port.postMessage(0);
+}
+
 function turn(stamp: number): void {
   // First of all, so that whatever goes wrong here ends with this picture.
   asked = requestAnimationFrame(turn);
+  // The page had no time for the last picture. It is shown with this turn, and nobody misses a step.
+  if (owed) scene();
   frame.stamp = stamp;
   frame.turn = turnOf(stamp);
   frame.slipped = beat.slipped;
-  frame.time = running ? even.turn(frame.turn) : even.wake(frame.turn, told);
+  frame.time = running ? steps.turn(frame.turn) : steps.wake(frame.turn, told);
+  frame.tick = steps.turnTime;
   running = true;
   const all = works;
-  for (const work of all) if (!work.gone) work.do(frame);
+  watcher.begin?.("page");
+  for (let i = 0; i < all.length; i++) if (!all[i].order && !all[i].gone) all[i].do(frame);
+  watcher.end?.();
+  if (early.on) soon();
+  else scene();
   if (!works.length) rest();
+}
+function scene(): void {
+  owed = false;
+  const all = works;
+  for (let i = 0; i < all.length; i++) if (all[i].order && !all[i].gone) all[i].do(frame);
 }
 function rest(): void {
   cancelAnimationFrame(asked);
   asked = 0;
-  running = false;
+  running = owed = false;
 }
 
 /**
  * Does something with every turn of the display until it is told to stop.
- * @param order whoever has the smaller number comes first: the page before the scene, which is all that counts
+ * @param order 0 for the page, which comes first and right with the turn, and 1 for the scene
  * @returns what ends it
  */
-export function onFrame(work: (frame: Frame) => void, order = 0): () => void {
+export function onFrame(work: (frame: Frame) => void, order: 0 | 1 = 0): () => void {
   const mine: Work = { do: work, order, gone: false };
   // A new list, the old one may just be gone through.
-  works = [...works, mine].sort((a, b) => a.order - b.order);
+  works = [...works, mine];
   if (!asked) asked = requestAnimationFrame(turn);
   return () => {
     if (mine.gone) return;
@@ -125,5 +194,5 @@ export function frameTime(): number {
   if (running) return frame.time;
   const now = performance.now();
   const line = Number(globalThis.document?.timeline?.currentTime ?? now);
-  return (told = (now - line >= 0 && now - line < 60 ? lastTurn(line) : now) - even.behind);
+  return (told = (now - line >= 0 && now - line < 60 ? lastTurn(line) : now) - steps.behind);
 }

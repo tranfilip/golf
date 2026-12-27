@@ -36,6 +36,7 @@ export function burst(kind: Kind, x: number, y: number, z: number, n: number): v
   q.n = n;
 }
 
+const isFlying = (b: Bit) => b.life > 0;
 export function Effects() {
   const { mesh, bits } = useMemo(() => {
     const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1), new THREE.MeshLambertMaterial({ emissive: "#ffffff", emissiveIntensity: 0.12 }), POOL);
@@ -88,7 +89,7 @@ export function Effects() {
         b.color = look.colors[i % look.colors.length];
       }
     }
-    if (!mesh.visible && !bits.some((b) => b.life > 0)) return;
+    if (!mesh.visible && !bits.some(isFlying)) return;
     // Confetti and drops can still be told apart at night.
     mesh.material.emissiveIntensity = 0.12 * (1 - 0.4 * sky.lamps);
     // Only those in the air are drawn, one after the other from the start of the list.

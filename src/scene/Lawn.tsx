@@ -11,6 +11,7 @@ import { bladeMaterial, handfulFrom, levelOf, nest, nestOf, relief, squareOf, st
 import { forGood } from "./chip";
 import { heightsOf } from "./groundwork";
 import { DETAIL, detail } from "./quality";
+import { send } from "./shapes";
 import { fields } from "./sward";
 
 /** All squares of one kind of grass. `next` holds where each of those in sight begins, how high the ground is and its level, the closest ones first. `now` is what is being drawn. */
@@ -128,9 +129,7 @@ function show({ used, next, now, levels, bunches }: Field): void {
     mesh.visible = used > 0;
     if (!used) continue;
     shape.instanceCount = used * handful;
-    plots.clearUpdateRanges();
-    plots.addUpdateRange(0, used * 4);
-    plots.needsUpdate = true;
+    send(plots, used);
   }
 }
 /** Comes after the last square of `now`. */

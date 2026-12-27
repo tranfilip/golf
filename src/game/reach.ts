@@ -10,18 +10,20 @@ import { Surf, SURFACES, type SurfId } from "./surface.ts";
 import type { Grounds } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
-const wetLengths = new WeakMap<Grounds, Map<string, number>>();
+const wetLengths = new WeakMap<Grounds, Map<Club, Map<number, number>>>();
 
 /** Metres from the ball to where it stops on a level fairway after a stroke at 100 %. */
 export function reachOf(club: Club, lie: SurfId, ground: Grounds = SURFACES): number {
   const dry = fullLength(club) * liePower(club, lie);
-  const [now, usual] = [ground[Surf.Fairway], SURFACES[Surf.Fairway]];
+  const now = ground[Surf.Fairway];
+  const usual = SURFACES[Surf.Fairway];
   if (isPutter(club) || (now.roll === usual.roll && now.bounce === usual.bounce && now.grip === usual.grip)) return dry;
-  let known = wetLengths.get(ground);
-  if (!known) wetLengths.set(ground, (known = new Map()));
-  const key = `${club.id} ${dry}`;
-  let wet = known.get(key);
-  if (wet === undefined) known.set(key, (wet = lengthOn(club, dry, ground)));
+  let clubs = wetLengths.get(ground);
+  if (!clubs) wetLengths.set(ground, (clubs = new Map()));
+  let known = clubs.get(club);
+  if (!known) clubs.set(club, (known = new Map()));
+  let wet = known.get(dry);
+  if (wet === undefined) known.set(dry, (wet = lengthOn(club, dry, ground)));
   return wet;
 }
 
@@ -67,7 +69,8 @@ const PIECE = 0.1;
  * grass on the way are in it. Stops where it would take more than `most`, `metres` then says how far that is.
  */
 export function puttLoad(world: HoleWorld, ball: Vec2, yaw: number, metres: number, most = Infinity): { load: number; metres: number } {
-  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
   let load = 0;
   for (let at = 0; at < metres; at += PIECE) {
     const piece = Math.min(PIECE, metres - at);

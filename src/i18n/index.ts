@@ -16,10 +16,13 @@ function numberIn(lang: Lang): Intl.NumberFormat {
   return format;
 }
 
-export function formatDistance(metres: number, units: Units, lang: Lang): string {
+/** The number that is shown for a distance. */
+function shownOf(metres: number, units: Units): number {
   const v = units === "yd" ? metres * YARDS : metres;
-  const n = v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
-  return `${numberIn(lang).format(n)} ${units}`;
+  return v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+}
+export function formatDistance(metres: number, units: Units, lang: Lang): string {
+  return `${numberIn(lang).format(shownOf(metres, units))} ${units}`;
 }
 
 /** Language of the address. A page is built in it and shows it until the settings of the player are known. */
@@ -36,6 +39,7 @@ export function useText() {
       t: (key: Key, params?: Params) => translate(lang, key, params),
       count: (base: "holes" | "strokes", n: number) => countOf(lang, base, n),
       distance: (metres: number) => formatDistance(metres, units, lang),
+      shown: (metres: number) => shownOf(metres, units),
       wind: (speed: number) => (units === "yd" ? `${Math.round(speed * MPH)} mph` : `${Math.round(speed)} m/s`),
     };
   }, [lang, units]);

@@ -6,8 +6,11 @@
  *
  * No browser tells how long everybody else has taken, Safari least of all. So a clock beats every few milliseconds, and
  * for as long as it falls silent somebody has kept the page busy. It only runs while the panel is open.
+ *
+ * Some of everybody else say themselves when they begin and when they are done. What is left then is the work of the browser:
+ * the layout, the layers of the page, and most of all the collector of garbage, which nobody can ask.
  */
-import type { Fresh, Job, Made, Turn } from "./watcher.ts";
+import type { Fresh, Job, Made, Turn, Who } from "./watcher.ts";
 
 /** Milliseconds between two beats of the clock, and how late one may be before that means anything. */
 export const BEAT = 4;
@@ -35,7 +38,17 @@ export type Stall = {
   page: string[];
   /** Work that is known by its name, with the milliseconds it took. All of it is a part of the numbers above. */
   jobs: [Job, number][];
+  /** What `others` were made of, in milliseconds. */
+  shares: Shares;
+  /** How many things on the page have changed, and the components that React has drawn. */
+  changes: number;
+  drawn: string[];
 };
+/** React, what listens to fingers and keys, the sounds, what the game writes on the page, all jobs with a name, and what nobody has said anything about. */
+export type Shares = { react: number; events: number; sounds: number; page: number; jobs: number; rest: number };
+const noShares = (): Shares => ({ react: 0, events: 0, sounds: 0, page: 0, jobs: 0, rest: 0 });
+/** Somebody who has begun and is not done yet, and the milliseconds that others have worked in between. */
+type Open = { who: Who; from: number; inner: number; scene: boolean };
 
 const busyFor = (since: number): number => (since > BEAT + SLACK ? since - BEAT : 0);
 
@@ -48,16 +61,50 @@ export class Stalls {
   private beaten = -1;
   private busy = 0;
   private jobs: [Job, number][] = [];
+  /** Jobs that were done for the picture that is being worked on. They belong to the time after it. */
+  private next: [Job, number][] = [];
   private page: string[] = [];
+  private shares = noShares();
+  private changes = 0;
+  private drawn: string[] = [];
+  private readonly open: Open[] = [];
 
   /** The clock beats. */
   beat(now: number): void {
     if (this.beaten >= 0) this.busy += busyFor(now - this.beaten);
     this.beaten = now;
   }
-  /** Something with a name has been done. */
-  did(job: Job, time: number): void {
-    this.jobs.push([job, time]);
+  /**
+   * Somebody begins to work. Every millisecond counts for one of them only: whatever begins before the first one is done is not his time.
+   * @param scene whether it is a part of the work on a picture, which is counted on its own
+   */
+  begin(who: Who, now: number, scene = false): void {
+    // Nobody hears the end of an event that somebody has kept to himself.
+    if (who === "events" && this.open.at(-1)?.who === who) this.open.pop();
+    this.open.push({ who, from: now, inner: 0, scene });
+  }
+  end(now: number): void {
+    const done = this.open.pop();
+    if (!done) return;
+    const { who, from, inner, scene } = done;
+    const outer = this.open.at(-1);
+    if (outer) outer.inner += now - from;
+    const time = Math.max(0, now - from - inner);
+    if (who === "react" || who === "events" || who === "sounds" || who === "page") {
+      if (!scene) this.shares[who] += time;
+    } else if (scene) this.next.push([who, time]);
+    else {
+      this.jobs.push([who, time]);
+      this.shares.jobs += time;
+    }
+  }
+  /** So many things on the page have changed. */
+  changed(n: number): void {
+    this.changes += n;
+  }
+  /** React has drawn these components. */
+  drew(names: string[]): void {
+    for (const name of names) if (!this.drawn.includes(name)) this.drawn.push(name);
   }
   /** A part of the page has got a layer of its own. */
   layer(name: string): void {
@@ -66,12 +113,24 @@ export class Stalls {
   /** Forgets the last turn, because the next one says nothing about it: the page was hidden, or the scene stood still. */
   skip(): void {
     this.before = null;
+    this.next = [];
     this.clear();
   }
-  private clear(): void {
-    this.busy = 0;
-    this.jobs = [];
+  /** @param kept share of the time so far that belongs to what comes now */
+  private clear(kept = 0): void {
+    const { shares } = this;
+    this.busy *= kept;
+    this.shares = noShares();
+    this.jobs = this.next;
+    this.next = [];
+    this.open.length = 0;
+    if (kept) {
+      for (const who of Object.keys(shares) as (keyof Shares)[]) this.shares[who] = shares[who] * kept;
+      return;
+    }
     this.page = [];
+    this.changes = 0;
+    this.drawn = [];
   }
 
   /**
@@ -86,15 +145,23 @@ export class Stalls {
     const long = before && !turn.first ? turn.at - before.turn.at : 0;
     if (before && long > most) {
       const { work, drawing, made } = before.turn;
-      const others = Math.max(0, this.busy - work);
+      const { shares } = this;
+      const known = shares.react + shares.events + shares.sounds + shares.page + shares.jobs;
+      const others = Math.max(known, this.busy - work);
+      shares.rest = others - known;
       this.list.unshift({
         at: turn.at, long, from: before.phase, to: phase, game: work - drawing, drawing, others, waiting: Math.max(0, long - work - others),
         made: { shaders: turn.made.shaders - made.shaders, maps: turn.made.maps - made.maps, shapes: turn.made.shapes - made.shapes },
-        resized: this.resized, fresh: before.turn.fresh, page: this.page, jobs: this.jobs,
+        resized: this.resized, fresh: before.turn.fresh, page: this.page, jobs: this.jobs, shares, changes: this.changes, drawn: this.drawn,
       });
       this.list.length = Math.min(this.list.length, KEPT);
     }
-    this.clear();
+    // Somebody was still busy when it was time for this picture, so the picture is late. A browser may tell the time when it should have been, and
+    // then the wait seems to come after it. Whoever has held it up has held up the next one as well.
+    const late = turn.began - turn.at;
+    const jobs = late > BEAT + SLACK ? this.jobs : [];
+    this.clear(jobs === this.jobs && this.busy ? Math.min(1, late / this.busy) : 0);
+    this.jobs.unshift(...jobs);
     // The work on this picture belongs to the time until the next turn, just like what comes after it.
     this.beaten = turn.began;
     const size = turn.size.join();
