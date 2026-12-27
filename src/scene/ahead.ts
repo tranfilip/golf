@@ -49,7 +49,13 @@ function send(gl: THREE.WebGLRenderer, shape: THREE.BufferGeometry): void {
 
 /** Longest wait for a quiet moment in milliseconds. A slow device never has one. */
 const QUIET = { hurry: 30, calm: 400 };
-const idle = (timeout: number) => new Promise<void>((done) => (typeof requestIdleCallback === "function" ? requestIdleCallback(() => done(), { timeout }) : setTimeout(done, 24)));
+/** Safari does not tell when it is idle. Right after a picture there is the most time until the next one. */
+const idle = (timeout: number) =>
+  new Promise<void>((done) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => done(), { timeout });
+    else if (document.hidden) setTimeout(done, timeout);
+    else requestAnimationFrame(() => setTimeout(done));
+  });
 /** Milliseconds of work in one go. */
 const SLICE = 3;
 

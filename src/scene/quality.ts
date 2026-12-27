@@ -51,13 +51,13 @@ export const DETAIL: Record<Level, Detail> = {
     tufts: [40, 66], flora: [52, 84], shells: 4, blades: [46, 6.5, 32], stalks: [8, 9, 80], small: 1, ground: 0, bits: 1, flocks: 3, butterflies: 14, pattern: 1, mirror: 1,
   },
 };
-/** The softest picture anybody gets, however large the screen. */
-const BLURRED = 0.7;
+/** The softest picture anybody gets, however large the screen, and the sharpest one. A phone could show three pixels for one of the page, but nobody sees more than two and its chip would have to paint twice as many. */
+const [BLURRED, SHARPEST] = [0.7, 2];
 
 /** Pixels of the picture for one pixel of the page. `area` is the size of the picture on the page, `screen` what the screen could show. */
 export function sharpnessOf({ sharp, millions }: Detail, area: number, screen: number): number {
   const most = area > 0 ? Math.sqrt((millions * 1e6) / area) : sharp;
-  return Math.min(sharp, Math.max(1, screen), Math.max(BLURRED, most));
+  return Math.min(sharp, SHARPEST, Math.max(1, screen), Math.max(BLURRED, most));
 }
 
 // ---- measuring -----------------------------------------------------------------

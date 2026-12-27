@@ -33,6 +33,17 @@ type Props = {
   hold?: Hold;
 };
 
+/**
+ * The places of all bones go to the graphics chip as a small texture, anew for every picture. While the chip still paints
+ * the picture before with it, writing to it can mean waiting for the end of that. So there are three that take turns.
+ */
+function takingTurns(skeleton: THREE.Skeleton): { next(): void; dispose(): void } {
+  const { image } = skeleton.computeBoneTexture().boneTexture!;
+  const all = [skeleton.boneTexture!, ...[1, 2].map(() => new THREE.DataTexture(skeleton.boneMatrices!, image.width, image.height, THREE.RGBAFormat, THREE.FloatType))];
+  let at = 0;
+  return { next: () => void (skeleton.boneTexture = all[++at % all.length]), dispose: () => all.forEach((map) => map.dispose()) };
+}
+
 /** The golfer. Reads his state every frame and glides from pose to pose. A new outfit makes a new model, the movement goes on. */
 export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: Props) {
   const { body } = outfit;
@@ -43,6 +54,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     const root = new THREE.Group();
     const bones = BONES.map(() => new THREE.Bone());
     const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
+    const places = takingTurns(skeleton);
     const outline = outlineOf(geometry);
     const meshes = [new THREE.SkinnedMesh(geometry, material), new THREE.SkinnedMesh(outline, shadow.material)].map((mesh) => {
       drawWithin(mesh, [0, REACH.middle, 0], REACH.far);
@@ -52,7 +64,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
-    return { geometry, outline, material, shadow, shade: meshes[1].boundingSphere!, root, bones, skeleton, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
+    return { geometry, outline, material, shadow, shade: meshes[1].boundingSphere!, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
   }, [outfit]);
   useEffect(
     () => () => {
@@ -60,7 +72,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
       rig.outline.dispose();
       rig.material.dispose();
       rig.shadow.material.dispose();
-      rig.skeleton.dispose();
+      rig.places.dispose();
     },
     [rig],
   );
@@ -117,6 +129,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     const blink = wink < 0.13 ? Math.abs(wink / 0.065 - 1) : 1;
     // Under its cover the head of a club takes no room.
     const bare = g.capped ? smoothstep(uncovering(g).off / 0.2) : 1;
+    rig.places.next();
     applyPose(rig.bones, shown, headOf(g.club), inHand(g), blink, body, bare);
     if (hold) hold.golfer = rig;
 

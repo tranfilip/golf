@@ -25,6 +25,8 @@ const UNEVEN = 1.35;
 const HOPELESS = 1.5;
 /** Fewer pixels have to save this share of the time, or they are not what takes so long. */
 const GAIN = 0.1;
+/** Where a late picture does not have to wait for a whole turn of the display, as in Safari, that is a lot. There it is enough when no more than this share of the delay is left. */
+const LEFT = 0.75;
 /** Seconds without a late picture before more is tried again. Whenever that was too early, the next wait is twice as long. */
 const WAIT = { first: 10, most: 160 };
 /** Seconds after a change that are not looked at. */
@@ -113,9 +115,10 @@ export class Pace {
    * Called at every turn of the display.
    * @param at     time in seconds
    * @param moving whether anything in the picture moves that would look less smooth with fewer pictures
+   * @param slipped whether the display had to show the picture before the last one once more, though the time does not tell, see beat.ts
    * @returns whether it is time for a picture
    */
-  turn(at: number, moving: boolean): boolean {
+  turn(at: number, moving: boolean, slipped = false): boolean {
     if (this.stirred || moving) {
       this.until = at + LINGER;
       this.stirred = false;
@@ -128,7 +131,7 @@ export class Pace {
     // The clock of a browser is never quite even, half a turn too early is still in time.
     if (this.drawn >= 0 && since >= 0 && since < (this.every(calm) - 0.5) * this.tick) return false;
     this.second = this.steady && !calm && since > 0;
-    if (this.second) this.look(since);
+    if (this.second) this.look(since + (slipped ? this.tick : 0));
     this.steady = !calm;
     this.drawn = at;
     return (this.painted = true);
@@ -163,11 +166,11 @@ export class Pace {
     const goal = fast ? this.tick * UNEVEN : Math.max(FULL, this.every(false) * this.tick);
     this.late = time > goal * (fast ? 1 : LATE);
     this.hopeless = !fast && time > goal * HOPELESS;
-    if (this.late) this.lower(time, fast);
+    if (this.late) this.lower(time, fast, goal);
     else if (time <= (fast ? this.tick : goal) * FINE) this.raise(spent);
   }
 
-  private lower(time: number, fast: boolean): void {
+  private lower(time: number, fast: boolean, goal: number): void {
     this.good = 0;
     if (this.bold) this.wait = Math.min(WAIT.most, this.wait * 2);
     this.bold = false;
@@ -176,7 +179,7 @@ export class Pace {
     else if (this.step < SCALES.length - 1) {
       if (!this.step) this.before = time;
       this.step = this.hopeless ? SCALES.length - 1 : this.step + 1;
-    } else if (this.before && time > this.before * (1 - GAIN)) {
+    } else if (this.before && time > this.before * (1 - GAIN) && time - goal > (this.before - goal) * LEFT) {
       // It was not the pixels, so they come back. Perhaps the display does not show more, as on a phone that saves power.
       this.step = 0;
       this.tick = Math.max(this.tick, time);

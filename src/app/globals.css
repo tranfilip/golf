@@ -295,6 +295,12 @@ a { color: inherit; }
 .play:is([data-phase="line"], [data-phase="power"], [data-phase="intro"], [data-phase="travel"], [data-phase="leave"]) .touch { cursor: pointer; }
 .play:is([data-phase="locked"], [data-phase="tap"], [data-phase="swing"], [data-phase="flight"], [data-phase="pause"], [data-phase="holed"], [data-phase="done"]) .touch { cursor: default; }
 .labels, .hud { pointer-events: none; }
+/*
+ * In Safari everything over the picture has a small layer of its own. Otherwise all of it shares one that is as large as the
+ * screen, and Safari paints and copies that one again for every picture in which a label, the arrow of the wind or the metres
+ * change. Other browsers don't mind. See Play.tsx for the mark.
+ */
+[data-webkit] :is(.labels > *, .hud > *, .wind) { will-change: transform; }
 .hud button, .hud a { pointer-events: auto; }
 
 .label { position: absolute; left: 0; top: 0; visibility: hidden; font: 700 17px/1 var(--head); }

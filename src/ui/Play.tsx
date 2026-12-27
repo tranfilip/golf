@@ -20,6 +20,7 @@ import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { pathOf } from "@/lib/address";
 import { titleOf } from "@/lib/courses";
+import { WEBKIT } from "@/lib/engine";
 import { INSIDE, show } from "@/lib/inside";
 import { keepCourse } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
@@ -72,6 +73,8 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
     void open(courseId);
     return close;
   }, [courseId, init, dress, open, close]);
+  // For globals.css, which has some rules for Safari alone.
+  useEffect(() => void document.documentElement.toggleAttribute("data-webkit", WEBKIT), []);
   useAddress(titles, courseId);
   const loaded = course?.id;
   useEffect(() => {

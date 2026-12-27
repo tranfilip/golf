@@ -1,4 +1,5 @@
 /** Values that change every frame. They stay out of React state on purpose. */
+import { lastTurn } from "./beat";
 import type { BallSim, Fate, Launch, Preview } from "./physics";
 import type { Vec2 } from "./geom";
 import { powerAt, swayAt, type Rhythm } from "./stroke";
@@ -79,7 +80,7 @@ let held: number | null = null;
 function pictureTime(): number {
   const now = performance.now();
   const frame = Number(globalThis.document?.timeline?.currentTime ?? now);
-  return (now - frame >= 0 && now - frame < 60 ? frame : now) / 1000;
+  return (now - frame >= 0 && now - frame < 60 ? lastTurn(frame) : now) / 1000;
 }
 
 /** Clock of the game. It stands still within one picture and while a panel covers the game. It never runs backwards. */

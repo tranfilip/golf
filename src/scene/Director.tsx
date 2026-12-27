@@ -15,6 +15,7 @@ import { LOCK_HOLD } from "@/game/strokeconfig";
 import type { Terrain } from "@/game/terrain";
 import { DRAW, DRAW_CAPPED, playTrip, stance, STOW, STOW_CAPPED, TOSSED, UNVEIL, type Shot, type Trip } from "@/game/trip";
 import type { HoleWorld } from "@/game/world";
+import { WEBKIT } from "@/lib/engine";
 import { readInsets, type Insets } from "@/lib/insets";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
@@ -405,7 +406,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
     camera.updateMatrixWorld();
 
     // --- labels -------------------------------------------------------------
-    if (live.labels.wind) live.labels.wind.style.transform = `rotate(${(p.yaw - world.wind.to).toFixed(3)}rad)`;
+    if (live.labels.wind) turnTo(live.labels.wind, WEBKIT ? `rotate(${Math.round(((p.yaw - world.wind.to) * 180) / Math.PI)}deg)` : `rotate(${(p.yaw - world.wind.to).toFixed(3)}rad)`);
     const base = world.height(px, py);
     const flagTop = base + 2.7 * Math.min(4.5, Math.max(1, Math.hypot(cx - px, cy - py, cz - base) / 48));
     const showPin = isAiming(act) && toPin > 1.2;
@@ -511,6 +512,14 @@ function react(e: BallEvent, now: number, world: HoleWorld): void {
 /** The cards at the top are 12 px from the edge, or as low as a phone with a camera in its screen wants them, see --top in globals.css. */
 const lowered = ({ top }: Insets) => Math.max(0, top - 12);
 
+/** What each element has been told last. Most of the time nothing has changed since, and then the page has nothing to do. */
+const told = new WeakMap<Element, string>();
+function turnTo(el: HTMLElement | SVGElement, transform: string): void {
+  if (told.get(el) === transform) return;
+  told.set(el, transform);
+  el.style.transform = transform;
+}
+
 const v = new THREE.Vector3();
 function label(
   el: HTMLElement | null, show: boolean, x: number, y: number, z: number,
@@ -526,5 +535,8 @@ function label(
   // Next to the cards at the top there is no room, below them there is. On the right wind and weather hang there too.
   // A pole taller than the picture keeps its label.
   const sy = Math.max(((1 - v.y) / 2) * size.height, lowered(insets) + (sx > size.width - insets.right - 200 ? 150 : sx < insets.left + 230 || sx > size.width - insets.right - 230 ? 112 : 44));
-  el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px)`;
+  // In Safari on whole pixels of the screen: a layer of its own is only as sharp as the place it lies on, see globals.css.
+  const dots = window.devicePixelRatio || 1;
+  const place = (n: number) => (WEBKIT ? Math.round(n * dots) / dots : n.toFixed(1));
+  turnTo(el, `translate(${place(sx)}px, ${place(sy)}px)`);
 }

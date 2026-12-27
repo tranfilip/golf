@@ -12,5 +12,11 @@
   "blocked": 150,
   "leftTextures": 1,
   "leftBuffers": 1,
-  "leftModels": 5
+  "leftModels": 5,
+  "webkit": {
+    "waits": 0,
+    "painted": 0.2,
+    "cpu": 6,
+    "gap": 19
+  }
 }
