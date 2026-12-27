@@ -1,12 +1,11 @@
 /** The power gauge keeps its word: 100 % is the length shown next to the club, and the flag is where the ball stops at the hole. */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CLUBS, clubById, clubChoice, isPutter, type ClubId } from "../src/game/clubs.ts";
 import type { CourseData } from "../src/game/course/types.ts";
 import { dist, lineLength, pointOnLine, type Vec2 } from "../src/game/geom.ts";
 import { BallSim } from "../src/game/physics.ts";
-import { pinPower, reachOf } from "../src/game/reach.ts";
+import { lengths, pinPower, reachOf } from "../src/game/reach.ts";
 import { rollLuck, strike } from "../src/game/rules.ts";
-import { powerAt, rhythmOf } from "../src/game/stroke.ts";
 import { POWER_MAX } from "../src/game/strokeconfig.ts";
 import { Surf, type SurfId } from "../src/game/surface.ts";
 import { CALM, groundIn, type WeatherKind } from "../src/game/weather.ts";
@@ -85,6 +84,17 @@ describe("100 % on the gauge", () => {
   });
 });
 
+describe("the lengths of all clubs", () => {
+  it("are known in any weather before the first ball lies there", () => {
+    for (const kind of ["clear", "rain", "snow"] as const) {
+      const ground = groundIn(kind);
+      let steps = 0;
+      for (const _ of lengths(ground)) expect(++steps).toBeLessThan(200);
+      expect(steps).toBeGreaterThan(80);
+    }
+  });
+});
+
 describe("the flag on the gauge", () => {
   it.each([25, 40, 60, 85, 110, 135, 160, 185, 210])("stops the ball within a metre of a hole %i m away, with every club that suits", (far) => {
     for (const kind of ["clear", "rain"] as const) {
@@ -129,23 +139,4 @@ describe("the flag on the gauge", () => {
     expect(all).toBeGreaterThan(holes.length * 3.3);
     expect(good / all).toBeGreaterThan(0.9);
   }, 30_000);
-});
-
-describe("the moment of a tap", () => {
-  afterEach(() => void vi.restoreAllMocks());
-  it("is the time of its event, not the time when the game gets to it", async () => {
-    const { momentOf, holdClock } = await import("../src/game/live.ts");
-    const clock = vi.spyOn(performance, "now").mockReturnValue(5000);
-    expect(momentOf(4960)).toBeCloseTo(4.96, 9);
-    // Some old browsers count from 1970, others know nothing at all.
-    for (const odd of [Date.now(), 0, NaN]) expect(momentOf(odd)).toBeCloseTo(5, 9);
-    const r = rhythmOf("driver", Surf.Tee, 0);
-    // The needle of the driver covers 5 % of the gauge in the 40 ms the game was late.
-    expect(powerAt(momentOf(5000) - 4.4, r) - powerAt(momentOf(4960) - 4.4, r)).toBeGreaterThan(0.05);
-    holdClock(true);
-    clock.mockReturnValue(9000);
-    expect(momentOf(8990)).toBeCloseTo(5, 9);
-    holdClock(false);
-    expect(momentOf(8990)).toBeCloseTo(4.99, 9);
-  });
 });

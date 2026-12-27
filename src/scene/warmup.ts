@@ -8,8 +8,8 @@ import { stir } from "@/game/loading";
 import type { OnStep } from "@/game/packing";
 import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
-import { layDesk } from "./ahead";
-import { layPainter } from "./baked";
+import { layDesk, tryDesk } from "./ahead";
+import { isLaying, layPainter } from "./baked";
 import { WEATHER } from "./chip";
 import { pace } from "./pace";
 import { budgetFor, DETAIL, fitting, levelNow, setBudget, sharpnessOf, useQuality } from "./quality";
@@ -239,10 +239,9 @@ let fitted = false;
 /** Milliseconds for the measuring of one level. */
 const TRIAL = 80;
 
-/** Finds out behind the loading screen which level of detail is right and how many pixels are, once for each visit. True when it has changed something. */
+/** Finds out behind the loading screen which level of detail is right, once for each visit. True when it has changed something. How many pixels are right only the real pictures can tell. */
 async function fit(get: Get, gone: () => boolean): Promise<boolean> {
-  const auto = useSettings.getState().quality === "auto";
-  if (fitted || (!auto && Number.isFinite(budgetFor(levelNow())))) return false;
+  if (fitted || useSettings.getState().quality !== "auto") return false;
   fitted = true;
   const pixel = new Uint8Array(4);
   const picture = () => {
@@ -260,29 +259,25 @@ async function fit(get: Get, gone: () => boolean): Promise<boolean> {
     pace.stage(size.width * size.height * sharp * sharp, sharp);
     setDpr(sharp * scale);
   };
-  const costs = new Map<Level, number>();
   const cost = async (level: Level) => {
     if (gone()) return 0;
-    if (auto) useQuality.getState().found(level, false);
+    useQuality.getState().found(level, false);
     sized(level);
     // The first one gets the picture used to its new size. After that the quickest one counts, the others were disturbed.
     picture();
     let best = Infinity;
     const from = performance.now();
     for (let n = 0; n < 2 || (n < 8 && performance.now() - from < TRIAL); n++) best = Math.min(best, picture());
-    costs.set(level, best);
     stir();
     await pause();
     return best;
   };
-  const level = auto ? await fitting(levelNow(), cost) : levelNow();
-  if (!auto) await cost(level);
+  const level = await fitting(levelNow(), cost);
   if (gone()) return (fitted = false);
-  if (auto) useQuality.getState().found(level, false);
+  useQuality.getState().found(level, false);
   sized(level);
   pace.onBudget = (pixels) => setBudget(level, pixels);
   pace.reset(budgetFor(level));
-  pace.guess(costs.get(level)! / 1000);
   sized(level, pace.scale);
   return true;
 }
@@ -296,6 +291,8 @@ export async function rehearse(get: Get, gone: () => boolean): Promise<void> {
 
 /** Milliseconds for snow, fog and the like that have not been tried out in the rehearsal. */
 const EXTRA = 400;
+/** Most pictures for the shadows on the land, see baked.ts. */
+const LAYING = 10;
 
 /**
  * Does all of it. When it is over, the next picture is the first one that may be seen.
@@ -304,6 +301,7 @@ const EXTRA = 400;
 export async function warmUp(get: Get, first: boolean, gone: () => boolean, onStep: OnStep): Promise<void> {
   await compile(get(), gone, (share) => onStep(0.6 * share));
   if (gone()) return;
+  tryDesk(get().gl);
   const picture = async () => {
     get().advance(get().clock.elapsedTime);
     await done(get().gl, gone);
@@ -316,9 +314,13 @@ export async function warmUp(get: Get, first: boolean, gone: () => boolean, onSt
   if (gone()) return;
   // Everybody finds their place, and the shadows are drawn.
   await picture();
-  if (gone() || !first) return;
-  onStep(0.9);
-  // Another level may bring up something new.
-  if (await fit(get, gone)) await picture();
-  onStep(1);
+  if (gone()) return;
+  if (first) {
+    onStep(0.9);
+    // Another level may bring up something new.
+    if (await fit(get, gone)) await picture();
+  }
+  // The shadows are painted a strip at a time. That is work as well, and the first pictures should not have to do it.
+  for (let n = 0; n < LAYING && isLaying() && !gone(); n++) await picture();
+  if (first) onStep(1);
 }

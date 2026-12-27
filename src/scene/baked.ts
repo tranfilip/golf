@@ -7,14 +7,16 @@
  */
 import * as THREE from "three";
 import { forGood } from "./chip";
+import { isCovered } from "./quality";
 
 /** Points of the painted shadows for each one of the shadow map, on both sides, and the most of them. */
 const FINER = 2;
 const MOST = 4096;
 /** Points around the edge that are always in the light: whatever lies outside gets their colour. */
 const RIM = 2;
-/** All of it at once would be felt, so it is painted in so many strips. */
+/** All of it at once would be felt, so it is painted in so many strips, one in every picture or a few while nobody looks. */
 const STRIPS = 8;
+const UNSEEN = 2;
 /** Slope towards the sun on which there still are as many points as promised. */
 const SLOPE = 0.35;
 /** Upwards share of the normal below which the land is so steep that from above there is too little of it to be seen. It goes on asking the shadow map. */
@@ -25,6 +27,9 @@ const laid = { uLaid: { value: 0 }, uLaidMap: { value: null as THREE.Texture | n
 /** The light whose shadow map has changed since, and how much of it has been painted again. */
 let due: THREE.DirectionalLight | null = null;
 let strips = 0;
+
+/** Whether there is still something to be painted. */
+export const isLaying = (): boolean => !!due;
 
 /** The shadow map gets drawn anew. Until the shadows have been painted again, everybody looks into the map itself. */
 export function shadowsMoved(sun: THREE.DirectionalLight): void {
@@ -178,7 +183,7 @@ function paint(gl: THREE.WebGLRenderer, shapes: readonly (THREE.BufferGeometry |
 }
 
 /**
- * Paints the shadows if they have moved and the shadow map is ready, a strip in every picture.
+ * Paints the shadows if they have moved and the shadow map is ready, some of it in every picture.
  * @param land   the ground
  * @param bottom what lies below it in the ponds
  * @param still  false while the sun is on its way, then it is not worth it
@@ -191,7 +196,7 @@ export function layShadows(gl: THREE.WebGLRenderer, land: THREE.BufferGeometry, 
   // One sample of the painted map is as good as one of the other.
   if (shadow.radius <= 0) return forgetLaid();
   if (!strips) frame(gl, shadow, depth, land);
-  paint(gl, [bottom, land], strips++);
+  for (let n = isCovered() ? UNSEEN : 1; n > 0 && strips < STRIPS; n--) paint(gl, [bottom, land], strips++);
   if (strips < STRIPS) return;
   due = null;
   const { material, target } = painter();

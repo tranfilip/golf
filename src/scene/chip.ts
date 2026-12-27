@@ -15,11 +15,27 @@ export function renderer(): THREE.WebGLRenderer {
   if (made && !made.getContext().isContextLost()) return made;
   made?.dispose();
   made = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: "high-performance" });
+  keepSize(made.domElement);
   // React Three Fiber throws the context away together with the scene. The next scene needs it.
   made.forceContextLoss = () => {};
   // Looking for mistakes in a shader means waiting for it.
   made.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
   return made;
+}
+
+/**
+ * A canvas that gets a width or a height throws its picture away and all the memory for the next one, also when that is as
+ * large as before. Each change of the size is told to it twice, which would cost a phone twice the time.
+ */
+function keepSize(canvas: HTMLCanvasElement): void {
+  for (const side of ["width", "height"] as const) {
+    const own = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, side)!;
+    Object.defineProperty(canvas, side, {
+      configurable: true,
+      get: () => own.get!.call(canvas),
+      set: (to: number) => void (Math.floor(to) !== own.get!.call(canvas) && own.set!.call(canvas, to)),
+    });
+  }
 }
 
 /** Name of all that is there only at night or in some weather. See warmup.ts, it can wait the longest. */

@@ -2,7 +2,7 @@
 import { modelsOf, shadowsOf, type SceneModels } from "@/scene/scenemodels";
 import { makeStock } from "@/scene/stock";
 import type { CourseData } from "./course/types.ts";
-import { afterStroke, atBall, atFirst } from "./foresight.ts";
+import { afterStroke, atBall, atDrill, atFirst } from "./foresight.ts";
 import { KEPT, pack, unpack, type OnStep, type Order, type Reply, type Site } from "./packing.ts";
 
 let known: { url: string; course: Promise<CourseData> } | null = null;
@@ -54,6 +54,7 @@ async function work(order: Order, step: OnStep): Promise<unknown> {
   if (!place) return undefined;
   if (order.job === "stroke") return afterStroke(place.site.world, order.stroke);
   if (order.job === "ball") return (order.first ? atFirst : atBall)(place.site.world, order.ground, order.ball);
+  if (order.job === "drill") return atDrill(place.site.world, order.ground);
   return shadowsOf(place.small, place.site.world, place.site.terrain, order.sun);
 }
 

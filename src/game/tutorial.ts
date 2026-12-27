@@ -4,9 +4,11 @@
  */
 import { create } from "zustand";
 import { isNewPlayer, saveTutorial } from "@/lib/storage";
+import { timed } from "@/lib/watcher";
 import { puttSpot, shotSpot } from "./drill";
 import type { Vec2 } from "./geom";
 import { live } from "./live";
+import { lookDrill } from "./prepare";
 import { useGame } from "./store";
 
 /**
@@ -44,15 +46,23 @@ function begin(): void {
   const { world, practise } = useGame.getState();
   if (!world) return;
   saveTutorial();
-  green = puttSpot(world);
-  useTutorial.setState({ step: "aim", tried: false, wanted: false });
-  practise(shotSpot(world));
+  timed("tutorial", () => {
+    green = puttSpot(world);
+    useTutorial.setState({ step: "aim", tried: false, wanted: false });
+    practise(shotSpot(world));
+  });
 }
 
 /** On to what comes after the strokes. The real round is back from here on. */
 function finishStrokes(): void {
   go("menu");
   useGame.getState().endPractice();
+}
+
+/** Has everything looked for that the tutorial will ask, so that nothing stands still when it begins. */
+export function readyTutorial(): void {
+  const { world } = useGame.getState();
+  if (world) void lookDrill(world);
 }
 
 /** Somebody who has never played gets the tutorial without asking for it. */
@@ -95,7 +105,8 @@ export function nextStep(): void {
   useGame.getState().practise(green);
 }
 
-useGame.subscribe(({ phase, kept }, old) => {
+useGame.subscribe(({ phase, kept, drawn }, old) => {
+  if (drawn && !old.drawn && useTutorial.getState().wanted) readyTutorial();
   if (phase === old.phase) return;
   const { step, wanted } = useTutorial.getState();
   if (wanted && phase === "aim" && !kept) return begin();

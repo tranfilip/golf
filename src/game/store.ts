@@ -13,7 +13,7 @@ import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
 import { BallSim, Foresight, preview, type Launch, type Preview } from "./physics";
 import { courseUrl, lookAhead, lookAround, prepare, stockUp, type Place, type Ready } from "./prepare";
-import { cupPutt, pinPower } from "./reach";
+import { cupPutt, lengths, pinPower } from "./reach";
 import { advise, count, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, playOut, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, sizeUpStroke, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
 import { rhythmOf } from "./stroke";
@@ -432,7 +432,10 @@ export const useGame = create<Game>((set, get) => {
     placeBall(round.ball ?? hole.line[0]);
     address();
     // Nobody sees anything yet, so this is the time for it.
-    const all = world.survey();
+    const all = (function* () {
+      yield* world.survey();
+      yield* lengths(world.ground);
+    })();
     const survey = () => {
       if (ticket !== request || get().place !== place) return;
       const until = performance.now() + SURVEY;

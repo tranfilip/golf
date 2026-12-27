@@ -25,6 +25,15 @@ export function reachOf(club: Club, lie: SurfId, ground: Grounds = SURFACES): nu
   return wet;
 }
 
+/** Finds that out for all clubs on all kinds of ground, one after the other. Otherwise the first ball in wet grass would have to wait for it. */
+export function* lengths(ground: Grounds): Generator<void> {
+  // Nobody plays from the water, and there is no length to be found there.
+  for (const lie of Object.values(Surf).filter((k) => ground[k].power > 0)) for (const id of clubChoice(lie)) {
+    reachOf(clubById(id), lie, ground);
+    yield;
+  }
+}
+
 /** Shortest club that still gets there; the longest one if none does. */
 export function suggestClub(toTarget: number, lie: SurfId, ground: Grounds = SURFACES): ClubId {
   if (lie === Surf.Green || (lie === Surf.Fringe && toTarget < 25)) return "putter";

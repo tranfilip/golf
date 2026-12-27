@@ -5,6 +5,7 @@
  * it looks for them itself.
  */
 import { clubById } from "./clubs.ts";
+import { puttSpot, shotSpot } from "./drill.ts";
 import type { Vec2 } from "./geom.ts";
 import type { Answers } from "./memo.ts";
 import { BallSim, type Launch } from "./physics.ts";
@@ -57,6 +58,13 @@ export function atFirst(world: HoleWorld, ground: Grounds, ball: Vec2): Answers 
   world.ground = ground;
   const lie = world.surfaceAt(ball[0], ball[1]);
   gauge(world, ball, lie, clubById(advise(world, ball, lie).club));
+  return world.memo.take();
+}
+
+/** All that the tutorial asks as soon as it begins: where its shot and its putt are played from, and how hard each club has to be swung there. */
+export function atDrill(world: HoleWorld, ground: Grounds): Answers {
+  world.ground = ground;
+  for (const ball of [shotSpot(world), puttSpot(world)]) if (ball) sizeUp(world, ball);
   return world.memo.take();
 }
 

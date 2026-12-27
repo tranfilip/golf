@@ -4,6 +4,7 @@
  */
 import { useSettings } from "@/lib/settings";
 import { CHANNELS, type Channel, type Volumes } from "@/lib/storage";
+import { timed } from "@/lib/watcher";
 
 export type Group = Exclude<Channel, "master">;
 export type Mixer = Record<Group, GainNode> & { ctx: AudioContext };
@@ -29,34 +30,46 @@ export const isHeard = (group: Group): boolean => {
 };
 
 let desk: Mixer | null = null;
+/** The desk before it is switched on. */
+let made: Mixer | null = null;
 let master: GainNode;
 let rest: ReturnType<typeof setTimeout> | undefined;
 
 /** Null until the player has touched the page or pressed a key, browsers do not let it speak before that. */
 export const mixer = (): Mixer | null => desk;
 
+/** Sets the desk up. It stays silent, but opening the sound card takes a phone a while, and that should not fall into the first touch. */
+export function setUp(): Mixer {
+  if (made) return made;
+  timed("sound", () => void (made = build()));
+  return made!;
+}
+function build(): Mixer {
+  const ctx = new AudioContext();
+  master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(ctx.destination);
+  // Several knocks at once must not crackle.
+  const limit = ctx.createDynamicsCompressor();
+  limit.threshold.value = -8;
+  limit.ratio.value = 12;
+  limit.attack.value = 0.002;
+  limit.release.value = 0.12;
+  limit.connect(master);
+  const group = () => {
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.connect(limit);
+    return g;
+  };
+  return { ctx, music: group(), effects: group(), ambience: group() };
+}
+
 /** Called with every touch and key. The first one switches the sound on, later ones bring it back if the phone took it away. */
 export function wake(): void {
   if (!window.AudioContext) return;
   if (!desk) {
-    const ctx = new AudioContext();
-    master = ctx.createGain();
-    master.gain.value = 0;
-    master.connect(ctx.destination);
-    // Several knocks at once must not crackle.
-    const limit = ctx.createDynamicsCompressor();
-    limit.threshold.value = -8;
-    limit.ratio.value = 12;
-    limit.attack.value = 0.002;
-    limit.release.value = 0.12;
-    limit.connect(master);
-    const group = () => {
-      const g = ctx.createGain();
-      g.gain.value = 0;
-      g.connect(limit);
-      return g;
-    };
-    desk = { ctx, music: group(), effects: group(), ambience: group() };
+    desk = setUp();
     document.addEventListener("visibilitychange", follow);
     useSettings.subscribe(follow);
     follow();

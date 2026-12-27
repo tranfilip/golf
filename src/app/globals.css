@@ -531,7 +531,7 @@ a { color: inherit; }
 /* Everything is dark but the thing the card talks about. The dark part catches all touches. */
 .tour, .tour-veil { position: absolute; inset: 0; pointer-events: none; }
 .tour-veil { width: 100%; height: 100%; }
-.tour-veil path { fill: rgb(23 50 44 / 0.62); pointer-events: fill; }
+.tour-veil path { fill: rgb(23 50 44 / 0.62); pointer-events: fill; touch-action: none; }
 .tour-veil .ring { fill: none; stroke: var(--yellow); stroke-width: 4; pointer-events: none; }
 .play:has(.tour.low) .controls { visibility: hidden; }
 .tour-card {

@@ -15,7 +15,7 @@ import { canSkip, isAiming, useGame } from "@/game/store";
 import { zoneOf } from "@/game/stroke";
 import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
-import { nextStep, offerTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
+import { nextStep, offerTutorial, readyTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { pathOf } from "@/lib/address";
@@ -80,6 +80,11 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   useEffect(() => {
     if (loaded) keepCourse(loaded);
   }, [loaded]);
+
+  // From the settings the tutorial can be started.
+  useEffect(() => {
+    if (panel === "settings") readyTutorial();
+  }, [panel]);
 
   const waiting = phase === "loading" || (!drawn && !curtain);
   /** The loading screen stays until the game has opened up all over it. */

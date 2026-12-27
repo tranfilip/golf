@@ -35,8 +35,10 @@ function play(name: SoundName, { gain, at = 0, rate = 1, top, loose = 0.025 }: H
   const count = takes(name);
   let n = Math.floor(Math.random() * count);
   if (count > 1 && n === last.get(name)) n = (n + 1) % count;
+  const buffer = take(name, n);
+  if (!buffer) return;
   last.set(name, n);
-  const { src, tone, g } = speak(m.effects, take(name, n), !!top);
+  const { src, tone, g } = speak(m.effects, buffer, !!top);
   src.playbackRate.value = rate * (1 + (Math.random() * 2 - 1) * loose);
   g.gain.value = Math.min(1, gain);
   if (top) {

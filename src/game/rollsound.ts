@@ -36,11 +36,13 @@ export const rollAt = (speed: number) => {
   return { loud: s ** 0.75, rate: 0.72 + 0.55 * s ** 0.6, bright: s ** 0.7 };
 };
 
-/** One for every kind of ground, made when a ball rolls there for the first time. */
+/** One for every kind of ground, made when a ball rolls there for the first time. Null while its sound is not there yet. */
 function make({ ctx, effects }: Mixer, name: SoundName) {
+  const buffer = take(name);
+  if (!buffer) return null;
   const loop = new Loop(ctx, effects, FADE);
   const src = ctx.createBufferSource();
-  src.buffer = take(name);
+  src.buffer = buffer;
   src.loop = true;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
@@ -48,15 +50,16 @@ function make({ ctx, effects }: Mixer, name: SoundName) {
   const g = ctx.createGain();
   src.connect(tone).connect(g).connect(loop.input);
   // It stands still while nobody hears it and goes on from there. Never the same piece of it again, or short putts would all sound alike.
-  src.start(0, Math.random() * src.buffer.duration);
+  src.start(0, Math.random() * buffer.duration);
   return { name, loop, loud: new Glide(g.gain, FOLLOW), rate: new Glide(src.playbackRate, FOLLOW), bright: new Glide(tone.frequency, FOLLOW) };
 }
-type Rolling = ReturnType<typeof make>;
+type Rolling = NonNullable<ReturnType<typeof make>>;
 const made = new Map<SoundName, Rolling>();
 
-function start(m: Mixer, { name }: Voice): Rolling {
-  let r = made.get(name);
-  if (!r) made.set(name, (r = make(m, name)));
+function start(m: Mixer, { name }: Voice): Rolling | null {
+  const r = made.get(name) ?? make(m, name);
+  if (!r) return null;
+  made.set(name, r);
   if (r.loop.start()) {
     r.loud.set(0);
     r.bright.set(600);
@@ -76,6 +79,7 @@ export function rollBall(on: Footing | null, speed = 0): void {
   }
   if (!m || !voice || m.ctx.state !== "running") return;
   running ??= start(m, voice);
+  if (!running) return;
   const { loud, rate, bright } = rollAt(speed);
   const t = m.ctx.currentTime;
   running.loud.to(voice.gain * loud, t);

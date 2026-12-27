@@ -90,25 +90,6 @@ export function nowSeconds(): number {
   return (latest = t < latest - 1 ? t : Math.max(latest, t));
 }
 
-/** Time on the clock of the game at which a tap or a key was really pressed, from the `timeStamp` of its event. That is a little before the game hears of it. */
-export function momentOf(stamp: number): number {
-  const now = performance.now();
-  return held ?? (stamp > 0 && stamp <= now ? stamp : now) / 1000 - lost;
-}
-
-/**
- * Time of the page, in milliseconds, at which the clock of the game gets to `t`. Null while it stands still. For whatever
- * the browser moves by itself, such as the needles of the two bars.
- */
-export const pageTime = (t: number): number | null => (held === null ? (t + lost) * 1000 : null);
-
-const followers = new Set<() => void>();
-/** Tells whenever the clock stops or goes on. Gives back what to call when nobody wants to know any more. */
-export function onHold(follow: () => void): () => void {
-  followers.add(follow);
-  return () => void followers.delete(follow);
-}
-
 const holders = new Set<string>();
 /** Stops the clock and lets it go on from the same moment. It stands still for as long as anybody holds it. */
 export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause"): void {
@@ -121,5 +102,4 @@ export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause
     lost = pictureTime() - held!;
     held = null;
   }
-  for (const follow of followers) follow();
 }

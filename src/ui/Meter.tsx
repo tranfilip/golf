@@ -1,37 +1,42 @@
 "use client";
 
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
-import { live, momentOf, nowSeconds, onHold, pageTime } from "@/game/live";
+import { turnOf } from "@/game/beat";
+import { live, nowSeconds } from "@/game/live";
 import { sound } from "@/game/sound";
 import { useGame, type Phase } from "@/game/store";
 import { powerAt, swayAt, WIDE, zoneOf, type Zone } from "@/game/stroke";
 import { POWER_LIGHT, POWER_MAX, WIDE_WIDTH } from "@/game/strokeconfig";
 import { useText, type Key } from "@/i18n";
-import { watcher } from "@/lib/watcher";
+import { timed, watcher } from "@/lib/watcher";
 import { Icon } from "./Icon";
 
 /** Last stopped power, it stays visible while the ball is moving. */
 export const reading = { power: 0 };
 
-/** The needle on the screen. `move` stops it at a place on the bar, from 0 at the left end to 1 at the right one. It is null while there is no gauge. */
-export const needle = { move: null as ((at: number) => void) | null };
+/**
+ * The needle that runs on the screen: how many seconds after it has set off it was drawn the last time, null while none
+ * runs, and at which moments of the page it was drawn before.
+ */
+export const needle = { seconds: null as number | null, drawn: [] as number[] };
+/** So many of those moments are kept. */
+const KEPT = 12;
 
 /** One of the two bars: the phase in which its needle runs, where it is after so many seconds and where it stands otherwise. */
 type Bar = { phase: Phase; at(seconds: number): number; rest(): number };
 /** Something that follows the needle, and what it looks like with the needle at a place on a bar that is so many pixels wide. */
 type Part = { el: HTMLElement; look(at: number, width: number): string };
 
-/** The way there and back is cut into so many straight pieces. Between them the needle is never off by more than a tenth of a pixel. */
-const PIECES = 128;
-
 /** The slide is as wide as the bar and carries the needle at its left end. */
 const SLIDE = (at: number, width: number) => `translateX(${(at * width).toFixed(2)}px)`;
 const FILL = (at: number) => `scaleX(${at.toFixed(4)})`;
 
 /**
- * Runs the needle of a bar. The browser is told its whole way at once and moves it on a layer of its own, with every turn of
- * the display: neither a picture of the scene that takes long nor anything else the page does can hold it up. Where it is
- * depends on nothing but the time, the same time that `strokeTap` goes by.
+ * Runs the needle of a bar: with every turn of the display it is put where it belongs at the time of the picture, the same
+ * time that the line in the scene goes by. All of that is done by the page itself. An animation that the browser runs on
+ * its own would go on for a few more pictures after a tap, until the page has heard of it and can stop it, and then the
+ * needle would have to jump back. This one stands still as soon as nobody moves it any more, and the place where the player
+ * has seen it last is the one that counts, see `strokeTap`.
  */
 function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObject<HTMLElement | null>): void {
   const running = useGame((s) => s.phase === bar.phase);
@@ -40,43 +45,37 @@ function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObj
     const parts: Part[] = [{ el: slide.current!, look: SLIDE }];
     if (fill) parts.push({ el: fill.current!, look: FILL });
     let { width } = slide.current!.getBoundingClientRect();
-    let runs: Animation[] = [];
-    const stop = (at: number) => {
+    const put = (at: number) => {
       for (const { el, look } of parts) el.style.transform = look(at, width);
-      for (const run of runs) run.cancel();
-      runs = [];
     };
-    const start = () => {
+    const draw = () => {
       // Asks the game itself: between a tap and the next render the needle has been stopped already.
-      if (useGame.getState().phase !== bar.phase) return stop(bar.rest());
-      stop(bar.at(0));
-      const seconds = 2 * live.rhythm.cross;
-      const begin = pageTime(live.strokeStart);
-      runs = parts.map(({ el, look }) => {
-        const way = Array.from({ length: PIECES + 1 }, (_, i) => ({ transform: look(bar.at((seconds * i) / PIECES), width) }));
-        const run = el.animate(way, { duration: seconds * 1000, iterations: Infinity, fill: "backwards" });
-        if (begin !== null) run.startTime = begin;
-        else {
-          run.pause();
-          run.currentTime = (nowSeconds() - live.strokeStart) * 1000;
-        }
-        return run;
-      });
+      if (useGame.getState().phase !== bar.phase) return;
+      needle.seconds = nowSeconds() - live.strokeStart;
+      put(bar.at(needle.seconds));
+      needle.drawn.push(performance.now());
+      if (needle.drawn.length > KEPT) needle.drawn.shift();
     };
-    start();
-    needle.move = stop;
-    const letGo = onHold(start);
+    let id = 0;
+    const turn = (stamp: number) => {
+      id = requestAnimationFrame(turn);
+      turnOf(stamp);
+      draw();
+    };
+    if (running) {
+      draw();
+      id = requestAnimationFrame(turn);
+    } else put(bar.rest());
     const watch = new ResizeObserver(([{ contentRect }]) => {
       if (Math.abs(contentRect.width - width) < 0.01) return;
       width = contentRect.width;
-      start();
+      put(running && needle.seconds !== null ? bar.at(needle.seconds) : bar.rest());
     });
     watch.observe(slide.current!);
     return () => {
-      needle.move = null;
+      cancelAnimationFrame(id);
       watch.disconnect();
-      letGo();
-      for (const run of runs) run.cancel();
+      if (running) needle.seconds = null;
     };
   }, [running, bar, slide, fill]);
 }
@@ -178,31 +177,32 @@ const tooSoon = (seconds: number) => seconds < 0.12;
 /** Length of the short buzz under the finger that has stopped a needle, in milliseconds. Phones that cannot do it stay still. */
 const BUZZ = 15;
 
-/** The needle stands on the recorded value at once and the player hears and feels it. Whatever takes longer comes after this. */
-function freeze(at: number): void {
-  needle.move?.(at);
+/** The player hears and feels that the needle stands. Whatever takes longer comes after this. */
+function answer(): void {
   sound.tick();
   navigator.vibrate?.(BUZZ);
 }
 
 /**
  * The one tap that means "now": locks the direction first, then the power.
- * `stamp` is the time of the event. What counts is where the needle was at that very moment, not in the last picture or in
- * the one that comes next.
+ * What counts is the place where the needle was drawn the last time, and from now on nobody moves it any more. So it stops
+ * in the very picture that the player has tapped on, and it never stands anywhere else than on what has been recorded.
+ * @param stamp the time of the event, only the hidden panel wants to know it
  */
 export function strokeTap(stamp: number): void {
   const { phase, lockDirection, hit } = useGame.getState();
   if (phase !== "line" && phase !== "power") return;
-  const seconds = momentOf(stamp) - live.strokeStart;
+  // Without a bar on the page there is still the line in the scene, which goes by the time of the picture.
+  const seconds = needle.seconds ?? nowSeconds() - live.strokeStart;
   if (tooSoon(seconds)) return;
-  if (phase === "line") {
-    const sway = swayAt(seconds, live.rhythm);
-    freeze(placeOf(sway));
-    lockDirection(sway);
-  } else {
-    reading.power = powerAt(seconds, live.rhythm);
-    freeze(reading.power / POWER_MAX);
-    hit(reading.power);
+  if (watcher.tap) {
+    const now = performance.now();
+    const touched = stamp > 0 && stamp <= now ? stamp : now;
+    watcher.tap({ at: now, late: now - touched, more: needle.drawn.filter((at) => at > touched).length });
   }
-  watcher.tap?.();
+  timed("tap", () => {
+    answer();
+    if (phase === "line") lockDirection(swayAt(seconds, live.rhythm));
+    else hit((reading.power = powerAt(seconds, live.rhythm)));
+  });
 }

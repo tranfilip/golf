@@ -13,7 +13,7 @@ import { PRESETS, type WeatherKind } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { formatDistance } from "../src/i18n/index.ts";
 import { useSettings } from "../src/lib/settings.ts";
-import { reading, strokeTap } from "../src/ui/Meter.tsx";
+import { needle, reading, strokeTap } from "../src/ui/Meter.tsx";
 import { loadCourse } from "./helpers.ts";
 
 const LENGTHS = [1, 3, 6, 10, 15];
@@ -52,11 +52,10 @@ function play(world: HoleWorld, ball: Vec2, { kind = "clear", turn = 0, drag = 0
   game().lockDirection(0);
   game().startPower();
   const { mark } = game();
-  now = live.strokeStart + ((at ?? mark) / POWER_MAX) * live.rhythm.cross;
-  const stamp = now * 1000;
-  // The game hears of the tap a little later.
-  now += 0.04;
-  strokeTap(stamp);
+  needle.seconds = ((at ?? mark) / POWER_MAX) * live.rhythm.cross;
+  // The game hears of the tap a little after the last picture.
+  now = live.strokeStart + needle.seconds + 0.04;
+  strokeTap(now * 1000);
   expect(game().phase).toBe("swing");
   const { vx, vy } = live.pending!;
   game().impact();

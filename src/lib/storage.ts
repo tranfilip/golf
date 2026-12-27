@@ -15,7 +15,8 @@ const KEY = {
   last: "last",
   tutorial: "tutorial",
   level: "level",
-  pixels: "pixels",
+  // What was saved as "pixels" may have come from a few single stalls.
+  pixels: "budget",
   rounds: "rounds",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,

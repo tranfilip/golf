@@ -13,7 +13,7 @@ import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
 import { hush } from "@/lib/hush";
 import { INSIDE, show } from "@/lib/inside";
-import { watcher } from "@/lib/watcher";
+import { watcher, type Turn } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
@@ -48,11 +48,31 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   return null;
 }
 
-/** Tells the hidden panel about a turn of the display, see ui/PerfPanel.tsx. */
-function tell(at: number, first: boolean, painted: boolean, work: number): void {
+/** Milliseconds that all the drawing of this turn has taken. Only counted for the hidden panel. */
+let drawing = 0;
+let clocked: THREE.WebGLRenderer | null = null;
+/** Gets ready to tell the hidden panel about a turn of the display. */
+function listen(at: number): Pick<Turn, "at" | "began" | "made"> {
+  const gl = renderer();
+  if (clocked !== gl) {
+    clocked = gl;
+    const { render } = gl;
+    gl.render = (scene, camera) => {
+      const from = performance.now();
+      render.call(gl, scene, camera);
+      drawing += performance.now() - from;
+    };
+  }
+  drawing = 0;
+  const { programs, memory } = gl.info;
+  return { at, began: performance.now(), made: { shaders: programs?.length ?? 0, maps: memory.textures, shapes: memory.geometries } };
+}
+/** Tells the panel, see ui/PerfPanel.tsx. */
+function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean): void {
   const { info, domElement: canvas } = renderer();
   const { calls, triangles } = info.render;
-  watcher.turn!({ at, first, painted, full: pace.full, work, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
+  const work = performance.now() - turn.began;
+  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
   // What goes into one picture is drawn in several goes, and all of them count.
   info.autoReset = false;
   info.reset();
@@ -88,11 +108,11 @@ function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watch
         first = true;
         return;
       }
+      const seen = watcher.turn && listen(stamp);
       pace.hold = !!watched?.();
       const painted = pace.turn(now / 1000, beat.slipped);
-      const began = watcher.turn && performance.now();
       if (painted) paint(now);
-      if (began !== null) tell(stamp, first, painted, performance.now() - began);
+      if (seen) tell(seen, first, painted);
       first = false;
     };
     const paint = (now: number) => {

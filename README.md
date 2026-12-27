@@ -162,7 +162,7 @@ Kdo hru otevře poprvé, toho na první jamce provede tutoriál: míření, výb
 
 Nápovědy nad ovládáním, třeba „Čára nepočítá s větrem“, se ukazují jen v prvních třech kolech. Kolo se počítá od první rány, ať je na kterémkoliv hřišti, a rozehrané si nápovědy nechá až do konce. Tutoriálu ani úvodní věty na hřištích Golfingers Originals se to netýká.
 
-Rány v tutoriálu jsou jen cvičné. Skutečné kolo si hra odloží stranou, hraje se na jeho kopii (`practise` a `endPractice` v `src/game/store.ts`) a nic se nepočítá ani neukládá. Po konci stojí golfista tam, kde byl, se stejným počtem ran. Místo pro cvičnou ránu a pat najde na každé jamce `src/game/drill.ts`.
+Rány v tutoriálu jsou jen cvičné. Skutečné kolo si hra odloží stranou, hraje se na jeho kopii (`practise` a `endPractice` v `src/game/store.ts`) a nic se nepočítá ani neukládá. Po konci stojí golfista tam, kde byl, se stejným počtem ran. Místo pro cvičnou ránu a pat najde na každé jamce `src/game/drill.ts`, a to předem ve workeru, aby se hra na začátku tutoriálu nezastavila.
 
 ## Instalace a hraní bez připojení
 
@@ -376,15 +376,16 @@ O tom, s kolika body se kreslí, rozhoduje `src/scene/pace.ts`. Nic se tím nezp
 
 - **Každý snímek displeje.** Vlajka, tráva, voda a ptáci se hýbou pořád, proto se vždycky kreslí naplno, i při míření v klidu.
 - **Rozpočet pixelů.** Hra měří, jak dlouho snímky opravdu trvají, a podle toho drží počet pixelů, které grafický čip stihne. Počítá s tím, že Safari přetížený displej nevynechává, ale volá hru méně často, třeba 48krát za sekundu místo 60krát. Obraz se zmenší nejvýš na 1,4 bodu na bod stránky u jemných displejů a na 85 % u obyčejných. Stačí na to jeden nebo dva kroky.
-- **Návrat.** Po deseti plynulých vteřinách se zkusí kousek přidat. Velikost, která už jednou nestačila, se zkouší znovu až za minutu a půl a pak čím dál méně často. Když menší obraz nic nezrychlí, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
+- **Jednotlivý zásek nic nemění.** Každé měření (50 snímků) se rozdělí na pět skupin a platí průměr té prostřední. Pár dlouhých snímků tak zkazí jen svoje skupiny, ale displej, který vynechává pořád, je vidět ve všech. Zmenšuje se až po dvou pomalých měřeních za sebou. Začíná se vždycky v plném rozlišení, z načítání se neodhaduje nic.
+- **Návrat.** Po třech plynulých vteřinách se obraz zvětší o 15 procentních bodů, z nejmenšího do plného se tak vrátí do deseti vteřin. Velikost, která už jednou nestačila, se zkouší znovu za osm vteřin a pak pokaždé za dvakrát delší dobu. Když menší obraz nic nezrychlí, vrátí se hned. Teprve pak přijde na řadu nižší úroveň kvality.
 - **Nikdy během baru a letu.** Dokud běží jezdec nebo letí míček, velikost obrazu ani kvalita se nemění. Co se mezitím naměřilo, se použije hned potom.
-- **Příště rovnou.** Rozpočet se pamatuje pro každou úroveň kvality v prohlížeči. První odhad vznikne už za načítací obrazovkou.
+- **Příště rovnou.** Rozpočet se pamatuje pro každou úroveň kvality v prohlížeči.
 - **Rychlé displeje.** Displej se 120 Hz, který telefon nestačí krmit, dostane raději rovnoměrných 60 snímků než pokaždé jiný počet.
 - **Nejvýš dva body.** Na jeden bod stránky připadnou nejvýš dva body obrazu, i na telefonech, které jich umí tři.
 
 ### Bary
 
-Jezdce směru a síly posouvá prohlížeč sám jako animaci `transform` na vlastní vrstvě (`src/ui/Meter.tsx`). Její začátek je čas hry, takže poloha se vždycky dá spočítat z času a nezávisí na tom, jestli hra zrovna stíhá kreslit. Klepnutí platí v okamžiku `pointerdown` podle `event.timeStamp`, ne až ho hra dostane.
+Jezdce směru a síly posouvá stránka sama, s každým obnovením displeje jednou, a mění přitom jen `transform` na vlastní vrstvě (`src/ui/Meter.tsx`). Animace, kterou by řídil prohlížeč (CSS nebo Web Animations), tu být nesmí: běží mimo stránku a jede dál, dokud se stránka o dotyku nedozví a nezastaví ji, takže by se jezdec po klepnutí vracel. Platí místo, kde byl jezdec nakreslený naposledy. Po `pointerdown` s ním už nikdo nehne, takže to, co hráč vidí, a to, co se zapíše, se nikdy neliší. Posluchač je přímo na prvku, ne přes React, i na ztmavené ploše tutoriálu.
 
 Po klepnutí na sílu je potřeba najít rychlost míčku, spočítat celý let a připravit švih. První krok proběhne hned, zbytek se rozdělí po milisekundě do snímků během švihu (`think` a `ponder` v `src/game/store.ts`). Do úderu je hotovo. Plátno se při změně fáze hry znovu neskládá.
 
@@ -399,7 +400,16 @@ Safari a všechny prohlížeče na iPhonu jsou uvnitř WebKit a chovají se jina
 
 ### Přehled výkonu
 
-S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejpomalejších, graf délky snímků za posledních 6 vteřin, počet záseků delších než 50 ms, délku snímku při posledním kliknutí na bar a nejdelší snímek v půl vteřině po něm, rozlišení, DPR, rozpočet pixelů s důvodem poslední změny, kvalitu, volání grafického čipu a trojúhelníky. Funguje i v ostré verzi a drží do zavření karty nebo do `?perf=0`. Ťuknutím na přehled se počítá od začátku. Čáry v grafu jsou 60 a 30 snímků za sekundu a 50 ms. Přehled se kreslí až po snímku hry, graf desetkrát za sekundu a čísla ještě méně často, takže měření sám neovlivní. Kdo přehled nezapne, tomu se ani nenačte.
+S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejpomalejších, graf délky snímků za posledních 6 vteřin, počet záseků delších než 50 ms, za jak dlouho po dotyku stál jezdec, v kolika snímcích se po něm ještě pohnul a nejdelší snímek v půl vteřině potom, rozlišení, DPR, rozpočet pixelů s důvodem poslední změny, kvalitu, volání grafického čipu a trojúhelníky. Funguje i v ostré verzi a drží do zavření karty nebo do `?perf=0`. Ťuknutím na horní část přehledu se počítá od začátku, výpis záseků pod grafem dotyky propouští do hry. Čáry v grafu jsou 60 a 30 snímků za sekundu a 50 ms. Přehled se kreslí až po snímku hry, graf desetkrát za sekundu a čísla ještě méně často, takže měření sám neovlivní. Kdo přehled nezapne, tomu se ani nenačte.
+
+Pod grafem je posledních pět záseků (`src/lib/stalls.ts`), nejnovější nahoře. U každého je délka, co se zrovna hrálo a na čem ten čas byl:
+
+- **JS:** hra sama, tedy fyzika, kamera a všechno, co se hýbe,
+- **kreslení:** příprava snímku a posílání dat na grafický čip,
+- **jiné:** ostatní práce ve stejném vlákně, tedy klepnutí, React, rozvržení stránky, úklid paměti a prohlížeč. Safari o ní nic neřekne, proto se pozná podle hodin, které tikají po 4 ms: dokud mlčí, někdo stránku drží,
+- **GPU:** stránka nemá co dělat a čeká na čip a na displej.
+
+Třetí řádek je tam, jen když během záseku přibyly na čipu shadery, textury nebo modely, když se změnila velikost plátna nebo když proběhla práce, která má jméno (klik na bar, začátek tutoriálu, příští jamka, zapnutí zvuku). Náhledy na Vercelu mají v sobě lištu Vercelu, která stránku prohlíží na pozadí ve stejném vlákně jako hra. Když v náhledu běží, přehled to pod záseky napíše. Záseky může přidat i systém, třeba když ukládá snímek obrazovky.
 
 ### Co se nekreslí
 
@@ -419,7 +429,7 @@ Nic nenaskakuje před očima, všechno je hotové dřív, než se scéna ukáže
 
 1. **Zkouška nanečisto.** Zatímco worker skládá jamku, přeloží se všechny shadery na malé náhradní jamce, na které stojí od každého druhu věcí jedna (`src/scene/standin.ts`).
 2. **Zahřátí.** Na hotové jamce se dopřeloží, co chybí, na grafický čip se pošlou všechny mapy a modely, i ty za zády kamery, a od každé věci se nakreslí jeden trojúhelník: čip v iPhonu si data srovná až při prvním kreslení a to nesmí přijít za letu. Dopředu se spočítají i dlaždice terénu, po kterých míček poletí. Pak se nakreslí první snímek, který nikdo nevidí (`src/scene/warmup.ts`). Teprve až ho čip opravdu dokončí, dojde ukazatel na 100 % a načítací obrazovka se prolne do hry. Úvodní stránka do té doby ukazuje obrázek stejného místa bez golfisty a vozítka, protože předem neví, co má hráč na sobě.
-3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po půl megabajtu, když má prohlížeč volno, ale nikdy během baru a letu (`src/scene/ahead.ts`).
+3. **Příští jamka.** Jakmile ji worker složí, posílá se na čip po čtvrt megabajtu, a to jen když hráč v klidu míří nebo je po jamce, nikdy během baru, letu a jízdy (`src/scene/ahead.ts`).
 
 Plátno, shadery, materiály a modely stromů jsou jedny pro celou návštěvu (`src/scene/chip.ts`). Úvodní stránka je předá hře a jamka jamce, při přechodu se posílá jen to, co má jamka vlastní.
 
@@ -427,7 +437,7 @@ Strom přejde mezi jednodušším a podrobnějším modelem během 0,45 s: oba s
 
 ### Zvuky
 
-Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale až když je jamka spočítaná, aby ji nezdržovaly. Každý zvuk projde filtrem, hlasitostí a někdy i umístěním v prostoru. Tyhle řetězy uzlů se po dohrání vracejí do zásoby a používají znovu (`src/game/voices.ts`), nový je pokaždé jen samotný přehrávač, protože ten jde podle Web Audio spustit jen jednou. Kutálení a jízda mění hlasitost, jen když se opravdu změnila.
+Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale až když je jamka spočítaná, aby ji nezdržovaly. Vypočítané zvuky dělá worker. Dokud zvuk není hotový, prostě nezazní nebo začne o chvíli později, ale nikdy se nepočítá za běhu: samotný déšť by stránku zastavil na desetinu vteřiny. V Safari se i zvukový výstup připraví dopředu, první dotyk ho už jen pustí. Každý zvuk projde filtrem, hlasitostí a někdy i umístěním v prostoru. Tyhle řetězy uzlů se po dohrání vracejí do zásoby a používají znovu (`src/game/voices.ts`), nový je pokaždé jen samotný přehrávač, protože ten jde podle Web Audio spustit jen jednou. Kutálení a jízda mění hlasitost, jen když se opravdu změnila.
 
 ### Výkonový rozpočet
 

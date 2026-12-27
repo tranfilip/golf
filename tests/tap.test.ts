@@ -1,6 +1,6 @@
 /**
- * A tap on either bar counts at the moment and the place where the player made it. The tap comes at a known time, the
- * game hears of it later and has drawn an older picture last, and still the needle has to stop where it was at that time.
+ * A tap on either bar stops the needle exactly where the player has seen it. The game hears of a tap a little later than it
+ * was made. Whatever the time is then, what counts is the place where the needle was drawn the last time, and it stays there.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ClubId } from "../src/game/clubs.ts";
@@ -14,13 +14,12 @@ import type { Terrain } from "../src/game/terrain.ts";
 import { PRESETS } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { useSettings } from "../src/lib/settings.ts";
+import { watcher, type Tap } from "../src/lib/watcher.ts";
 import { needle, reading, strokeTap } from "../src/ui/Meter.tsx";
 import { loadCourse } from "./helpers.ts";
 
-/** Largest distance allowed between the needle at the time of the tap and the recorded value, as a share of the bar. */
-const ALLOWED = 0.005;
-/** Milliseconds between two pictures. */
-const FRAME = 1000 / 60;
+/** Largest distance allowed between the needle as it was drawn and the recorded value, as a share of the bar. */
+const ALLOWED = 1e-9;
 
 const course = loadCourse("hodkovicky");
 const world = new HoleWorld(course, course.holes[0]);
@@ -53,17 +52,22 @@ afterAll(() => {
   vi.restoreAllMocks();
 });
 beforeEach(() => void (picture = now += 60_000));
-afterEach(() => void (needle.move = null));
+afterEach(() => {
+  needle.seconds = null;
+  needle.drawn = [];
+  watcher.tap = null;
+});
 
 /** Where the needle is on its bar `ms` after it has set off, 0 at the left end and 1 at the right one. Worked out here once more, without the code of the game. */
 const lineAt = (ms: number, cross: number, side: number) => 0.5 - 0.5 * side * Math.sin((Math.PI * ms) / 1000 / cross);
 const powerPlace = (ms: number, cross: number) => 1 - Math.abs(1 - ((ms / 1000 / cross) % 2));
 
-/** The page comes to `stamp`: its last picture is up to one frame old, the tap gets to the game `late` milliseconds after it was made. */
-function tapAt(stamp: number, late: number): void {
-  picture = stamp - ((stamp * 7) % FRAME);
-  now = stamp + late;
-  strokeTap(stamp);
+/** The needle is drawn `ms` after it has set off, and a tap gets to the game `late` milliseconds after that picture. */
+function tapAt(ms: number, late: number): void {
+  picture = now = live.strokeStart * 1000 + ms;
+  needle.seconds = ms / 1000;
+  now += late;
+  strokeTap(now);
 }
 
 type Setup = { club: ClubId; lie: SurfId; cross: number };
@@ -83,49 +87,45 @@ const SETUPS: Record<string, Setup> = {
   "the driver from the rough, the fastest one": { club: "driver", lie: Surf.Rough, cross: CROSSING.driver * GROUND_TIME[Surf.Rough] },
   "the putter, the slowest one": { club: "putter", lie: Surf.Green, cross: CROSSING.putter },
 };
-/** Milliseconds a phone needs to tell the game about the tap: at once, one frame and several frames that were too much for it. */
+/** Milliseconds from the last picture to the tap: at once, one frame and several frames that were too much for the phone. */
 const LATE = [0, 8, 17, 45, 90];
 
-describe.each(Object.entries(SETUPS))("a tap at a known time with %s", (_, setup) => {
+describe.each(Object.entries(SETUPS))("a tap with %s", (_, setup) => {
   const { cross } = setup;
   /** Times all over two rounds of the needle, none of them a multiple of a frame. */
   const TIMES = Array.from({ length: 60 }, (_, i) => 121 + (i * 4000 * cross) / 60);
 
-  it("records the direction the needle had at that time", () => {
-    let worst = 0;
+  it("records the direction the needle shows, however late the game hears of it", () => {
     for (const [i, ms] of TIMES.entries()) {
       begin(setup);
-      const drawn: number[] = [];
-      needle.move = (at) => drawn.push(at);
       const { side } = live.rhythm;
-      tapAt(live.strokeStart * 1000 + ms, LATE[i % LATE.length]);
+      tapAt(ms, LATE[i % LATE.length]);
       const { phase, sway } = useGame.getState();
       expect(phase).toBe("locked");
-      const recorded = 0.5 - 0.5 * sway;
-      worst = Math.max(worst, Math.abs(recorded - lineAt(ms, cross, side)));
-      // The needle stands exactly on what was recorded.
-      expect(drawn).toEqual([recorded]);
+      expect(Math.abs(0.5 - 0.5 * sway - lineAt(ms, cross, side))).toBeLessThan(ALLOWED);
       now += 5000;
     }
-    expect(worst).toBeLessThan(ALLOWED);
   });
 
-  it("records the power the needle had at that time", () => {
-    let worst = 0;
+  it("records the power the needle shows, however late the game hears of it", () => {
     for (const [i, ms] of TIMES.entries()) {
       begin(setup);
       useGame.getState().lockDirection(0);
       useGame.getState().startPower();
-      const drawn: number[] = [];
-      needle.move = (at) => drawn.push(at);
-      tapAt(live.strokeStart * 1000 + ms, LATE[i % LATE.length]);
+      tapAt(ms, LATE[i % LATE.length]);
       expect(useGame.getState().phase).toBe("swing");
-      const recorded = reading.power / POWER_MAX;
-      worst = Math.max(worst, Math.abs(recorded - powerPlace(ms, cross)));
-      expect(drawn).toEqual([recorded]);
+      expect(Math.abs(reading.power / POWER_MAX - powerPlace(ms, cross))).toBeLessThan(ALLOWED);
       now += 5000;
     }
-    expect(worst).toBeLessThan(ALLOWED);
+  });
+
+  it("goes by the line in the scene as long as there is no bar on the page", () => {
+    begin(setup);
+    const { side } = live.rhythm;
+    picture = live.strokeStart * 1000 + 480;
+    now = picture + 9;
+    strokeTap(now);
+    expect(Math.abs(0.5 - 0.5 * useGame.getState().sway - lineAt(480, cross, side))).toBeLessThan(ALLOWED);
   });
 
   it("draws the needle where the time of the picture puts it", () => {
@@ -142,29 +142,40 @@ describe.each(Object.entries(SETUPS))("a tap at a known time with %s", (_, setup
 });
 
 describe("the tap", () => {
-  it("stops the needle first, then it is heard and felt, and only then the game goes on", () => {
+  it("is heard and felt first, and only then the game goes on", () => {
     begin(SETUPS["the driver from the rough, the fastest one"]);
     const order: string[] = [];
     const tick = vi.spyOn(sound, "tick").mockImplementation(() => void order.push(`sound in ${useGame.getState().phase}`));
     buzz.mockImplementation(() => order.push(`buzz in ${useGame.getState().phase}`));
-    needle.move = () => order.push(`needle in ${useGame.getState().phase}`);
-    tapAt(live.strokeStart * 1000 + 300, 20);
+    tapAt(300, 20);
     expect(useGame.getState().phase).toBe("locked");
     useGame.getState().startPower();
-    tapAt(live.strokeStart * 1000 + 300, 20);
+    tapAt(300, 20);
     expect(useGame.getState().phase).toBe("swing");
-    expect(order).toEqual(["needle in line", "sound in line", "buzz in line", "needle in power", "sound in power", "buzz in power"]);
+    expect(order).toEqual(["sound in line", "buzz in line", "sound in power", "buzz in power"]);
     tick.mockRestore();
     buzz.mockReset();
   });
 
   it("does nothing while the needle stands or has only just set off", () => {
     begin(SETUPS["the putter, the slowest one"]);
-    tapAt(live.strokeStart * 1000 + 60, 0);
+    tapAt(60, 0);
     expect(useGame.getState().phase).toBe("line");
-    tapAt(live.strokeStart * 1000 + 400, 0);
+    tapAt(400, 0);
     const { sway } = useGame.getState();
-    tapAt(live.strokeStart * 1000 + 700, 0);
+    tapAt(700, 0);
     expect(useGame.getState()).toMatchObject({ phase: "locked", sway });
+  });
+
+  it("tells the hidden panel how late it came and how many pictures the needle has moved on", () => {
+    const told: Tap[] = [];
+    watcher.tap = (tap) => told.push(tap);
+    begin(SETUPS["the putter, the slowest one"]);
+    const touch = live.strokeStart * 1000 + 400;
+    needle.seconds = 0.417;
+    needle.drawn = [touch - 17, touch - 0.5, touch + 16];
+    now = touch + 21;
+    strokeTap(touch);
+    expect(told).toEqual([{ at: now, late: now - touch, more: 1 }]);
   });
 });

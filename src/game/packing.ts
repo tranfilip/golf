@@ -39,6 +39,7 @@ export type Job =
       | { job: "stroke"; stroke: Stroke }
       /** `first` leaves out all the clubs that the golfer does not have in his hands yet. */
       | { job: "ball"; ground: Grounds; ball: Vec2; first?: boolean }
+      | { job: "drill"; ground: Grounds }
       | { job: "shadows"; sun: number[] }
     ));
 export type Order = { id: number } & Job;

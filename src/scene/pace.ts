@@ -5,6 +5,10 @@
  * What counts is how long the pictures really take. Sixty of them a second are the goal on every display, whatever the
  * browser says about its speed: Safari calls the game less often as soon as the graphics chip falls behind, so there a chip
  * that is too slow looks just like a slow display.
+ *
+ * A single picture that takes long says nothing about the chip: something has just been counted, sent or cleaned up. So
+ * only what the pictures take all the time makes them smaller, and as soon as they are in time again they get their pixels
+ * back.
  */
 
 /** Seconds between two pictures, as often as anybody needs them. */
@@ -15,13 +19,22 @@ const TURNS = 24;
 const PAUSE = 0.25;
 
 /** The size of the picture on each side, as a share of its own, comes in steps this small. */
-const STEP = 1 / 40;
+const STEPS = 40;
+/** The size next to this one that is a whole number of steps. */
+const snap = (share: number, how: (v: number) => number = Math.round): number => how(share * STEPS) / STEPS;
 /** Pixels of the picture for one of the page that are left on a fine display at least, and the smallest share of its own size any picture may shrink to. Between two and one and a half nobody sees a difference. */
 const [DENSE, LEAST, COARSE] = [1.4, 0.7, 0.85];
-export const floorOf = (sharp: number): number => Math.min(COARSE, Math.max(LEAST, DENSE / sharp));
+export const floorOf = (sharp: number): number => snap(Math.min(COARSE, Math.max(LEAST, DENSE / sharp)), (v) => Math.ceil(v - 1e-6));
 
-/** One measurement: this many pictures, fewer right after some pixels have come back or when a second is over. One in so many is a hiccup and does not count. */
-const WINDOW = { pictures: 50, bold: 20, fewest: 10, seconds: 1, hiccup: 14 };
+/** One measurement: this many pictures, fewer right after some pixels have come back or when a second is over. */
+const WINDOW = { pictures: 50, bold: 20, fewest: 10, seconds: 1 };
+/**
+ * Its pictures are taken in so many groups, one after the other, and the group in the middle counts. A few stalls spoil no
+ * more than their own groups, but a display that misses one turn in three shows in all of them.
+ */
+const GROUPS = 5;
+/** So many measurements in a row have to be too slow before anything is done about it. */
+const SURE = 2;
 /** Pictures that take this many times longer than they should are too slow, and those below the second number are in time. */
 const [LATE, FINE] = [1.045, 1.03];
 /** A display that is faster than anybody needs may miss this much before it gets fewer but even pictures. */
@@ -35,19 +48,20 @@ const saves = (from: number, before: number, to: number, after: number) => after
 /** Fewer pixels have to save this share of what they should, or they are not what takes so long. */
 const GAIN = 0.15;
 /**
- * Seconds without a late picture before a few pixels are given back. A size that has been too large already gets its next
- * chance after the second number. Whenever that was too early, the next wait is twice as long.
+ * Seconds in which the pictures have to be in time before some pixels are given back. A size that has been too large already
+ * gets its next chance after the second number, and all pictures of a fast display after the third. Whenever that was too
+ * early, the next wait is twice as long.
  */
-const WAIT = { first: 10, again: 90, most: 900 };
+const WAIT = { first: 3, again: 8, fast: 90, most: 900 };
+/** The size grows by this much at once. Every change of it makes the browser throw the picture away and get a new one, so a few large steps are better than many small ones. */
+const BACK = 0.15;
 /** Seconds in which nothing is tried after fewer pixels have been of no use. They get twice as many each time. */
 const USELESS = 60;
 /** Seconds after a change that are not looked at. */
 const SETTLE = 0.3;
-/** Seconds of a picture, measured before anybody sees it, that leave no room for anything else the device has to do. */
-const TIGHT = 0.0155;
 
-/** Why the size of the picture has changed: what a picture cost behind the loading screen, what was right the last time, late pictures, no use of fewer pixels, or room for more. */
-export type Why = "cost" | "known" | "late" | "useless" | "room";
+/** Why the size of the picture has changed: what was right the last time, late pictures, no use of fewer pixels, or room for more. */
+export type Why = "known" | "late" | "useless" | "room";
 export type Change = { why: Why; from: number; to: number; /** Milliseconds a picture took. */ time: number; /** When it happened, in seconds. */ at: number };
 
 /**
@@ -72,8 +86,9 @@ export class Pace {
   private painted = false;
   /** Whether a display that is faster than needed gets fewer pictures than it could show. */
   private halved = false;
-  /** Pictures of this measurement and how long all of them took. */
+  /** Pictures of this measurement, how much longer than that the ones before them could be seen, and how long all of them took. */
   private readonly times: number[] = [];
+  private readonly more: number[] = [];
   private spent = 0;
   private turned = -1;
   private drawn = -1;
@@ -93,6 +108,8 @@ export class Pace {
   private useless = 0;
   private rest: number = USELESS;
   private late: boolean | null = null;
+  /** Measurements in a row that have been too slow. */
+  private slow = 0;
   private hopeless = false;
   /** The slowest measurement while nothing may change. */
   private worst = 0;
@@ -127,7 +144,6 @@ export class Pace {
   }
   /** Starts all over, with another level of detail or another scene. `budget` is what the device could do the last time. */
   reset(budget = Infinity): void {
-    const measured = this.last?.why === "cost" && budget === this.budget ? this.last : null;
     this.tick = FULL;
     this.halved = this.steady = this.second = this.hopeless = false;
     this.good = this.useless = this.worst = 0;
@@ -137,9 +153,12 @@ export class Pace {
     this.rest = USELESS;
     this.budget = budget;
     this.share = this.fitting();
-    if (measured) this.last = measured;
-    else if (this.share < 1) this.last = { why: "known", from: 1, to: this.share, time: 0, at: this.turned };
+    this.recall();
     this.settle();
+  }
+  /** Tells the panel about a size that comes from the last time. */
+  private recall(): void {
+    if (!this.last && this.share < 1) this.last = { why: "known", from: 1, to: this.share, time: 0, at: this.turned };
   }
   /** Tells how large the picture is at its full size: how many pixels it has, and how many of them for one of the page. */
   stage(pixels: number, sharp: number): void {
@@ -147,15 +166,12 @@ export class Pace {
     this.pixels = pixels;
     this.sharp = sharp;
     this.share = this.fitting();
+    this.recall();
     this.settle();
-  }
-  /** Takes what a picture of full size has cost behind the loading screen as a first guess, in seconds. What is known from the last time is worth more, and only the real pictures tell for sure. */
-  guess(time: number): void {
-    if (time > TIGHT && this.pixels && this.share === 1) this.change("cost", Math.max(COARSE, this.smaller(time)), time);
   }
 
   private settle(): void {
-    this.times.length = this.spent = 0;
+    this.times.length = this.more.length = this.spent = this.slow = 0;
     this.skip = SETTLE;
     this.late = null;
   }
@@ -163,13 +179,13 @@ export class Pace {
   /** The largest size that the budget allows. */
   private fitting(): number {
     if (!this.pixels || this.budget >= this.pixels) return 1;
-    return Math.max(floorOf(this.sharp), Math.floor(Math.sqrt(this.budget / this.pixels) / STEP + 1e-6) * STEP);
+    return Math.max(floorOf(this.sharp), snap(Math.sqrt(this.budget / this.pixels), (v) => Math.floor(v + 1e-6)));
   }
   /** The size at which such a picture would be in time, no larger than one step below the one it has. */
   private smaller(time: number): number {
     const saved = (time - FULL * AIM) / (BY_PIXELS * time);
     const share = this.share * Math.sqrt(Math.max(0.1, 1 - saved));
-    return Math.max(floorOf(this.sharp), Math.min(Math.round(share / STEP) * STEP, this.share - STEP));
+    return Math.max(floorOf(this.sharp), Math.min(snap(share), snap(this.share - 1 / STEPS)));
   }
   private change(why: Why, to: number, time: number): void {
     this.last = { why, from: this.share, to, time: time * 1000, at: this.turned };
@@ -223,21 +239,24 @@ export class Pace {
     if (dt > PAUSE) return this.settle();
     this.useless = Math.max(0, this.useless - dt);
     if (this.skip > 0) return void (this.skip -= dt);
-    const all = this.times;
-    all.push(dt + more);
+    const { times, more: held, fast } = this;
+    times.push(dt);
+    held.push(dt + more);
     this.spent += dt;
-    if (all.length < (this.bold === null ? WINDOW.pictures : WINDOW.bold) && !(this.spent > WINDOW.seconds && all.length >= WINDOW.fewest)) return;
-    all.sort((a, b) => a - b);
-    const counted = all.length - Math.floor(all.length / WINDOW.hiccup);
-    let seen = 0;
-    for (let i = 0; i < counted; i++) seen += all[i] / counted;
-    const { spent, fast } = this;
+    if (times.length < (this.bold === null ? WINDOW.pictures : WINDOW.bold) && !(this.spent > WINDOW.seconds && times.length >= WINDOW.fewest)) return;
+    const seen = usual(held);
     /** What the device needs for one. */
-    const time = Math.min(seen, spent / all.length);
-    this.spent = all.length = 0;
-    this.late = seen > (fast ? this.tick * UNEVEN : FULL * LATE);
-    this.hopeless = time > FULL * HOPELESS;
-    if (this.late) {
+    const time = usual(times);
+    const { spent } = this;
+    this.spent = times.length = held.length = 0;
+    const late = seen > (fast ? this.tick * UNEVEN : FULL * LATE);
+    this.slow = late ? this.slow + 1 : 0;
+    // Right after some pixels have come back one measurement is enough, they can always be tried again.
+    const sure = this.slow >= SURE || (late && this.bold !== null);
+    this.late = late && !sure ? null : late;
+    this.hopeless = sure && time > FULL * HOPELESS;
+    if (late) this.good = 0;
+    if (sure) {
       if (this.hold) this.worst = Math.max(this.worst, time);
       else this.lower(time);
     } else if (seen <= (fast ? this.tick : FULL) * FINE) this.raise(spent);
@@ -305,17 +324,38 @@ export class Pace {
     // The size before is no longer needed to tell whether fewer pixels are of any use: they are.
     this.before = null;
     // What has been given back seems to hold.
-    if (this.good > WAIT.first / 2) this.bold = null;
+    if (this.good > WAIT.first) this.bold = null;
     if (this.hold || (this.share === 1 && !this.halved)) return;
-    const next = Math.min(1, this.share + STEP * 2);
-    const known = this.share < 1 ? this.pixels * next * next >= this.over * 0.98 : true;
-    if (this.good < (known ? this.again : WAIT.first)) return;
+    if (this.share === 1) {
+      if (this.good < Math.max(WAIT.fast, this.again)) return;
+      this.halved = false;
+      return this.bolder();
+    }
+    const { again, share } = this;
+    let to = Math.min(1, snap(share + BACK));
+    // Not all the way to a size that has been too large, there may be a good one before it.
+    const over = Math.sqrt(this.over / this.pixels);
+    const known = to >= over - 1e-3;
+    if (known) to = Math.min(to, Math.max(snap(share + 1 / STEPS), snap((share + over) / 2)));
+    if (this.good < (known ? again : WAIT.first)) return;
+    this.change("room", to, FULL);
+    this.bolder(share);
+  }
+  /** Something has been given back just now. `share` is the size before that. */
+  private bolder(share = 1): void {
     this.good = 0;
-    this.bold = this.share;
-    if (this.share < 1) this.change("room", next, FULL);
-    else this.halved = false;
+    this.bold = share;
     this.settle();
   }
+}
+
+/** How long a picture takes as a rule: the mean of the middle one of some groups. */
+function usual(times: readonly number[]): number {
+  const means = Array.from({ length: GROUPS }, (_, g) => {
+    const group = times.slice(Math.round((g * times.length) / GROUPS), Math.round(((g + 1) * times.length) / GROUPS));
+    return group.reduce((sum, t) => sum + t, 0) / group.length;
+  });
+  return means.sort((a, b) => a - b)[GROUPS >> 1];
 }
 
 /** The pace of the scene that is on the page. */
