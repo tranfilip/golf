@@ -84,6 +84,8 @@ const SOAKED = 0.2;
 /** Ground on which no film of water can be heard. */
 const isSolid = (on: Footing) => on === "wood" || on === "ice" || on === "snow" || on === "sand";
 
+const relay = (on: boolean) => play("relay", { gain: on ? 0.14 : 0.1, rate: on ? 1 : 0.84 });
+
 export const sound = {
   /** Gets all samples before the first of them is heard, so that nothing has to be computed in the middle of a stroke. */
   ready() {
@@ -187,7 +189,7 @@ export const sound = {
 
   /** Called every frame with the speed of the cart in m/s, what it drives on and whether the golfer is at it. */
   cart: (speed: number, on: Footing = "rough", aboard = false) =>
-    driveCart(speed, on, aboard, (on) => play("relay", { gain: on ? 0.14 : 0.1, rate: on ? 1 : 0.84 })),
+    driveCart(speed, on, aboard, relay),
 
   outdoors,
   weather,

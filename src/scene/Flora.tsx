@@ -10,6 +10,7 @@ import { shapeOf, tuftsOf } from "./groundwork";
 import type { Clumps } from "./meadow";
 import type { Model } from "./packed";
 import { detail } from "./quality";
+import { send } from "./shapes";
 import { floraMaterial, tuftMaterial } from "./wind";
 
 /** One mesh for every patch of a hole. */
@@ -54,13 +55,14 @@ function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
     camera.updateMatrixWorld();
     EDGES.setFromProjectionMatrix(VIEW.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let same = true;
-    tufts.forEach(({ look, ball: [x, y, z, r] }, i) => {
-      BALL.center.set(x, y, z);
-      BALL.radius = r;
+    for (let i = 0; i < tufts.length; i++) {
+      const { look, ball } = tufts[i];
+      BALL.center.set(ball[0], ball[1], ball[2]);
+      BALL.radius = ball[3];
       const many = isNear(BALL, reach[1]) && EDGES.intersectsSphere(BALL) ? Math.ceil((look.length / 2) * grass) : 0;
       same &&= all.shown[i] === many;
       all.shown[i] = many;
-    });
+    }
     if (same) return;
     const { geometry } = all.mesh;
     const [feet, looks] = [geometry.getAttribute("foot"), geometry.getAttribute("look")] as THREE.InstancedBufferAttribute[];
@@ -73,11 +75,8 @@ function Tufts({ tufts, theme }: { tufts: Clumps[]; theme?: Theme }) {
     });
     (geometry as THREE.InstancedBufferGeometry).instanceCount = used;
     all.mesh.visible = used > 0;
-    for (const data of [feet, looks]) {
-      data.clearUpdateRanges();
-      data.addUpdateRange(0, used * data.itemSize);
-      data.needsUpdate = true;
-    }
+    send(feet, used);
+    send(looks, used);
   });
   return <primitive object={all.mesh} />;
 }

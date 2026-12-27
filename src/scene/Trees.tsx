@@ -12,7 +12,7 @@ import { borrow, forGood, takeOff } from "./chip";
 import { DETAIL, detail, isCovered, type Detail } from "./quality";
 import { LEVELS, modelOf, type Level } from "./treemodels";
 import { treeMaterial } from "./wind";
-import { drawAlways } from "./shapes";
+import { drawAlways, send } from "./shapes";
 
 const NAMES = Object.keys(TREE_SIZE) as LookName[];
 
@@ -48,12 +48,6 @@ function withSeen(model: THREE.BufferGeometry, size: number): { geo: THREE.Buffe
   return { geo, seen };
 }
 const colors = (size: number) => new THREE.InstancedBufferAttribute(new Float32Array(size * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-/** Only what is in use has to be sent. */
-function send(data: THREE.InstancedBufferAttribute, count: number): void {
-  data.clearUpdateRanges();
-  data.addUpdateRange(0, count * data.itemSize);
-  data.needsUpdate = true;
-}
 type Kit = Record<"mat" | "unseen" | "deep" | "clear" | "fading", THREE.Material>;
 
 /** All trees of a hole, sorted out by what the camera sees. */
@@ -288,7 +282,9 @@ class Woods {
     this.fill.fill(0);
     this.seenCount = 0;
     this.sort(camera.position);
-    for (const i of this.order) {
+    // By its number: an iterator over such a list makes something new for every tree.
+    for (let q = 0; q < this.n; q++) {
+      const i = this.order[q];
       const s = this.size[i];
       const r = (this.bush[i] ? 2 : WIDE + 1) * s + STEP;
       const px = this.place[i * 3];
@@ -336,15 +332,16 @@ class Woods {
       this.paint(mesh, at, i);
       this.seen[this.seenCount++] = i;
     }
-    this.slots.forEach((mesh, m) => {
-      if (!mesh) return;
+    for (let m = 0; m < this.slots.length; m++) {
+      const mesh = this.slots[m];
+      if (!mesh) continue;
       const count = this.fill[m];
       mesh.count = count;
       mesh.visible = count > 0;
-      if (!count) return;
+      if (!count) continue;
       send(mesh.instanceMatrix, count);
       send(mesh.instanceColor!, count);
-    });
+    }
   }
 
   update(camera: THREE.PerspectiveCamera, dt: number, shadows: boolean, now: Detail): void {
@@ -352,12 +349,15 @@ class Woods {
       this.detail = now;
       this.eye.x = Infinity;
     }
-    this.casters.forEach((mesh, k) => {
+    for (let k = 0; k < this.casters.length; k++) {
+      const mesh = this.casters[k];
       mesh.visible = shadows;
-      if (!shadows) return;
-      const first = this.thrown[k].findIndex((d) => d >= now.shadow.trees);
-      mesh.count = first < 0 ? this.thrown[k].length : first;
-    });
+      if (!shadows) continue;
+      const thrown = this.thrown[k];
+      let count = 0;
+      while (count < thrown.length && thrown[count] < now.shadow.trees) count++;
+      mesh.count = count;
+    }
     camera.updateMatrixWorld();
     camera.getWorldDirection(DIRECTION);
     const calm = dt > 0 && !isCovered() && this.last.distanceToSquared(camera.position) < CUT * CUT;
@@ -397,31 +397,43 @@ class Woods {
       const count = this.shown[p];
       depth.visible = color.visible = count > 0;
       depth.count = color.count = count;
-      if (count) for (const data of [depth.instanceMatrix, depth.instanceColor!, seen]) send(data, count);
+      if (!count) continue;
+      send(depth.instanceMatrix, count);
+      send(depth.instanceColor!, count);
+      send(seen, count);
     }
-    this.faders.forEach((fader, m) => {
-      if (!fader) return;
+    for (let m = 0; m < this.faders.length; m++) {
+      const fader = this.faders[m];
+      if (!fader) continue;
       const { mesh, seen } = fader;
       const count = (mesh.count = this.busy[m]);
       mesh.visible = count > 0;
-      if (count) for (const data of [mesh.instanceMatrix, mesh.instanceColor!, seen]) send(data, count);
-    });
+      if (!count) continue;
+      send(mesh.instanceMatrix, count);
+      send(mesh.instanceColor!, count);
+      send(seen, count);
+    }
   }
 
   /** Draws a tree with the model it leaves and the one it gets, each in the pixels that the other one leaves out. False when there is no room for it. */
   private turnOver(i: number): boolean {
-    const first = this.kind[i] * LEVELS.length;
-    const both = [this.level[i], this.before[i]];
-    if (both.some((level) => level < GONE && this.busy[first + level] >= this.faders[first + level]!.mesh.instanceMatrix.count)) return false;
-    both.forEach((level, old) => {
-      if (level >= GONE) return;
-      const { mesh, seen } = this.faders[first + level]!;
-      const at = this.busy[first + level]++;
-      this.write(mesh, at, i, 1);
-      this.paint(mesh, at, i);
-      seen.array[at] = old ? -this.arrived[i] : this.arrived[i];
-    });
+    if (!this.hasRoom(i, this.level[i]) || !this.hasRoom(i, this.before[i])) return false;
+    this.fade(i, this.level[i], this.arrived[i]);
+    this.fade(i, this.before[i], -this.arrived[i]);
     return true;
+  }
+  private hasRoom(i: number, level: number): boolean {
+    const m = this.kind[i] * LEVELS.length + level;
+    return level >= GONE || this.busy[m] < this.faders[m]!.mesh.instanceMatrix.count;
+  }
+  private fade(i: number, level: number, share: number): void {
+    if (level >= GONE) return;
+    const m = this.kind[i] * LEVELS.length + level;
+    const { mesh, seen } = this.faders[m]!;
+    const at = this.busy[m]++;
+    this.write(mesh, at, i, 1);
+    this.paint(mesh, at, i);
+    seen.array[at] = share;
   }
 
   private turnToGlass(i: number, now: number): void {

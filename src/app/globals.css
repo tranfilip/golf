@@ -345,6 +345,8 @@ a { color: inherit; }
   display: flex; align-items: baseline; gap: 6px; width: max-content; max-width: 100%; padding: 8px 15px 10px;
   border-radius: 12px; background: var(--ink); color: var(--white); font: 700 19px/1 var(--head); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.counter p[hidden], .counter span[hidden], .club[hidden] { display: none; }
+.counter span { display: contents; }
 .counter strong { font-weight: 800; font-size: 28px; }
 .counter i { align-self: center; width: 5px; height: 5px; margin: 0 4px; border-radius: 50%; background: var(--yellow); }
 /* Only while developing, see PuttDebug.tsx. */

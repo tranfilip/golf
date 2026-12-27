@@ -3,6 +3,7 @@
  * running water. Whatever lives calls once and is silent again. Rain goes on while it rains, a brook and the sea are only
  * heard close to them, see surround.ts.
  */
+import { timed } from "@/lib/watcher";
 import { load, take, takes } from "./bank";
 import { clamp } from "./geom";
 import { mixer, type Mixer } from "./mixer";
@@ -186,7 +187,7 @@ export function outdoors(on: boolean): void {
   clearInterval(timer);
   if (on) {
     void load();
-    timer = setInterval(listen, 500);
+    timer = setInterval(() => timed("sounds", listen), 500);
     return;
   }
   const m = mixer();

@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import type { Theme } from "@/game/course/types";
 import { SHORE_SCALE, TURF_SCALE } from "@/game/edges";
+import type { Vec2 } from "@/game/geom";
 import { ROOM_SCALE, TALL_SCALE } from "@/game/lawn";
 import { live } from "@/game/live";
 import { tonesOf, type Tone } from "@/game/look";
@@ -53,9 +54,10 @@ export const SHADED = "0.26, 0.37, 0.42";
 const STORM = 10;
 /** After so many metres the gusts start all over, before the numbers get coarse. */
 const ROUND = 6000;
+const WIND: Vec2 = [0, 0];
 /** Called once for every picture. */
 export function blow(world: HoleWorld, dt: number): void {
-  const [x, y] = windVector(world.wind);
+  const [x, y] = windVector(world.wind, WIND);
   const speed = Math.hypot(x, y) || 1e-6;
   const share = world.gust(live.ball.ground);
   // Even on a calm day there is a breath of air.

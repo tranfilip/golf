@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { clamp, long, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
@@ -85,7 +85,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     meshes[1].renderOrder = 2;
     root.add(...bones, ...meshes);
     const tilt = new THREE.Quaternion();
-    return { geometry, outline, material, shadow, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
+    return { geometry, outline, material, shadow, root, bones, places, tilt, still: new THREE.Quaternion(), palm: new THREE.Vector3(), euler: new THREE.Euler(0, 0, 0, "YXZ"), act: "" as string, club: "" as string, since: 0, x: NaN, y: NaN, cos: 1, sin: 0, ground: 0, now: newPose(), from: newPose(), shown: newPose(), ride: { steer: 0, push: 0, aside: 0 } };
   }, [outfit, gl]);
   useEffect(
     () => () => {
@@ -98,15 +98,16 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     [rig],
   );
 
+  /** Height of the ground next to the golfer: metres to his left and in front of him. */
+  const under = useCallback((left: number, front: number) => floor(state.x + rig.cos * front - rig.sin * left, state.y + rig.sin * front + rig.cos * left) - rig.ground, [floor, state, rig]);
+
   useFrame((_, rawDt) => {
     const g = state;
     const now = time();
     const dt = Math.min(rawDt, 0.05);
-    const cos = Math.cos(g.face);
-    const sin = Math.sin(g.face);
-    const ground = floor(g.x, g.y);
-    /** Height of the ground next to the golfer: metres to his left and in front of him. */
-    const under = (left: number, front: number) => floor(g.x + cos * front - sin * left, g.y + sin * front + cos * left) - ground;
+    const cos = (rig.cos = Math.cos(g.face));
+    const sin = (rig.sin = Math.sin(g.face));
+    const ground = (rig.ground = floor(g.x, g.y));
 
     const stroke = g.act === "address" || g.act === "swing";
     const { far, ahead } = STANCE[gripOf(g.club)];

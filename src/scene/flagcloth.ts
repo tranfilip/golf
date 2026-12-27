@@ -27,12 +27,13 @@ const LIMP = 1.46;
  * @param wet    0 for a dry cloth, 1 for one that is soaked and heavy
  * @returns how far it hangs down in radians, how high its waves are in metres and how many radians they move on in a second
  */
-export function clothIn(speed: number, wet: number): { fall: number; flap: number; pace: number } {
+export function clothIn(speed: number, wet: number, out = { fall: 0, flap: 0, pace: 0 }): { fall: number; flap: number; pace: number } {
   // The weight of the cloth against the push of the air, which grows with the square of its speed.
-  const fall = (LIMP * Math.atan2(8 * (1 + 0.7 * wet), speed * speed)) / (Math.PI / 2);
+  out.fall = (LIMP * Math.atan2(8 * (1 + 0.7 * wet), speed * speed)) / (Math.PI / 2);
   // A breeze makes big lazy waves, a strong wind pulls the cloth tight.
-  const flap = (0.018 + 0.125 * clamp(speed / 3, 0, 1) - 0.03 * clamp((speed - 4) / 4, 0, 1)) * (1 - 0.25 * wet);
-  return { fall, flap, pace: (1.1 + 1.6 * speed) * (1 - 0.2 * wet) };
+  out.flap = (0.018 + 0.125 * clamp(speed / 3, 0, 1) - 0.03 * clamp((speed - 4) / 4, 0, 1)) * (1 - 0.25 * wet);
+  out.pace = (1.1 + 1.6 * speed) * (1 - 0.2 * wet);
+  return out;
 }
 
 /** Numbers for the shaders, shared by the cloth and its shadow. */

@@ -179,7 +179,8 @@ export const cupPower = (world: HoleWorld, ball: Vec2): number => (cupPutt(world
 
 /** Keeps the point a putt is aimed at on the green or its fringe: the farthest one up to `aim` metres away that a putt can get to. Where there is no green in that direction, it is that farthest point. */
 export function onGreen(world: HoleWorld, ball: Vec2, yaw: number, aim: number): number {
-  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
   const most = puttLimit(world, ball, yaw, aim);
   for (let d = most; d > 0; d -= 0.2) {
     const k = world.surfaceAt(ball[0] + c * d, ball[1] + s * d);

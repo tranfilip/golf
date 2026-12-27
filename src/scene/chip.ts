@@ -3,10 +3,14 @@
  * draw with the same one, so shaders, noise, trees and materials get there once and never again.
  */
 import * as THREE from "three";
+import { WEBKIT } from "@/lib/engine";
+import { Negative } from "./negative";
 import "./quiet";
 import { watchDraws } from "./watch";
 
 let made: THREE.WebGLRenderer | null = null;
+/** Where Safari paints, see negative.ts. */
+let negative: Negative | null = null;
 
 /**
  * How the picture gets to the display. Without alpha the browser knows that nothing shines through and can hand the canvas
@@ -17,10 +21,47 @@ let made: THREE.WebGLRenderer | null = null;
 const OPAQUE: WebGLContextAttributes = {
   alpha: false, antialias: true, depth: true, stencil: true, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: "high-performance",
 };
+/** The same canvas with nothing but its colours. Everything else is on the negative. */
+const PLAIN: WebGLContextAttributes = { ...OPAQUE, antialias: false, depth: false, stencil: false };
+
 function opaque(): THREE.WebGLRenderer {
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("webgl2", OPAQUE) ?? undefined;
-  return new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, stencil: true, powerPreference: "high-performance" });
+  const context = (canvas.getContext("webgl2", WEBKIT ? PLAIN : OPAQUE) as WebGL2RenderingContext | null) ?? undefined;
+  negative = WEBKIT && context ? new Negative(context) : null;
+  const gl = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: false, stencil: true, powerPreference: "high-performance" });
+  if (!negative) return gl;
+  const { render } = gl;
+  const paper = negative;
+  gl.render = (scene, camera) => {
+    paper.fit();
+    render.call(gl, scene, camera);
+    if (!gl.getRenderTarget()) paper.print();
+  };
+  return gl;
+}
+
+/** What is not a part of a finished picture. */
+let depths: number[] | null = null;
+/**
+ * Tells the graphics chip that a finished picture consists of nothing but its colours. How far away everything was, and what
+ * has been marked for the shadows, would otherwise be written from the chip into the memory, four samples for each pixel.
+ */
+export function finish(gl: THREE.WebGLRenderer): void {
+  // A picture for the panel is not finished yet, see trial.ts.
+  if (gl.getRenderTarget()) return;
+  const c = gl.getContext() as WebGL2RenderingContext;
+  // A negative has forgotten all of it already. There is only the chip to be sent off to its work, see frames.ts.
+  if (negative) return c.flush();
+  c.invalidateFramebuffer(c.FRAMEBUFFER, (depths ??= [c.DEPTH, c.STENCIL]));
+}
+
+const pixel = new Uint8Array(4);
+/** Waits until the graphics chip has painted the last picture: whoever wants to know a colour has to wait for it. */
+export function awaitPicture(gl: THREE.WebGLRenderer): void {
+  const c = gl.getContext();
+  const ask = () => c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, pixel);
+  if (negative) negative.onCanvas(ask);
+  else ask();
 }
 
 /** The renderer, if there is one yet. */

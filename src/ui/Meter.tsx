@@ -120,7 +120,7 @@ export const SwayGauge = memo(function SwayGauge() {
       <div className="gauge-track">
         <i className="wide left" style={wide} />
         <i className="wide right" style={wide} />
-        {locked && hit !== "perfect" && <i className={`miss ${hit}`} style={{ left: percent(Math.min(at, 0.5)), width: percent(Math.abs(at - 0.5)) }} />}
+        <i className={locked && hit !== "perfect" ? `miss ${hit}` : "miss off"} style={{ left: percent(Math.min(at, 0.5)), width: percent(Math.abs(at - 0.5)) }} />
         {TICKS.map(({ n, left }) => <i key={n} className={Math.abs(n) === 1 ? "tick long" : "tick"} style={{ left }} />)}
         <b style={{ left: percent(WIDE_WIDTH / 2) }}>{t("hud.off")}</b>
         <b style={{ left: percent(placeOf(WIDE / 2)) }}>{t(putt ? "zone.left" : "hud.hook")}</b>

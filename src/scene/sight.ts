@@ -81,7 +81,9 @@ export class Sight {
   hop(out: Spot, p: Pose, off: Spot, end: Pose, k: number): Spot {
     const { x, y, z } = this.stand(out, end, 0, true);
     const plain = eyeOf(this.eye, end);
-    const [dx, dy, dz] = [x - plain.x, y - plain.y, z - plain.z];
+    const dx = x - plain.x;
+    const dy = y - plain.y;
+    const dz = z - plain.z;
     eyeOf(out, p);
     out.x += lerp(off.x, dx, k);
     out.y += lerp(off.y, dy, k);

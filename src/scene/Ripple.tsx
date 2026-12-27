@@ -67,10 +67,11 @@ export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain 
   useFrame(() => {
     const age = nowSeconds() - run.at;
     const [px, py] = run.x === null ? world.hole.pin : [run.x, run.y];
-    rings.forEach(({ mesh, at, material }, n) => {
+    for (let n = 0; n < rings.length; n++) {
+      const { mesh, at, material } = rings[n];
       const t = (age - n * APART) / LASTS;
       mesh.visible = n < run.rings && t >= 0 && t < 1;
-      if (!mesh.visible) return;
+      if (!mesh.visible) continue;
       material.opacity = (1 - t) * (run.x === null ? 1 : 0.6);
       // Quick at first, then slower and slower.
       const r = lerp(FROM, TO, 1 - (1 - t) ** 2) * run.size;
@@ -84,7 +85,7 @@ export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain 
         }
       }
       at.needsUpdate = true;
-    });
+    }
   });
   return <primitive object={group} />;
 }

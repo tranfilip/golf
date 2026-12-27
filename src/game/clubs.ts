@@ -52,8 +52,14 @@ const BY_ID = new Map(CLUBS.map((c) => [c.id, c]));
 export const clubById = (id: ClubId) => BY_ID.get(id)!;
 export const isPutter = (c: Club) => c.kind === "putter";
 
-/** Clubs the player may choose from the current ground, longest first. */
-export function clubChoice(lie: SurfId): ClubId[] {
+/** Clubs the player may choose from the current ground, longest first. The same list each time. */
+export function clubChoice(lie: SurfId): readonly ClubId[] {
+  let list = choices.get(lie);
+  if (!list) choices.set(lie, (list = choose(lie)));
+  return list;
+}
+const choices = new Map<SurfId, readonly ClubId[]>();
+function choose(lie: SurfId): ClubId[] {
   const pick = (ok: (c: Club) => boolean) => CLUBS.filter(ok).map((c) => c.id);
   if (lie === Surf.Green) return ["putter"];
   if (lie === Surf.Fringe || lie === Surf.Fairway || lie === Surf.Semi) return pick(() => true);

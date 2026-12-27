@@ -12,6 +12,7 @@ import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
 import { layDesk, tryDesk } from "./ahead";
 import { isLaying, layPainter } from "./baked";
+import { awaitPicture } from "./chip";
 import { pace } from "./pace";
 import { WEATHER } from "./parts";
 import { overviewPose } from "./pose";
@@ -310,14 +311,11 @@ const TRIAL = 80;
 
 /** Tries out levels of detail while nobody can see it, and puts the right one in its place. */
 function scales(get: Get, gone: () => boolean) {
-  const pixel = new Uint8Array(4);
   const picture = () => {
     const { gl, clock, advance } = get();
-    const c = gl.getContext();
     const from = performance.now();
     advance(clock.elapsedTime);
-    // Whoever wants to know a colour has to wait for the picture.
-    c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, pixel);
+    awaitPicture(gl);
     return performance.now() - from;
   };
   const sized = (level: Level, scale = 1) => {

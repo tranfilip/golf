@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { Decor } from "@/game/decor";
 import { signTurn } from "@/game/footprints";
-import { long } from "@/game/geom";
+import { long, type Vec2 } from "@/game/geom";
 import { live, nowSeconds } from "@/game/live";
 import { C } from "@/game/palette";
 import { CUP_DEPTH, CUP_RADIUS, POLE_HEIGHT } from "@/game/physics";
@@ -315,14 +315,14 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     const t = breeze.value;
     const age = nowSeconds() - live.knock.at;
     const fresh = air.world !== world;
-    const [wx, wy] = windVector(world.wind);
+    const [wx, wy] = windVector(world.wind, WIND);
     const share = world.gust(h);
     const ease = fresh ? 1 : 1 - Math.exp(-1.2 * step);
     air.x += (wx * share - air.x) * ease;
     air.y += (wy * share - air.y) * ease;
     // Gusts come and go together with those in the trees.
     const speed = long(air.x, air.y) * (1 + 0.2 * Math.sin(t * 0.37 + x * 0.013 - y * 0.021) + 0.07 * Math.sin(t * 1.3));
-    const { fall, flap, pace } = clothIn(speed, shared.uWet.value);
+    const { fall, flap, pace } = clothIn(speed, shared.uWet.value, CLOTH);
     air.world = world;
     air.fall += (fall - air.fall) * (fresh ? 1 : 1 - Math.exp(-2.5 * step));
     // All waves of the shader fit into this many turns, so the number never gets coarse.
@@ -367,3 +367,5 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
     </group>
   );
 }
+const WIND: Vec2 = [0, 0];
+const CLOTH = { fall: 0, flap: 0, pace: 0 };

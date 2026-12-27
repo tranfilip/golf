@@ -65,6 +65,7 @@ export type Barrier = { solid: Solid; z: number; stuff: Stuff };
 const FAMOUS = new Set<LandmarkKind>(["headframe", "wall", "tower", "gate", "palace"]);
 /** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only, a `road` is not made of planks. */
 type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean; road: boolean };
+type On = { deck: Deck; beyond: number; end: number };
 /**
  * Part of a shape next to a tile. No edges means that the whole tile lies inside. `ring` is the bit of the ring that each
  * edge belongs to, `mid` holds the bits of the rings around `START` in the tile. No `ring` for a shape with too many holes.
@@ -513,7 +514,7 @@ export class HoleWorld {
     if (this.softGround(x, y, 1.9)) return BLOCKED * 0.4;
     if (this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 2.4)) return 40;
     // Rather a longer way than one across a steep slope or through a fence.
-    const extra = this.land ? 1 + 6 * smoothstep((long(...this.slope(x, y)) - 0.12) / 0.4) + (this.fences.some((f) => long(f.x - x, f.y - y) < 3.4) ? 8 : 0) : 1;
+    const extra = this.land ? 1 + 6 * smoothstep((this.steepness(x, y) - 0.12) / 0.4) + (this.fences.some((f) => long(f.x - x, f.y - y) < 3.4) ? 8 : 0) : 1;
     return (k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1) * extra;
   }
 
@@ -657,15 +658,23 @@ export class HoleWorld {
     return null;
   }
 
-  /** Bridge or jetty at a place and how far beyond the end of its deck that is, 0 on the deck itself. */
-  private deckNear(x: number, y: number, inset = 0): { deck: Deck; beyond: number; end: number } | null {
-    for (const deck of this.decks) {
+  /** What `deckNear` has found, always in the same place: it is asked in every step of a ball. */
+  private readonly on: { deck: Deck | null; beyond: number; end: number } = { deck: null, beyond: 0, end: 1 };
+  /** Bridge or jetty at a place and how far beyond the end of its deck that is, 0 on the deck itself. The next call writes over what comes back. */
+  private deckNear(x: number, y: number, inset = 0): Readonly<On> | null {
+    const { decks, on } = this;
+    for (let i = 0; i < decks.length; i++) {
+      const deck = decks[i];
       const dx = x - deck.x;
       const dy = y - deck.y;
       if (Math.abs(-dx * deck.sin + dy * deck.cos) > deck.side - inset) continue;
       const along = dx * deck.cos + dy * deck.sin;
       const beyond = Math.abs(along) - deck.half;
-      if (beyond <= deck.ramp) return { deck, beyond: Math.max(0, beyond), end: Math.sign(along) || 1 };
+      if (beyond > deck.ramp) continue;
+      on.deck = deck;
+      on.beyond = Math.max(0, beyond);
+      on.end = Math.sign(along) || 1;
+      return on as On;
     }
     return null;
   }
@@ -686,7 +695,7 @@ export class HoleWorld {
   /** Whether water, sand, a green, a tee or a cliff is closer than `room`, or the ground is too steep: no cart may go there. */
   softGround(x: number, y: number, room: number): boolean {
     const t = this.tile(x, y);
-    if (this.land && long(...this.slope(x, y)) > STEEP && this.lineSide(t.paths, x, y) > 0.8) return true;
+    if (this.land && this.steepness(x, y) > STEEP && this.lineSide(t.paths, x, y) > 0.8) return true;
     if (t.streams.length && this.lineSide(t.streams, x, y) < room) return true;
     for (const p of t.shapes) {
       const { k, z } = p.s.area;
@@ -721,23 +730,31 @@ export class HoleWorld {
     return this.overDecks(x, y, this.height(x, y));
   }
 
-  /** Slope under a ball, planks included. */
-  topSlope(x: number, y: number): Vec2 {
+  /** Slope under a ball, planks included, written into `out`. */
+  topSlope(x: number, y: number, out: Vec2 = [0, 0]): Vec2 {
     const on = this.deckNear(x, y);
-    if (!on) return this.slope(x, y);
-    if (!on.beyond) return [0, 0];
+    if (!on) return this.slope(x, y, out);
+    out[0] = out[1] = 0;
+    if (!on.beyond) return out;
     const { deck, end } = on;
     const fall = (-(deck.z - Math.min(deck.z, this.height(x, y))) / deck.ramp) * end;
-    return [deck.cos * fall, deck.sin * fall];
+    out[0] = deck.cos * fall;
+    out[1] = deck.sin * fall;
+    return out;
   }
 
-  /** Slope of the ground (dz/dx, dz/dy). */
-  slope(x: number, y: number): Vec2 {
+  /** Slope of the ground (dz/dx, dz/dy), written into `out`. */
+  slope(x: number, y: number, out: Vec2 = [0, 0]): Vec2 {
     const e = 0.75;
-    return [
-      (this.height(x + e, y) - this.height(x - e, y)) / (2 * e),
-      (this.height(x, y + e) - this.height(x, y - e)) / (2 * e),
-    ];
+    out[0] = (this.height(x + e, y) - this.height(x - e, y)) / (2 * e);
+    out[1] = (this.height(x, y + e) - this.height(x, y - e)) / (2 * e);
+    return out;
+  }
+  private readonly tilt: Vec2 = [0, 0];
+  /** How steep the ground is, whatever the direction. */
+  private steepness(x: number, y: number): number {
+    const tilt = this.slope(x, y, this.tilt);
+    return long(tilt[0], tilt[1]);
   }
 
   /**
@@ -764,8 +781,8 @@ export class HoleWorld {
 
   /** Where the first ball of the hole stands on its peg. A few maps lead a road right over the tee. */
   private onPeg(x: number, y: number): boolean {
-    const [tx, ty] = this.hole.line[0];
-    return long(tx - x, ty - y) < 0.3;
+    const tee = this.hole.line[0];
+    return long(tee[0] - x, tee[1] - y) < 0.3;
   }
 
   /**
@@ -802,11 +819,11 @@ export class HoleWorld {
     const bank = this.edges.bankAt(x, y);
     if (!path && bank < 0) return 0;
     // Water runs off a slope.
-    const even = smoothstep((1 / long(long(...this.slope(x, y)), 1) - 0.985) / 0.012);
+    const even = smoothstep((1 / long(this.steepness(x, y), 1) - 0.985) / 0.012);
     if (!even) return 0;
     if (path) return puddleOn(x, y, even, true);
-    const [, green, sand, tee] = this.edges.lawnsAt(x, y);
-    const tended = Math.min(green, sand, tee);
+    const lawns = this.edges.lawnsAt(x, y);
+    const tended = Math.min(lawns[1], lawns[2], lawns[3]);
     const pools = smoothstep((tended - 0.6) / 1.6) * even;
     return pools ? puddleOn(x, y, pools * bankPools(x, y, bank), false) : 0;
   }
@@ -845,13 +862,19 @@ export class HoleWorld {
     return true;
   }
 
-  treesNear(x: number, y: number): readonly Tree[] {
-    const out: Tree[] = [];
+  /** Trees that may reach as far as a place. With `out` they are written into that list. */
+  treesNear(x: number, y: number, out: Tree[] = []): readonly Tree[] {
+    let n = 0;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const list = this.treeGrid.get(this.tileKey(x + i * 5, y + j * 5));
-        if (list) for (const t of list) if (!out.includes(t)) out.push(t);
+        if (!list) continue;
+        for (let k = 0; k < list.length; k++) {
+          const at = out.indexOf(list[k]);
+          if (at < 0 || at >= n) out[n++] = list[k];
+        }
       }
+    if (out.length !== n) out.length = n;
     return out;
   }
 

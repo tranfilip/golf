@@ -194,13 +194,23 @@ export const useGame = create<Game>((set, get) => {
   };
 
   const ballPos = (): Vec2 => [live.ball.x, live.ball.y];
+  /** The same for whoever only looks at it and does not keep it. The next call writes over it. */
+  const ballHere = (): Vec2 => {
+    here[0] = live.ball.x;
+    here[1] = live.ball.y;
+    return here;
+  };
+  const here: Vec2 = [0, 0];
+  /** Where a putt is aimed at, see `live.target`. */
+  const goal: Vec2 = [0, 0];
 
   /** Way of the ball while the line swings. Always written into the same place, like the one in `live`. */
   let swung: Preview | null = null;
   /** Way of the ball with the aiming line stopped at `sway`, without wind and luck. */
   const plan = (power: number, sway: number, out: Preview | null): Preview | null => {
     const { world, club, lie } = get();
-    return world && preview(world, ballPos(), strike(world, ballPos(), lie, club, live.yaw, power, sway), out ?? undefined);
+    const from = ballHere();
+    return world && preview(world, from, strike(world, from, lie, club, live.yaw, power, sway), out ?? undefined);
   };
 
   /** Recomputes the drawn path for the current club and direction. */
@@ -208,9 +218,8 @@ export const useGame = create<Game>((set, get) => {
     const { world, club, lie, range } = get();
     if (!world) return;
     const { yaw } = live;
-    const from = ballPos();
+    const from = ballHere();
     const c = clubById(club);
-    const ahead = (d: number): Vec2 => [from[0] + Math.cos(yaw) * d, from[1] + Math.sin(yaw) * d];
     const putting = isPutter(c);
     live.power = targetPower(world, from, lie, c, range);
     // The strip of clubs shows the length of a putt even while another club is chosen.
@@ -221,7 +230,12 @@ export const useGame = create<Game>((set, get) => {
       // Not rounded, or the club could show another length than the flag.
       if (metres !== get().putt) set({ putt: metres });
     }
-    live.target = putting ? ahead(live.aim) : null;
+    live.target = null;
+    if (putting) {
+      goal[0] = from[0] + Math.cos(yaw) * live.aim;
+      goal[1] = from[1] + Math.sin(yaw) * live.aim;
+      live.target = goal;
+    }
     live.mark = putting ? cupPower(world, from) : pinPower(world, from, lie, c);
     live.guide = plan(live.power, 0, live.guide)!;
     live.landing = putting ? null : live.guide.land;
@@ -633,7 +647,7 @@ export const useGame = create<Game>((set, get) => {
     stretch(step) {
       const { phase, world } = get();
       if (phase !== "aim" || !world) return;
-      live.wish = moveAim(world, ballPos(), live.yaw, live.wish, step);
+      live.wish = moveAim(world, ballHere(), live.yaw, live.wish, step);
       live.turnedAt ??= nowSeconds();
       live.stale = true;
     },

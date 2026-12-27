@@ -83,12 +83,15 @@ export class Edges {
   /** Metres to the drawn bank, negative in the water: straight lines between four points of the map. */
   bankAt(x: number, y: number): number {
     const { w } = this;
-    const [u, v] = [x - this.x, y - this.y];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const u = x - this.x;
+    const v = y - this.y;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
     this.knowAround(i, j, i + 1, j + 1, 1);
     const map = this.maps!.shore;
     const at = j * w + i;
-    const [s, t] = [u - i, v - j];
+    const s = u - i;
+    const t = v - j;
     return 2 - ((map[at] * (1 - s) + map[at + 1] * s) * (1 - t) + (map[at + w] * (1 - s) + map[at + w + 1] * s) * t) / SHORE_SCALE;
   }
 
@@ -99,16 +102,19 @@ export class Edges {
    */
   lawnsAt(x: number, y: number): Float64Array {
     const { w, found } = this;
-    const [u, v] = [x - this.x, y - this.y];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const u = x - this.x;
+    const v = y - this.y;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
     this.knowAround(i - 1, j - 1, i + 2, j + 2, 2);
     const map = this.maps!.turf;
-    const [s, t] = [u - i, v - j];
+    const s = u - i;
+    const t = v - j;
     const at = (j * w + i) * 4;
     const row = w * 4;
     for (let k = 0; k < 4; k++)
       found[k] = ((map[at + k] * (1 - s) + map[at + 4 + k] * s) * (1 - t) + (map[at + row + k] * (1 - s) + map[at + row + 4 + k] * s) * t - 128) / TURF_SCALE;
-    if (!NEAR_EDGE.some(([middle, half], k) => Math.abs(found[k] - middle) < half)) return found;
+    if (!nearEdge(found)) return found;
     found.fill(0);
     for (let q = -1; q <= 2; q++)
       for (let p = -1; p <= 2; p++) {
@@ -128,7 +134,10 @@ export class Edges {
 
   private knowAround(i0: number, j0: number, i1: number, j1: number, what: 1 | 2): void {
     this.made();
-    const [a, b, c, d] = [i0 - (i0 % CELL), j0 - (j0 % CELL), i1 - (i1 % CELL), j1 - (j1 % CELL)];
+    const a = i0 - (i0 % CELL);
+    const b = j0 - (j0 % CELL);
+    const c = i1 - (i1 % CELL);
+    const d = j1 - (j1 % CELL);
     this.know(a, b, what);
     if (c !== a) this.know(c, b, what);
     if (d !== b) this.know(a, d, what);
@@ -193,6 +202,13 @@ export class Edges {
 export const NEAR_EDGE = [
   [FIRST_CUT / 2, FIRST_CUT / 2 + 1.2], [(APRON + FIRST_CUT) / 2, (APRON + FIRST_CUT) / 2 + 1.2], [-0.6, 1.8], [0, 1.2],
 ] as const;
+const MIDDLE = NEAR_EDGE.map(([middle]) => middle);
+const HALF = NEAR_EDGE.map(([, half]) => half);
+/** Whether a place with these distances is close to any of the four edges. */
+function nearEdge(found: Float64Array): boolean {
+  for (let k = 0; k < 4; k++) if (Math.abs(found[k] - MIDDLE[k]) < HALF[k]) return true;
+  return false;
+}
 
 /** The curve along which a path, a road or a railway is laid. */
 export const curveOf = (l: CourseLine): number[] => roundCorners(l.p, l.k === "rail" ? 6 : ROUND.path, false, GENTLE);
@@ -276,8 +292,12 @@ export class Strips {
       const k = list[i];
       const line = this.lines[f[k + 9]];
       if (best && line.k !== "road") continue;
-      const [cx, cy] = [f[k + 6], f[k + 7]];
-      const [ax, ay, bx, by] = [f[k] - cx, f[k + 1] - cy, f[k + 3] - cx, f[k + 4] - cy];
+      const cx = f[k + 6];
+      const cy = f[k + 7];
+      const ax = f[k] - cx;
+      const ay = f[k + 1] - cy;
+      const bx = f[k + 3] - cx;
+      const by = f[k + 4] - cy;
       const d = ax * by - ay * bx;
       const u = ((x - cx) * by - (y - cy) * bx) / d;
       const v = (ax * (y - cy) - ay * (x - cx)) / d;

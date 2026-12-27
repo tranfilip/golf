@@ -3,7 +3,7 @@
 import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@react-three/fiber";
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { frameTime, onFrame, type Frame } from "@/game/frames";
+import { early, frameTime, onFrame, type Frame } from "@/game/frames";
 import { holdClock, live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
@@ -14,7 +14,7 @@ import { useSettings } from "@/lib/settings";
 import { hush } from "@/lib/hush";
 import { INSIDE, show } from "@/lib/inside";
 import { watcher, type Turn } from "@/lib/watcher";
-import { chip, renderer } from "./chip";
+import { chip, finish, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
 import { bend, budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, proof, setBudget, sizeOf, soften, useLevel, useQuality } from "./quality";
@@ -25,7 +25,7 @@ import { freshNow, shadersNow } from "./watch";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
 extend({ Mesh: THREE.Mesh, Group: THREE.Group });
-if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, DETAIL });
+if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, early, DETAIL });
 
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
@@ -58,17 +58,6 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   return null;
 }
 
-/**
- * Tells the graphics chip that a finished picture consists of nothing but its colours. How far away everything was, and what
- * has been marked for the shadows, would otherwise be written from the chip into the memory, four samples for each pixel.
- */
-function forgetDepth(): void {
-  // A picture for the panel is not finished yet, see trial.ts.
-  if (renderer().getRenderTarget()) return;
-  const c = renderer().getContext() as WebGL2RenderingContext;
-  c.invalidateFramebuffer(c.FRAMEBUFFER, [c.DEPTH, c.STENCIL]);
-}
-
 /** Milliseconds that all the drawing of this turn has taken. Only counted for the hidden panel. */
 let drawing = 0;
 let clocked: THREE.WebGLRenderer | null = null;
@@ -85,15 +74,18 @@ function listen(at: number): Pick<Turn, "at" | "began" | "made"> {
     };
   }
   drawing = 0;
+  watcher.scene = true;
   const { programs, memory } = gl.info;
   return { at, began: performance.now(), made: { shaders: programs?.length ?? 0, maps: memory.textures, shapes: memory.geometries } };
 }
 /** Tells the panel, see ui/PerfPanel.tsx. */
-function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean): void {
+function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean, { time, tick }: Frame, { x, y, z }: THREE.Vector3): void {
   const { info, domElement: canvas } = renderer();
   const { calls, triangles } = info.render;
   const work = performance.now() - turn.began;
-  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow(), fresh: freshNow(), late: shadersNow(renderer()).late });
+  const { ball } = live;
+  watcher.scene = false;
+  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow(), fresh: freshNow(), late: shadersNow(renderer()).late, time, tick, camera: [x, y, z], ball: [ball.x, ball.y, ball.z] });
   // What goes into one picture is drawn in several goes, and all of them count.
   info.autoReset = false;
   info.reset();
@@ -120,7 +112,8 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
     let before = frameTime();
     let first = true;
     pace.skipOne();
-    const turn = ({ stamp, turn: now, slipped, time }: Frame) => {
+    const turn = (frame: Frame) => {
+      const { stamp, turn: now, slipped, time } = frame;
       holdClock(hush.on, "hush");
       if (hush.on || (curtain && isCovered())) {
         pace.skipOne();
@@ -132,23 +125,25 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
       pace.hold = !!watched?.();
       const painted = pace.turn(now / 1000, slipped);
       if (painted) paint(time);
-      if (seen) tell(seen, first, painted);
+      if (seen) tell(seen, first, painted, frame, get().camera.position);
       first = false;
     };
+    let dt = 0;
+    const picture = () => {
+      const { clock, advance } = get();
+      advance(clock.elapsedTime + dt);
+      finish(renderer());
+    };
     const paint = (now: number) => {
-      const { clock, viewport, setDpr, advance } = get();
+      const { viewport, setDpr } = get();
       // Right before a picture, so that nobody ever sees the empty canvas.
       const dots = trial.dots ?? full.current * pace.scale;
       if (viewport.dpr !== dots) setDpr(dots);
-      const dt = Math.max(0, now - before) / 1000;
+      dt = Math.max(0, now - before) / 1000;
       before = now;
-      const picture = () => {
-        advance(clock.elapsedTime + dt);
-        forgetDepth();
-      };
       if (!watcher.turn) return picture();
       drawn(renderer(), picture);
-      forgetDepth();
+      finish(renderer());
     };
     // The panel wants to know what a picture costs.
     trial.draw = () => {

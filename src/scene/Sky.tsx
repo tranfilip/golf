@@ -4,7 +4,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import type { Decor } from "@/game/decor";
-import { clamp, hash2, long, smoothstep } from "@/game/geom";
+import { clamp, hash2, long, smoothstep, type Vec2 } from "@/game/geom";
 import { live } from "@/game/live";
 import { C } from "@/game/palette";
 import { sound } from "@/game/sound";
@@ -434,17 +434,18 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     const { focus, ball } = live;
     const px = world.hole.pin[0];
     const py = world.hole.pin[1];
-    const away = (x: number, y: number, z: number) => long(long(camera.position.x - x, camera.position.y - z), camera.position.z + y);
     const fog = scene.fog as THREE.Fog | null;
     if (fog) {
       fog.color.copy(sky.horizon);
-      fog.near = Math.max(away(focus.x, focus.y, focus.z), overview ? Math.max(away(px, py, focus.z), away(ball.x, ball.y, ball.z)) : 0) + 16;
+      fog.near = Math.max(away(camera, focus.x, focus.y, focus.z), overview ? Math.max(away(camera, px, py, focus.z), away(camera, ball.x, ball.y, ball.z)) : 0) + 16;
       fog.far = sightOf();
     }
 
     // --- rain and snow ------------------------------------------------------------
     camera.getWorldDirection(ahead);
-    const [wx, wy] = windVector(world.wind);
+    const wind = windVector(world.wind, WIND);
+    const wx = wind[0];
+    const wy = wind[1];
     for (const kind of KINDS) {
       const mesh = kit[kind];
       const amount = sky[kind];
@@ -525,3 +526,6 @@ export function Sky({ world, terrain, decor }: { world: HoleWorld; terrain: Terr
     </>
   );
 }
+const WIND: Vec2 = [0, 0];
+/** Metres from the camera to a place of the course. */
+const away = ({ position: p }: THREE.Camera, x: number, y: number, z: number) => long(long(p.x - x, p.y - z), p.z + y);

@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { early } from "@/game/frames";
 import { live, nowSeconds } from "@/game/live";
+import { sound } from "@/game/sound";
 import { useGame, type Phase } from "@/game/store";
 import { useTutorial } from "@/game/tutorial";
+import { fibers } from "@/lib/fibers";
 import { Rhythm } from "@/lib/rhythm";
+import { Smooth } from "@/lib/smooth";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
 import { watcher, type Job, type Tap, type Turn } from "@/lib/watcher";
 import { chip } from "@/scene/chip";
@@ -29,14 +33,14 @@ const LOG = { size: 11, line: 14 };
 /** What is counted on its own to tell how even the pictures are, and what belongs to it. */
 const BEATS: Record<string, readonly string[]> = { míření: ["míření"], bar: ["bar"], let: ["švih", "let", "dopad"], kutálení: ["kutálení"] };
 const beatOf = (phase: string) => Object.keys(BEATS).find((k) => BEATS[k].includes(phase.replace("tutoriál/", "")));
-const TABLE = (1 + Object.keys(BEATS).length) * LOG.line + 5;
+const TABLE = 2 * (1 + Object.keys(BEATS).length) * LOG.line + 9;
 /** The button that opens the switches, and one of their rows: high enough for a finger. */
 const ROW = 25;
 const NAMES = Object.keys(SWITCHES) as Switch[];
 const TOP = LINES * LINE + TABLE + GRAPH.height + 5 + ROW + 4;
 const heightWith = (lines: number) => TOP + (lines && lines * LOG.line + 6);
 /** With the switches open: the pictures a second, the pixels, all of the switches, and the button that measures them one after the other. A phone held sideways has to scroll. */
-const OPEN = LINE + ROW + 4 + (NAMES.length + 2) * ROW + 6;
+const OPEN = LINE + ROW + 4 + (NAMES.length + 3) * ROW + 6;
 /** Pictures that are remembered: ten seconds of the fastest display. */
 const KEPT = 2400;
 
@@ -80,10 +84,19 @@ function playing(): string {
 const JOBS: Record<Job, string> = { tap: "klik na bar", tutorial: "začátek tutoriálu", ahead: "příští jamka na čip", sound: "zapnutí zvuku", worker: "zpráva z workeru", tones: "hotové zvuky", save: "uložení" };
 /** A few names are enough, the picture right after the loading screen shows everything for the first time. */
 const some = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} a další ${names.length - 3}` : names.join(", "));
+/** What everybody else was doing has to take this long to be worth two lines. */
+const WORTH = 5;
+/** Which browser it is. Every version of Safari takes care of its memory in another way. */
+function browserHere(): string {
+  const { userAgent } = navigator;
+  const [, name = "", version = ""] = /(Edg|CriOS|FxiOS|Firefox|Chrome)\/(\d+)/.exec(userAgent) ?? [];
+  if (name) return `${{ Edg: "Edge", CriOS: "Chrome (iOS)", FxiOS: "Firefox (iOS)" }[name] ?? name} ${version}`;
+  return `Safari ${/Version\/([\d.]+)/.exec(userAgent)?.[1] ?? "?"}`;
+}
 /** The toolbar that Vercel puts into every preview. It looks through the page in the background, on the same thread as the game. */
 const toolbar = () => !!document.querySelector("vercel-live-feedback, script[src*='vercel.live']");
 /** A few lines about a stall. */
-function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs }: Stall, now: number): string[] {
+function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs, shares, changes, drawn }: Stall, now: number): string[] {
   const { shaders, maps, shapes } = made;
   const extra = [
     shaders > 0 && `nové shadery ${shaders}`, maps > 0 && `textury ${maps}`, shapes > 0 && `modely ${shapes}`, resized && "nové plátno",
@@ -92,6 +105,13 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
   return [
     `${number(long)} ms ${from === to ? from : `${from} → ${to}`}, před ${number((now - at) / 1000)} s`,
     `  JS ${number(game)}, kreslení ${number(drawing)}, jiné ${number(others)}, GPU ${number(waiting)}`,
+    ...(others >= WORTH
+      ? [
+        `  React ${number(shares.react)}, události ${number(shares.events)}, zvuk ${number(shares.sounds)}, UI ${number(shares.page + shares.jobs)}`,
+        `  zbytek ${number(shares.rest)} (paměť, prohlížeč), DOM ${number(changes)} zm.`,
+      ]
+      : []),
+    ...(drawn.length ? [`  React kreslil: ${some(drawn)}`] : []),
     ...(extra.length ? [`  ${extra.join(", ")}`] : []),
     ...(fresh.ways.length ? [`  nová příprava na čipu: ${some(fresh.ways)}`] : []),
     ...(fresh.things.length ? [`  poprvé v obraze: ${some(fresh.things)}`] : []),
@@ -100,19 +120,31 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
   ];
 }
 
-/** Tells of every part of the page over the scene that gets a layer of its own: a new one, or one that begins to move. Gives back what ends it. */
-function watchLayers(tell: (name: string) => void): () => void {
+/** Attributes that change what is seen. The place of a thing is none of them, nothing has to be worked out again for that. */
+const SEEN = ["class", "hidden", "inert", "disabled"];
+/**
+ * Tells of every part of the page over the scene that gets a layer of its own: a new one, or one that begins to move. And of
+ * how many things on the page have changed, whatever it was. Gives back what ends it.
+ * @param own the panel, which does not count
+ */
+function watchPage(own: HTMLElement, layer: (name: string) => void, changed: (n: number) => void): () => void {
   const inPlay = (el: unknown): el is HTMLElement => el instanceof HTMLElement && !!el.closest(".play");
   const name = (el: Element) => el.classList[0] ?? el.localName;
   const moves = (e: Event) => {
     if (!inPlay(e.target) || (e instanceof TransitionEvent && !/opacity|transform|scale|rotate|translate/.test(e.propertyName))) return;
     // Whoever has announced it has had that layer all along.
-    if (!/transform|opacity/.test(getComputedStyle(e.target).willChange)) tell(name(e.target));
+    if (!/transform|opacity/.test(getComputedStyle(e.target).willChange)) layer(name(e.target));
   };
   const watch = new MutationObserver((all) => {
-    for (const { addedNodes } of all) for (const el of addedNodes) if (inPlay(el)) tell(name(el));
+    let n = 0;
+    for (const { target, addedNodes } of all) {
+      if (own.contains(target)) continue;
+      n++;
+      for (const el of addedNodes) if (inPlay(el)) layer(name(el));
+    }
+    if (n) changed(n);
   });
-  watch.observe(document.body, { childList: true, subtree: true });
+  watch.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: SEEN });
   document.addEventListener("animationstart", moves);
   document.addEventListener("transitionrun", moves);
   return () => {
@@ -120,6 +152,38 @@ function watchLayers(tell: (name: string) => void): () => void {
     document.removeEventListener("animationstart", moves);
     document.removeEventListener("transitionrun", moves);
   };
+}
+
+/** Whatever a finger, a mouse or a key tells the page. */
+const EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "touchstart", "touchmove", "touchend", "mousedown", "mousemove", "mouseup", "click", "wheel", "keydown", "keyup"];
+/** Tells when somebody begins to listen to an event, and when all of them have heard it. */
+function watchEvents(begin: () => void, end: () => void): () => void {
+  for (const e of EVENTS) {
+    window.addEventListener(e, begin, { capture: true, passive: true });
+    window.addEventListener(e, end, { passive: true });
+  }
+  return () => {
+    for (const e of EVENTS) {
+      window.removeEventListener(e, begin, { capture: true });
+      window.removeEventListener(e, end);
+    }
+  };
+}
+
+/** Tells when a sound is being made and when that is done. */
+function watchSounds(begin: () => void, end: () => void): () => void {
+  const all = sound as unknown as Record<string, unknown>;
+  const plain = { ...all };
+  for (const [name, make] of Object.entries(plain)) {
+    if (typeof make !== "function") continue;
+    all[name] = (...how: unknown[]) => {
+      begin();
+      const made = make.apply(sound, how);
+      end();
+      return made;
+    };
+  }
+  return () => void Object.assign(all, plain);
 }
 
 const row: CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "center", height: ROW, width: "100%", borderTop: "1px solid rgb(255 255 255 / 0.18)", cursor: "pointer", pointerEvents: "auto", touchAction: "pan-y" };
@@ -182,6 +246,9 @@ function Switches({ onStill }: { onStill(): void }) {
           <span>{prices[what] && priced(prices[what])}</span>
         </div>
       ))}
+      <div style={row} onClick={() => { early.on = !early.on; again((n) => n + 1); }}>
+        <span>{early.on ? "☑" : "☐"} kreslit s předstihem</span>
+      </div>
       <div style={{ ...row, color: "#ffc629" }} onClick={() => !busy && void all()}>{busy ? `měřím: ${busy}…` : "změřit všechno (ms na snímek)"}</div>
     </div>
   );
@@ -221,10 +288,18 @@ export function PerfPanel() {
     let tap: (Tap & { most: number }) | null = null;
     const parts = new Stalls();
     const rhythm = new Rhythm();
+    const smooth = new Smooth();
+    /** The last turn that had a picture. */
+    let shown: Turn | null = null;
+    /** How often React has drawn since the last tap on the panel, and how many things on the page have changed. */
+    let commits = 0;
+    let changes = 0;
+    const browser = browserHere();
     let lines = 0;
     reset.current = () => {
-      stalls = longest = parts.list.length = 0;
+      stalls = longest = commits = changes = parts.list.length = 0;
       rhythm.clear();
+      smooth.clear();
       shaders = last?.late ?? 0;
       since = n;
     };
@@ -254,7 +329,7 @@ export function PerfPanel() {
       const whole = (size[0] * size[1]) / scale ** 2;
       text.current!.textContent = [
         `FPS ${number((1000 * count) / sum).padStart(3)}  1% low ${number(1000 / late).padStart(3)}`,
-        `takt prohlížeče ${number(turned / turns ? 1000 / (turned / turns) : NaN)} Hz`,
+        `takt ${number(turned / turns ? 1000 / (turned / turns) : NaN)} Hz, ${browser}`,
         `záseky > ${STALL} ms: ${stalls}, nejdelší ${number(longest)} ms`,
         `nové shadery během hry: ${number(now.late - shaders)}`,
         `klik na bar: ${tap ? `jezdec stojí za ${number(tap.late)} ms` : "–"}`,
@@ -265,16 +340,25 @@ export function PerfPanel() {
         change ? `změna ${share(change.from)} → ${share(change.to)} % před ${number(Math.max(0, now.at / 1000 - change.at))} s:` : "změna rozlišení: žádná",
         change ? `  ${REASONS[change.why](number(change.time, 1))}` : "",
         `kvalita ${now.level}, JS ${number(work / count, 1)} ms`,
-        `draw cally ${number(now.calls)}, ▲ ${number(now.triangles)}`,
-        `v paměti GPU se drží ${number((keptNow()?.bytes ?? 0) / 2 ** 20)} MB`,
+        `${number(now.calls)} draw callů, ▲ ${number(now.triangles)}, ${number((keptNow()?.bytes ?? 0) / 2 ** 20)} MB`,
+        `React ${fibers.found ? `${number(commits)}×` : "?"}, DOM ${number(changes)} zm. / ${number(n - since)} sn.`,
       ].join("\n");
       const cells = (first: string, ...rest: string[]) => first.padEnd(11) + rest.map((cell) => cell.padStart(7)).join("");
+      const row5 = (first: string, ...rest: string[]) => first.padEnd(9) + rest.map((cell) => cell.padStart(6)).join("");
       table.current!.textContent = [
         cells("ms po sobě", number(rhythm.tick, 1), number(2 * rhythm.tick, 1), "jiné", "odch."),
         ...Object.keys(BEATS).map((part) => {
           const { all, one, two, other, off } = rhythm.of(part);
           const shared = (n: number) => (all ? `${number((100 * n) / all, 1)}%` : "–");
           return cells(part, shared(one), shared(two), shared(other), all ? number(off, 1) : "–");
+        }),
+        row5("kroky hry", "0", "1", "2+", "kam.", "míč"),
+        ...Object.keys(BEATS).map((part) => {
+          const { none, one, more, camera, ball } = smooth.of(part);
+          const all = none + one + more;
+          const shared = (n: number) => (all ? `${number((100 * n) / all, n === all ? 0 : 1)}%` : "–");
+          const off = (v: number) => (Number.isNaN(v) ? "–" : `±${number(100 * v, v < 0.1 ? 1 : 0)}%`);
+          return row5(part, shared(none), shared(one), shared(more), off(camera), off(ball));
         }),
       ].join("\n");
       turns = turned = 0;
@@ -303,8 +387,21 @@ export function PerfPanel() {
     };
 
     watcher.tap = (now) => void (tap = { ...now, most: 0 });
-    watcher.did = (job, time) => parts.did(job, time);
-    const blind = watchLayers((name) => parts.layer(name));
+    const end = () => parts.end(performance.now());
+    watcher.begin = (who) => parts.begin(who, performance.now(), watcher.scene);
+    watcher.end = end;
+    fibers.drawn = (names) => {
+      commits++;
+      parts.drew(names);
+    };
+    const ends = [
+      watchPage(frame.current!, (name) => parts.layer(name), (many) => {
+        changes += many;
+        parts.changed(many);
+      }),
+      watchEvents(() => watcher.begin?.("events"), end),
+      watchSounds(() => watcher.begin?.("sounds"), end),
+    ];
     const clock = setInterval(() => parts.beat(performance.now()), BEAT);
     watcher.turn = (now) => {
       const phase = playing();
@@ -313,6 +410,7 @@ export function PerfPanel() {
       last = now;
       if (now.first || !before) {
         if (now.painted) painted = now.at;
+        shown = now.painted ? now : null;
         return;
       }
       const gap = now.at - before.at;
@@ -329,9 +427,14 @@ export function PerfPanel() {
         works[k] = now.work;
         const part = beatOf(phase);
         if (part) rhythm.picture(part, gaps[k]);
+        // A display that is faster than anybody needs may get only every second picture, and each of those is two of its turns long.
+        const tick = now.tick * (now.full ? 1 : 2);
+        if (part && shown) smooth.picture(part, gaps[k] / tick, (now.time - shown.time) / tick, tick, now.camera, now.ball);
+        else smooth.cut();
         if (tap && now.at >= tap.at && now.at - tap.at < TAPPED) tap.most = Math.max(tap.most, gaps[k]);
       }
       painted = now.at;
+      shown = now;
       if (due || (now.at - drawn < EVERY.graph && now.at >= drawn)) return;
       // After this picture has gone out and not as a part of it.
       due = true;
@@ -346,15 +449,15 @@ export function PerfPanel() {
     };
     // A hidden page has no pictures, and that is no stall.
     const away = () => {
-      last = null;
+      last = shown = null;
       parts.skip();
     };
     still.current = away;
     document.addEventListener("visibilitychange", away);
     return () => {
-      watcher.turn = watcher.tap = watcher.did = null;
+      watcher.turn = watcher.tap = watcher.begin = watcher.end = fibers.drawn = null;
       clearInterval(clock);
-      blind();
+      ends.forEach((stop) => stop());
       document.removeEventListener("visibilitychange", away);
     };
   }, []);

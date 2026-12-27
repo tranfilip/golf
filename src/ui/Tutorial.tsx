@@ -75,6 +75,11 @@ function boxOf(selector: string, card: DOMRect, above: number): Box | null {
   return r?.width ? { x: r.left - AROUND, y: r.top - up, w: r.width + 2 * AROUND, h: r.height + up + AROUND } : null;
 }
 
+/** The places as they are right now. */
+const found: Box[] = [];
+const whole = ({ x, y, w, h }: Box): Box => ({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+const isSame = (a: Box, b?: Box): boolean => !!b && Math.round(a.x) === b.x && Math.round(a.y) === b.y && Math.round(a.w) === b.w && Math.round(a.h) === b.h;
+
 const ROUND = 20;
 const outline = ({ x, y, w, h }: Box) =>
   `M${x + ROUND} ${y}h${w - 2 * ROUND}a${ROUND} ${ROUND} 0 0 1 ${ROUND} ${ROUND}v${h - 2 * ROUND}a${ROUND} ${ROUND} 0 0 1 ${-ROUND} ${ROUND}h${2 * ROUND - w}a${ROUND} ${ROUND} 0 0 1 ${-ROUND} ${-ROUND}v${2 * ROUND - h}a${ROUND} ${ROUND} 0 0 1 ${ROUND} ${-ROUND}z`;
@@ -119,13 +124,22 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
     const mark = markAim();
     const aims = step === "aim" || step === "wind" || step === "putt";
     setMoving(false);
-    let last = "";
+    const names = show ? show.split(",") : [];
+    let last: Box[] | null = null;
     const look = () => {
       const own = card.current?.getBoundingClientRect();
       if (own) {
-        const found = show.split(",").flatMap((s) => boxOf(s, own, above) ?? []);
-        const now = JSON.stringify(found, (_, v) => (typeof v === "number" ? Math.round(v) : v));
-        if (now !== last) setBoxes(JSON.parse((last = now)));
+        let n = 0;
+        let same = !!last;
+        for (const name of names) {
+          const box = boxOf(name, own, above);
+          if (!box) continue;
+          found[n] = box;
+          same &&= isSame(box, last?.[n]);
+          n++;
+        }
+        // React hears of it only when something has really moved.
+        if (!same || n !== last!.length) setBoxes((last = found.slice(0, n).map(whole)));
         // On a low screen the card would hide the ball, so the picture goes up a little.
         live.raise = low && !isSideways() ? Math.max(0, Math.round(FEET * window.innerHeight - own.top)) : 0;
       }

@@ -223,14 +223,7 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
     breeze.value = now % 1000;
     const { seen } = bag!;
     const lens = Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360);
-    const close = (p: THREE.Vector3) => p.distanceTo(camera.position) * lens < PLAIN;
-    const near = close(way);
-    /** Something in the frame of the bag as a place in the scene. */
-    const inBag = (to: Place, m: THREE.Matrix4): Place => {
-      it.multiplyMatrices(run.bag, m).decompose(to.p, to.q, size);
-      to.s = big * SIZE;
-      return to;
-    };
+    const near = way.distanceTo(camera.position) * lens < PLAIN;
     skin.deep.opacity = skin.clear.opacity = seen;
     for (const c of kit.sets) c.begin();
     let shades = 0;
@@ -240,8 +233,8 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
       const model = kit.mine[club];
       c.up += ((chosen === club ? RAISED : 0) - c.up) * (1 - Math.exp(-9 * dt));
       slot.copy(SLOTS[club]).multiply(it.makeTranslation(0, c.up, 0));
-      inBag(home, slot);
-      inBag(rest, REST);
+      inBag(home, run.bag, slot, big);
+      inBag(rest, run.bag, REST, big);
       const held = !!g && !!hold.golfer && g.club === club && inHand(g);
 
       // --- cover ---------------------------------------------------------------
@@ -259,7 +252,7 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
           if (u.out < 1) {
             mixPlace(home, goal, u.out);
             setPlace(goal, home);
-            inBag(home, slot);
+            inBag(home, run.bag, slot, big);
           }
           mixPlace(goal, rest, u.laid);
         } else setPlace(goal, at === "bag" ? home : rest);
@@ -315,7 +308,7 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
         setPlace(c.now, goal);
         it.compose(goal.p, goal.q, size.setScalar(goal.s));
         const byBag = goal.p.distanceTo(rest.p) < 1;
-        model.add(it, seen < 1 && byBag, close(goal.p), lag);
+        model.add(it, seen < 1 && byBag, goal.p.distanceTo(camera.position) * lens < PLAIN, lag);
         if (byBag) kit.flat.setMatrixAt(shades++, it);
       }
 
@@ -338,4 +331,12 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
   });
 
   return <primitive object={kit.root} />;
+}
+
+const inside = new THREE.Matrix4();
+const drawn = new THREE.Vector3();
+/** Something in the frame of the bag as a place in the scene. */
+function inBag(to: Place, bag: THREE.Matrix4, m: THREE.Matrix4, big: number): void {
+  inside.multiplyMatrices(bag, m).decompose(to.p, to.q, drawn);
+  to.s = big * SIZE;
 }
