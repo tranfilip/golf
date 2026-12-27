@@ -98,7 +98,7 @@ export function momentOf(stamp: number): number {
 
 const holders = new Set<string>();
 /** Stops the clock and lets it go on from the same moment. It stands still for as long as anybody holds it. */
-export function holdClock(hold: boolean, who: "pause" | "hole" = "pause"): void {
+export function holdClock(hold: boolean, who: "pause" | "hole" | "hush" = "pause"): void {
   if (hold) holders.add(who);
   else holders.delete(who);
   const on = holders.size > 0;

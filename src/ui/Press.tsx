@@ -18,6 +18,10 @@ export function push(el: HTMLElement | null): void {
   setTimeout(() => delete el.dataset.pressed, HOLD);
 }
 
+let drop = () => {};
+/** Lets go of whatever a finger has pushed in, because it is about to pull something instead. */
+export const unpress = (): void => drop();
+
 /**
  * Marks whatever is being pressed with `data-pressed`. Phones show `:active` late or not at all,
  * this way a finger, a mouse, a pen and a key get the same answer.
@@ -56,6 +60,7 @@ export function Press() {
       if (el) delete el.dataset.pressed;
       el = null;
     };
+    drop = cancel;
     const key = (e: KeyboardEvent) => {
       if ((e.key !== "Enter" && e.key !== " ") || e.repeat || !(e.target instanceof Element)) return;
       const at = e.target.closest<HTMLElement>(TARGETS);

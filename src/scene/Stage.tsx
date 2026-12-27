@@ -12,6 +12,7 @@ import { sound } from "@/game/sound";
 import { useGame } from "@/game/store";
 import type { HoleWorld } from "@/game/world";
 import { useSettings } from "@/lib/settings";
+import { hush } from "@/lib/hush";
 import { INSIDE, show } from "@/lib/inside";
 import { watcher } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
@@ -90,6 +91,13 @@ function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?():
     const turn = (stamp: number) => {
       id = requestAnimationFrame(turn);
       const now = turnOf(stamp);
+      holdClock(hush.on, "hush");
+      if (hush.on) {
+        pace.rest();
+        before = now;
+        first = true;
+        return;
+      }
       const painted = pace.turn(now / 1000, moving, beat.slipped);
       const began = watcher.turn && performance.now();
       if (painted) paint(now);
@@ -113,6 +121,7 @@ function Run({ paused, sharp, calm }: { paused: boolean; sharp: number; calm?():
     let id = requestAnimationFrame(turn);
     return () => {
       cancelAnimationFrame(id);
+      holdClock(false, "hush");
       quiet();
       for (const kind of INPUTS) window.removeEventListener(kind, stir, { capture: true });
     };

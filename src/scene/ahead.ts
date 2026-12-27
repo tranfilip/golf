@@ -3,6 +3,7 @@
  * browser has nothing else to do, so nobody notices. When the curtain falls, all of it is there already.
  */
 import * as THREE from "three";
+import { hush } from "@/lib/hush";
 import { chip, forGood, takeOff } from "./chip";
 import { thingsOf, type Parts } from "./groundwork";
 
@@ -50,12 +51,16 @@ function send(gl: THREE.WebGLRenderer, shape: THREE.BufferGeometry): void {
 /** Longest wait for a quiet moment in milliseconds. A slow device never has one. */
 const QUIET = { hurry: 30, calm: 400 };
 /** Safari does not tell when it is idle. Right after a picture there is the most time until the next one. */
-const idle = (timeout: number) =>
+const quiet = (timeout: number) =>
   new Promise<void>((done) => {
     if (typeof requestIdleCallback === "function") requestIdleCallback(() => done(), { timeout });
     else if (document.hidden) setTimeout(done, timeout);
     else requestAnimationFrame(() => setTimeout(done));
   });
+async function idle(timeout: number): Promise<void> {
+  do await quiet(timeout);
+  while (hush.on);
+}
 /** Milliseconds of work in one go. */
 const SLICE = 3;
 

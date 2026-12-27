@@ -87,6 +87,10 @@ export class Pace {
   stir(): void {
     this.stirred = true;
   }
+  /** There have been no pictures on purpose, so the next one says nothing about the device. */
+  rest(): void {
+    this.steady = false;
+  }
   /** Starts all over, with another level of detail or another scene. */
   reset(): void {
     this.step = 0;
