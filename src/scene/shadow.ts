@@ -6,10 +6,21 @@ import type { Terrain } from "@/game/terrain";
 /** Direction towards the sun or the moon, shared with the light of the scene. It moves with the time of the day, see `advance` in skylight.ts. */
 export const SUN = new THREE.Vector3(-0.52, 0.72, 0.46).normalize();
 
-// Three turns the few samples of each pixel at random, which leaves a pattern of dots on flat colours. The same ones for all give a clean soft edge.
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll("interleavedGradientNoise( gl_FragCoord.xy ) * PI2", "0.6")
-  // A light whose shadows have no radius gets by with a single sample, which is soft over one point of the map.
-  .replace(/shadow = \((?=\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0)/, "shadow = shadowRadius <= 0.0 ? texture( shadowMap, shadowCoord.xyz ) : (");
+/** One look into the shadow map, at the nth of five places around the point. */
+const at = (n: number) => `texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( ${n}, 5, 0.6 ) * radius, shadowCoord.z ) )`;
+/** How three works out one soft shadow: five samples that are turned at random for each pixel. */
+const FIVE = /shadow = \(\s*(?:texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( \d, 5, phi \) \* radius, shadowCoord\.z \) \)[\s+]*){5}\) \* 0\.2;/;
+/**
+ * Turned at random they leave a pattern of dots on flat colours, the same ones for all give a clean soft edge. Nearly
+ * every pixel lies fully in the sun or fully in the shade: where the three outer samples agree, the two between them
+ * have nothing to add. Those are for the edges. A light whose shadows have no radius gets by with a single sample, which
+ * is soft over one point of the map.
+ */
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(FIVE, `if ( shadowRadius <= 0.0 ) shadow = texture( shadowMap, shadowCoord.xyz );
+				else {
+					shadow = ${at(2)} + ${at(3)} + ${at(4)};
+					shadow = shadow <= 0.0 || shadow >= 3.0 ? shadow / 3.0 : ( shadow + ${at(0)} + ${at(1)} ) * 0.2;
+				}`);
 
 /** All materials that stand for a shadow, with their strength in full sunlight. */
 const shadows = new Map<THREE.Material, number>();

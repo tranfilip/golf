@@ -109,6 +109,11 @@ describe("the size of the pictures", () => {
     expect(floorOf(2) * 2).toBeCloseTo(1.4, 9);
     expect(floorOf(1.5)).toBe(0.85);
     expect(floorOf(1)).toBe(0.85);
+    // Whoever has to keep a certain number of them, keeps at least that many.
+    for (const [sharp, least] of [[2, 1.5], [1.75, 1.5], [1.5, 1.5], [1.05, 1]]) {
+      expect(floorOf(sharp, least) * sharp).toBeGreaterThanOrEqual(least);
+      expect(floorOf(sharp, least)).toBeLessThanOrEqual(1);
+    }
     expect(Math.min(...run(made(), { hz: 60, cost: 60 }, 0, 20).map((t) => t.scale))).toBeCloseTo(0.7, 9);
   });
 

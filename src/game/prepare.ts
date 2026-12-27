@@ -4,6 +4,7 @@
  */
 import type { Model, Stock } from "@/scene/packed";
 import { useWardrobe } from "@/lib/wardrobe";
+import { timed } from "@/lib/watcher";
 import type { Parts } from "@/scene/groundwork";
 import type { SceneModels } from "@/scene/scenemodels";
 import type { CourseData } from "./course/types.ts";
@@ -44,21 +45,24 @@ function giveUp(): void {
   watching.clear();
 }
 
+function take(data: Reply): void {
+  if (data.step !== undefined) watching.get(data.id)?.(data.step);
+  else {
+    waiting.get(data.id)?.(data.done);
+    waiting.delete(data.id);
+    watching.delete(data.id);
+  }
+  heard();
+}
+
 /** Undefined when the worker could not do it. */
 function ask<T>(job: Job, onStep?: OnStep): Promise<T | undefined> {
   if (broken || typeof Worker === "undefined") return Promise.resolve(undefined);
   try {
     if (!worker) {
       worker = new Worker(new URL("./prepare.worker.ts", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }: MessageEvent<Reply>) => {
-        if (data.step !== undefined) watching.get(data.id)?.(data.step);
-        else {
-          waiting.get(data.id)?.(data.done);
-          waiting.delete(data.id);
-          watching.delete(data.id);
-        }
-        heard();
-      };
+      // The browser puts the data together only when somebody asks for it, so that belongs to the time it takes.
+      worker.onmessage = (e: MessageEvent<Reply>) => timed("worker", () => take(e.data));
       worker.onerror = giveUp;
     }
     const id = ++last;

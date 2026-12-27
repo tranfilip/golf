@@ -119,6 +119,16 @@ const hit = async (page, power) => {
   await page.evaluate((p) => window.golfingers.game.getState().hit(p), power);
 };
 
+/**
+ * What only came up in the middle of the game: ways of drawing that the chip had to get ready first, and parts of the
+ * page that got a layer of their own. While the camera flies in, the loading screen is still on its way out.
+ */
+const firsts = (page) =>
+  page.evaluate(() => {
+    const names = (list) => list.filter(({ phase }) => phase !== "intro").map(({ name, phase }) => `${name}, ${phase}`);
+    return { ways: names(window.bench.ways.late), layers: names(window.bench.born) };
+  });
+
 /** Turns the shot to one side and back again. */
 const sweep = (page) =>
   page.evaluate(() => {
@@ -158,6 +168,10 @@ async function playWebKit(browser, s) {
   await hit(page, 0.93);
   await wait(page, 5, "flight");
   out.flight = await during(page, 60, "pause");
+  await wait(page, 10, ["travel", "holed"]);
+  await page.evaluate(() => window.golfingers.game.getState().skip());
+  await wait(page, 5, ["aim", "tap"]);
+  Object.assign(out, await firsts(page));
   await close();
   return out;
 }
@@ -209,6 +223,7 @@ async function playScene(browser, s) {
   await wait(page, 3);
   // A shader that was missing until now has held up the picture.
   out.late = (await holds(page, cdp)).programs - out.holds.programs;
+  Object.assign(out, await firsts(page));
   // On to the next hole, or back to the first one.
   const at = await place(page);
   out.change = await hop(page, s.next ?? 0);
@@ -403,6 +418,8 @@ const LIMITS = {
   heap: [(s) => s.holds?.heap, "MB in the memory of the page", 1],
   programs: [(s) => s.holds?.programs, "shaders", 0],
   late: [(s) => s.late, "shaders that were made in the middle of the game", 0],
+  ways: [(s) => s.ways?.length, "ways of drawing that the chip got ready in the middle of the game", 0],
+  torn: [most("split"), "times a picture was torn in two by something that was sent too late", 2],
   blocked: [(s) => s.change?.longest, "ms without a sign of life when the hole changes", 0],
   leftTextures: [(s) => s.grown?.textures, "MB of textures left behind after six holes", 2],
   leftBuffers: [(s) => s.grown?.buffers, "MB of models left behind after six holes", 2],
@@ -413,6 +430,7 @@ const LIMITS = {
 const WEBKIT_LIMITS = {
   waits: [most("waits"), "times waited for the graphics chip while playing", 0],
   painted: [most("painted"), "screens of the page painted over one picture", 2],
+  layers: [(s) => s.layers?.length, "parts of the page that got a layer of their own during a stroke", 0],
   cpu: [most("cpuHalf"), "ms of the processor for one picture", 2],
   gap: [(s) => s.shown?.even, "ms from picture to picture on a display", 1],
   tap: [(s) => s.tap, "ms for the longest picture after a tap on a bar", 1],
@@ -426,7 +444,8 @@ const check = (limits, most, scenes) => {
     const [{ name, value }] = all;
     const fine = value <= most[key];
     if (!fine) over++;
-    console.log(`${fine ? "  " : "✗ "}${value.toFixed(digits).padStart(8)} of ${String(most[key]).padEnd(8)} ${what} (${name})`);
+    const names = !fine && scenes.find(([n]) => n === name)[1][key];
+    console.log(`${fine ? "  " : "✗ "}${value.toFixed(digits).padStart(8)} of ${String(most[key]).padEnd(8)} ${what} (${name})${Array.isArray(names) ? `: ${names.join("; ")}` : ""}`);
   }
 };
 const inWebKit = ([name]) => name.startsWith("webkit ");

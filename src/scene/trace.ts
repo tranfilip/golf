@@ -77,6 +77,7 @@ export function ribbon(out: THREE.BufferAttribute, trace: Trace, start: number, 
   const first = Math.min(Math.floor(start), Math.max(0, n - 2));
   const view = camera.matrixWorldInverse;
   const half = (WIDTH / 2) * perPixel(camera, height);
+  const to = out.array;
   let sx = 1;
   let sy = 0;
   for (let i = first; i < n; i++) {
@@ -95,8 +96,12 @@ export function ribbon(out: THREE.BufferAttribute, trace: Trace, start: number, 
     }
     // Behind the camera nothing is seen, there it only must not turn inside out.
     const side = half * Math.max(0.1, -p.z);
-    out.setXYZ(2 * i, p.x + sx * side, p.y + sy * side, p.z);
-    out.setXYZ(2 * i + 1, p.x - sx * side, p.y - sy * side, p.z);
+    const k = 6 * i;
+    to[k] = p.x + sx * side;
+    to[k + 1] = p.y + sy * side;
+    to[k + 3] = p.x - sx * side;
+    to[k + 4] = p.y - sy * side;
+    to[k + 2] = to[k + 5] = p.z;
   }
   return first;
 }

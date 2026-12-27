@@ -132,6 +132,8 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     const paint = new THREE.Color();
     const looks = ["#ffd23e", "#ffffff", "#ff8a5c", "#8fc7ff", "#ffb3c8"];
     for (let i = 0; i < BUTTERFLIES; i++) flies.setColorAt(i, paint.set(looks[i % looks.length]));
+    birds.name = "birds";
+    flies.name = "butterflies";
     drawAlways(birds);
     drawAlways(flies);
     return { birds, flies, material: brightMaterial(0.15) };
@@ -141,6 +143,7 @@ export function Life({ world, terrain, decor }: { world: HoleWorld; terrain: Ter
     return [true, false].map((drake) => {
       const list = swimmers.filter((s) => (s.i % 2 === 0) === drake);
       const mesh = new THREE.InstancedMesh((ducklings[drake ? 1 : 0] ??= duck(drake)), wings.material, Math.max(1, list.length));
+      mesh.name = "ducks";
       const flock = crowd(mesh);
       for (const _ of list) flock.places.push(new THREE.Matrix4());
       return { ...flock, list };

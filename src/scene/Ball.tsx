@@ -167,14 +167,14 @@ export function Ball({ world }: { world: HoleWorld }) {
 
   return (
     <group>
-      <mesh ref={ball} geometry={kit.own.geometry} material={kit.own.material} />
-      <mesh ref={props.peg} geometry={kit.peg} material={kit.props} visible={false} />
-      <mesh ref={props.blades} geometry={world.frozen ? kit.flakes : kit.blades} material={kit.props} visible={false} />
-      <mesh ref={props.crater} geometry={kit.crater} material={kit.props} visible={false} />
-      <mesh ref={shadow} geometry={kit.disc} material={kit.discMat} renderOrder={2} />
+      <mesh name="ball" ref={ball} geometry={kit.own.geometry} material={kit.own.material} />
+      <mesh name="peg" ref={props.peg} geometry={kit.peg} material={kit.props} visible={false} />
+      <mesh name="ball-blades" ref={props.blades} geometry={world.frozen ? kit.flakes : kit.blades} material={kit.props} visible={false} />
+      <mesh name="ball-crater" ref={props.crater} geometry={kit.crater} material={kit.props} visible={false} />
+      <mesh name="ball-shadow" ref={shadow} geometry={kit.disc} material={kit.discMat} renderOrder={2} />
       <group ref={arrow} visible={false}>
-        <mesh geometry={kit.rim} material={kit.rimMat} renderOrder={6} />
-        <mesh geometry={kit.core} material={kit.coreMat} renderOrder={7} />
+        <mesh name="ball-arrow" geometry={kit.rim} material={kit.rimMat} renderOrder={6} />
+        <mesh name="ball-arrow" geometry={kit.core} material={kit.coreMat} renderOrder={7} />
       </group>
     </group>
   );

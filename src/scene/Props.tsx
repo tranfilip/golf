@@ -138,6 +138,7 @@ export function Props({ world, terrain, decor, models }: { world: HoleWorld; ter
     const faint: { mesh: THREE.Mesh; reach: keyof typeof REACH }[] = [];
     const add = (geo: Model, m: THREE.Material, cast: boolean, reach?: keyof typeof REACH) => {
       const mesh = new THREE.Mesh(shapeOf(geo), m);
+      mesh.name = m === shadow ? "things-shadow" : m === froth ? "foam" : m === deep ? "things-deep" : m === small ? "things-small" : "things";
       mesh.castShadow = cast;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -341,19 +342,19 @@ export function Flag({ world, terrain }: { world: HoleWorld; terrain: Terrain })
 
   return (
     <group position={[x, h, -y]}>
-      <mesh geometry={kit.rim} material={kit.rimMat} position-y={0.014} />
+      <mesh name="cup" geometry={kit.rim} material={kit.rimMat} position-y={0.014} />
       <group ref={inside}>
-        <mesh geometry={kit.soil} material={kit.soilMat} />
-        <mesh geometry={kit.liner} material={kit.linerMat} />
-        <mesh geometry={kit.floor} material={kit.floorMat} />
+        <mesh name="cup" geometry={kit.soil} material={kit.soilMat} />
+        <mesh name="cup" geometry={kit.liner} material={kit.linerMat} />
+        <mesh name="cup" geometry={kit.floor} material={kit.floorMat} />
       </group>
-      <mesh ref={dot} geometry={kit.dot} material={kit.dotMat} position-y={0.026} />
+      <mesh name="cup-far" ref={dot} geometry={kit.dot} material={kit.dotMat} position-y={0.026} />
       <group ref={pole}>
-        <mesh geometry={kit.pole} material={kit.mat} />
-        <mesh geometry={kit.stick} material={kit.shadow.pole} frustumCulled={false} renderOrder={2} />
+        <mesh name="flag" geometry={kit.pole} material={kit.mat} />
+        <mesh name="flag-shadow" geometry={kit.stick} material={kit.shadow.pole} frustumCulled={false} renderOrder={2} />
         <group ref={cloth} position-y={CLOTH_TOP}>
-          <mesh geometry={kit.cloth} material={kit.clothMat} frustumCulled={false} />
-          <mesh geometry={kit.cloth} material={kit.shadow.cloth} frustumCulled={false} renderOrder={2} />
+          <mesh name="flag" geometry={kit.cloth} material={kit.clothMat} frustumCulled={false} />
+          <mesh name="flag-shadow" geometry={kit.cloth} material={kit.shadow.cloth} frustumCulled={false} renderOrder={2} />
         </group>
       </group>
     </group>

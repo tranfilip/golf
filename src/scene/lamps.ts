@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Decor } from "@/game/decor";
 import type { Terrain } from "@/game/terrain";
 import type { HoleWorld } from "@/game/world";
-import { forGood, WEATHER } from "./chip";
+import { forGood } from "./chip";
 import { CLUBHOUSE_PANES } from "./models";
 import { brightMaterial, build, chunk, turned } from "./shapes";
 import { shared, sky } from "./skylight";
@@ -98,6 +98,7 @@ export function lanternGlass(decor: Decor, terrain: Terrain): THREE.Mesh<THREE.B
     lay: ([x, y, z]) => [Math.abs(Math.atan2(x, z)) * 0.42, y * 3 + 0.45],
   }]);
   const mesh = new THREE.Mesh(mergeGeometries(places.map((m) => pane.clone().applyMatrix4(m)))!, forGood("lantern glass", () => Object.assign(brightMaterial(0.3, false, ["glass"]), { transparent: true, opacity: 0.42, depthWrite: false })));
+  mesh.name = "lantern-glass";
   mesh.renderOrder = 3;
   mesh.matrixAutoUpdate = false;
   return mesh;
@@ -144,7 +145,7 @@ export function halos(spots: Float32Array): THREE.Mesh<THREE.InstancedBufferGeom
   g.instanceCount = spots.length / 4;
   const m = forGood("halos", haloMaterial);
   const mesh = new THREE.Mesh(g, m);
-  mesh.name = WEATHER;
+  mesh.name = "halos";
   mesh.frustumCulled = false;
   mesh.renderOrder = 6;
   mesh.onBeforeRender = () => void (m.uniforms.uMist.value = Math.max(sky.fog, sky.rain * 0.6, sky.snow * 0.6));

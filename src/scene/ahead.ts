@@ -16,6 +16,7 @@ const desk = () =>
   forGood("desk", () => {
     const scene = new THREE.Scene();
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false }));
+    mesh.name = "desk";
     mesh.frustumCulled = false;
     scene.add(mesh);
     return { scene, mesh, camera: new THREE.Camera(), pixel: new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }) };

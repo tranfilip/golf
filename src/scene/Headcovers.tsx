@@ -85,12 +85,14 @@ class Copies {
     this.levels = [...models.map((g) => own(g, 0)), own(models[models.length - 1], 1)];
     this.all = [solid, deep, clear].map((material, i) => {
       const mesh = new THREE.InstancedMesh(this.levels[i ? models.length : 0], material, most);
+      mesh.name = i ? "cover-ghost" : "cover";
       drawWithin(mesh, [0, 0, 0], 0);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (i) mesh.renderOrder = 6.5 + i * 0.5;
       return mesh;
     });
     this.all[2].instanceMatrix = this.all[1].instanceMatrix;
+    this.all[0].userData.models = this.levels.slice(0, models.length);
   }
 
   begin(): void {
@@ -178,6 +180,7 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
       return [club, model && byDesign.get(key)!];
     })) as Record<CappedClub, Copies | null>;
     const flat = new THREE.InstancedMesh(ownCopy(coverShade()), shadow.material, CAPPED.length);
+    flat.name = "cover-shadow";
     drawAlways(flat);
     flat.renderOrder = 2;
     const sets = [shafts, drivers, woods, ...byDesign.values()];

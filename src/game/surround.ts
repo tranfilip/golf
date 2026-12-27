@@ -39,11 +39,18 @@ export function surroundingsOf(world: HoleWorld, decor: Pick<Decor, "ponds"> | n
     for (const { p, closed, box, half } of rings) {
       if (!boxesTouch(box, b)) continue;
       for (let i = closed ? 0 : 2, j = closed ? p.length - 2 : 0; i < p.length; j = i, i += 2) {
-        const [ax, ay, dx, dy] = [p[j], p[j + 1], p[i] - p[j], p[i + 1] - p[j + 1]];
+        const ax = p[j];
+        const ay = p[j + 1];
+        const dx = p[i] - ax;
+        const dy = p[i + 1] - ay;
         const t = clamp(((ear.x - ax) * dx + (ear.y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-        const [x, y] = [ax + dx * t, ay + dy * t];
+        const x = ax + dx * t;
+        const y = ay + dy * t;
         const d = Math.max(0, long(x - ear.x, y - ear.y) - half);
-        if (d < best.d) [best.d, best.x, best.y] = [d, x, y];
+        if (d >= best.d) continue;
+        best.d = d;
+        best.x = x;
+        best.y = y;
       }
     }
     return best;

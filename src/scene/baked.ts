@@ -89,6 +89,7 @@ const painter = () =>
       side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
     });
     const mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
+    mesh.name = "shadow-painter";
     mesh.frustumCulled = false;
     const scene = new THREE.Scene();
     scene.add(mesh);

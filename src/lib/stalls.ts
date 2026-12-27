@@ -7,7 +7,7 @@
  * No browser tells how long everybody else has taken, Safari least of all. So a clock beats every few milliseconds, and
  * for as long as it falls silent somebody has kept the page busy. It only runs while the panel is open.
  */
-import type { Job, Made, Turn } from "./watcher.ts";
+import type { Fresh, Job, Made, Turn } from "./watcher.ts";
 
 /** Milliseconds between two beats of the clock, and how late one may be before that means anything. */
 export const BEAT = 4;
@@ -30,6 +30,9 @@ export type Stall = {
   /** What the chip has got anew meanwhile, and whether the picture has got another size. */
   made: Made;
   resized: boolean;
+  /** Names of what was drawn for the first time in the picture that took so long, and of the parts of the page that got a layer of their own meanwhile. */
+  fresh: Fresh;
+  page: string[];
   /** Work that is known by its name, with the milliseconds it took. All of it is a part of the numbers above. */
   jobs: [Job, number][];
 };
@@ -45,6 +48,7 @@ export class Stalls {
   private beaten = -1;
   private busy = 0;
   private jobs: [Job, number][] = [];
+  private page: string[] = [];
 
   /** The clock beats. */
   beat(now: number): void {
@@ -55,6 +59,10 @@ export class Stalls {
   did(job: Job, time: number): void {
     this.jobs.push([job, time]);
   }
+  /** A part of the page has got a layer of its own. */
+  layer(name: string): void {
+    if (!this.page.includes(name)) this.page.push(name);
+  }
   /** Forgets the last turn, because the next one says nothing about it: the page was hidden, or the scene stood still. */
   skip(): void {
     this.before = null;
@@ -63,6 +71,7 @@ export class Stalls {
   private clear(): void {
     this.busy = 0;
     this.jobs = [];
+    this.page = [];
   }
 
   /**
@@ -81,7 +90,7 @@ export class Stalls {
       this.list.unshift({
         at: turn.at, long, from: before.phase, to: phase, game: work - drawing, drawing, others, waiting: Math.max(0, long - work - others),
         made: { shaders: turn.made.shaders - made.shaders, maps: turn.made.maps - made.maps, shapes: turn.made.shapes - made.shapes },
-        resized: this.resized, jobs: this.jobs,
+        resized: this.resized, fresh: before.turn.fresh, page: this.page, jobs: this.jobs,
       });
       this.list.length = Math.min(this.list.length, KEPT);
     }

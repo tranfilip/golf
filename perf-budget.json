@@ -9,6 +9,8 @@
   "heap": 170,
   "programs": 75,
   "late": 0,
+  "ways": 0,
+  "torn": 0.02,
   "blocked": 150,
   "leftTextures": 1,
   "leftBuffers": 1,
@@ -17,8 +19,9 @@
   "webkit": {
     "waits": 0,
     "painted": 0.2,
+    "layers": 0,
     "cpu": 6,
-    "gap": 19,
+    "gap": 22,
     "tap": 40
   }
 }

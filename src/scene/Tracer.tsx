@@ -76,5 +76,5 @@ export function Tracer({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     m.matrixWorldNeedsUpdate = true;
   });
 
-  return <mesh ref={mesh} geometry={kit.band} material={kit.material} matrixAutoUpdate={false} frustumCulled={false} renderOrder={3} visible={false} />;
+  return <mesh name="tracer" ref={mesh} geometry={kit.band} material={kit.material} matrixAutoUpdate={false} frustumCulled={false} renderOrder={3} visible={false} />;
 }

@@ -26,6 +26,7 @@ function field(kind: "blades" | "stalks", group: THREE.Group): Field {
     side, many, reach, levels, used: 0, rings: new Uint8Array(most), next: new Float32Array(most * 4), now: new Float32Array(most * 4 + 1),
     bunches: bunches.map((bunch) => {
       const mesh = new THREE.Mesh(bunch.shape, mat);
+      mesh.name = kind;
       mesh.receiveShadow = true;
       // Before the ground, which then has nothing to paint behind them.
       mesh.renderOrder = -1;
@@ -38,6 +39,7 @@ function field(kind: "blades" | "stalks", group: THREE.Group): Field {
 }
 const kit = () => {
   const around = new THREE.Mesh(nestOf(), bladeMaterial("nest", { value: new THREE.Vector2(1, 2) }));
+  around.name = "nest";
   around.frustumCulled = false;
   around.receiveShadow = true;
   const group = new THREE.Group();

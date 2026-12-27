@@ -24,7 +24,9 @@ const STEPS = 40;
 const snap = (share: number, how: (v: number) => number = Math.round): number => how(share * STEPS) / STEPS;
 /** Pixels of the picture for one of the page that are left on a fine display at least, and the smallest share of its own size any picture may shrink to. Between two and one and a half nobody sees a difference. */
 const [DENSE, LEAST, COARSE] = [1.4, 0.7, 0.85];
-export const floorOf = (sharp: number): number => snap(Math.min(COARSE, Math.max(LEAST, DENSE / sharp)), (v) => Math.ceil(v - 1e-6));
+/** @param least pixels for one of the page that have to be left whatever happens, see `leastOf` in quality.ts */
+export const floorOf = (sharp: number, least = 0): number =>
+  Math.min(1, snap(Math.max(Math.min(COARSE, Math.max(LEAST, DENSE / sharp)), least / sharp), (v) => Math.ceil(v - 1e-6)));
 
 /** One measurement: this many pictures, fewer right after some pixels have come back or when a second is over. */
 const WINDOW = { pictures: 50, bold: 20, fewest: 10, seconds: 1 };
@@ -72,6 +74,8 @@ export class Pace {
   /** Pixels of the picture at its full size, and how many of them there are for one of the page. */
   private pixels = 0;
   private sharp = 1;
+  /** The smallest share of its size it may shrink to. */
+  private floor = floorOf(1);
   /** Pixels there may be. Infinite until some have been too many. */
   private budget = Infinity;
   private share = 1;
@@ -135,7 +139,7 @@ export class Pace {
   }
   /** True while there is still something to try before a lower level of detail is the answer. */
   get open(): boolean {
-    return !this.hopeless && (this.late === null || (this.late && this.useless <= 0 && this.share > floorOf(this.sharp)));
+    return !this.hopeless && (this.late === null || (this.late && this.useless <= 0 && this.share > this.floor));
   }
 
   /** There have been no pictures on purpose, so the next one says nothing about the device. */
@@ -160,11 +164,13 @@ export class Pace {
   private recall(): void {
     if (!this.last && this.share < 1) this.last = { why: "known", from: 1, to: this.share, time: 0, at: this.turned };
   }
-  /** Tells how large the picture is at its full size: how many pixels it has, and how many of them for one of the page. */
-  stage(pixels: number, sharp: number): void {
-    if (pixels === this.pixels && sharp === this.sharp) return;
+  /** Tells how large the picture is at its full size: how many pixels it has, how many of them for one of the page, and how many of those have to be left. */
+  stage(pixels: number, sharp: number, least = 0): void {
+    const floor = floorOf(sharp, least);
+    if (pixels === this.pixels && sharp === this.sharp && floor === this.floor) return;
     this.pixels = pixels;
     this.sharp = sharp;
+    this.floor = floor;
     this.share = this.fitting();
     this.recall();
     this.settle();
@@ -179,13 +185,13 @@ export class Pace {
   /** The largest size that the budget allows. */
   private fitting(): number {
     if (!this.pixels || this.budget >= this.pixels) return 1;
-    return Math.max(floorOf(this.sharp), snap(Math.sqrt(this.budget / this.pixels), (v) => Math.floor(v + 1e-6)));
+    return Math.max(this.floor, snap(Math.sqrt(this.budget / this.pixels), (v) => Math.floor(v + 1e-6)));
   }
   /** The size at which such a picture would be in time, no larger than one step below the one it has. */
   private smaller(time: number): number {
     const saved = (time - FULL * AIM) / (BY_PIXELS * time);
     const share = this.share * Math.sqrt(Math.max(0.1, 1 - saved));
-    return Math.max(floorOf(this.sharp), Math.min(snap(share), snap(this.share - 1 / STEPS)));
+    return Math.max(this.floor, Math.min(snap(share), snap(this.share - 1 / STEPS)));
   }
   private change(why: Why, to: number, time: number): void {
     this.last = { why, from: this.share, to, time: time * 1000, at: this.turned };
@@ -276,7 +282,7 @@ export class Pace {
       this.again = Math.min(WAIT.most, this.again * 2);
       if (bold < share) return this.shrink(bold, time, false);
     }
-    const floor = floorOf(this.sharp);
+    const { floor } = this;
     if (fast && time < FULL * LATE) return this.halve();
     if (this.doubt) {
       const { share: less, time: then } = this.doubt;

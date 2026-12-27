@@ -45,6 +45,7 @@ export function Ripple({ world, terrain }: { world: HoleWorld; terrain: Terrain 
       const geometry = new THREE.BufferGeometry().setAttribute("position", at).setIndex(index);
       const material = new THREE.MeshBasicMaterial({ color: C.white, transparent: true, fog: false, ...UNTOUCHED, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 });
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = "ripple";
       mesh.frustumCulled = false;
       mesh.renderOrder = 3;
       mesh.visible = false;

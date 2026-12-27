@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { turnOf } from "@/game/beat";
 import { live, nowSeconds } from "@/game/live";
 import { sound } from "@/game/sound";
@@ -96,25 +96,36 @@ const TICKS = [1, 2, 3, 4, 5].flatMap((n) => [n, -n]).map((n) => ({ n, left: per
 const SWAY: Bar = { phase: "line", at: (seconds) => placeOf(swayAt(seconds, live.rhythm)), rest: () => placeOf(useGame.getState().sway) };
 const POWER: Bar = { phase: "power", at: (seconds) => powerAt(seconds, live.rhythm) / POWER_MAX, rest: () => reading.power / POWER_MAX };
 
-/** First tap: how far the aiming line is from the chosen direction. The needle copies the line in the scene.
- *  Once it is stopped it stays there, the way back to the middle line is filled and the tag says how far it is. */
-export function SwayGauge() {
+/**
+ * First tap: how far the aiming line is from the chosen direction. The needle copies the line in the scene.
+ * Once it is stopped it stays there, the way back to the middle line is filled and the tag says how far it is.
+ * The tag and the strokes behind it are there from the start and only wait to be seen, see `.off` in globals.css.
+ */
+export const SwayGauge = memo(function SwayGauge() {
   const { t } = useText();
-  const running = useGame((s) => s.phase === "line");
+  const locked = useGame((s) => s.phase === "locked");
   const sway = useGame((s) => s.sway);
   const putt = useGame((s) => s.club === "putter");
   const slide = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLDivElement>(null);
   useNeedle(SWAY, slide);
-  const hit = running ? null : zoneOf(sway);
+  const hit = zoneOf(sway);
   const at = placeOf(sway);
-  const text = hit && (hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("percent", { n: offPercent(sway) })}`);
+  const text = hit === "perfect" ? t("zone.perfect") : `${t(zoneKey(hit, putt))} ${t("percent", { n: offPercent(sway) })}`;
+  // The tag jumps in as a whole together with the room around it, which always has the same size. So it has to be told where the middle of the tag is.
+  useLayoutEffect(() => {
+    const el = rail.current!;
+    const tag = el.querySelector<HTMLElement>(".gauge-tag")!;
+    el.style.setProperty("--middle", `${(at * (el.clientWidth - tag.offsetWidth) + tag.offsetWidth / 2).toFixed(1)}px`);
+    el.style.setProperty("--half", `${tag.offsetHeight / 2}px`);
+  }, [at, text]);
   const wide = { width: percent(WIDE_WIDTH) };
   return (
-    <div className="gauge sway" role="img" aria-label={text ?? t("hud.direction")}>
+    <div className="gauge sway" role="img" aria-label={locked ? text : t("hud.direction")}>
       <div className="gauge-track">
         <i className="wide left" style={wide} />
         <i className="wide right" style={wide} />
-        {hit && hit !== "perfect" && <i className={`miss ${hit}`} style={{ left: percent(Math.min(at, 0.5)), width: percent(Math.abs(at - 0.5)) }} />}
+        {locked && hit !== "perfect" && <i className={`miss ${hit}`} style={{ left: percent(Math.min(at, 0.5)), width: percent(Math.abs(at - 0.5)) }} />}
         {TICKS.map(({ n, left }) => <i key={n} className={Math.abs(n) === 1 ? "tick long" : "tick"} style={{ left }} />)}
         <b style={{ left: percent(WIDE_WIDTH / 2) }}>{t("hud.off")}</b>
         <b style={{ left: percent(placeOf(WIDE / 2)) }}>{t(putt ? "zone.left" : "hud.hook")}</b>
@@ -122,26 +133,26 @@ export function SwayGauge() {
         <b style={{ left: percent(1 - WIDE_WIDTH / 2) }}>{t("hud.off")}</b>
         <i className="middle" />
       </div>
-      <div className="gauge-rail">
+      <div className="gauge-rail" ref={rail}>
         <div className="gauge-slide" ref={slide}><div className="gauge-needle" /></div>
-        {hit && (
-          <strong className={`gauge-tag ${hit}`} style={{ left: percent(at), "--at": percent(-at) } as CSSProperties}>
-            {hit === "perfect" && <Burst />}
-            <span>{text}</span>
-          </strong>
-        )}
+        <div className={locked && hit === "perfect" ? "gauge-burst on" : "gauge-burst"}>
+          {BURST.map((a) => <i key={a} style={{ "--turn": `${a}deg` } as CSSProperties} />)}
+        </div>
+        <div className={locked ? "gauge-said on" : "gauge-said off"}>
+          <strong className={`gauge-tag ${hit}`} style={{ left: percent(at), "--at": percent(-at) } as CSSProperties}>{text}</strong>
+        </div>
       </div>
     </div>
   );
-}
+});
 
-/** Short flat strokes that fly out from behind the tag of a perfect shot. */
-const Burst = () => <>{[-70, -42, -14, 14, 42, 70].map((a) => <i key={a} style={{ "--turn": `${a}deg` } as CSSProperties} />)}</>;
+/** Short flat strokes that fly out from behind the tag of a perfect shot, each in its own direction. */
+const BURST = [-70, -42, -14, 14, 42, 70];
 
 const share = (power: number) => `${(power / POWER_MAX) * 100}%`;
 
 /** Second tap: power, with bands for an easy swing, the full one and an overswing. Where the last two meet is 100 %, the length shown next to the club. The only line is the hole. */
-export function PowerGauge() {
+export const PowerGauge = memo(function PowerGauge() {
   const { t } = useText();
   const mark = useGame((s) => s.mark);
   // Where no power on the gauge gets to the hole, the line stands at the longest shot without an overswing.
@@ -169,7 +180,7 @@ export function PowerGauge() {
       </div>
     </div>
   );
-}
+});
 
 /** A tap in the very first moment is almost always the finger still leaving the button. */
 const tooSoon = (seconds: number) => seconds < 0.12;

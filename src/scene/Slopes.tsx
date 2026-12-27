@@ -28,6 +28,7 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     const geo = new THREE.ShapeGeometry(outline([[0.62, 0], [-0.42, 0.44], [-0.16, 0], [-0.42, -0.44]], 0.17), 5).rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({ color: MARK, fog: false, ...UNTOUCHED, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     const m = new THREE.InstancedMesh(geo, mat, MARKS);
+    m.name = "slopes";
     drawAlways(m);
     m.visible = false;
     return m;

@@ -17,12 +17,14 @@ import { watcher, type Turn } from "@/lib/watcher";
 import { chip, renderer } from "./chip";
 import { load } from "./film";
 import { pace } from "./pace";
-import { budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, setBudget, sharpnessOf, soften, useLevel, useQuality } from "./quality";
+import { bend, budgetFor, cover, DETAIL, detail, forgetLevel, isCovered, Judge, levelNow, prove, setBudget, sizeOf, soften, useLevel, useQuality } from "./quality";
+import { drawn, trial } from "./trial";
 import { rehearse, warmUp } from "./warmup";
+import { freshNow } from "./watch";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
 extend({ Mesh: THREE.Mesh, Group: THREE.Group });
-if (INSIDE) show({ live, pace, chip, detail });
+if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, DETAIL });
 
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
@@ -37,15 +39,31 @@ function Pacer({ measure, paused }: { measure: boolean; paused: boolean }) {
   // Before everybody else, they all want to know how much there is to be drawn.
   useFrame((_, dt) => soften(paused ? 0 : dt), -2);
   useFrame((_, dt) => {
-    if (!auto || isCovered() || !pace.full || pace.open || pace.hold) return;
+    if (!auto || isCovered() || !pace.full) return;
     const { measured, found } = useQuality.getState();
     const now = levelNow();
-    const j = (judge.current ??= new Judge(now, measure && !measured, now));
+    const plain = measure ? prove(now, dt, pace.scale === 1, !pace.hold) : now;
+    if (plain !== now) return found(plain, true);
+    if (pace.open || pace.hold) return;
+    // Between two holes, or because of the proof, the level may have become another one.
+    if (judge.current?.at !== now) judge.current = new Judge(now, measure && !measured, now);
+    const j = judge.current;
     const level = j.look(dt);
     const done = measure && !measured && j.settled;
     if (level !== now || done) found(level, done);
   });
   return null;
+}
+
+/**
+ * Tells the graphics chip that a finished picture consists of nothing but its colours. How far away everything was, and what
+ * has been marked for the shadows, would otherwise be written from the chip into the memory, four samples for each pixel.
+ */
+function forgetDepth(): void {
+  // A picture for the panel is not finished yet, see trial.ts.
+  if (renderer().getRenderTarget()) return;
+  const c = renderer().getContext() as WebGL2RenderingContext;
+  c.invalidateFramebuffer(c.FRAMEBUFFER, [c.DEPTH, c.STENCIL]);
 }
 
 /** Milliseconds that all the drawing of this turn has taken. Only counted for the hidden panel. */
@@ -72,7 +90,7 @@ function tell(turn: ReturnType<typeof listen>, first: boolean, painted: boolean)
   const { info, domElement: canvas } = renderer();
   const { calls, triangles } = info.render;
   const work = performance.now() - turn.began;
-  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow() });
+  watcher.turn!({ ...turn, first, painted, full: pace.full, work, drawing, calls, triangles, scale: pace.scale, limit: pace.limit, change: pace.last, dots: renderer().getPixelRatio(), size: [canvas.width, canvas.height], level: levelNow(), fresh: freshNow() });
   // What goes into one picture is drawn in several goes, and all of them count.
   info.autoReset = false;
   info.reset();
@@ -118,17 +136,29 @@ function Run({ paused, sharp, watched }: { paused: boolean; sharp: number; watch
     const paint = (now: number) => {
       const { clock, viewport, setDpr, advance } = get();
       // Right before a picture, so that nobody ever sees the empty canvas.
-      const dots = full.current * pace.scale;
+      const dots = trial.dots ?? full.current * pace.scale;
       if (viewport.dpr !== dots) setDpr(dots);
       const dt = Math.max(0, now - before) / 1000;
       before = now;
-      advance(clock.elapsedTime + dt);
+      const picture = () => {
+        advance(clock.elapsedTime + dt);
+        forgetDepth();
+      };
+      if (!watcher.turn) return picture();
+      drawn(renderer(), picture);
+      forgetDepth();
+    };
+    // The panel wants to know what a picture costs.
+    trial.draw = () => {
+      paint(before);
+      pace.skipOne();
     };
     let id = requestAnimationFrame(turn);
     return () => {
       cancelAnimationFrame(id);
       // Whatever waits for a quiet moment may go on.
       pace.hold = false;
+      trial.draw = null;
       holdClock(false, "hush");
     };
   }, [paused, watched, get]);
@@ -280,8 +310,8 @@ export function Stage({ paused, measure = false, watched, children }: { paused: 
       gl.domElement.style.display = "none";
       box.current!.appendChild(gl.domElement);
     }
-    const sharp = sharpnessOf(DETAIL[level], area, window.devicePixelRatio);
-    pace.stage(area * sharp * sharp, sharp);
+    const { sharp, least } = sizeOf(level, area, window.devicePixelRatio);
+    pace.stage(area * sharp * sharp, sharp, least);
     void root.current.configure({
       gl, size, flat: true,
       shadows: { type: THREE.PCFShadowMap },
