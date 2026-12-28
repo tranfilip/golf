@@ -13,14 +13,14 @@ import type { Hold } from "../Headcovers";
 import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
 import { pressAt, pressedShadow } from "../shadow";
 import { dressed } from "./body";
-import { B, BONES } from "./figure";
-import { A, applyPose, inHand, mix, newPose, poseOf, twirl, uncovering, type Pose } from "./pose";
+import { B, BONES, TOP } from "./figure";
+import { A, applyPose, inHand, LOOSE, mix, newPose, poseOf, twirl, uncovering, type Pose } from "./pose";
 
 /** Seconds of the passage from one act to the next. */
 const PASSAGE: Partial<Record<GolferState["act"], number>> = { swing: 0.12, address: 0.32, walk: 0.24, climb: 0.2, ride: 0.2, draw: 0.24, stow: 0.24, unveil: 0.2 };
 const UP = new THREE.Vector3(0, 1, 0);
-/** Middle of a ball in the hand, seen from the wrist. The fingers point down the arm. */
-const PALM = new THREE.Vector3(0, -0.12, 0.02);
+/** Middle of a ball on the fingers of an empty fist, which look down the arm. */
+const PALM = new THREE.Vector3(0, -0.12, 0.02).applyQuaternion(LOOSE.clone().invert());
 
 type Props = {
   state: GolferState; cart: CartState; floor(x: number, y: number): number; outfit: Outfit;
@@ -207,6 +207,8 @@ function settle(p: Pose, under: Under): void {
       dir[0] = (dir[0] / flat) * out;
       dir[1] = (-h / len) * size;
       dir[2] = (dir[2] / flat) * out;
+      // The club turns in the hand, which stays where it is.
+      for (let n = 0; n < 3; n++) grip[n] = p.handR[n] + (dir[n] / size) * TOP;
       continue;
     }
     const deep = base + 0.012 - (grip[1] + (dir[1] / size) * len);

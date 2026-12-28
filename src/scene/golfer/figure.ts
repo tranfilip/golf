@@ -18,3 +18,7 @@ export const SIZES: Record<Body, Size> = {
 
 /** Where the legs begin, below the middle of the hips. */
 export const HIP_DROP = 0.02;
+/** From the end of the forearm to the middle of the fist. */
+export const WRIST = 0.03;
+/** How far the hand that holds a club on its own is above the middle of the grip, so that no end of it sticks out behind the wrist. */
+export const TOP = 0.085;
