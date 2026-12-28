@@ -12,8 +12,8 @@ export const LANGS: Lang[] = ["cs", "en"];
 export const courses = index as CourseSummary[];
 export const courseOf = (id: string) => courses.find((c) => c.id === id);
 
-/** Vercel knows the domain of the game, also when it gets one of its own. */
-export const SITE = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "golfingers.vercel.app"}`;
+/** The one address of the game. All others only lead here, and links and search engines must never see them, whatever Vercel says about its domains. */
+export const SITE = "https://golfingers.app";
 export const OG = { width: 1200, height: 630 };
 
 const LOCALE: Record<Lang, string> = { cs: "cs_CZ", en: "en_GB" };
