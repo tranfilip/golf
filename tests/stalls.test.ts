@@ -153,6 +153,45 @@ describe("work with a name", () => {
     });
     expect(told).toMatchObject({ changes: 5, drawn: [".hud", ".controls"] });
   });
+  it("tells what the browser made of the page, and which parts had changed", () => {
+    const { shares, touched } = stall(90, (s) => {
+      s.changed(2, [".controls", ".pane"]);
+      s.changed(1, [".pane"]);
+      s.begin("layout", 1005);
+      s.end(1040);
+      s.begin("paint", 1040);
+      s.end(1090);
+    });
+    expect(shares).toMatchObject({ layout: 35, paint: 50 });
+    expect(touched).toEqual([".controls", ".pane"]);
+  });
+  it("names what has changed before its picture, when the browser gets to it only after that", () => {
+    const stalls = new Stalls();
+    stalls.turn(turn(1000), "bar", 50);
+    stalls.changed(2, [".pane"]);
+    stalls.drew([".controls"]);
+    stalls.turn(turn(1017), "bar", 50);
+    stalls.begin("layout", 1020);
+    stalls.end(1100);
+    stalls.turn(turn(1117), "bar", 50);
+    expect(stalls.list[0]).toMatchObject({ changes: 2, touched: [".pane"], drawn: [".controls"] });
+    // After that it is done with.
+    stalls.begin("layout", 1120);
+    stalls.turn(turn(1217), "bar", 50);
+    expect(stalls.list[0]).toMatchObject({ changes: 0, touched: [], drawn: [] });
+  });
+  it("gets what the browser says about the same turn, whether that comes before or after it", () => {
+    const long = { at: 1002, long: 90, laid: 40, script: "x", time: 30 };
+    const other = { ...long, at: 400 };
+    expect(stall(90, (s) => [other, long].forEach((f) => s.frame(f))).frame).toBe(long);
+    const stalls = new Stalls();
+    stalls.turn(turn(1000), "bar", 50);
+    stalls.turn(turn(1100), "bar", 50);
+    stalls.frame(other);
+    expect(stalls.list[0].frame).toBeNull();
+    stalls.frame(long);
+    expect(stalls.list[0].frame).toBe(long);
+  });
 });
 
 describe("what React has drawn", () => {

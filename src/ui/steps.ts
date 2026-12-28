@@ -47,3 +47,8 @@ export function usePhase(step: Step): Phase {
   const now = () => phases[step];
   return useSyncExternalStore(listen, now, now);
 }
+/** Whether it is this one. Whoever asks only for that has nothing to do when one of the others follows another. */
+export function useIsPhase(step: Step, phase: Phase): boolean {
+  const now = () => phases[step] === phase;
+  return useSyncExternalStore(listen, now, now);
+}

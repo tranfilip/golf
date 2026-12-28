@@ -11,7 +11,7 @@ import { Rhythm } from "@/lib/rhythm";
 import { scalesHere, type Sweep } from "@/lib/scales";
 import { Smooth } from "@/lib/smooth";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
-import { watcher, type Job, type Tap, type Turn } from "@/lib/watcher";
+import { timed, watcher, type Job, type LongFrame, type Tap, type Turn } from "@/lib/watcher";
 import { chip } from "@/scene/chip";
 import type { Why } from "@/scene/pace";
 import { keptNow } from "@/scene/resident";
@@ -34,7 +34,7 @@ const LOG = { size: 11, line: 14 };
 /** What is counted on its own to tell how even the pictures are, and what belongs to it. */
 const BEATS: Record<string, readonly string[]> = { míření: ["míření"], bar: ["bar"], let: ["švih", "let", "dopad"], kutálení: ["kutálení"] };
 const beatOf = (phase: string) => Object.keys(BEATS).find((k) => BEATS[k].includes(phase.replace("tutoriál/", "")));
-const TABLE = 2 * (1 + Object.keys(BEATS).length) * LOG.line + 9;
+const TABLE = (2 * (1 + Object.keys(BEATS).length) + 1) * LOG.line + 9;
 /** The button that opens the switches, and one of their rows: high enough for a finger. */
 const ROW = 25;
 const NAMES = Object.keys(SWITCHES) as Switch[];
@@ -85,7 +85,7 @@ function playing(): string {
   return useTutorial.getState().step ? `tutoriál/${now}` : now;
 }
 
-const JOBS: Record<Job, string> = { tap: "klik na bar", tutorial: "začátek tutoriálu", ahead: "příští jamka na čip", sound: "zapnutí zvuku", worker: "zpráva z workeru", tones: "hotové zvuky", save: "uložení" };
+const JOBS: Record<Job, string> = { tap: "klik na bar", tutorial: "začátek tutoriálu", ahead: "příští jamka na čip", sound: "zapnutí zvuku", worker: "zpráva z workeru", tones: "hotové zvuky", save: "uložení", panel: "tento přehled" };
 /** A few names are enough, the picture right after the loading screen shows everything for the first time. */
 const some = (names: string[]) => (names.length > 3 ? `${names.slice(0, 3).join(", ")} a další ${names.length - 3}` : names.join(", "));
 /** What everybody else was doing has to take this long to be worth two lines. */
@@ -100,7 +100,7 @@ function browserHere(): string {
 /** The toolbar that Vercel puts into every preview. It looks through the page in the background, on the same thread as the game. */
 const toolbar = () => !!document.querySelector("vercel-live-feedback, script[src*='vercel.live']");
 /** A few lines about a stall. */
-function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs, shares, changes, drawn, sweep }: Stall, now: number): string[] {
+function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs, shares, changes, drawn, touched, sweep, frame }: Stall, now: number): string[] {
   const { shaders, maps, shapes } = made;
   const extra = [
     shaders > 0 && `nové shadery ${shaders}`, maps > 0 && `textury ${maps}`, shapes > 0 && `modely ${shapes}`, resized && "nové plátno",
@@ -112,9 +112,13 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
     ...(others >= WORTH
       ? [
         `  React ${number(shares.react)}, události ${number(shares.events)}, zvuk ${number(shares.sounds)}, UI ${number(shares.page + shares.jobs)}`,
-        `  zbytek ${number(shares.rest)} (paměť, prohlížeč), DOM ${number(changes)} zm.`,
+        `  styly a layout ${number(shares.layout)}, malování ${number(shares.paint)}`,
+        `  zbytek ${number(shares.rest)} (paměť, systém), DOM ${number(changes)} zm.`,
       ]
       : []),
+    ...(frame ? [`  prohlížeč hlásí: styly a layout ${number(frame.laid)}`] : []),
+    ...(frame && frame.time >= WORTH ? [`  skript ${number(frame.time)}: ${frame.script.slice(0, 26)}`] : []),
+    ...(touched.length ? [`  změněno: ${some(touched)}`] : []),
     ...(sweep ? [`  úklid paměti: ${sweep.full ? "velký" : "malý"}, data ${shrunk(sweep)}`] : []),
     ...(drawn.length ? [`  React kreslil: ${some(drawn)}`] : []),
     ...(extra.length ? [`  ${extra.join(", ")}`] : []),
@@ -126,13 +130,13 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
 }
 
 /** Attributes that change what is seen. The place of a thing is none of them, nothing has to be worked out again for that. */
-const SEEN = ["class", "hidden", "inert", "disabled"];
+const SEEN = ["class", "hidden", "inert", "disabled", "open"];
 /**
  * Tells of every part of the page over the scene that gets a layer of its own: a new one, or one that begins to move. And of
  * how many things on the page have changed, whatever it was. Gives back what ends it.
  * @param own the panel, which does not count
  */
-function watchPage(own: HTMLElement, layer: (name: string) => void, changed: (n: number) => void): () => void {
+function watchPage(own: HTMLElement, layer: (name: string) => void, changed: (n: number, names: string[]) => void): () => void {
   const inPlay = (el: unknown): el is HTMLElement => el instanceof HTMLElement && !!el.closest(".play");
   const name = (el: Element) => el.classList[0] ?? el.localName;
   const moves = (e: Event) => {
@@ -142,12 +146,15 @@ function watchPage(own: HTMLElement, layer: (name: string) => void, changed: (n:
   };
   const watch = new MutationObserver((all) => {
     let n = 0;
+    const names = new Set<string>();
     for (const { target, addedNodes } of all) {
       if (own.contains(target)) continue;
       n++;
+      const el = target instanceof Element ? target : target.parentElement;
+      if (el) names.add(el.classList[0] ? `.${el.classList[0]}` : el.localName);
       for (const el of addedNodes) if (inPlay(el)) layer(name(el));
     }
-    if (n) changed(n);
+    if (n) changed(n, [...names]);
   });
   watch.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: SEEN });
   document.addEventListener("animationstart", moves);
@@ -157,6 +164,56 @@ function watchPage(own: HTMLElement, layer: (name: string) => void, changed: (n:
     document.removeEventListener("animationstart", moves);
     document.removeEventListener("transitionrun", moves);
   };
+}
+
+/**
+ * Measures what the browser makes of the page after every turn of the display. As soon as the game is done with the page, it is
+ * asked how high it is. The browser has to work out all styles and all places right away then, and for this turn it is done with
+ * it. There is no way to ask for the styles alone. What it still does until the next message comes through is painting, and handing the layers on. All of that
+ * would have happened a moment later anyway.
+ */
+function watchLook(begin: (who: "layout" | "paint") => void, end: () => void): () => void {
+  const { port1, port2 } = new MessageChannel();
+  let painting = false;
+  const painted = () => {
+    if (painting) end();
+    painting = false;
+  };
+  port1.onmessage = painted;
+  const page = document.documentElement;
+  watcher.settle = () => {
+    painted();
+    begin("layout");
+    void page.offsetHeight;
+    end();
+    begin("paint");
+    painting = true;
+    port2.postMessage(0);
+  };
+  return () => {
+    watcher.settle = null;
+    port1.close();
+  };
+}
+
+type Script = PerformanceEntry & { invoker?: string; sourceURL?: string; sourceFunctionName?: string; forcedStyleAndLayoutDuration?: number };
+type Long = PerformanceEntry & { styleAndLayoutStart?: number; scripts?: Script[] };
+/** What the browser itself says about its long turns. Chrome does, Safari knows nothing of the kind yet. */
+function watchLong(tell: (frame: LongFrame) => void): () => void {
+  if (!globalThis.PerformanceObserver?.supportedEntryTypes?.includes("long-animation-frame")) return () => {};
+  const watch = new PerformanceObserver((list) => {
+    for (const { startTime: at, duration: long, styleAndLayoutStart = 0, scripts = [] } of list.getEntries() as Long[]) {
+      const forced = scripts.reduce((sum, s) => sum + (s.forcedStyleAndLayoutDuration ?? 0), 0);
+      const own = (s: Script) => s.duration - (s.forcedStyleAndLayoutDuration ?? 0);
+      const top = scripts.reduce<Script | null>((a, b) => (a && own(a) >= own(b) ? a : b), null);
+      tell({
+        at, long, laid: forced + (styleAndLayoutStart ? Math.max(0, at + long - styleAndLayoutStart) : 0),
+        script: top ? [top.invoker, top.sourceFunctionName].filter(Boolean).join(" ") || "?" : "", time: top ? own(top) : 0,
+      });
+    }
+  });
+  watch.observe({ type: "long-animation-frame", buffered: false });
+  return () => watch.disconnect();
 }
 
 /** Whatever a finger, a mouse or a key tells the page. */
@@ -369,6 +426,11 @@ export function PerfPanel() {
           const off = (v: number) => (Number.isNaN(v) ? "–" : `±${number(100 * v, v < 0.1 ? 1 : 0)}%`);
           return row5(part, shared(none), shared(one), shared(more), off(camera), off(ball));
         }),
+        // A stall stops everything, and the display shows the old picture again and again. Those belong to the stalls below, the game itself has skipped nothing.
+        `z toho 0 v zásecích ${Object.keys(BEATS).map((part) => {
+          const { none, held, one, more } = smooth.of(part);
+          return none ? number((100 * held) / (none + one + more), 1) : "–";
+        }).join(" / ")} %`,
       ].join("\n");
       turns = turned = 0;
       const all = parts.list.flatMap((stall) => told(stall, now.at));
@@ -404,10 +466,12 @@ export function PerfPanel() {
       parts.drew(names);
     };
     const ends = [
-      watchPage(frame.current!, (name) => parts.layer(name), (many) => {
+      watchPage(frame.current!, (name) => parts.layer(name), (many, names) => {
         changes += many;
-        parts.changed(many);
+        parts.changed(many, names);
       }),
+      watchLook((who) => watcher.begin?.(who), end),
+      watchLong((long) => parts.frame(long)),
       watchEvents(() => watcher.begin?.("events"), end),
       watchSounds(() => watcher.begin?.("sounds"), end),
     ];
@@ -452,9 +516,11 @@ export function PerfPanel() {
       setTimeout(() => {
         due = false;
         if (!text.current) return;
-        if (now.at - written < EVERY.text && now.at >= written) return draw(now);
-        written = now.at;
-        write(now);
+        timed("panel", () => {
+          if (now.at - written < EVERY.text && now.at >= written) return draw(now);
+          written = now.at;
+          write(now);
+        });
       });
     };
     // A hidden page has no pictures, and that is no stall.

@@ -432,7 +432,9 @@ Safari a všechny prohlížeče na iPhonu jsou uvnitř WebKit a chovají se jina
 - **Vlastní vzorky.** Vyhlazené plátno má na každý bod čtyři vzorky barvy, hloubky a šablony. Safari 27.0 a 27.1 je s každým snímkem celé znovu nahlásí úklidu paměti, 32 bajtů na bod, na MacBooku 125 MB za snímek. (Safari 26 plátno úklidu nehlásí vůbec, tam jde o úklid popsaný v části Paměť za hry.) Úklid si po dvou až třech snímcích myslí, že je paměť plná, a zastaví stránku. V Safari proto plátno dostává jen hotové barvy (4 bajty na bod) a vzorky drží hra sama (`src/scene/negative.ts`). Obraz i práce čipu jsou stejné.
 - **Kreslení s předstihem.** Safari předá snímek až ve chvíli, kdy ho čip dokončí, a stránka na to čeká. Co se kreslí uprostřed obnovení displeje, musí být hotové do dalšího. Hra proto v Safari kreslí hned po obnovení a snímek se ukáže s tím příštím (`early` ve `src/game/frames.ts`). Čip má na každý snímek celou dobu mezi dvěma obnoveními.
 - **Vrstvy nad obrazem.** Co se změní na velké vrstvě, kvůli tomu Safari překreslí a zkopíruje celou, u ovládání tedy celou obrazovku v každém snímku. Popisky, vítr, počítadlo a každý blok ovládání proto mají jen v Safari vlastní malou vrstvu (`[data-webkit]` v `globals.css`). Nový prvek nad obrazem patří do jedné z nich.
-- **Vrstvy nevznikají za hry.** Paměť pro každou novou vrstvu dostává Safari od stejného programu, který kreslí hru, a další snímek na ni čeká. Dřív jich při každé ráně vzniklo čtrnáct, přesně ve chvíli, kdy začíná bar, let a cesta k míčku. Ovládání, oba bary, hlášky i výsledek jamky proto na stránce stojí pořád, jen jsou průhledné a `inert`. Co má zmizet, dostane třídu `off`, neodstraní se a nedostane `visibility: hidden`, protože tím by Safari vrstvu zahodilo.
+- **Vrstvy nevznikají za hry.** Paměť pro každou novou vrstvu dostává Safari od stejného programu, který kreslí hru, a další snímek na ni čeká. Dřív jich při každé ráně vzniklo čtrnáct, přesně ve chvíli, kdy začíná bar, let a cesta k míčku. Ovládání, oba bary, hlášky i výsledek jamky proto na stránce stojí pořád, jen jsou průhledné. Od načtení na ní čekají i skórkarta, nastavení, výsledek kola a tutoriál, ty zavřené nebo skryté. Co má zmizet, dostane třídu `off`, neodstraní se a nedostane `visibility: hidden`, protože tím by Safari vrstvu zahodilo.
+- **Ťuknutí nepřepočítává celou stránku.** `inert`, `:has()` a pravidla končící na `*` nutí prohlížeč projít všechno, co je uvnitř, i když se změní jediný prvek. Co není vidět, má proto jen značku `data-away`, na které nezávisí žádný vzhled. Čtečky ho vynechají díky `aria-hidden`, klávesa Tab o chvíli později (`useKeys` v `src/ui/Play.tsx`) a dotek na něm patří scéně. Fáze hry je zapsaná jen na `.touch` a šířka baru se hned po ťuknutí neměří.
+- **Za hry se nestahuje kód ani písmo.** Kód pro příští jamku a všechna písma i s českými znaky se načtou s hřištěm (`rest` v `src/game/store.ts`).
 - **Všechno se posílá před snímkem.** iPhone kreslí po dlaždicích. Když se textura nebo model pošle uprostřed snímku, musí čip rozdělaný obraz se čtyřmi vzorky na bod uložit a zase načíst. Kosti postavičky, trsy trávy a všechno, co se mění pořád, proto odchází dřív, než se nakreslí první věc.
 - **Čip zapomíná.** Zahřátí na začátku nestačí. Paměť, na kterou asi vteřinu žádný snímek nesáhl, může čip v iPhonu pustit, a první snímek, který ji zase potřebuje, na ni čeká. Kreslit pořád všechno by na některých jamkách byl víc než dvojnásobek trojúhelníků, proto jsou ve scéně kotvy (`src/scene/resident.ts`): drobné trojúhelníky mimo obraz, z nichž každý přečte jeden vrchol až z šestnácti polí najednou, nebo bod z osmi textur. Pro čip je tím celé pole používané. Kotvy se střídají a za osm snímků se dostane na každý model, každou mapu i každý seznam kopií, ať je v záběru, nebo ne. Stojí to asi 18 malých volání na snímek.
 - **Nic nemění velikost.** Během jamky nevzniká na čipu žádné nové pole. Kopie mají místo pro nejvyšší možný počet a mění se jen, kolik se jich kreslí. Nové stíny po posunu slunce se zapíšou do stejné paměti, jeden model na snímek (`refill` v `src/scene/packed.ts`).
@@ -447,7 +449,7 @@ S `?perf` na konci adresy ukáže hra vlevo nahoře snímky za sekundu, 1 % nejp
 
 Tabulka nad grafem ukazuje, jak pravidelně snímky chodí, zvlášť pro míření, bar, let a kutálení (`src/lib/rhythm.ts`): kolik jich přišlo po jednom obnovení displeje, kolik po dvou a kolik po jiné době, a o kolik milisekund se v průměru liší od obnovovací frekvence. Podle ní jde porovnat Safari a Chrome na stejném zařízení.
 
-Pod ní je druhá tabulka o tom, co v těch snímcích bylo (`src/lib/smooth.ts`). Sloupce **0**, **1** a **2+** říkají, o kolik kroků se hra mezi dvěma obnoveními displeje posunula. Správně je 1. Nula znamená, že displej ukázal starý snímek ještě jednou, 2+ je skok. Sloupce **kam.** a **míč** říkají, o kolik procent se posun kamery a míčku mezi snímky v průměru liší od sousedních. Zrychlování se nepočítá, odraz míčku od země ano.
+Pod ní je druhá tabulka o tom, co v těch snímcích bylo (`src/lib/smooth.ts`). Sloupce **0**, **1** a **2+** říkají, o kolik kroků se hra mezi dvěma obnoveními displeje posunula. Správně je 1. Nula znamená, že displej ukázal starý snímek ještě jednou, 2+ je skok. Řádek **z toho 0 v zásecích** říká pro míření, bar, let a kutálení, kolik procent z těch nul připadá na záseky vypsané pod grafem. Zásek dlouhý 170 ms jich přidá devět. Sloupce **kam.** a **míč** říkají, o kolik procent se posun kamery a míčku mezi snímky v průměru liší od sousedních. Zrychlování se nepočítá, odraz míčku od země ano.
 
 Pod grafem je posledních pět záseků (`src/lib/stalls.ts`), nejnovější nahoře. U každého je délka, co se zrovna hrálo a na čem ten čas byl:
 
@@ -456,16 +458,18 @@ Pod grafem je posledních pět záseků (`src/lib/stalls.ts`), nejnovější nah
 - **jiné:** ostatní práce ve stejném vlákně, tedy klepnutí, React, rozvržení stránky, úklid paměti a prohlížeč. Safari o ní nic neřekne, proto se pozná podle hodin, které tikají po 4 ms: dokud mlčí, někdo stránku drží,
 - **GPU:** stránka nemá co dělat a čeká na čip a na displej.
 
-Když „jiné“ trvalo aspoň 5 ms, jsou pod ním dva řádky s rozpisem. Každá milisekunda se počítá jen jednou:
+Když „jiné“ trvalo aspoň 5 ms, jsou pod ním tři řádky s rozpisem. Každá milisekunda se počítá jen jednou:
 
 - **React:** výpočet i zápis na stránku. Ostrá verze Reactu svůj Profiler nemá, proto ho sledujeme přes háček pro vývojářské nástroje (`src/lib/fibers.ts`), a to jen se zapnutým přehledem,
 - **události:** kdo poslouchá prst, myš a klávesy, bez Reactu,
 - **zvuk:** vše z `src/game/sound.ts`, okolí a hudba,
 - **UI:** co hra sama zapisuje na stránku, a práce, která má jméno,
-- **zbytek:** co nikdo neohlásil, tedy nejspíš úklid paměti, jinak rozvržení a vrstvy stránky,
+- **styly a layout:** jak dlouho prohlížeč počítal, jak má co vypadat a kde to leží. Safari to samo neřekne, proto se ho přehled po každém snímku zeptá na výšku stránky a změří, za jak dlouho odpoví. Prohlížeč by to o chvíli později počítal stejně,
+- **malování:** co potom ještě dělal do další zprávy, tedy malování a předání vrstev,
+- **zbytek:** co nikdo neohlásil, tedy nejspíš úklid paměti nebo systém,
 - **DOM:** počet změn na stránce. Posun prvku přes `transform` se nepočítá.
 
-Řádek **React kreslil** vyjmenuje komponenty, které se v tom záseku počítaly. Řádek **úklid paměti** je tam, když prohlížeč v záseku uklízel: jestli to byl malý, nebo velký úklid, a z kolika MB na kolik klesla data hry.
+V Chromu je navíc řádek **prohlížeč hlásí** a případně **skript** (`long-animation-frame`), Safari nic takového nemá. Řádek **změněno** jmenuje prvky, které se na stránce změnily. Řádek **React kreslil** vyjmenuje komponenty, které se v tom záseku počítaly. Řádek **úklid paměti** je tam, když prohlížeč v záseku uklízel: jestli to byl malý, nebo velký úklid, a z kolika MB na kolik klesla data hry.
 
 Pod nimi je, co se v tom snímku objevilo poprvé:
 
@@ -476,7 +480,7 @@ Pod nimi je, co se v tom snímku objevilo poprvé:
 
 Nad záseky je řádek **nové shadery během hry**. Počítá programy, které na čipu vznikly od chvíle, kdy zmizela načítací obrazovka, mimo změny jamky za oponou. Má tam být pořád 0.
 
-Další řádek je tam, jen když během záseku přibyly na čipu shadery, textury nebo modely, když se změnila velikost plátna nebo když proběhla práce, která má jméno (klik na bar, začátek tutoriálu, příští jamka, zapnutí zvuku, zpráva z workeru, hotové zvuky, uložení). Náhledy na Vercelu mají v sobě lištu Vercelu, která stránku prohlíží na pozadí ve stejném vlákně jako hra. Když v náhledu běží, přehled to pod záseky napíše. Záseky může přidat i systém, třeba když ukládá snímek obrazovky.
+Další řádek je tam, jen když během záseku přibyly na čipu shadery, textury nebo modely, když se změnila velikost plátna nebo když proběhla práce, která má jméno (klik na bar, začátek tutoriálu, příští jamka, zapnutí zvuku, zpráva z workeru, hotové zvuky, uložení, kreslení tohoto přehledu). Náhledy na Vercelu mají v sobě lištu Vercelu, která stránku prohlíží na pozadí ve stejném vlákně jako hra. Když v náhledu běží, přehled to pod záseky napíše. Záseky může přidat i systém, třeba když ukládá snímek obrazovky.
 
 Tlačítko „přepínače“ v přehledu otevře seznam, ve kterém jde za hry vypínat jednotlivé prvky: hustotu pixelů, stíny, detail země, stébla, vysokou trávu, vodu, stromy, drobné objekty, částice, barevné ladění a vyhlazení hran (`src/scene/trial.ts`). U každého ukáže, kolik milisekund trval snímek před přepnutím a po něm, měřeno až do chvíle, kdy ho čip opravdu dokončil. „Změřit všechno“ je na chvíli vypne jeden po druhém a seřadí od nejdražšího. Hra při tom vždycky na okamžik stojí a do záseků se to nepočítá. „Kreslit s předstihem“ přepíná, jestli se snímek kreslí hned po obnovení displeje (v Safari ano, jinde ne). Přepínače nic neukládají, po obnovení stránky je všechno zpátky.
 

@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { clubById, clubChoice, CLUBS, isPutter, liePower, type Club, type ClubId } from "@/game/clubs";
 import type { MadeTheme } from "@/game/course/types";
 import { timeOf } from "@/game/daylight";
@@ -36,7 +36,7 @@ import { Scorecard } from "./Scorecard";
 import { Settings, Sources } from "./Settings";
 import { Sheet } from "./Sheet";
 import { SkyIcon } from "./SkyIcon";
-import { usePhase } from "./steps";
+import { useIsPhase, usePhase } from "./steps";
 import { Tutorial } from "./Tutorial";
 import { useAddress } from "./useAddress";
 
@@ -58,11 +58,10 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   const dress = useWardrobe((s) => s.init);
   const open = useGame((s) => s.open);
   const close = useGame((s) => s.close);
-  const phase = usePhase("page");
+  // Nothing here goes by the phase itself. The whole page would be gone through again with every tap otherwise.
+  const loading = useIsPhase("page", "loading");
   const error = useGame((s) => s.error);
-  const course = useGame((s) => s.course);
-  const round = useGame((s) => s.round);
-  const restart = useGame((s) => s.restart);
+  const loaded = useGame((s) => s.course?.id);
   const curtain = useGame((s) => s.curtain);
   const drawn = useGame((s) => s.drawn);
   const [panel, setPanel] = useState<Panel>(null);
@@ -79,7 +78,6 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
   // For globals.css, which has some rules for Safari alone.
   useEffect(() => void document.documentElement.toggleAttribute("data-webkit", WEBKIT), []);
   useAddress(titles, courseId);
-  const loaded = course?.id;
   useEffect(() => {
     if (loaded) keepCourse(loaded);
   }, [loaded]);
@@ -89,7 +87,7 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
     if (panel === "settings") readyTutorial();
   }, [panel]);
 
-  const waiting = phase === "loading" || (!drawn && !curtain);
+  const waiting = loading || (!drawn && !curtain);
   /** The loading screen stays until the game has opened up all over it. */
   const [opening, setOpening] = useState(true);
   useEffect(() => {
@@ -98,14 +96,16 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
     return () => clearTimeout(gone);
   }, [waiting]);
 
-  const leave = () => router.push(pathOf(lang));
+  const leave = useCallback(() => router.push(pathOf(lang)), [router, lang]);
+  const shut = useCallback(() => setPanel(null), []);
+  useKeys();
   if (!webgl) return <Notice text={t("error.webgl")} action={t("done.home")} onAction={leave} />;
   if (error) return <Notice text={t("error.title")} action={t("error.retry")} onAction={() => void open(courseId)} />;
 
   return (
     <>
       {(waiting || opening) && <Loading />}
-      <main className={waiting ? "play waiting" : opening ? "play opening" : "play"} data-phase={phase}>
+      <main className={waiting ? "play waiting" : opening ? "play opening" : "play"}>
         <div className="canvas">
           <GameCanvas paused={panel !== null} />
         </div>
@@ -113,32 +113,90 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
         <Touch />
         <Labels />
         <Hud onPanel={setPanel} waiting={waiting} />
-        {!waiting && <Tutorial opened={panel !== null} />}
+        <Tutorial opened={panel !== null} waiting={waiting} />
         {PuttDebug && <PuttDebug />}
         <HoleResult />
-        {phase === "done" && <RoundResult onLeave={leave} />}
-        {panel === "card" && course && round && (
-          <Sheet title={t("card.title")} onClose={() => setPanel(null)}>
-            <p className="sheet-sub">{titleOf(course, lang)}</p>
-            <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
-          </Sheet>
-        )}
-        {panel === "settings" && (
-          <Settings
-            onClose={() => setPanel(null)} onLeave={leave}
-            onRestart={() => {
-              setPanel(null);
-              restart();
-            }}
-            onTutorial={() => {
-              setPanel(null);
-              startTutorial();
-            }}
-          />
-        )}
+        <RoundResult onLeave={leave} />
+        <Card open={panel === "card"} onClose={shut} />
+        <Options open={panel === "settings"} onClose={shut} onLeave={leave} />
       </main>
     </>
   );
+}
+
+/** What was there when this was seen the last time. It only follows what changes for as long as somebody looks at it, nobody pays for a table that is out of sight. */
+function useWhile<T>(on: boolean, read: (s: ReturnType<typeof useGame.getState>) => T): T {
+  const kept = useRef<T>(undefined);
+  return useGame((s) => {
+    if (on || !kept.current) kept.current = read(s);
+    return kept.current;
+  });
+}
+
+/** The scorecard over the game. */
+const Card = memo(function Card({ open, onClose }: { open: boolean; onClose(): void }) {
+  const { t, lang } = useText();
+  const course = useGame((s) => s.course);
+  const round = useWhile(open, (s) => s.round);
+  if (!course || !round) return null;
+  return (
+    <Sheet title={t("card.title")} open={open} onClose={onClose}>
+      <p className="sheet-sub">{titleOf(course, lang)}</p>
+      <Scorecard holes={course.holes} scores={round.scores} current={round.scores.length + 1} />
+    </Sheet>
+  );
+});
+
+/** The settings over the game. Each time they are opened they begin with the first page. */
+const Options = memo(function Options({ open, onClose, onLeave }: { open: boolean; onClose(): void; onLeave(): void }) {
+  const [times, setTimes] = useState(0);
+  const close = () => {
+    onClose();
+    setTimes(times + 1);
+  };
+  return (
+    <Settings
+      key={times} open={open} onClose={close} onLeave={onLeave}
+      onRestart={() => {
+        close();
+        useGame.getState().restart();
+      }}
+      onTutorial={() => {
+        close();
+        startTutorial();
+      }}
+    />
+  );
+});
+
+/** Milliseconds after a change of the phase until the keys follow it. Nobody is that quick, and the picture right after a tap has enough to do. */
+const KEYS = 150;
+/** Buttons that are not seen are left out by the Tab key, and the one that the player has just used lets go of it. */
+function useKeys(): void {
+  useEffect(() => {
+    let wait = 0;
+    const follow = () => {
+      for (const el of document.querySelectorAll<HTMLElement>(".play .hud button, .play .result button")) {
+        const away = !!el.closest(AWAY);
+        if (away !== el.tabIndex < 0) el.tabIndex = away ? -1 : 0;
+        if (away && el === document.activeElement) el.blur();
+      }
+      const clubs = document.querySelector(".clubs");
+      clubs?.toggleAttribute("data-still", !!clubs.closest(AWAY));
+    };
+    const later = () => {
+      clearTimeout(wait);
+      wait = window.setTimeout(follow, KEYS);
+    };
+    later();
+    const stop = useGame.subscribe((s, before) => {
+      if (s.phase !== before.phase || s.drawn !== before.drawn || s.lie !== before.lie) later();
+    });
+    return () => {
+      stop();
+      clearTimeout(wait);
+    };
+  }, []);
 }
 
 function Notice({ text, action, onAction }: { text: string; action: string; onAction(): void }) {
@@ -189,11 +247,17 @@ const NOBODY = -1;
 //
 // All of them are there from the first picture on, even those that are seen much later: a new part of the page needs a layer
 // of its own over the scene, and in Safari the same chip that draws the scene has to make and to fill it. A phone stands still
-// for a moment then. So whatever has its time later is only out of sight until then, see `.off` in globals.css, and `inert`
-// keeps it away from fingers, keys and readers.
+// for a moment then. So whatever has its time later is only out of sight until then, see `.off` in globals.css.
+//
+// `inert` would keep it away from fingers, keys and readers. But everything inside inherits it, so the browser goes through all
+// of that and may paint it anew, just when a bar begins to run. So a part that is out of sight only has a mark. Readers leave it
+// out by `aria-hidden`, keys a moment later by `useKeys`, and what a finger does there belongs to the scene, see `Touch`.
 
 /** @param on whether it is seen right now */
 const seen = (on: boolean, name: string) => (on ? name : `${name} off`);
+/** The mark of a part that is out of sight, or has nothing to say to a finger. Nothing about the way it looks goes by it. */
+const away = (gone: boolean) => ({ "data-away": gone ? "" : undefined, "aria-hidden": gone || undefined });
+const AWAY = "[data-away]";
 
 /** The last text there was. A part that leaves keeps what it says, so that nothing has to be painted for it. */
 function useLast(text: string | null): string | null {
@@ -225,6 +289,10 @@ const Touch = memo(function Touch() {
         // The finger is gone already. Its last move has still been seen.
       }
     };
+    // For globals.css. It stands here and nowhere higher up, where it would be asked about for everything on the page.
+    const tell = () => void (el.dataset.phase = useGame.getState().phase);
+    tell();
+    const untold = useGame.subscribe((s, before) => void (s.phase !== before.phase && tell()));
     const down = (e: PointerEvent) => {
       if (e.button > 0) return;
       const { phase, skip } = useGame.getState();
@@ -256,7 +324,29 @@ const Touch = memo(function Touch() {
     el.addEventListener("pointerdown", down);
     el.addEventListener("pointermove", move);
     for (const end of ends) el.addEventListener(end, up);
+    // The controls lie over the scene even while they are out of sight. A press there means the scene, and the button does not hear of it.
+    let passed = false;
+    const over = (e: Event) => e.target instanceof Element && !!e.target.closest(`.controls ${AWAY}, .controls${AWAY}`);
+    const pass = (e: PointerEvent) => {
+      passed = over(e);
+      if (!passed) return;
+      e.stopPropagation();
+      down(e);
+    };
+    const click = (e: MouseEvent) => {
+      // One by a key has no press before it.
+      if (!e.detail || !(passed || over(e))) return;
+      passed = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    const all = el.parentElement!;
+    all.addEventListener("pointerdown", pass, true);
+    all.addEventListener("click", click, true);
     return () => {
+      untold();
+      all.removeEventListener("pointerdown", pass, true);
+      all.removeEventListener("click", click, true);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       for (const end of ends) el.removeEventListener(end, up);
@@ -283,7 +373,7 @@ const Touch = memo(function Touch() {
         if (e.repeat) return;
         const { step } = useTutorial.getState();
         if (step && !strikes(step)) return nextStep();
-        push(document.querySelector<HTMLElement>(":is(.swing, .skip, .result .btn):not([inert], [inert] *)"));
+        push(document.querySelector<HTMLElement>(":is(.swing, .skip, .result .btn):not([data-away], [data-away] *)"));
         if (canSkip(g.phase)) g.skip();
         else if (g.phase === "holed") g.nextHole();
         else if (g.phase === "aim") g.startStroke();
@@ -386,8 +476,8 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
         <Lost how="water" on={lost === "water"} />
         <Lost how="out" on={lost === "out"} />
       </div>
-      <button type="button" className={seen(skips, "btn plain skip")} inert={!skips} onClick={skip}>{t("hud.skip")}</button>
       <Controls on={controls} />
+      <button type="button" className={seen(skips, "btn plain skip")} {...away(!skips)} onClick={skip}>{t("hud.skip")}</button>
       <Sources className="on-map" czech={course.country === "CZ"} land={!!course.land?.attribution.includes("COPERNICUS")} />
     </div>
   );
@@ -397,7 +487,7 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
 const Lost = memo(function Lost({ how, on }: { how: "water" | "out"; on: boolean }) {
   const { t } = useText();
   return (
-    <div className={seen(on, "toast")} inert={!on}>
+    <div className={seen(on, "toast")} {...away(!on)}>
       <span className={how}><Icon name={how === "water" ? "drop" : "fence"} size={28} /></span>
       <div>
         <strong>{t(`toast.${how}`)}</strong>
@@ -503,6 +593,8 @@ const ClubButton = memo(function ClubButton({ club: c, on, chosen, tip, reach }:
   );
 });
 
+/** Milliseconds after which the strip is put in order when nobody sees it any more. */
+const SETTLED = 450;
 /** All clubs that make sense from here, side by side, and out of sight those that do not. The strip slides, the chosen club moves to its middle. */
 const ClubStrip = memo(function ClubStrip() {
   const { t, distance } = useText();
@@ -518,9 +610,15 @@ const ClubStrip = memo(function ClubStrip() {
   /** Whether the player has seen the strip as it was before. If not, the club is in its middle right away. */
   const known = useRef(false);
   useEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>("[aria-checked=true]");
-    if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: known.current && aiming ? "smooth" : "instant" });
-    known.current = aiming;
+    const centre = () => {
+      const el = strip.current?.querySelector<HTMLElement>("[aria-checked=true]");
+      if (el) strip.current!.scrollTo({ left: el.offsetLeft - (strip.current!.clientWidth - el.offsetWidth) / 2, behavior: known.current && aiming ? "smooth" : "instant" });
+      known.current = aiming;
+    };
+    if (aiming) return centre();
+    // Nobody sees it. The place of a club can only be told once the whole page has been laid out, and a bar has begun to run.
+    const later = setTimeout(centre, SETTLED);
+    return () => clearTimeout(later);
   }, [club, lie, aiming]);
   const choice: readonly ClubId[] = clubChoice(lie);
   return (
@@ -613,15 +711,15 @@ const Controls = memo(function Controls({ on }: { on: boolean }) {
     : phase === "line" ? "hud.hintLine" : phase === "power" ? (near ? "hud.hintPower" : "hud.hintFar")
     : aiming ? (round.strokes ? "hud.hintWind" : "hud.hintAim") : null;
   return (
-    <div className={seen(on, struck ? "controls idle" : "controls")} inert={!on || struck}>
+    <div className={seen(on, struck ? "controls idle" : "controls")} {...away(!on || struck)}>
       <Hints now={hint} theme={theme} learning={learning} />
       <div className="slot">
-        <div className={seen(fresh, "pane")} inert={!fresh}><ClubStrip /></div>
-        <div className={seen(choosing, "pane")} inert={!choosing}><SwayGauge /></div>
-        <div className={seen(!fresh && !choosing, "pane")} inert={fresh || choosing}><PowerGauge /></div>
+        <div className={seen(fresh, "pane")} {...away(!fresh)}><ClubStrip /></div>
+        <div className={seen(choosing, "pane")} {...away(!choosing)}><SwayGauge /></div>
+        <div className={seen(!fresh && !choosing, "pane")} {...away(fresh || choosing)}><PowerGauge /></div>
       </div>
       <div className="controls-rows">
-        <div className={seen(!choosing, "controls-row")} inert={choosing}>
+        <div className={seen(!choosing, "controls-row")} {...away(choosing)}>
           <div className="club-panel" aria-live="polite">
             <strong>{fresh || phase === "line" ? t(`club.${club}`) : t(zoneKey(zone, putt))}</strong>
             <span>{fresh || phase === "line" ? `${t(`lie.${SURFACE_KEYS[lie]}` as Key)}, ${reach}` : zone === "perfect" ? t("hud.locked") : t("hud.offLine", { n: offPercent(sway) })}</span>
@@ -633,7 +731,7 @@ const Controls = memo(function Controls({ on }: { on: boolean }) {
             {t(fresh ? "hud.swing" : "hud.hit")}
           </button>
         </div>
-        <div className={seen(choosing, "controls-row")} inert={!choosing}>
+        <div className={seen(choosing, "controls-row")} {...away(!choosing)}>
           <button type="button" className="club-panel cancel" disabled={locked} onClick={cancelStroke} aria-label={t("hud.cancel")}>
             <Icon name="back" />
           </button>
@@ -683,7 +781,7 @@ const HoleResult = memo(function HoleResult() {
     <>
       {FEATS.map((feat) => <Feat key={feat} text={t(`score.${feat}`)} on={feat === key && signed === "holed"} />)}
       <div aria-live="polite">
-        <section className={seen(on, "result")} inert={!on}>
+        <section className={seen(on, "result")} {...away(!on)}>
           <h2>{t(`score.${key}`, { d: strokes - par })}</h2>
           <p className="result-line">{t("result.line", { strokes: count("strokes", strokes), par })}</p>
           <div className="result-progress">
@@ -699,16 +797,19 @@ const HoleResult = memo(function HoleResult() {
   );
 });
 
-function RoundResult({ onLeave }: { onLeave(): void }) {
+/** The end of the round. It is on the page from the start like everything else, but it needs no layer: nobody plays any more when it comes. */
+const RoundResult = memo(function RoundResult({ onLeave }: { onLeave(): void }) {
   const { t, lang } = useText();
-  const course = useGame((s) => s.course)!;
-  const round = useGame((s) => s.round)!;
+  const on = useIsPhase("page", "done");
+  const course = useGame((s) => s.course);
+  const round = useWhile(on, (s) => s.round);
   const newBest = useGame((s) => s.newBest);
   const restart = useGame((s) => s.restart);
+  if (!course || !round) return null;
   const pars = course.holes.map((h) => h.par);
   const total = round.scores.reduce((a, b) => a + b, 0);
   return (
-    <section className="round-result" aria-label={t("done.title")}>
+    <section className={on ? "round-result" : "round-result gone"} aria-label={t("done.title")}>
       <div className="round-inner">
         <header>
           <div>
@@ -733,4 +834,4 @@ function RoundResult({ onLeave }: { onLeave(): void }) {
       </div>
     </section>
   );
-}
+});

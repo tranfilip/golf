@@ -53,11 +53,24 @@ export type Tap = {
   more: number;
 };
 
-/** Work outside of the pictures that is worth a name: a tap on a bar, the tutorial that begins, the next hole on its way to the chip, the sound that is switched on, what the workers send, and the round that is saved. */
-export type Job = "tap" | "tutorial" | "ahead" | "sound" | "worker" | "tones" | "save";
+/** Work outside of the pictures that is worth a name: a tap on a bar, the tutorial that begins, the next hole on its way to the chip, the sound that is switched on, what the workers send, and the round that is saved, and the hidden panel itself. */
+export type Job = "tap" | "tutorial" | "ahead" | "sound" | "worker" | "tones" | "save" | "panel";
 
-/** Everybody who keeps the page busy between two pictures and can be told apart: React, what listens to fingers and keys, the sounds, and what the game itself writes on the page with every turn of the display. */
-export type Who = "react" | "events" | "sounds" | "page" | Job;
+/** Everybody who keeps the page busy between two pictures and can be told apart: React, what listens to fingers and keys, the sounds, what the game itself writes on the page with every turn of the display, and
+ * what the browser makes of all that: which style everything has and where it lies, and the layers it is painted on. */
+export type Who = "react" | "events" | "sounds" | "page" | "layout" | "paint" | Job;
+
+/** A turn of the display that was too long, as the browser itself tells it. Safari does not. */
+export type LongFrame = {
+  /** When it began and how long it was, in milliseconds. */
+  at: number;
+  long: number;
+  /** Milliseconds for style and layout, also those that a script has asked for in the middle of its work. */
+  laid: number;
+  /** The script that took longest, and its milliseconds without those. */
+  script: string;
+  time: number;
+};
 
 /**
  * Whoever wants to know of every turn, of every tap that stops a needle, and of when somebody begins to work and is done, see
@@ -68,6 +81,8 @@ export const watcher = {
   tap: null as ((tap: Tap) => void) | null,
   begin: null as ((who: Who) => void) | null,
   end: null as (() => void) | null,
+  /** Everything that belongs to this turn of the display has been done, and the browser comes next. */
+  settle: null as (() => void) | null,
   /** Whether the scene is working on its picture right now. */
   scene: false,
 };

@@ -40,13 +40,15 @@ const FILL = (at: number) => `scaleX(${at.toFixed(4)})`;
  */
 function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObject<HTMLElement | null>): void {
   const running = useGame((s) => s.phase === bar.phase);
+  /** How wide the bar is. Asked for once and told by the browser from then on: a page that is asked right after a tap has to be laid out at once. */
+  const wide = useRef(NaN);
   // Before the first picture with the bar in it, so nobody sees the needle anywhere else.
   useLayoutEffect(() => {
     const parts: Part[] = [{ el: slide.current!, look: SLIDE }];
     if (fill) parts.push({ el: fill.current!, look: FILL });
-    let { width } = slide.current!.getBoundingClientRect();
+    if (Number.isNaN(wide.current)) wide.current = slide.current!.getBoundingClientRect().width;
     const put = (at: number) => {
-      for (const { el, look } of parts) el.style.transform = look(at, width);
+      for (const { el, look } of parts) el.style.transform = look(at, wide.current);
     };
     const draw = () => {
       // Asks the game itself: between a tap and the next render the needle has been stopped already.
@@ -62,8 +64,8 @@ function useNeedle(bar: Bar, slide: RefObject<HTMLElement | null>, fill?: RefObj
       stop = onFrame(draw);
     } else put(bar.rest());
     const watch = new ResizeObserver(([{ contentRect }]) => {
-      if (Math.abs(contentRect.width - width) < 0.01) return;
-      width = contentRect.width;
+      if (Math.abs(contentRect.width - wide.current) < 0.01) return;
+      wide.current = contentRect.width;
       put(running && needle.seconds !== null ? bar.at(needle.seconds) : bar.rest());
     });
     watch.observe(slide.current!);
@@ -103,6 +105,8 @@ export const SwayGauge = memo(function SwayGauge() {
   const putt = useGame((s) => s.club === "putter");
   const slide = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
+  const said = useRef<HTMLDivElement>(null);
+  const burst = useRef<HTMLDivElement>(null);
   useNeedle(SWAY, slide);
   const hit = zoneOf(sway);
   const at = placeOf(sway);
@@ -111,10 +115,14 @@ export const SwayGauge = memo(function SwayGauge() {
   useLayoutEffect(() => {
     const el = rail.current!;
     const tag = el.querySelector<HTMLElement>(".gauge-tag")!;
-    el.style.setProperty("--middle", `${(at * (el.clientWidth - tag.offsetWidth) + tag.offsetWidth / 2).toFixed(1)}px`);
-    el.style.setProperty("--half", `${tag.offsetHeight / 2}px`);
+    const { offsetWidth, offsetHeight } = tag;
+    const middle = `${(at * (el.clientWidth - offsetWidth) + offsetWidth / 2).toFixed(1)}px`;
+    said.current!.style.transformOrigin = `${middle} calc(100% - ${offsetHeight / 2}px)`;
+    burst.current!.style.left = middle;
   }, [at, text]);
   const wide = { width: percent(WIDE_WIDTH) };
+  /** The word that the missing part has reached stands on red then. */
+  const reached = (side: Zone) => (locked && hit === side ? "reached" : undefined);
   return (
     <div className="gauge sway" role="img" aria-label={locked ? text : t("hud.direction")}>
       <div className="gauge-track">
@@ -123,17 +131,17 @@ export const SwayGauge = memo(function SwayGauge() {
         <i className={locked && hit !== "perfect" ? `miss ${hit}` : "miss off"} style={{ left: percent(Math.min(at, 0.5)), width: percent(Math.abs(at - 0.5)) }} />
         {TICKS.map(({ n, left }) => <i key={n} className={Math.abs(n) === 1 ? "tick long" : "tick"} style={{ left }} />)}
         <b style={{ left: percent(WIDE_WIDTH / 2) }}>{t("hud.off")}</b>
-        <b style={{ left: percent(placeOf(WIDE / 2)) }}>{t(putt ? "zone.left" : "hud.hook")}</b>
-        <b style={{ left: percent(placeOf(-WIDE / 2)) }}>{t(putt ? "zone.right" : "hud.slice")}</b>
+        <b className={reached("wildLeft")} style={{ left: percent(placeOf(WIDE / 2)) }}>{t(putt ? "zone.left" : "hud.hook")}</b>
+        <b className={reached("wildRight")} style={{ left: percent(placeOf(-WIDE / 2)) }}>{t(putt ? "zone.right" : "hud.slice")}</b>
         <b style={{ left: percent(1 - WIDE_WIDTH / 2) }}>{t("hud.off")}</b>
         <i className="middle" />
       </div>
       <div className="gauge-rail" ref={rail}>
         <div className="gauge-slide" ref={slide}><div className="gauge-needle" /></div>
-        <div className={locked && hit === "perfect" ? "gauge-burst on" : "gauge-burst"}>
+        <div ref={burst} className={locked && hit === "perfect" ? "gauge-burst on" : "gauge-burst"}>
           {BURST.map((a) => <i key={a} style={{ "--turn": `${a}deg` } as CSSProperties} />)}
         </div>
-        <div className={locked ? "gauge-said on" : "gauge-said off"}>
+        <div ref={said} className={locked ? `gauge-said on ${hit === "perfect" ? "great" : ""}` : "gauge-said off"}>
           <strong className={`gauge-tag ${hit}`} style={{ left: percent(at), "--at": percent(-at) } as CSSProperties}>{text}</strong>
         </div>
       </div>

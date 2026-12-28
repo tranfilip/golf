@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { onFrame } from "@/game/frames";
 import { live } from "@/game/live";
 import { useGame, type Phase } from "@/game/store";
@@ -52,7 +52,7 @@ function viewOf(step: Step, tried: boolean, phase: Phase, near: boolean): View |
 }
 
 /** Some things are on the page twice, but only one of them is seen, see Play.tsx. */
-const find = (selector: string) => document.querySelector(`${selector}:not([inert], [inert] *)`)?.getBoundingClientRect();
+const find = (selector: string) => document.querySelector(`${selector}:not([data-away], [data-away] *)`)?.getBoundingClientRect();
 /** A phone held sideways has the card at its left side, see the end of globals.css. */
 const isSideways = () => window.matchMedia("(orientation: landscape) and (max-height: 540px)").matches;
 
@@ -89,38 +89,61 @@ const FEET = 0.75;
 
 /**
  * Tutorial over the game: everything but the thing it talks about is dark and cannot be touched, a card says what to do.
- * @param opened the player looks at the scorecard or at the settings
+ * It stands on the page from the moment the course is known, because the player may ask for it in the middle of a hole.
+ * @param opened  the player looks at the scorecard or at the settings
+ * @param waiting the loading screen is still there
  */
-export function Tutorial({ opened }: { opened: boolean }) {
-  const step = useTutorial((s) => s.step);
-  return step && <Guided step={step} opened={opened} />;
-}
+export const Tutorial = memo(function Tutorial({ opened, waiting }: { opened: boolean; waiting: boolean }) {
+  const now = useTutorial((s) => s.step);
+  const known = useGame((s) => !!s.course);
+  return known && <Guided now={waiting ? null : now} opened={opened} />;
+});
 
-function Guided({ step, opened }: { step: Step; opened: boolean }) {
+/** What the card says while nobody sees it. */
+const FIRST: Step = "aim";
+
+/** @param now null while there is no tutorial. Then it asks the game for nothing, so that a tap has nothing to do here. */
+function Guided({ now, opened }: { now: Step | null; opened: boolean }) {
   const { t } = useText();
-  const tried = useTutorial((s) => s.tried);
-  const phase = useGame((s) => s.phase);
-  const near = useGame((s) => s.mark <= POWER_MAX);
-  const club = useGame((s) => s.club);
+  const [last, setLast] = useState<Step>(FIRST);
+  if (now && now !== last) setLast(now);
+  const step = now ?? last;
+  const tried = useTutorial((s) => !!now && s.tried);
+  const phase = useGame((s) => (now ? s.phase : "loading"));
+  const near = useGame((s) => !now || s.mark <= POWER_MAX);
+  const club = useGame((s) => (now ? s.club : null));
   const card = useRef<HTMLElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [moving, setMoving] = useState(false);
-  const view = viewOf(step, tried, phase, near);
+  const view = now && viewOf(now, tried, phase, near);
   const { low = false, above = 0 } = view ?? {};
+  /** While there is only a shot to be watched, the card keeps what it has said and is out of sight. */
+  const kept = useRef<View>(viewOf(FIRST, false, "aim", true));
+  useLayoutEffect(() => {
+    if (view) kept.current = view;
+  });
+  // The controls make room for the card.
+  useLayoutEffect(() => {
+    const hud = document.querySelector(".hud");
+    hud?.toggleAttribute("data-low", low);
+    return () => void hud?.removeAttribute("data-low");
+  }, [low]);
   const show = view?.show.join() ?? "";
 
   useEffect(() => {
-    if (step === "menu" && opened) done();
-  }, [step, opened]);
-  const first = useRef({ step, club });
+    if (now === "menu" && opened) done();
+  }, [now, opened]);
+  const first = useRef({ now, club });
   useEffect(() => {
-    if (first.current.step !== step) first.current = { step, club };
-    else if (step === "club" && club !== first.current.club) done();
-  }, [step, club]);
+    if (first.current.now !== now) first.current = { now, club };
+    else if (now === "club" && club !== first.current.club) done();
+  }, [now, club]);
 
   // The page moves for many reasons, from a turned phone to a new line of text. So the places are looked up in every frame.
+  const on = !!view;
   useEffect(() => {
+    if (!on) return;
     const mark = markAim();
     const aims = step === "aim" || step === "wind" || step === "putt";
     setMoving(false);
@@ -154,9 +177,9 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
       stop();
       live.raise = 0;
     };
-  }, [step, show, low, above]);
+  }, [on, step, show, low, above]);
 
-  const ready = tried && waits(step);
+  const ready = !!now && tried && waits(step);
   // Whoever plays with keys goes on with Enter.
   useEffect(() => {
     if (ready && !opened) next.current?.focus({ preventScroll: true });
@@ -170,33 +193,37 @@ function Guided({ step, opened }: { step: Step; opened: boolean }) {
     return () => el.removeEventListener("pointerdown", down);
   }, []);
 
-  const skip = <button type="button" className="tour-skip" onClick={endTutorial}>{t("tour.skip")}</button>;
-  if (!view) return <div className="tour"><div className="tour-watch">{skip}</div></div>;
-  const [w, h] = [window.innerWidth, window.innerHeight];
-  const scene = view.drag && !moving && boxes[0];
-  return (
-    <div className={low ? "tour low" : "tour"} data-step={step}>
+  const skip = (seen: boolean) => <button type="button" className="tour-skip" tabIndex={seen ? 0 : -1} onClick={endTutorial}>{t("tour.skip")}</button>;
+  const drawn = view ?? kept.current!;
+  const [w, h] = now ? [window.innerWidth, window.innerHeight] : [0, 0];
+  const scene = view?.drag && !moving && boxes[0];
+  const name = `tour ${drawn.low ? "low" : ""}`;
+  return (<>
+    <div className={now ? "tour" : "tour gone"} aria-hidden={on || !now}>
+      <div className={now && !on ? "tour-watch" : "tour-watch off"}>{skip(!!now && !on)}</div>
+    </div>
+    <div className={!now ? `${name} gone` : on ? name : `${name} off`} data-step={on ? step : undefined} aria-hidden={!on}>
       <svg className="tour-veil" aria-hidden="true">
         {/* The gauge can be stopped anywhere, as in the game. */}
         <path fillRule="evenodd" d={`M0 0h${w}v${h}h${-w}z${boxes.map(outline).join("")}`} ref={veil} />
         {boxes.map((b, i) => <path key={i} className="ring" d={outline(b)} />)}
       </svg>
       {scene && (
-        <span className={`tour-drag ${view.drag}`} style={{ left: scene.x + scene.w / 2, top: scene.y + Math.min(scene.h * 0.42, scene.h - 170) }} aria-hidden="true">
-          <Icon name={view.drag!} size={34} />
+        <span className={`tour-drag ${drawn.drag}`} style={{ left: scene.x + scene.w / 2, top: scene.y + Math.min(scene.h * 0.42, scene.h - 170) }} aria-hidden="true">
+          <Icon name={drawn.drag!} size={34} />
         </span>
       )}
-      <section className="tour-card" ref={card} aria-label={t(view.title)}>
+      <section className="tour-card" ref={card} aria-label={t(drawn.title)}>
         <header>
-          <h2>{t(view.title)}</h2>
+          <h2>{t(drawn.title)}</h2>
           <span aria-label={t("tour.step", { n: NUMBER[step], total: LAST })}>{NUMBER[step]} / {LAST}</span>
         </header>
-        <p aria-live="polite">{t(view.text)}</p>
+        <p aria-live="polite">{t(drawn.text)}</p>
         <footer>
-          {skip}
-          {waits(step) && <button ref={next} type="button" className="btn" disabled={!tried} onClick={nextStep}>{t(step === "menu" ? "tour.end" : "tour.next")}</button>}
+          {skip(on)}
+          {waits(step) && <button ref={next} type="button" className="btn" tabIndex={on ? 0 : -1} disabled={!tried} onClick={nextStep}>{t(step === "menu" ? "tour.end" : "tour.next")}</button>}
         </footer>
       </section>
     </div>
-  );
+  </>);
 }

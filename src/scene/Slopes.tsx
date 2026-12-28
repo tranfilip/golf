@@ -17,6 +17,8 @@ const MARKS = 200;
 const MARK = new THREE.Color("#74b545");
 const NIGHT_MARK = new THREE.Color("#a6e06c");
 type Mark = { x: number; y: number; z: number; yaw: number; steep: number; at: number };
+/** While everybody walks to the ball, so many places are looked at in each picture. All of them would hold up the one in which the putt is seen for the first time. */
+const PLACES = 8;
 
 /**
  * Small round arrowheads on the green that slide downhill while the player lines up a putt. The steeper the place, the
@@ -41,24 +43,20 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
     },
     [mesh],
   );
-  const marks = useRef<{ world: HoleWorld | null; x: number; y: number; list: Mark[] }>({ world: null, x: 0, y: 0, list: [] });
+  const marks = useRef<Marks | null>(null);
   const o = useMemo(() => new THREE.Object3D(), []);
 
   useFrame(({ clock }) => {
     const { phase, club } = useGame.getState();
     mesh.visible = club === "putter" && isAiming(phase) && !live.still;
-    if (!mesh.visible) return;
+    if (!mesh.visible) {
+      // The ball lies where it will be played from, and somebody is on the way there.
+      if (club === "putter" && phase === "travel") marksHere(marks, world, terrain).more(PLACES);
+      return;
+    }
     // Darker than a sunny green, brighter than one at night or under snow clouds.
     mesh.material.color.copy(MARK).lerp(NIGHT_MARK, sky.lamps);
-    const { x, y } = live.ball;
-    const seen = marks.current;
-    if (seen.world !== world || Math.abs(seen.x - x) + Math.abs(seen.y - y) > 0.01) {
-      seen.list = lay(world, terrain, x, y);
-      seen.world = world;
-      seen.x = x;
-      seen.y = y;
-    }
-    const { list } = seen;
+    const { list } = marksHere(marks, world, terrain).more(Infinity);
     mesh.count = list.length;
     for (let i = 0; i < list.length; i++) {
       const m = list[i];
@@ -75,24 +73,44 @@ export function Slopes({ world, terrain }: { world: HoleWorld; terrain: Terrain 
   return <primitive object={mesh} />;
 }
 
-/** Places along the way from the ball to the hole. */
-function lay(world: HoleWorld, terrain: Terrain, x: number, y: number): Mark[] {
-  const [px, py] = world.hole.pin;
-  const far = Math.hypot(px - x, py - y);
-  const way = Math.atan2(py - y, px - x);
-  const gap = Math.max(0.75, far / 17);
-  const wide = clamp(far * 0.22, 1.4, 3);
-  const out: Mark[] = [];
-  for (let f = -gap; f < far + 1.6; f += gap)
-    for (let s = -wide; s <= wide; s += gap) {
-      const [i, j] = [Math.round(f / gap), Math.round(s / gap)];
-      const [a, b] = [f + (hash2(i, j, 3) - 0.5) * gap * 0.6, s + (hash2(i, j, 4) - 0.5) * gap * 0.6];
-      const mx = x + Math.cos(way) * a - Math.sin(way) * b;
-      const my = y + Math.sin(way) * a + Math.cos(way) * b;
-      if (out.length >= MARKS || world.surfaceAt(mx, my) !== Surf.Green || Math.hypot(mx - px, my - py) < 0.35) continue;
-      const [sx, sy] = world.slope(mx, my);
-      const steep = Math.hypot(sx, sy);
-      if (steep > 0.004) out.push({ x: mx, y: my, z: terrain.heightAt(mx, my) + 0.025, yaw: Math.atan2(-sy, -sx), steep, at: hash2(i, j, 5) });
-    }
-  return out;
+/** The marks for the ball where it is now. */
+function marksHere(kept: { current: Marks | null }, world: HoleWorld, terrain: Terrain): Marks {
+  const { x, y } = live.ball;
+  const { current: old } = kept;
+  if (old && old.world === world && Math.abs(old.x - x) + Math.abs(old.y - y) <= 0.01) return old;
+  return (kept.current = new Marks(world, terrain, x, y));
+}
+
+/** Places along the way from the ball to the hole. They are looked for a few at a time. */
+class Marks {
+  readonly list: Mark[] = [];
+  private readonly left: Iterator<void>;
+  constructor(readonly world: HoleWorld, terrain: Terrain, readonly x: number, readonly y: number) {
+    this.left = this.lay(terrain);
+  }
+  /** Goes on with so many places, as long as there are any. */
+  more(places: number): this {
+    for (let n = 0; n < places && !this.left.next().done; n++);
+    return this;
+  }
+  private *lay(terrain: Terrain): Generator<void, void> {
+    const { world, x, y, list } = this;
+    const [px, py] = world.hole.pin;
+    const far = Math.hypot(px - x, py - y);
+    const way = Math.atan2(py - y, px - x);
+    const gap = Math.max(0.75, far / 17);
+    const wide = clamp(far * 0.22, 1.4, 3);
+    for (let f = -gap; f < far + 1.6; f += gap)
+      for (let s = -wide; s <= wide; s += gap) {
+        yield;
+        const [i, j] = [Math.round(f / gap), Math.round(s / gap)];
+        const [a, b] = [f + (hash2(i, j, 3) - 0.5) * gap * 0.6, s + (hash2(i, j, 4) - 0.5) * gap * 0.6];
+        const mx = x + Math.cos(way) * a - Math.sin(way) * b;
+        const my = y + Math.sin(way) * a + Math.cos(way) * b;
+        if (list.length >= MARKS || world.surfaceAt(mx, my) !== Surf.Green || Math.hypot(mx - px, my - py) < 0.35) continue;
+        const [sx, sy] = world.slope(mx, my);
+        const steep = Math.hypot(sx, sy);
+        if (steep > 0.004) list.push({ x: mx, y: my, z: terrain.heightAt(mx, my) + 0.025, yaw: Math.atan2(-sy, -sx), steep, at: hash2(i, j, 5) });
+      }
+  }
 }
