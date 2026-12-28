@@ -8,6 +8,7 @@ import { useGame, type Phase } from "@/game/store";
 import { useTutorial } from "@/game/tutorial";
 import { fibers } from "@/lib/fibers";
 import { Rhythm } from "@/lib/rhythm";
+import { scalesHere, type Sweep } from "@/lib/scales";
 import { Smooth } from "@/lib/smooth";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
 import { watcher, type Job, type Tap, type Turn } from "@/lib/watcher";
@@ -26,7 +27,7 @@ const EVERY = { graph: 500, text: 1000 };
 const TAPPED = 500;
 /** Size of the graph on the page, and the milliseconds at its upper end. */
 const GRAPH = { width: 268, height: 60, top: 66 };
-const LINES = 14;
+const LINES = 16;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
@@ -55,6 +56,9 @@ const box: CSSProperties = {
 };
 const number = (v: number, digits = 0) => (Number.isFinite(v) ? v.toLocaleString("cs", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "–");
 const million = (pixels: number) => number(pixels / 1e6, 1);
+const mega = (bytes: number) => number(bytes / 2 ** 20);
+/** How much was in the memory of JavaScript before the browser has tidied up, and how much after it. */
+const shrunk = ({ from, freed }: Sweep) => `${mega(from)} → ${mega(from - freed)} MB`;
 
 const REASONS: Record<Why, (time: string) => string> = {
   known: () => "stačilo to tak minule",
@@ -96,7 +100,7 @@ function browserHere(): string {
 /** The toolbar that Vercel puts into every preview. It looks through the page in the background, on the same thread as the game. */
 const toolbar = () => !!document.querySelector("vercel-live-feedback, script[src*='vercel.live']");
 /** A few lines about a stall. */
-function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs, shares, changes, drawn }: Stall, now: number): string[] {
+function told({ at, long, from, to, game, drawing, others, waiting, made, resized, fresh, page, jobs, shares, changes, drawn, sweep }: Stall, now: number): string[] {
   const { shaders, maps, shapes } = made;
   const extra = [
     shaders > 0 && `nové shadery ${shaders}`, maps > 0 && `textury ${maps}`, shapes > 0 && `modely ${shapes}`, resized && "nové plátno",
@@ -111,6 +115,7 @@ function told({ at, long, from, to, game, drawing, others, waiting, made, resize
         `  zbytek ${number(shares.rest)} (paměť, prohlížeč), DOM ${number(changes)} zm.`,
       ]
       : []),
+    ...(sweep ? [`  úklid paměti: ${sweep.full ? "velký" : "malý"}, data ${shrunk(sweep)}`] : []),
     ...(drawn.length ? [`  React kreslil: ${some(drawn)}`] : []),
     ...(extra.length ? [`  ${extra.join(", ")}`] : []),
     ...(fresh.ways.length ? [`  nová příprava na čipu: ${some(fresh.ways)}`] : []),
@@ -295,11 +300,13 @@ export function PerfPanel() {
     let commits = 0;
     let changes = 0;
     const browser = browserHere();
+    const scales = scalesHere();
     let lines = 0;
     reset.current = () => {
       stalls = longest = commits = changes = parts.list.length = 0;
       rhythm.clear();
       smooth.clear();
+      scales?.clear();
       shaders = last?.late ?? 0;
       since = n;
     };
@@ -340,7 +347,9 @@ export function PerfPanel() {
         change ? `změna ${share(change.from)} → ${share(change.to)} % před ${number(Math.max(0, now.at / 1000 - change.at))} s:` : "změna rozlišení: žádná",
         change ? `  ${REASONS[change.why](number(change.time, 1))}` : "",
         `kvalita ${now.level}, JS ${number(work / count, 1)} ms`,
-        `${number(now.calls)} draw callů, ▲ ${number(now.triangles)}, ${number((keptNow()?.bytes ?? 0) / 2 ** 20)} MB`,
+        `${number(now.calls)} draw callů, ▲ ${number(now.triangles)}, ${mega(keptNow()?.bytes ?? 0)} MB`,
+        `data v JS ${scales ? `${mega(scales.bytes)} MB, úklidy: ${scales.times.small} + ${scales.times.full} velké` : "?"}`,
+        scales?.full ? `  velký před ${number((now.at - scales.full.at) / 1000)} s: ${shrunk(scales.full)}` : "",
         `React ${fibers.found ? `${number(commits)}×` : "?"}, DOM ${number(changes)} zm. / ${number(n - since)} sn.`,
       ].join("\n");
       const cells = (first: string, ...rest: string[]) => first.padEnd(11) + rest.map((cell) => cell.padStart(7)).join("");
@@ -402,6 +411,7 @@ export function PerfPanel() {
       watchEvents(() => watcher.begin?.("events"), end),
       watchSounds(() => watcher.begin?.("sounds"), end),
     ];
+    if (scales) scales.hear = (sweep) => parts.swept(sweep);
     const clock = setInterval(() => parts.beat(performance.now()), BEAT);
     watcher.turn = (now) => {
       const phase = playing();
@@ -456,6 +466,7 @@ export function PerfPanel() {
     document.addEventListener("visibilitychange", away);
     return () => {
       watcher.turn = watcher.tap = watcher.begin = watcher.end = fibers.drawn = null;
+      if (scales) scales.hear = null;
       clearInterval(clock);
       ends.forEach((stop) => stop());
       document.removeEventListener("visibilitychange", away);

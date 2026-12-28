@@ -88,7 +88,7 @@ export const levelOf = (share: number): number => Math.max(0, Math.min(LEVELS - 
 
 /** Seeds in one row of their list. */
 const ROW = 64;
-/** All tufts of one shape. They are drawn in handfuls of so many, `plots` says for each of these where it belongs, see `SEED`. */
+/** All tufts of one shape. They are drawn in handfuls of so many, `plots` says for each of these where it belongs, see `handfulOf`. */
 export type Bunch = { shape: THREE.InstancedBufferGeometry; handful: number; plots: THREE.InstancedBufferAttribute };
 /** What a square gets at one level of detail: tufts of which shape, and how many handfuls of them. */
 export type Share = { bunch: number; handfuls: number };
@@ -118,7 +118,7 @@ export function squareOf(kind: "blades" | "stalks", many: number, most: number):
     return { bunch, handfuls: Math.ceil(Math.ceil(n * levelShare(k)) / kinds[bunch][1]) };
   });
   const bunches = kinds.map(([from, handful, one]): Bunch => {
-    const plots = new THREE.InstancedBufferAttribute(new Float32Array(most * levels[from].handfuls * 4), 4, false, handful);
+    const plots = new THREE.InstancedBufferAttribute(new Float32Array(most * levels[from].handfuls), 1, false, handful);
     plots.setUsage(THREE.DynamicDrawUsage);
     const shape = borrow(new THREE.InstancedBufferGeometry(), one);
     shape.setAttribute("plot", plots);
@@ -141,20 +141,36 @@ export function nestOf(): THREE.InstancedBufferGeometry {
   return g;
 }
 
-/** Which tuft of which square it is. `plot` holds where the square begins with the height of the ground in its middle, and the first tuft of the handful. Behind the point is how many there are in one. */
-export const handfulFrom = (first: number, handful: number): number => first + handful / 256;
-const SEED = `
-    int own = int(plot.w) + gl_InstanceID % int(fract(plot.w) * 256.0 + 0.5);
-    vec4 seed = texelFetch(uSeeds, ivec2(own % ${ROW}, own / ${ROW}), 0);`;
+/** Tufts in the largest handful. The others have half as many or a quarter. */
+const MOST = 64;
+/** The most handfuls of a square. */
+const HANDFULS = 64;
+/**
+ * Which handful of which square it is, all in one number. Where that square is and how high the ground is there the shader
+ * finds out by itself, so that as little as possible has to be sent while the camera moves.
+ * @param square its number, row by row
+ */
+export const handfulOf = (square: number, k: number, handful: number): number => (square * HANDFULS + k) * 4 + Math.log2(MOST / handful);
+/** `begin` is the corner of the square, `level` the height of the ground in its middle. */
+const seedOf = (side: number) => `
+    int all = int(plot + 0.5);
+    int handful = ${MOST} >> (all & 3);
+    int square = all >> 8;
+    int own = ((all >> 2) & ${HANDFULS - 1}) * handful + gl_InstanceID % handful;
+    vec4 seed = texelFetch(uSeeds, ivec2(own % ${ROW}, own / ${ROW}), 0);
+    int across = (textureSize(uHeights, 0).x + ${side - 1}) / ${side};
+    ivec2 corner = ivec2(square % across, square / across) * ${side};
+    vec2 begin = uArea.xy + 0.5 + vec2(corner);
+    float level = levelAt(corner + ${side / 2});`;
 /** Where the foot of the tuft is, what grows there and how it stands. */
 const STANDS: Record<Kind, string> = {
   blades: `
-    ${SEED}
-    vec2 at = plot.xz + fract(seed.xy + plot.xz * vec2(0.0371, 0.0617)) * ${f(PLOT)};
+    ${seedOf(PLOT)}
+    vec2 at = begin + fract(seed.xy + begin * vec2(0.0371, 0.0617)) * ${f(PLOT)};
     float size = 1.0;`,
   stalks: `
-    ${SEED}
-    vec2 at = plot.xz + fract(seed.xy + plot.xz * vec2(0.0293, 0.0173)) * ${f(PLOT * WIDER)};
+    ${seedOf(PLOT * WIDER)}
+    vec2 at = begin + fract(seed.xy + begin * vec2(0.0293, 0.0173)) * ${f(PLOT * WIDER)};
     float size = 1.0;`,
   nest: `
     vec2 at = uNest.xy + seed.xy * uNest.w;
@@ -175,7 +191,8 @@ export function bladeMaterial(kind: Kind, reach: Reach, seeds: THREE.Texture | n
       .replace(
         "#include <common>",
         `#include <common>
-        attribute vec4 blade, ${kind === "nest" ? "seed" : "plot"};
+        attribute vec4 blade;
+        attribute ${kind === "nest" ? "vec4 seed" : "float plot"};
         uniform sampler2D uGrain, uHeights, uSeeds;
         uniform vec4 uNest, uBodies[2];
         uniform vec3 uCast;
@@ -193,12 +210,12 @@ export function bladeMaterial(kind: Kind, reach: Reach, seeds: THREE.Texture | n
         vec3 stands = vec3(0.0);
         vec3 facing = vec3(0.0, 1.0, 0.0);
         ${STANDS[kind]}
-        float hold = uHeld.y * ${kind === "nest" ? "1.0" : "step(abs(uNest.z - plot.y), 30.0)"};
+        float hold = uHeld.y * ${kind === "nest" ? "1.0" : "step(abs(uNest.z - level), 30.0)"};
         float off = distance(at, uNest.xy);
         ${
           kind === "nest"
             ? "float thin = 1.0;\nfloat kept = hold;"
-            : `float away = distance(cameraPosition, vec3(at.x, plot.y, -at.y));
+            : `float away = distance(cameraPosition, vec3(at.x, level, -at.y));
         // Always as many of them on the same piece of the picture.
         float thin = max(1.0, away / uFull.x);
         float left = 1.0 / (thin * thin);

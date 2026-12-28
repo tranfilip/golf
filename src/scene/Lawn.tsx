@@ -7,14 +7,13 @@ import { MOWN, PLOT, TALL, type Lawn as Grass } from "@/game/lawn";
 import { live } from "@/game/live";
 import { clamp } from "@/game/geom";
 import type { Terrain } from "@/game/terrain";
-import { bladeMaterial, handfulFrom, levelOf, nest, nestOf, relief, squareOf, standing, WIDER, type Bunch, type Reach, type Share } from "./blades";
+import { bladeMaterial, handfulOf, levelOf, nest, nestOf, relief, squareOf, standing, WIDER, type Bunch, type Reach, type Share } from "./blades";
 import { forGood } from "./chip";
 import { heightsOf } from "./groundwork";
 import { DETAIL, detail } from "./quality";
-import { send } from "./shapes";
 import { fields } from "./sward";
 
-/** All squares of one kind of grass. `next` holds where each of those in sight begins, how high the ground is and its level, the closest ones first. `now` is what is being drawn. */
+/** All squares of one kind of grass. `next` holds the number of each of those in sight, its level and where it begins with the height of the ground, the closest ones first. `now` is what is being drawn. */
 type Field = { side: number; many: number; reach: Reach; levels: Share[]; bunches: (Bunch & { mesh: THREE.Mesh; used: number })[]; used: number; rings: Uint8Array; next: Float32Array; now: Float32Array };
 function field(kind: "blades" | "stalks", group: THREE.Group): Field {
   const reach = kind === "blades" ? fields.uReach : { value: new THREE.Vector2(1, 2) };
@@ -24,7 +23,7 @@ function field(kind: "blades" | "stalks", group: THREE.Group): Field {
   const { seeds, levels, bunches } = squareOf(kind, many, most);
   const mat = bladeMaterial(kind, reach, seeds);
   return {
-    side, many, reach, levels, used: 0, rings: new Uint8Array(most), next: new Float32Array(most * 4), now: new Float32Array(most * 4 + 1),
+    side, many, reach, levels, used: 0, rings: new Uint8Array(most), next: new Float32Array(most * SIZE), now: new Float32Array(most * SIZE + 1),
     bunches: bunches.map((bunch) => {
       const mesh = new THREE.Mesh(bunch.shape, mat);
       mesh.name = kind;
@@ -85,53 +84,51 @@ function spread(f: Field, amount: readonly [number, number, number], grass: Gras
       // Hills go up and down within a square.
       BALL.center.set(px + side / 2, ground + 0.4, -py - side / 2);
       BALL.radius = side * 0.71 + 1.3;
-      if (EDGES.intersectsSphere(BALL)) put(f, px, ground, py, levelOf((full / Math.max(full, away)) ** 2), away / side);
+      if (EDGES.intersectsSphere(BALL)) put(f, j * Math.ceil(across / wide) + i, levelOf((full / Math.max(full, away)) ** 2), px, ground, py, away / side);
     }
   show(f);
 }
 /** The closer a square is, the earlier it gets drawn. What stands behind it is not painted then. */
-function put(f: Field, px: number, ground: number, py: number, level: number, away: number): void {
+function put(f: Field, square: number, level: number, px: number, ground: number, py: number, away: number): void {
   const { next, rings } = f;
   const ring = Math.floor(away);
   let at = f.used++;
   for (; at > 0 && rings[at - 1] > ring; at--) {
     rings[at] = rings[at - 1];
-    next.copyWithin(at * 4, at * 4 - 4, at * 4);
+    next.copyWithin(at * SIZE, (at - 1) * SIZE, at * SIZE);
   }
   rings[at] = ring;
-  next[at * 4] = px;
-  next[at * 4 + 1] = ground;
-  next[at * 4 + 2] = py;
-  next[at * 4 + 3] = level;
+  const k = at * SIZE;
+  next[k] = square;
+  next[k + 1] = level;
+  next[k + 2] = px;
+  next[k + 3] = ground;
+  next[k + 4] = py;
 }
 /** Tells the graphics chip where the tufts stand. Mostly the camera stands still or the same squares stay in the picture, then there is nothing to tell. */
 function show({ used, next, now, levels, bunches }: Field): void {
-  let same = now[used * 4] === END;
-  for (let i = 0; i < used * 4 && same; i++) same = now[i] === next[i];
+  let same = now[used * SIZE] === END;
+  for (let i = 0; i < used * SIZE && same; i++) same = now[i] === next[i];
   if (same) return;
-  for (let i = 0; i < used * 4; i++) now[i] = next[i];
-  now[used * 4] = END;
+  for (let i = 0; i < used * SIZE; i++) now[i] = next[i];
+  now[used * SIZE] = END;
   for (const bunch of bunches) bunch.used = 0;
-  for (let i = 0; i < used * 4; i += 4) {
-    const { bunch, handfuls } = levels[next[i + 3]];
+  for (let i = 0; i < used * SIZE; i += SIZE) {
+    const { bunch, handfuls } = levels[next[i + 1]];
     const b = bunches[bunch];
-    const { array } = b.plots;
-    if (!b.used) b.mesh.position.set(next[i], next[i + 1], -next[i + 2]);
-    for (let k = 0; k < handfuls; k++) {
-      const at = b.used++ * 4;
-      array[at] = next[i];
-      array[at + 1] = next[i + 1];
-      array[at + 2] = next[i + 2];
-      array[at + 3] = handfulFrom(k * b.handful, b.handful);
-    }
+    if (!b.used) b.mesh.position.set(next[i + 2], next[i + 3], -next[i + 4]);
+    for (let k = 0; k < handfuls; k++) b.plots.array[b.used++] = handfulOf(next[i], k, b.handful);
   }
   for (const { mesh, shape, plots, handful, used } of bunches) {
     mesh.visible = used > 0;
     if (!used) continue;
     shape.instanceCount = used * handful;
-    send(plots, used);
+    // All of the list, see `Roll` in ledger.ts.
+    plots.needsUpdate = true;
   }
 }
+/** Numbers for each square in `next` and `now`. */
+const SIZE = 5;
 /** Comes after the last square of `now`. */
 const END = -1e9;
 

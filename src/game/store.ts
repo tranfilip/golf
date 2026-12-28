@@ -4,7 +4,7 @@ import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, s
 import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
-import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Light } from "./daylight";
+import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Daytime, type Light } from "./daylight";
 import { knownWeather, weatherAt } from "./forecast";
 import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
@@ -12,7 +12,7 @@ import { holdClock, live, nowSeconds } from "./live";
 import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
 import { BallSim, Foresight, preview, type Launch, type Preview } from "./physics";
-import { courseUrl, lookAhead, lookAround, prepare, stockUp, type Place, type Ready } from "./prepare";
+import { courseUrl, lookAhead, lookAround, makeAhead, prepare, stockUp, type Place, type Ready } from "./prepare";
 import { cupPutt, lengths, pinPower } from "./reach";
 import { advise, count, cupPower, isFeat, isGimme, moveAim, newRound, onGreen, playOut, puttAim, reactionTo, rollLuck, roundWind, scoreKey, settle, sizeUpStroke, strike, tapIn, targetPower, type Outcome, type Round } from "./rules";
 import { sound } from "./sound";
@@ -170,9 +170,13 @@ let practice: Vec2 = [0, 0];
 
 /** The hole that is being played or prepared. */
 let ahead: { courseId: string; n: number; place: Promise<Ready> } | null = null;
+/** The one after that, which the worker makes in the meantime, and the time of the day it is made for. */
+let early: { courseId: string; n: number; time: Daytime } | null = null;
 function ready(course: CourseData, n: number): Promise<Ready> {
   if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
-  const mine = { courseId: course.id, n, place: prepare(course, n, timeOf(useGame.getState().light), (share) => ahead === mine && !useGame.getState().place && loaded("hole", share)) };
+  // The sun may have gone on since, but what is there already is there at once.
+  const time = early?.courseId === course.id && early.n === n ? early.time : timeOf(useGame.getState().light);
+  const mine = { courseId: course.id, n, place: prepare(course, n, time, (share) => ahead === mine && !useGame.getState().place && loaded("hole", share)) };
   // Whoever tries again after a failure must not get the same failure.
   mine.place.catch(() => ahead === mine && (ahead = null));
   ahead = mine;
@@ -349,9 +353,10 @@ export const useGame = create<Game>((set, get) => {
 
   /**
    * Has the next hole made in the background, long before it is needed.
-   * @param sending whether the graphics chip gets it as well. Not before this hole is over, while somebody plays nothing may hold up a picture.
+   * @param over whether this one is over. Before that the worker keeps to itself what it has made: while somebody plays nothing
+   * may hold up a picture, neither the data of a whole hole nor the graphics chip that gets it.
    */
-  const prepareNext = (sending = false) => {
+  const prepareNext = (over = false) => {
     const { course, world } = get();
     if (!course || !world) return;
     const next = course.holes.indexOf(world.hole) + 1;
@@ -362,11 +367,18 @@ export const useGame = create<Game>((set, get) => {
       if (!same()) return;
       // First comes the hole that somebody is waiting for.
       if (!get().drawn) return void setTimeout(make, AHEAD_AFTER);
+      if (!over) {
+        if (early?.courseId !== course.id || early.n !== next) early = { courseId: course.id, n: next, time: timeOf(get().light) };
+        return makeAhead(course, next, early.time, soil(course));
+      }
+      const { calm, sendAhead } = await import("@/scene/ahead");
+      await calm();
+      if (!same()) return;
       // Whatever goes wrong here will be told when the hole is really needed.
       const made = await ready(course, next).catch(() => null);
       if (!made || !same()) return;
       void made.look(soil(course), null);
-      if (sending) await (await import("@/scene/ahead")).sendAhead(made.parts);
+      await sendAhead(made.parts);
     };
     setTimeout(make, AHEAD_AFTER);
   };
@@ -503,11 +515,14 @@ export const useGame = create<Game>((set, get) => {
 
   /** Swaps the holes behind a closed curtain. */
   const change = (round: Round) => {
-    const { course } = get();
+    const { course, world } = get();
     if (!course) return;
     const ticket = request;
+    const n = round.scores.length;
     set({ curtain: true });
-    const made = ready(course, round.scores.length).then(async (place) => {
+    // Whoever begins the same hole anew needs another place for it. With the one that is there the scene would not notice anything.
+    if (ahead?.n === n && world?.hole === course.holes[n]) ahead = null;
+    const made = ready(course, n).then(async (place) => {
       await place.look(soil(course), round.ball, true);
       return place;
     });

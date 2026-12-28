@@ -8,6 +8,7 @@ import { stir } from "@/game/loading";
 import { live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import type { HoleWorld } from "@/game/world";
+import { tidyUp } from "@/lib/heap";
 import { useSettings } from "@/lib/settings";
 import type { Level } from "@/lib/storage";
 import { layDesk, tryDesk } from "./ahead";
@@ -253,6 +254,8 @@ const facesOf = ({ index, attributes: { position } }: THREE.BufferGeometry) => M
 function roomFor(o: THREE.Mesh): number {
   if (o instanceof THREE.InstancedMesh) return o.instanceMatrix.count;
   if (!(o.geometry instanceof THREE.InstancedBufferGeometry)) return 1;
+  // Several shapes may share one list, then each of them knows how much of it is its own.
+  if (o.geometry.userData.room) return o.geometry.userData.room;
   const each = Object.values(o.geometry.attributes).filter((data) => data instanceof THREE.InstancedBufferAttribute);
   return each.reduce((n, { count, meshPerAttribute }) => Math.min(n, count * meshPerAttribute), Infinity);
 }
@@ -443,6 +446,9 @@ export async function warmUp(get: Get, first: boolean, world: HoleWorld | null, 
   if (gone()) return;
   // From now on nothing of it is let go, see resident.ts.
   keep(get().gl, get().scene);
+  // Nobody plays yet, and nothing of what the loading has left behind is needed any more.
+  await tidyUp(gone);
+  if (gone()) return;
   // The camera is back where it belongs, and so is everybody who goes by it.
   await picture();
   if (first) onStep(1);

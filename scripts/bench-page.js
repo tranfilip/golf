@@ -14,7 +14,7 @@ export function watchPage({ dry, saved, seed }) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 
-  const now = { calls: 0, faces: 0, corners: 0, sent: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0, cold: 0 };
+  const now = { calls: 0, faces: 0, corners: 0, sent: 0, lists: 0, renewed: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0, cold: 0 };
   const memory = { textures: 0, buffers: 0, targets: 0 };
   const programs = { count: 0 };
   const pictures = [];
@@ -169,6 +169,10 @@ export function watchPage({ dry, saved, seed }) {
   });
   wrap("bufferSubData", (own) => function (target, at, data, from, length) {
     now.sent += length ? length * data.BYTES_PER_ELEMENT : data.byteLength;
+    // Safari takes new memory for all of a list that a picture on its way still reads, however little of it has changed.
+    const whole = sizes.get(getParameter.call(this, target === 34963 ? 34965 : target === 34962 ? 34964 : 35368)) ?? 0;
+    now.lists++;
+    now.renewed += whole;
     length === undefined ? own.call(this, target, at, data) : own.call(this, target, at, data, from, length);
   });
   // Bytes for one point of the formats that the game uses.
@@ -295,7 +299,7 @@ export function watchPage({ dry, saved, seed }) {
     queue = new Map();
     // Whatever has been drawn until now is on the screen.
     begun = 0;
-    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, split: now.split, cold: now.cold, works: [...works.values()].filter((work) => !work.ours).length, heap: performance.memory?.usedJSHeapSize ?? 0 };
+    const picture = { t, cpu: 0, calls: now.calls, faces: now.faces, corners: now.corners, sent: now.sent, lists: now.lists, renewed: now.renewed, made: now.made, audio: now.audio, automated: now.automated, commits: now.commits, waits: now.waits, painted: now.painted, split: now.split, cold: now.cold, works: [...works.values()].filter((work) => !work.ours).length, heap: performance.memory?.usedJSHeapSize ?? 0 };
     pictures.push(picture);
     const from = clock();
     for (const [id, work] of works) if (!gone.has(id)) work(t);
@@ -356,7 +360,7 @@ export function watchPage({ dry, saved, seed }) {
     const all = [];
     for (let i = from; i < to; i++) {
       const [p, q] = [pictures[i], pictures[i + 1]];
-      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "made", "audio", "automated", "commits", "waits", "painted", "split", "cold"].map((k) => [k, q[k] - p[k]]));
+      const drawn = Object.fromEntries(["calls", "faces", "corners", "sent", "lists", "renewed", "made", "audio", "automated", "commits", "waits", "painted", "split", "cold"].map((k) => [k, q[k] - p[k]]));
       all.push({ ...drawn, works: p.works, cpu: p.cpu, gap: q.t - p.t, grown: q.heap - p.heap, t: p.t });
     }
     const painted = all.filter((p) => p.calls);
@@ -375,7 +379,7 @@ export function watchPage({ dry, saved, seed }) {
       pictures: painted.length, fps: 1000 / mean(gaps), low: 1000 / mean(slowest), gap95: at(gaps, 0.95), worst: gaps.at(-1),
       cpu: mean(cpu), cpuHalf: at(cpu, 0.5), cpu95: at(cpu, 0.95), cpuMost: cpu.at(-1),
       calls: at(by("calls"), 0.5), callsMost: by("calls").at(-1), faces: at(by("faces"), 0.5), facesMost: by("faces").at(-1), corners: at(by("corners"), 0.5),
-      sent: mean(by("sent")), made: all.reduce((n, p) => n + p.made, 0), cold: all.reduce((n, p) => n + p.cold, 0), works: Math.max(...all.map((p) => p.works)), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), split: all.reduce((n, p) => n + p.split, 0) / painted.length, painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
+      sent: mean(by("sent")), lists: mean(by("lists")), listsMost: by("lists").at(-1), renewed: mean(by("renewed")), made: all.reduce((n, p) => n + p.made, 0), cold: all.reduce((n, p) => n + p.cold, 0), works: Math.max(...all.map((p) => p.works)), audio: painted.reduce((n, p) => n + p.audio, 0), automated: mean(by("automated")), commits: painted.reduce((n, p) => n + p.commits, 0), waits: all.reduce((n, p) => n + p.waits, 0), split: all.reduce((n, p) => n + p.split, 0) / painted.length, painted: all.reduce((n, p) => n + p.painted, 0) / painted.length, gap: at(gaps, 0.5), even: mean(gaps),
       // Whatever the heap grows by between two collections is garbage sooner or later.
       garbage: all.reduce((n, p) => n + Math.max(0, p.grown), 0) / painted.length,
       collected: all.filter((p) => p.grown < -2e5).length,

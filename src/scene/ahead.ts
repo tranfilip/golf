@@ -95,6 +95,8 @@ async function idle(how: keyof typeof QUIET): Promise<void> {
   do await quiet(QUIET[how]);
   while (hush.on || (how === "calm" && !resting()));
 }
+/** Waits until nobody plays and nothing hurries. */
+export const calm = () => idle("calm");
 /** Milliseconds of work and bytes in one go. In Safari the page is done with something long before the graphics chip is, so its own time tells too little. */
 const SLICE = { time: 3, bytes: 2 ** 18 };
 const bytesIn = ({ image }: THREE.Texture) => (image as { data?: ArrayBufferView } | null)?.data?.byteLength ?? 0;

@@ -12,6 +12,7 @@
  * The anchors take turns, and after a few pictures each list and each texture has had its own.
  */
 import * as THREE from "three";
+import { scalesHere } from "@/lib/scales";
 import { forGood } from "./chip";
 import { levelNow } from "./quality";
 import { modelsOf, texturesOf } from "./things";
@@ -218,6 +219,8 @@ export function keep(gl: THREE.WebGLRenderer, scene: THREE.Scene): void {
   group.matrixAutoUpdate = false;
   group.add(...anchors);
   scene.add(group);
+  // What was made here has not been weighed yet.
+  scalesHere()?.weigh([[...lists.values(), ...faces].map((list) => list.array), plain.map(({ image }) => (image as { data?: unknown } | null)?.data)]);
   const bytes = [...lists.values(), ...faces].reduce((n, { array }) => n + array.byteLength, 0) + plain.reduce((n, map) => n + bytesOf(map), 0);
   for (const thing of [...shapes, ...plain]) (thing as THREE.BufferGeometry).addEventListener("dispose", thrownAway);
   kept = { gl, scene, group, anchors, shapes, plain, level: levelNow(), at: 0, again: Infinity, bytes, lists: lists.size + faces.size, maps: plain.length };

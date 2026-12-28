@@ -8,13 +8,17 @@
  * for as long as it falls silent somebody has kept the page busy. It only runs while the panel is open.
  *
  * Some of everybody else say themselves when they begin and when they are done. What is left then is the work of the browser:
- * the layout, the layers of the page, and most of all the collector of garbage, which nobody can ask.
+ * the layout, the layers of the page, and most of all the collector of garbage. It does not say how long it has taken, but at
+ * least it can be found out that it was there, see scales.ts.
  */
+import type { Sweep } from "./scales.ts";
 import type { Fresh, Job, Made, Turn, Who } from "./watcher.ts";
 
 /** Milliseconds between two beats of the clock, and how late one may be before that means anything. */
 export const BEAT = 4;
 const SLACK = 3;
+/** The browser may tell a moment later that it has tidied up, when the next picture is there already. So many milliseconds later it still belongs to the stall. */
+const TOLD = 30;
 /** So many stalls are kept. */
 export const KEPT = 5;
 
@@ -43,6 +47,8 @@ export type Stall = {
   /** How many things on the page have changed, and the components that React has drawn. */
   changes: number;
   drawn: string[];
+  /** The browser has tidied up its memory meanwhile. */
+  sweep: Sweep | null;
 };
 /** React, what listens to fingers and keys, the sounds, what the game writes on the page, all jobs with a name, and what nobody has said anything about. */
 export type Shares = { react: number; events: number; sounds: number; page: number; jobs: number; rest: number };
@@ -67,6 +73,7 @@ export class Stalls {
   private shares = noShares();
   private changes = 0;
   private drawn: string[] = [];
+  private sweep: Sweep | null = null;
   private readonly open: Open[] = [];
 
   /** The clock beats. */
@@ -106,6 +113,12 @@ export class Stalls {
   drew(names: string[]): void {
     for (const name of names) if (!this.drawn.includes(name)) this.drawn.push(name);
   }
+  /** The browser has just tidied up its memory. */
+  swept(sweep: Sweep): void {
+    const [last] = this.list;
+    if (last && !last.sweep && sweep.at - last.at < TOLD) last.sweep = sweep;
+    else this.sweep = sweep;
+  }
   /** A part of the page has got a layer of its own. */
   layer(name: string): void {
     if (!this.page.includes(name)) this.page.push(name);
@@ -131,6 +144,7 @@ export class Stalls {
     this.page = [];
     this.changes = 0;
     this.drawn = [];
+    this.sweep = null;
   }
 
   /**
@@ -152,7 +166,7 @@ export class Stalls {
       this.list.unshift({
         at: turn.at, long, from: before.phase, to: phase, game: work - drawing, drawing, others, waiting: Math.max(0, long - work - others),
         made: { shaders: turn.made.shaders - made.shaders, maps: turn.made.maps - made.maps, shapes: turn.made.shapes - made.shapes },
-        resized: this.resized, fresh: before.turn.fresh, page: this.page, jobs: this.jobs, shares, changes: this.changes, drawn: this.drawn,
+        resized: this.resized, fresh: before.turn.fresh, page: this.page, jobs: this.jobs, shares, changes: this.changes, drawn: this.drawn, sweep: this.sweep,
       });
       this.list.length = Math.min(this.list.length, KEPT);
     }
