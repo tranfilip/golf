@@ -26,6 +26,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Karta drží místo a rozměry, i když není vybraná.** Zvětšuje se jen přes `transform`, tlačítko na ní se schovává přes `visibility`, ne `display`. Žádný `transition` na stínu, rámečku nebo barvě, žádný `filter` ani `backdrop-filter`.
 - Obrázky na kartách mají přesnou velikost karty (`srcset`), dekódují se předem a nejdou přes `/_next/image`.
 - **Pozadí se začne prolínat, jakmile je jasné, ke které kartě pás míří,** ne až když zastaví. Prolnutí mění jen `opacity` na vrstvě, která už existuje. Dva sousední obrázky na obě strany visí na stránce stažené a dekódované předem (`src/ui/gallery.ts`), další se stahují a věší, až když pás stojí.
+- **Rozmazání za logem je hotový obrázek, ne filtr:** ke každému pozadí patří malá rozmazaná kopie (`-soft.webp`), kterou vyrábí `npm run previews` (samotné kopie `npm run previews -- --soft`). Leží ve stejné vrstvě jako ostrý obrázek a dolů mizí neměnnou maskou, takže se při prolnutí dál mění jen `opacity` jedné vrstvy. Masku neanimuj a kopii nedávej vlastní vrstvu. `backdrop-filter` by Safari počítalo v každém snímku prolnutí.
 - Hru připravuje předem `src/lib/early.ts`: jen kód a čísla, po kouskách a vždy až po `quiet()`. Nic z toho nesmí sáhnout na čip.
 
 ### Soubory a mezipaměť
@@ -97,6 +98,7 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Obrázek na kartě ze zmenšovače `/_next/image` přišel a dekódoval se až ve chvíli, kdy karta vjela do záběru | podle kódu, prázdná karta na iPhonu úsudek | #71 |
 | Dlouhé plynulé posunutí začne prohlížeč při práci pozdě. Klid delší než 110 ms proto neznamená, že pás stojí, dokud není u karty, ke které jede | změřeno | #71 |
 | `z-index` obrázků na pozadí přelezl přes ovládání, dokud `.backdrop` neměl `isolation: isolate` | změřeno | #70 |
+| Rozmazaná kopie za logem swipování v průměru nezdržela: 95 % snímků do 16,8 ms (WebKit 19 až 21 ms) a začátek prolnutí 17 až 33 ms jako předtím. Snímků nad 20 ms bylo v Chromiu 6 až 8 z 750 místo 2 až 7, ve WebKitu 24 a 37 z 600 místo 22 a 28 | změřeno, v Chromiu procesor zpomalený 4×, dopad na iPhone neověřený | #74 |
 | Náhledy bez otisku v názvu: starý service worker podal nové stránce všechny náhledy staré (0 nových z 57 při prvním otevření po nasazení). S otiskem v názvu je hned nových 56 z 56 | změřeno v Chromiu, oprava i ve WebKitu | #72 |
 | Nový service worker si mohl z mezipaměti prohlížeče (platnost hodina a den navíc) uložit starý obrázek pod značku nového, a ten by zůstal až do další změny | podle kódu | #72 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |

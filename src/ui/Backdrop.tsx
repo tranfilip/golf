@@ -24,7 +24,7 @@ function pictureOf(box: HTMLElement, el: HTMLElement, there: boolean, ready: Pro
       show(false);
       el.remove();
       // Whoever goes through many cards does not wait for the pictures of those he has left behind.
-      if (!it.there) for (const part of el.children) for (const name of ["srcset", "src"]) part.removeAttribute(name);
+      if (!it.there) for (const part of el.querySelectorAll("source, img")) for (const name of ["srcset", "src"]) part.removeAttribute(name);
     },
     lift: (place: number) => void (el.style.zIndex = String(place)),
     show,
@@ -45,20 +45,31 @@ function pictureOf(box: HTMLElement, el: HTMLElement, there: boolean, ready: Pro
 
 /** Fetches a picture and unpacks it. The browser picks the cut that fits, also when the screen is turned. */
 function load(box: HTMLElement, name: string): Picture {
-  const el = document.createElement("picture");
+  const el = document.createElement("div");
+  el.className = "view";
+  const [sharp, soft] = [false, true].map((blurred) => put(el, name, blurred));
+  // Without the blurred one the page looks good enough.
+  const ready = Promise.all([sharp.decode(), soft.decode().catch(() => {})]).then(() => true, () => false);
+  return pictureOf(box, el, false, ready);
+}
+
+function put(el: HTMLElement, name: string, soft: boolean): HTMLImageElement {
+  const picture = document.createElement("picture");
+  if (soft) picture.className = "soft";
   for (const cut of SOURCES) {
     const source = document.createElement("source");
     source.media = CUTS[cut].media!;
-    source.srcset = pictureUrl(name, cut);
-    el.append(source);
+    source.srcset = pictureUrl(name, cut, soft);
+    picture.append(source);
   }
   const img = document.createElement("img");
   img.alt = "";
   img.draggable = false;
   img.decoding = "async";
-  el.append(img);
-  img.src = pictureUrl(name, "wide");
-  return pictureOf(box, el, false, img.decode().then(() => true, () => false));
+  picture.append(img);
+  img.src = pictureUrl(name, "wide", soft);
+  el.append(picture);
+  return img;
 }
 
 /** Shows the picture of the first one of these courses and gets those of all others ready, the closest ones first. */
@@ -75,15 +86,19 @@ export const Backdrop = memo(function Backdrop({ first, ref }: { first: string; 
   const gallery = useRef<Gallery | null>(null);
   useImperativeHandle(ref, () => (courses) => {
     const el = box.current!;
-    gallery.current ??= new Gallery((name) => load(el, name), first, pictureOf(el, el.querySelector("picture")!, true, Promise.resolve(true)), () => hush.on);
+    gallery.current ??= new Gallery((name) => load(el, name), first, pictureOf(el, el.querySelector<HTMLElement>(".view")!, true, Promise.resolve(true)), () => hush.on);
     gallery.current.show(courses);
   }, [first]);
   return (
     <div ref={box} className="backdrop" aria-hidden="true">
-      <picture style={{ opacity: 1 }}>
-        {SOURCES.map((cut) => <source key={cut} media={CUTS[cut].media!} srcSet={pictureUrl(first, cut)} />)}
-        <img src={pictureUrl(first, "wide")} alt="" fetchPriority="high" draggable={false} />
-      </picture>
+      <div className="view" style={{ opacity: 1 }}>
+        {[false, true].map((soft) => (
+          <picture key={String(soft)} className={soft ? "soft" : undefined}>
+            {SOURCES.map((cut) => <source key={cut} media={CUTS[cut].media!} srcSet={pictureUrl(first, cut, soft)} />)}
+            <img src={pictureUrl(first, "wide", soft)} alt="" fetchPriority="high" draggable={false} />
+          </picture>
+        ))}
+      </div>
     </div>
   );
 });

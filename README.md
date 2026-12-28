@@ -179,7 +179,7 @@ Otisk do názvu píše `npm run stamp`. Nový nebo změněný soubor ulož do `p
 
 Přechod na novou verzi jde vyzkoušet i bez nasazení: `GAME_VERSION=zkouska npm run build` sestaví hru, která se hlásí jako jiná verze.
 
-Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`. Kopec s jamkou, vlajkou a míčkem je stejný jako na načítací obrazovce ve hře: tvary a tloušťku loga mají obě ze `src/lib/teaser.ts`, umístění je v `splash` ve skriptu a u `.loading` v `globals.css`, takže se mění spolu. Po změně skript pusť znovu.
+Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`. Kopec s jamkou, vlajkou a míčkem je stejný jako na načítací obrazovce ve hře: tvary mají obě ze `src/lib/teaser.ts`, umístění je v `splash` ve skriptu a u `.loading` v `globals.css`, takže se mění spolu. Po změně skript pusť znovu.
 
 ## Náhledy odkazů a vyhledávače
 
@@ -841,6 +841,7 @@ npm run previews -- --new                 # jen obrázky, které chybí, třeba 
 npm run previews -- karlstejn             # jen tohle hřiště
 npm run previews -- karlstejn --cut card  # a jen jeden výřez: tall, low, wide nebo card
 npm run previews -- --check               # nic nefotí, jen projde hotové obrázky
+npm run previews -- --soft                # nic nefotí, jen znovu vyrobí rozmazané kopie za logo
 ```
 
 Každé hřiště má za kartou tři výřezy ve WebP: `tall` pro displej na výšku, `low` pro telefon na šířku a `wide` pro počítač. Prohlížeč stahuje jen ten, který se hodí. Čtvrtý, `card`, je na kartě ve dvou velikostech. Rozměry jsou v `src/lib/pictures.ts`, místa pro kameru v `src/scene/album.ts` a scénu staví `src/scene/Studio.tsx`, která je jen ve vývojové verzi (`/?studio=karlstejn`). Na obrázcích je jen hřiště, golfista s vozítkem je jen na `preview.webp`.

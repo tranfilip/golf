@@ -14,8 +14,11 @@ export const CUTS = {
 export type Cut = keyof typeof CUTS;
 
 /** Where a picture lies without the mark in its name, see files.ts. Only the script that takes them needs that. */
-export const picturePath = (name: string, cut: Cut): string => `/img/home/${name}-${cut}.webp`;
-export const pictureUrl = (name: string, cut: Cut): string => fileUrl(picturePath(name, cut));
+export const picturePath = (name: string, cut: Cut, soft = false): string => `/img/home/${name}-${cut}${soft ? "-soft" : ""}.webp`;
+/** @param soft the blurred copy of it, which lies over the picture behind the logo */
+export const pictureUrl = (name: string, cut: Cut, soft = false): string => fileUrl(picturePath(name, cut, soft));
+/** The blurred copies are made in advance, so that no browser has to blur anything: how far, in pixels of the page, and how many of their own pixels there are for one of it. */
+export const SOFT = { blur: 5, sharp: 0.5 };
 
 /** The picture on a card in two sizes, for screens with up to two and with three pixels for one of the page. A card is 340 pixels wide at most, but for the largest windows. */
 export const CARD = { page: [340, 208], widths: [680, 1020] } as const;

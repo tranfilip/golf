@@ -10,7 +10,7 @@ const index = json as CourseSummary[];
 const names = (dir: string, ext: string) =>
   readdirSync(new URL(dir, import.meta.url)).map(plainOf).filter((f) => f.endsWith(ext)).map((f) => f.replace(ext, "")).sort();
 const CUT_NAMES = Object.keys(CUTS) as Cut[];
-const pictureFile = (name: string, cut: Cut) => new URL(`../public${pictureUrl(name, cut)}`, import.meta.url);
+const pictureFile = (name: string, cut: Cut, soft = false) => new URL(`../public${pictureUrl(name, cut, soft)}`, import.meta.url);
 
 describe.each(index)("$name", (summary) => {
   const course = loadCourse(summary.id);
@@ -34,12 +34,12 @@ describe.each(index)("$name", (summary) => {
   });
 
   it("has a picture behind the home page for every screen, made by npm run previews -- --new", () => {
-    expect(CUT_NAMES.filter((cut) => !existsSync(pictureFile(summary.id, cut)))).toEqual([]);
+    expect(CUT_NAMES.filter((cut) => !existsSync(pictureFile(summary.id, cut)) || !existsSync(pictureFile(summary.id, cut, true)))).toEqual([]);
   });
 });
 
 it("has no pictures that nobody needs", () => {
-  const all = index.map((c) => c.id).flatMap((name) => CUT_NAMES.map((cut) => picturePath(name, cut).split("/").pop()!.replace(".webp", "")));
+  const all = index.map((c) => c.id).flatMap((name) => CUT_NAMES.flatMap((cut) => [false, true].map((soft) => picturePath(name, cut, soft).split("/").pop()!.replace(".webp", ""))));
   expect(names("../public/img/home", ".webp")).toEqual(all.sort());
 });
 
