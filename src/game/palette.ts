@@ -74,6 +74,8 @@ export const C = {
   /** Ribbon behind a ball that flies straight. */
   trail: "#fffbe8",
   ink: "#0b3b47",
+  /** Head of the driver. */
+  black: "#1b1c1e",
   red: "#ea4f35",
   yellow: "#ffc425",
   orange: "#ff8a2a",
