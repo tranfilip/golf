@@ -21,6 +21,9 @@
   "leftBuffers": 1,
   "leftModels": 5,
   "tap": 34,
+  "contexts": 0,
+  "swiped": 20,
+  "changes": 0.1,
   "webkit": {
     "cold": 0,
     "made": 0,
@@ -32,6 +35,9 @@
     "layers": 0,
     "cpu": 6,
     "gap": 22,
-    "tap": 40
+    "tap": 40,
+    "contexts": 0,
+    "swiped": 25,
+    "changes": 0.1
   }
 }

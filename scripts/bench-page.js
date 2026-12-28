@@ -100,7 +100,7 @@ export function watchPage({ dry, saved, seed }) {
   after("depthMask", (on) => (chipNow.depth = on));
   const [BLEND, COVERAGE] = [3042, 32926];
   /** Whether the scene has been shown. */
-  const playing = () => !!(window.golfingers?.game?.getState().drawn || document.querySelector(".backdrop.ready"));
+  const playing = () => !!window.golfingers?.game?.getState().drawn;
   /** The renderer tells what it is about to draw. */
   const named = () => {
     const chip = window.golfingers?.chip?.();

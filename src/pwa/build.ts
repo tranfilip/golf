@@ -28,7 +28,7 @@ export async function listGame(root: string): Promise<Omit<Game, "version">> {
   return {
     pages: ["/", "/en", "/offline"],
     build: build.map((path) => `/_next/static${path}`),
-    core: paths.filter((path) => path.startsWith("/sounds/") || path.startsWith("/img/hero")),
+    core: paths.filter((path) => path.startsWith("/sounds/") || path.startsWith("/img/home/hero-")),
     music: paths.filter((path) => path.startsWith("/music/")),
     files,
   };

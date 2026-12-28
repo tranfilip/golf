@@ -30,6 +30,10 @@ const config: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
       },
       {
+        source: "/img/home/:file*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=3600, stale-while-revalidate=86400" }],
+      },
+      {
         // The browser has to see at once that there is a new version.
         source: "/sw.js",
         headers: [{ key: "Cache-Control", value: "no-cache" }],

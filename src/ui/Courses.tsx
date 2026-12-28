@@ -11,6 +11,7 @@ import { useText } from "@/i18n";
 import { pathOf } from "@/lib/address";
 import { countriesOf, countryName, findCourses, NO_FILTER, placeName, regionsOf, seriesOf, titleOf, whereOf, type Filter } from "@/lib/courses";
 import { calm } from "@/lib/motion";
+import { quiet } from "@/lib/quiet";
 import { isStarted, type Best } from "@/lib/storage";
 import { Icon } from "./Icon";
 import { useStrip } from "./useStrip";
@@ -21,31 +22,33 @@ export type Saved = { best: Record<string, Best>; rounds: Record<string, Round |
 
 const NOWHERE = { country: null, region: null, series: null };
 
-/** A card counts as picked once it has been the first on the left for this long, in milliseconds. Whoever only passes by loads nothing. */
-const SETTLE = 350;
+/** A card counts as picked once it has been the first on the left for this long, in milliseconds. Those that only pass by do not. */
+const SETTLE = 160;
+/** So many cards on both sides of the picked one have a picture behind the page that is ready, and so many have their own picture unpacked. */
+const NEXT = 2;
+const WARM = 8;
+/** Cards whose pictures come with the page. */
+const FIRST = 3;
 /** A mouse wheel moves the strip by one card for each notch: pixels it has to turn by and the shortest time between two cards. */
 const NOTCH = 30;
 const NEXT_NOTCH = 150;
 /** Milliseconds after a movement to the side in which the wheel does not turn up or down. */
 const SIDEWAYS = 150;
 
-type CardProps = { course: CourseSummary; best?: Best; round?: Round | null; active: boolean; near: boolean; onPick(id: string): void };
+type CardProps = { course: CourseSummary; best?: Best; round?: Round | null; active: boolean; first: boolean; onPick(id: string): void };
 
 /** Any card can be picked, only the picked one can be played. */
-const CourseCard = memo(function CourseCard({ course, best, round, active, near, onPick }: CardProps) {
+const CourseCard = memo(function CourseCard({ course, best, round, active, first, onPick }: CardProps) {
   const { t, count, lang } = useText();
   const going = isStarted(round ?? null);
   const done = round?.scores.length ?? 0;
   const action = t(going ? "home.continue" : "home.play");
   const title = titleOf(course, lang);
-  // Once there the button stays, if only out of sight. A phone would lose the finger that has begun to swipe on it.
-  const [button, setButton] = useState(active);
-  if (active && !button) setButton(true);
   return (
     <li className="course" data-active={active || undefined}>
       <button type="button" className="course-pick" aria-current={active || undefined} aria-label={t("home.select", { name: title })} onClick={() => onPick(course.id)} />
       <div className="course-img">
-        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="380px" loading={near ? "eager" : "lazy"} draggable={false} />
+        <Image src={`/img/${course.id}.webp`} alt="" fill sizes="380px" loading={first ? "eager" : "lazy"} draggable={false} />
         {course.series && <p className="course-badge">{t("home.badge")}</p>}
         {going && (
           <div className="course-going">
@@ -72,7 +75,8 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
               </strong>
             )}
           </p>
-          {button && <Link className="btn" style={active ? undefined : { display: "none" }} href={pathOf(lang, course.id)} aria-label={`${action}: ${title}`}>{action}</Link>}
+          {/* Always there, if only out of sight: a phone would lose the finger that has begun to swipe on it. Lib/early.ts loads what it leads to. */}
+          <Link className="btn" href={pathOf(lang, course.id)} prefetch={false} aria-label={`${action}: ${title}`}>{action}</Link>
         </div>
       </div>
     </li>
@@ -80,7 +84,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, near,
 });
 
 /** A round button with a magnifying glass that opens into a field. */
-function Search({ filter, onChange }: { filter: Filter; onChange(query: string): void }) {
+const Search = memo(function Search({ filter, onChange }: { filter: Filter; onChange(query: string): void }) {
   const { t, lang } = useText();
   const [open, setOpen] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -124,10 +128,10 @@ function Search({ filter, onChange }: { filter: Filter; onChange(query: string):
       </button>
     </form>
   );
-}
+});
 
 /** The series and the countries first, and once one of these is chosen, its regions, unless there is only one. All lists are read from the courses. */
-function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filter, "country" | "region" | "series">): void }) {
+const Pills = memo(function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filter, "country" | "region" | "series">): void }) {
   const { t, lang } = useText();
   const { country, region, series } = filter;
   const all = useMemo(() => seriesOf(courses), []);
@@ -157,6 +161,19 @@ function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filt
       ))}
     </div>
   );
+});
+
+/** Has the pictures of the closest cards unpacked before they come into sight, from the picked one to both sides. */
+async function unpack(cards: HTMLUListElement, at: number, gone: () => boolean): Promise<void> {
+  const pictures = [...cards.querySelectorAll<HTMLImageElement>(".course-img img")];
+  for (let off = 0; off <= WARM; off++)
+    for (const img of off ? [pictures[at + off], pictures[at - off]] : [pictures[at]]) {
+      if (!img) continue;
+      await quiet();
+      if (gone()) return;
+      img.loading = "eager";
+      await img.decode().catch(() => {});
+    }
 }
 
 /**
@@ -164,8 +181,9 @@ function Pills({ filter, onChange }: { filter: Filter; onChange(place: Pick<Filt
  * At its end the last cards stay where they are and only the choice moves on, so that no gap opens on the right.
  * @param asleep a panel lies over the page, so keys and the wheel belong to it
  * @param onPick called when the player has stayed with a course, not for the one that the page begins with
+ * @param onRest called with the course in front and those next to it, the closest ones first, whenever the strip has come to rest with others
  */
-export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boolean; onPick(id: string): void }) {
+export const Courses = memo(function Courses({ saved, asleep, onPick, onRest }: { saved: Saved; asleep: boolean; onPick(id: string): void; onRest(ids: string[]): void }) {
   const { t } = useText();
   const [filter, setFilter] = useState(NO_FILTER);
   const list = useMemo(() => findCourses(courses, filter), [filter]);
@@ -178,11 +196,12 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
   const refocus = useRef(false);
 
   const strip = useStrip(cards, (place, stops) => {
-    const off = stops.map((stop) => Math.abs(place - stop));
-    const nearest = Math.min(...off);
+    // Comes with every picture while the strip moves, so nothing is made here.
+    let n = 0;
+    for (let i = 1; i < stops.length; i++) if (Math.abs(place - stops[i]) < Math.abs(place - stops[n])) n = i;
     // Of the cards that share the end of the strip, the picked one stays picked.
-    if (off[at] === nearest) return;
-    const now = list[off.indexOf(nearest)];
+    if (stops[at] === stops[n]) return;
+    const now = list[n];
     if (!now || now.id === active) return;
     touched.current = true;
     setWanted(now.id);
@@ -201,19 +220,21 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
     refocus.current = focus;
     go(n);
   };
-  const change = (patch: Partial<Filter>) => {
+  // Both of them stay the same, so the filters are left alone when another card is picked.
+  const change = useCallback((patch: Partial<Filter>) => {
     touched.current = true;
     setFilter((f) => ({ ...f, ...patch }));
-  };
+  }, []);
+  const search = useCallback((query: string) => change({ query }), [change]);
   /** Another place begins with its first course. */
-  const changePlace = (patch: Partial<Filter>) => {
+  const changePlace = useCallback((patch: Partial<Filter>) => {
     change(patch);
-    setWanted(findCourses(courses, { ...filter, ...patch })[0]?.id ?? null);
-  };
+    setWanted(findCourses(courses, { ...latest.current.filter, ...patch })[0]?.id ?? null);
+  }, [change]);
 
-  const latest = useRef({ go, move, at, list });
+  const latest = useRef({ go, move, at, list, filter });
   useLayoutEffect(() => {
-    latest.current = { go, move, at, list };
+    latest.current = { go, move, at, list, filter };
   });
   // Another list, another start or another size of the window: the same card is at the left edge again, without any running.
   useLayoutEffect(() => {
@@ -228,10 +249,19 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
   useEffect(() => {
     if (refocus.current) cards.current?.querySelector<HTMLElement>("[data-active] .btn")?.focus({ preventScroll: true });
     refocus.current = false;
-    if (!touched.current || !active) return;
-    const later = setTimeout(() => onPick(active), SETTLE);
-    return () => clearTimeout(later);
-  }, [active, onPick]);
+    if (!active) return;
+    let gone = false;
+    const later = setTimeout(() => {
+      const { list, at } = latest.current;
+      if (touched.current) onPick(active);
+      onRest([0, ...Array.from({ length: NEXT }, (_, i) => [i + 1, -i - 1]).flat()].flatMap((off) => list[at + off]?.id ?? []));
+      if (cards.current) void unpack(cards.current, at, () => gone);
+    }, SETTLE);
+    return () => {
+      gone = true;
+      clearTimeout(later);
+    };
+  }, [active, list, onPick, onRest]);
 
   const wheel = useRef({ sum: 0, last: 0, free: 0, aside: 0 });
   useEffect(() => {
@@ -280,7 +310,7 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
   return (
     <section className="courses" aria-label={t("home.pick")}>
       <div className="filters">
-        <Search filter={filter} onChange={(query) => change({ query })} />
+        <Search filter={filter} onChange={search} />
         <Pills filter={filter} onChange={changePlace} />
         <div className="steps">
           <button type="button" className="icon-btn" disabled={at === 0} onClick={() => move(-1)} aria-label={t("home.previous")}>
@@ -294,7 +324,7 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
       <div className="strip" hidden={!list.length}>
         <ul ref={cards}>
           {list.map((c, i) => (
-            <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} active={c.id === active} near={Math.abs(i - at) < 3} onPick={pick} />
+            <CourseCard key={c.id} course={c} best={saved.best[c.id]} round={saved.rounds[c.id]} active={c.id === active} first={i < FIRST} onPick={pick} />
           ))}
         </ul>
       </div>
@@ -308,4 +338,4 @@ export function Courses({ saved, asleep, onPick }: { saved: Saved; asleep: boole
       </div>
     </section>
   );
-}
+});

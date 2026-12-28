@@ -22,7 +22,7 @@ const GAME = __GAME__;
 const APPS = "golfingers-app-";
 /** This version of the game. */
 const APP = APPS + GAME.version;
-/** Courses that have been played, their pictures and the music. They stay when the game changes. */
+/** Courses that have been played, pictures that have been seen and the music. They stay when the game changes. */
 const SAVED = "golfingers-saved";
 const AT_ONCE = 6;
 /** Milliseconds that a page may take before a kept one is shown. A connection that is as good as none would hold up the start for a minute. */
@@ -151,7 +151,7 @@ async function file(e, path) {
   if (known) return known;
   try {
     const answer = await fetch(e.request);
-    if (GAME.music.includes(path)) copy(e, keyOf(path), answer);
+    if (GAME.music.includes(path) || path.startsWith("/img/home/")) copy(e, keyOf(path), answer);
     return answer;
   } catch (error) {
     // The same course as it was some versions ago.

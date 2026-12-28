@@ -54,8 +54,8 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
     let dots = 1;
     /** Where the first card begins, and the width of a card and of the box. */
     let [edge, width, wide] = [0, 0, 0];
-    /** First and last card on the screen. */
-    let seen = "";
+    /** First and last card on the screen when the strip has come to rest. */
+    let [first, last] = [-1, -1];
     /** Whoever has pulled the strip has not meant to press the card under the finger. */
     let swallow = false;
 
@@ -69,17 +69,18 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
       dots = window.devicePixelRatio || 1;
       // On a whole pixel, like the end of anything that is scrolled.
       end = Math.max(0, Math.round(edge + count * width + parseFloat(paddingRight) - wide));
-      seen = "";
+      first = last = -1;
       stops = Array.from({ length: count }, (_, n) => Math.min(end, n * width));
     };
-    const place = () => {
-      list.style.transform = `translate3d(${-Math.round(glide.at * dots) / dots}px, 0, 0)`;
+    const place = () => void (list.style.transform = `translate3d(${-Math.round(glide.at * dots) / dots}px, 0, 0)`);
+    /** Only when it stands still. On the way all that counts is where the strip is, and a finger that stops it means none of the cards. */
+    const rest = () => {
       if (!width) return;
       // Chrome gives a finger that comes down between two cards to the closer one. When that is off the screen, the touch would be lost.
       const gap = ((1 - SHRUNK) / 2) * width;
-      const first = Math.floor((glide.at - edge + gap + 1) / width);
-      const last = Math.ceil((glide.at + wide - edge - gap - 1) / width) - 1;
-      if (seen === (seen = `${first} ${last}`)) return;
+      const [from, to] = [Math.floor((glide.at - edge + gap + 1) / width), Math.ceil((glide.at + wide - edge - gap - 1) / width) - 1];
+      if (first === from && last === to) return;
+      [first, last] = [from, to];
       [...list.children].forEach((card, n) => {
         const { style } = card as HTMLElement;
         const events = n < first || n > last ? "none" : "";
@@ -99,6 +100,7 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
       if (moves || pads) return ask();
       if (glide.goal === null) goal = null;
       hush.on = !!hand?.pulls;
+      if (!hush.on) rest();
     };
     const ask = () => {
       hush.on = true;
@@ -180,6 +182,7 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
         }
         glide.put(at);
         place();
+        rest();
       },
       get goal() {
         return goal;
@@ -201,6 +204,7 @@ export function useStrip(cards: RefObject<HTMLUListElement | null>, near: (place
     };
     measure();
     place();
+    rest();
     box.addEventListener("pointerdown", down);
     box.addEventListener("pointermove", move);
     box.addEventListener("pointerup", up);

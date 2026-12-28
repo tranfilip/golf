@@ -1,5 +1,5 @@
 /**
- * Renders the pictures on the home screen from the game itself.
+ * Renders the pictures on the cards of the home page from the game itself. Those behind the cards come from render-previews.mjs.
  *
  *   npm run dev -- -p 3111
  *   npm i --no-save playwright sharp && node scripts/render-images.mjs http://localhost:3111 [picture ...]
@@ -15,12 +15,8 @@ const sharp = require("sharp");
 
 const base = process.argv[2] ?? "http://localhost:3000";
 const RAD = Math.PI / 180;
-/** Stills of the scene behind the home page. The heroes are shown until the scene itself is ready, without the golfer, who may wear something else. The last one is for previews of links. */
-const POSTERS = [
-  { file: "hero", w: 1600, h: 900, empty: true },
-  { file: "hero-tall", w: 360, h: 720, scale: 2, empty: true },
-  { file: "preview", w: 1600, h: 900 },
-];
+/** The tee that the home page begins with, for previews of links. */
+const POSTERS = [{ file: "preview", w: 1600, h: 900 }];
 /** Camera: focus x, y, z in the course frame, on the real land z counts from the ground there, compass-free yaw, pitch and distance. */
 const SHOTS = [
   { file: "hodkovicky", course: "hodkovicky", hole: 9, w: 720, h: 440, at: [-42, 470, 0], yaw: 78, pitch: 24, dist: 118 },
@@ -92,14 +88,12 @@ await each(SHOTS, async (s) => {
   await save(page, s.file);
 });
 await each(POSTERS, async (s) => {
-  const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.scale ?? 1 });
+  const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: 1 });
   // All details, whatever the machine that takes the picture could keep up with.
-  await page.addInitScript(() => localStorage.setItem("golfingers.settings", JSON.stringify({ quality: "high", skipMoves: true })));
-  await page.goto(base);
-  await page.waitForFunction(() => window.golfingers, null, { timeout: 60_000 });
-  await page.evaluate((empty) => Object.assign(window.golfingers.live, { still: {}, empty }), !!s.empty);
-  await page.addStyleTag({ content: ".home > :not(.backdrop) { visibility: hidden } .backdrop-scene { transition: none !important }" });
-  await page.waitForSelector(".backdrop.ready", { timeout: 60_000 });
+  await page.addInitScript(() => localStorage.setItem("golfingers.settings", JSON.stringify({ quality: "high" })));
+  await page.goto(`${base}/?studio=hero`);
+  await page.addStyleTag({ content: ".home > :not(.studio) { visibility: hidden }" });
+  await page.waitForSelector(".studio[data-ready]", { timeout: 60_000 });
   await page.waitForTimeout(1200);
   await save(page, s.file);
 });
