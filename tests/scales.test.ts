@@ -63,7 +63,7 @@ describe("the memory of JavaScript", () => {
 describe("a stall in which the browser has tidied up", () => {
   const turn = (at: number) => ({
     first: false, painted: true, full: true, calls: 1, triangles: 1, scale: 1, limit: Infinity, change: null, dots: 2, level: "high", late: 0, time: 0, tick: 1000 / 60, camera: [0, 0, 0], ball: [0, 0, 0],
-    at, began: at, work: 3, drawing: 1, made: { shaders: 0, maps: 0, shapes: 0 }, size: [860, 1400], fresh: { things: [], ways: [], came: [] },
+    at, began: at, work: 3, drawing: 1, made: { shaders: 0, maps: 0, shapes: 0 }, size: [860, 1400], fresh: { things: [], ways: [], came: [], shaders: [] },
   }) satisfies Turn;
   const sweep = (at: number): Sweep => ({ at, full: true, from: 8e7, freed: 3e7 });
   it("says so, also when the browser tells it a moment too late", () => {

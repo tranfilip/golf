@@ -25,7 +25,7 @@ import { freshNow, shadersNow } from "./watch";
 
 // All that the scenes put together in JSX, everything else comes to them ready made.
 extend({ Mesh: THREE.Mesh, Group: THREE.Group });
-if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, early, DETAIL });
+if (INSIDE) show({ live, pace, chip, detail, bend, cover, trial, early, DETAIL, isCovered, settings: useSettings });
 
 /**
  * Listens to how fast the pictures come. The level of detail to begin with has been found behind the loading screen, see
@@ -105,6 +105,8 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
     pace.onBudget = (pixels) => setBudget(level, pixels);
     pace.reset(budgetFor(level));
   }, [level]);
+  // Back on the home page there is no scene. What the last hole has told is kept there for the next game.
+  useLayoutEffect(() => () => pace.leave(), []);
   const full = useRef(sharp);
   useLayoutEffect(() => void (full.current = sharp), [sharp]);
   useLayoutEffect(() => {
@@ -123,6 +125,8 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
       }
       const seen = watcher.turn && listen(stamp);
       pace.hold = !!watched?.();
+      // With a part of the picture left out or another size of it, the pictures say nothing about the game.
+      if (trial.dots !== null || trial.off.size) pace.rest();
       const painted = pace.turn(now / 1000, slipped);
       if (painted) paint(time);
       if (seen) tell(seen, first, painted, frame, get().camera.position);
@@ -148,7 +152,7 @@ function Run({ paused, sharp, watched, curtain }: { paused: boolean; sharp: numb
     // The panel wants to know what a picture costs.
     trial.draw = () => {
       paint(before);
-      pace.skipOne();
+      pace.rest();
     };
     // The page comes first, what it does is small.
     const stop = onFrame(turn, 1);
@@ -188,8 +192,12 @@ export function WarmUp({ world, played = false, onShown, onStep = ignore }: { wo
     });
     return () => void (gone = true);
   }, [get, world, played, warmed, onShown, onStep]);
-  // Before the next picture, which may come before the effects above are over.
-  useLayoutEffect(() => letGo, [world]);
+  // Before the next picture, which may come before the effects above are over. Nobody would have seen it behind the curtain,
+  // but it would have drawn the new hole with all that is not ready yet, and as if it was being played.
+  useLayoutEffect(() => {
+    cover(true);
+    return letGo;
+  }, [world]);
   useFrame(takeTurns, -2);
   return <Samples />;
 }

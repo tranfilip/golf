@@ -16,7 +16,7 @@ export function watchPage({ dry, saved, seed }) {
 
   const now = { calls: 0, faces: 0, corners: 0, sent: 0, lists: 0, renewed: 0, made: 0, audio: 0, waits: 0, painted: 0, split: 0, cold: 0 };
   const memory = { textures: 0, buffers: 0, targets: 0 };
-  const programs = { count: 0 };
+  const programs = { count: 0, late: 0 };
   const pictures = [];
   const tasks = [];
   const bench = (window.bench = { now, memory, programs, pictures, tasks, dry, view: null });
@@ -61,6 +61,8 @@ export function watchPage({ dry, saved, seed }) {
   wrap("drawElementsInstanced", draws(1, 4));
   wrap("linkProgram", (own) => function (p) {
     programs.count++;
+    // Neither behind the loading screen nor behind the curtain, whatever it is that has asked for it.
+    if (window.golfingers?.isCovered?.() === false) programs.late++;
     own.call(this, p);
   });
 

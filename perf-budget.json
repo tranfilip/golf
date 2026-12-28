@@ -26,6 +26,7 @@
   "changes": 0.1,
   "fades": 100,
   "webkit": {
+    "late": 0,
     "cold": 0,
     "made": 0,
     "lists": 16,

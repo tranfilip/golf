@@ -11,7 +11,7 @@ import { isCovered } from "./quality";
 import { isAnchor, isKept } from "./resident";
 import { leftOut, trial } from "./trial";
 
-type Program = { id: number; isReady(): boolean; getAttributes(): Record<string, unknown> };
+type Program = { id: number; name: string; type: string; isReady(): boolean; getAttributes(): Record<string, unknown> };
 
 /** Everything that some chips finish a shader for only when it is drawn for the first time. Null as long as the shader is not there. */
 export function wayOf(gl: THREE.WebGLRenderer, { type, geometry }: THREE.Mesh, m: THREE.Material): string | null {
@@ -26,14 +26,14 @@ export function wayOf(gl: THREE.WebGLRenderer, { type, geometry }: THREE.Mesh, m
   return [currentProgram.id, type, m.side, m.transparent, m.blending, m.depthWrite, m.depthTest, m.colorWrite, m.polygonOffset, m.stencilWrite, ...kinds.sort()].join();
 }
 
-const nothing = (): Fresh => ({ things: [], ways: [], came: [] });
+const nothing = (): Fresh => ({ things: [], ways: [], came: [], shaders: [] });
 /** What the last pictures have shown for the first time. */
 let fresh = nothing();
 /** The same for all pictures without anything new. It never gets anything, whoever keeps it would find it in there later on. */
 const NONE = nothing();
 /** Gives away the list and begins a new one. */
 export function freshNow(): Fresh {
-  if (!fresh.things.length && !fresh.ways.length && !fresh.came.length) return NONE;
+  if (!fresh.things.length && !fresh.ways.length && !fresh.came.length && !fresh.shaders.length) return NONE;
   const now = fresh;
   fresh = nothing();
   return now;
@@ -46,9 +46,23 @@ let [there, late] = [0, 0];
 /** Counts the shaders. Asked with every picture and once more before the scene is shown, so whatever was made behind the loading screen or the curtain does not count as late. */
 export function shadersNow(gl: THREE.WebGLRenderer): { late: number } {
   const now = madeOn(gl);
-  if (!isCovered()) late += Math.max(0, now - there);
+  // Whatever a drawing has asked for has been noted by its name already, see `noted`. This one was made without being drawn.
+  if (!isCovered()) for (const { id, name, type } of gl.info.programs as unknown as Program[]) if (id >= there) isLate(name || type);
   there = now;
   return { late };
+}
+function isLate(name: string): void {
+  late++;
+  fresh.shaders.push(name);
+}
+/**
+ * A drawing may just have made a shader. Then it is known who has asked for it, and whether it was the game at all: the
+ * switches of the panel draw in ways that no game ever does, and those shaders say nothing about it.
+ */
+function noted({ name, type }: THREE.Object3D, m: THREE.Material, { id }: Program): void {
+  if (id < there) return;
+  there = id + 1;
+  if (!isCovered() && !trial.off.size) isLate(`${PARTS[name]?.[0] ?? (name || type)} (${m.name || m.type})`);
 }
 
 /** Whether nothing at all is drawn although the thing is there. */
@@ -97,6 +111,8 @@ export function watchDraws(gl: THREE.WebGLRenderer): void {
     if (lit && trial.off.has("shadows")) object.receiveShadow = false;
     draw.call(gl, camera, scene, geometry, material, object, group);
     object.receiveShadow = lit;
+    const { currentProgram } = gl.properties.get(material) as { currentProgram?: Program };
+    if (currentProgram) noted(object, material, currentProgram);
     if ((object as THREE.Mesh).geometry && !isEmpty(object as THREE.Mesh)) look(gl, object as THREE.Mesh, material);
   };
 }

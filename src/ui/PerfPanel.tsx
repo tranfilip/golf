@@ -32,6 +32,8 @@ const LINES = 17;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
+/** So many shaders that were made late are told by their names. */
+const NAMED = 5;
 /** What is counted on its own to tell how even the pictures are, and what belongs to it. */
 const BEATS: Record<string, readonly string[]> = { míření: ["míření"], bar: ["bar"], let: ["švih", "let", "dopad"], kutálení: ["kutálení"] };
 const beatOf = (phase: string) => Object.keys(BEATS).find((k) => BEATS[k].includes(phase.replace("tutoriál/", "")));
@@ -349,6 +351,8 @@ export function PerfPanel() {
     let due = false;
     /** The last tap on a bar, and the longest picture after it. */
     let tap: (Tap & { most: number }) | null = null;
+    /** The first shaders that were made late: by whom, during what and when. */
+    const made: { name: string; phase: string; at: number }[] = [];
     const parts = new Stalls();
     const rhythm = new Rhythm();
     const smooth = new Smooth();
@@ -361,7 +365,7 @@ export function PerfPanel() {
     const scales = scalesHere();
     let lines = 0;
     reset.current = () => {
-      stalls = longest = commits = changes = parts.list.length = 0;
+      stalls = longest = commits = changes = parts.list.length = made.length = 0;
       rhythm.clear();
       smooth.clear();
       scales?.clear();
@@ -436,7 +440,8 @@ export function PerfPanel() {
         }).join(" / ")} %`,
       ].join("\n");
       turns = turned = 0;
-      const all = parts.list.flatMap((stall) => told(stall, now.at));
+      const all = made.map(({ name, phase, at }) => `shader: ${name}, ${phase}, před ${number((now.at - at) / 1000)} s`);
+      all.push(...parts.list.flatMap((stall) => told(stall, now.at)));
       if (all.length && toolbar()) all.push("(běží i lišta Vercelu)");
       if (all.length || lines) log.current!.textContent = all.join("\n");
       lines = all.length;
@@ -483,6 +488,7 @@ export function PerfPanel() {
     watcher.turn = (now) => {
       const phase = playing();
       parts.turn(now, phase, STALL);
+      for (const name of now.fresh.shaders) if (made.length < NAMED) made.push({ name, phase, at: now.at });
       const before = last;
       last = now;
       if (now.first || !before) {
