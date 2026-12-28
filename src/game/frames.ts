@@ -148,8 +148,9 @@ function turn(stamp: number): void {
   watcher.begin?.("page");
   for (let i = 0; i < all.length; i++) if (!all[i].order && !all[i].gone) all[i].do(frame);
   watcher.end?.();
+  if (!early.on) scene();
+  watcher.settle?.();
   if (early.on) soon();
-  else scene();
   if (!works.length) rest();
 }
 function scene(): void {

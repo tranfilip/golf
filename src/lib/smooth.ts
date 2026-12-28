@@ -46,9 +46,12 @@ class Way {
   }
 }
 
-/** Pictures in which the game stood still, in which it moved by one step, and by more than that. */
-type Part = { none: number; one: number; more: number; camera: Way; ball: Way };
-export type Flow = { none: number; one: number; more: number; camera: number; ball: number };
+/** A picture that was shown for this many milliseconds was a stall, which has a log of its own. */
+const HELD = 49;
+
+/** Pictures in which the game stood still, in which it moved by one step, and by more than that. `held` are those of the first kind that belong to a stall. */
+type Part = { none: number; held: number; one: number; more: number; camera: Way; ball: Way };
+export type Flow = { none: number; held: number; one: number; more: number; camera: number; ball: number };
 
 export class Smooth {
   private readonly parts = new Map<string, Part>();
@@ -70,14 +73,16 @@ export class Smooth {
    */
   picture(part: string, turns: number, steps: number, tick: number, camera: Place, ball: Place): void {
     let p = this.parts.get(part);
-    if (!p) this.parts.set(part, (p = { none: 0, one: 0, more: 0, camera: new Way(), ball: new Way() }));
+    if (!p) this.parts.set(part, (p = { none: 0, held: 0, one: 0, more: 0, camera: new Way(), ball: new Way() }));
     if (part !== this.now) {
       p.camera.cut();
       p.ball.cut();
     }
     this.now = part;
     // For as long as there was no new picture the display has shown the old one again.
-    p.none += Math.max(0, Math.round(turns) - 1);
+    const again = Math.max(0, Math.round(turns) - 1);
+    p.none += again;
+    if (again && turns * tick > HELD) p.held += again;
     const moved = Math.round(steps);
     if (moved < 1) p.none++;
     else if (moved === 1) p.one++;
@@ -88,6 +93,6 @@ export class Smooth {
   }
   of(part: string): Flow {
     const p = this.parts.get(part);
-    return p ? { none: p.none, one: p.one, more: p.more, camera: p.camera.uneven, ball: p.ball.uneven } : { none: 0, one: 0, more: 0, camera: NaN, ball: NaN };
+    return p ? { none: p.none, held: p.held, one: p.one, more: p.more, camera: p.camera.uneven, ball: p.ball.uneven } : { none: 0, held: 0, one: 0, more: 0, camera: NaN, ball: NaN };
   }
 }

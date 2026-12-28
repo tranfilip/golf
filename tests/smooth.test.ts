@@ -20,6 +20,9 @@ describe("the steps of the game", () => {
     expect(play([{}, { steps: 0 }, { steps: 2 }, {}]).of("let")).toMatchObject({ none: 1, one: 2, more: 1 });
     expect(play([{}, { turns: 3 }, {}]).of("let")).toMatchObject({ none: 2, one: 3, more: 0 });
   });
+  it("tell which of those that stand still belong to a stall", () => {
+    expect(play([{}, { turns: 2 }, { turns: 10 }, {}]).of("let")).toMatchObject({ none: 10, held: 9, one: 4 });
+  });
   it("are counted for each part of a stroke, until somebody starts anew", () => {
     const smooth = play([{}, {}]);
     play([{ steps: 3 }], smooth, "míření");

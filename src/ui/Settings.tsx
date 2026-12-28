@@ -63,7 +63,7 @@ function Volume({ channel }: { channel: Channel }) {
   );
 }
 
-export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(): void; onTutorial(): void; onRestart?(): void; onLeave?(): void }) {
+export function Settings({ open, onClose, onTutorial, onRestart, onLeave }: { /** See Sheet.tsx. */ open?: boolean; onClose(): void; onTutorial(): void; onRestart?(): void; onLeave?(): void }) {
   const { t, distance } = useText();
   const s = useSettings();
   const [sure, setSure] = useState(false);
@@ -73,7 +73,7 @@ export function Settings({ onClose, onTutorial, onRestart, onLeave }: { onClose(
   if (guide) return <Install key="install" onClose={() => setGuide(false)} />;
   if (about) return <About key="about" onClose={() => setAbout(false)} />;
   return (
-    <Sheet title={t("settings.title")} onClose={onClose}>
+    <Sheet title={t("settings.title")} open={open} onClose={onClose}>
       <Choice
         label={t("settings.lang")} value={s.lang} onChange={(lang) => s.set({ lang })}
         options={[{ value: "cs", text: "Čeština" }, { value: "en", text: "English" }]}

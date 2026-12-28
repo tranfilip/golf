@@ -161,6 +161,11 @@ const HESITATES = 0.16;
 /** Whether the player has given this club a headcover. */
 const covered = (club: ClubId) => isCapped(club) && useWardrobe.getState().outfit.covers[club].id !== "none";
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/**
+ * What would otherwise be fetched in the middle of a hole, when it is needed for the first time: the code for the next hole, and
+ * the letters. A browser fetches a font only when it has to write with it, and one with Czech letters only for the first of those.
+ */
+const rest = (): Promise<unknown> => Promise.allSettled([import("@/scene/ahead"), ...[...(globalThis.document?.fonts ?? [])].map((font) => font.load())]);
 
 /** Weather that the ground of the hole is in. The sky may have changed since. */
 let underfoot: WeatherKind = "clear";
@@ -574,6 +579,7 @@ export const useGame = create<Game>((set, get) => {
       keepNow();
       const ticket = ++request;
       startLoading();
+      void rest();
       void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
       set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, kept: null, newBest: false, curtain: false, drawn: false });
       try {
@@ -595,6 +601,7 @@ export const useGame = create<Game>((set, get) => {
         if (ticket !== request) return;
         const [place] = await Promise.all([
           ready(course, round.scores.length),
+          Promise.race([rest(), wait(LOADING_WAIT_SECONDS * 1000)]),
           Promise.race([sky, wait(LOADING_WAIT_SECONDS * 1000)]).then(() => ticket === request && loaded("sky")),
         ]);
         await place.look(soil(course), round.ball, true);

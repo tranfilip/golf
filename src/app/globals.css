@@ -292,8 +292,8 @@ a { color: inherit; }
 .canvas, .touch, .labels, .hud { position: absolute; inset: 0; }
 .touch { touch-action: none; cursor: grab; }
 .touch:active { cursor: grabbing; }
-.play:is([data-phase="line"], [data-phase="power"], [data-phase="intro"], [data-phase="travel"], [data-phase="leave"]) .touch { cursor: pointer; }
-.play:is([data-phase="locked"], [data-phase="tap"], [data-phase="swing"], [data-phase="flight"], [data-phase="pause"], [data-phase="holed"], [data-phase="done"]) .touch { cursor: default; }
+.touch:is([data-phase="line"], [data-phase="power"], [data-phase="intro"], [data-phase="travel"], [data-phase="leave"]) { cursor: pointer; }
+.touch:is([data-phase="locked"], [data-phase="tap"], [data-phase="swing"], [data-phase="flight"], [data-phase="pause"], [data-phase="holed"], [data-phase="done"]) { cursor: default; }
 .labels, .hud { pointer-events: none; }
 /*
  * In Safari everything over the picture has a small layer of its own. Otherwise all of it shares one that is as large as the
@@ -306,8 +306,9 @@ a { color: inherit; }
  * for that long. So all that comes and goes during a hole keeps its layer from the start, and so does all that moves.
  */
 [data-webkit] :is(.curtain, .toast, .slot, .pane, .hint, .controls-row > *, .gauge-said, .gauge-burst i, .result, .feat, .feat b) { will-change: transform, opacity; }
-/* Waits for its time. It is all there and painted already, only nobody sees it. Whatever must not be touched meanwhile is `inert`. */
-.play .off:not(.controls-row), .controls-row.off > * { opacity: 0; pointer-events: none; }
+/* Waits for its time. It is all there and painted already, only nobody sees it. Whatever must not be touched meanwhile is `data-away`, see Play.tsx. */
+/* Names and no `*` for what lies inside: with one, a browser has everything below any `off` worked out anew each time that comes or goes. */
+.play .off:not(.controls-row), .controls-row.off > :is(.club-panel, .swing) { opacity: 0; pointer-events: none; }
 .hud button, .hud a { pointer-events: auto; }
 
 .label { position: absolute; left: 0; top: 0; opacity: 0; font: 700 17px/1 var(--head); }
@@ -371,7 +372,7 @@ a { color: inherit; }
   width: min(520px, calc(100% - var(--left) - var(--right)));
 }
 /* The button that ended the stroke is still seen going down. */
-.controls.idle .controls-row > * { opacity: 0; transition: opacity 0s 0.16s, transform 0.04s, box-shadow 0.04s, background-color 0.04s; }
+.controls.idle .controls-row > :is(.club-panel, .swing) { opacity: 0; transition: opacity 0s 0.16s, transform 0.04s, box-shadow 0.04s, background-color 0.04s; }
 /* The reading stays for a moment after the stroke, then the ball has the screen for itself. */
 .controls.idle .slot { opacity: 0; transition: opacity 0.3s 0.9s; }
 .hint { position: absolute; bottom: calc(100% + 32px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 100%; padding: 7px 14px 8px; border-radius: 10px; background: var(--ink); color: var(--white); font-weight: 700; font-size: 15px; line-height: 1.2; text-align: center; }
@@ -382,6 +383,8 @@ a { color: inherit; }
 .slot { display: grid; align-items: end; height: 59px; }
 .pane { grid-area: 1 / 1; min-width: 0; }
 .clubs { position: relative; display: flex; gap: 6px; padding: 2px 0 5px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; pointer-events: auto; border-radius: 12px; }
+/* Out of sight it does not slide, a finger there turns the shot. */
+.clubs[data-still] { touch-action: none; }
 .clubs::-webkit-scrollbar { display: none; }
 .club { position: relative; flex: none; min-width: 61px; height: 52px; padding: 0 7px 2px; border-radius: 12px; background: var(--white); text-align: center; touch-action: pan-x; }
 .club strong { display: block; font: 800 22px/1 var(--head); }
@@ -412,7 +415,7 @@ a { color: inherit; }
 /* What is missing between the stopped needle and the line. */
 .gauge.sway .miss { background: var(--yellow); }
 .gauge.sway .miss:is(.wildLeft, .wildRight) { background: var(--red-edge); }
-.gauge.sway:has(.miss.wildLeft) b:nth-of-type(2), .gauge.sway:has(.miss.wildRight) b:nth-of-type(3) { color: var(--white); }
+.gauge.sway b.reached { color: var(--white); }
 .gauge.power .light { left: 0; background: var(--sand); }
 .gauge.power .full { background: var(--grass); }
 .gauge.power .over { background: var(--red); }
@@ -431,14 +434,14 @@ a { color: inherit; }
 .gauge-slide { position: absolute; inset: 0; will-change: transform; }
 .gauge-needle { position: absolute; top: -4px; bottom: -4px; width: 8px; margin-left: -4px; border: 2px solid var(--ink); border-radius: 4px; background: var(--white); }
 /* The tag slides along itself as it nears an end of the bar, so it never leaves the screen. It jumps in around its own middle, see Meter.tsx. */
-.gauge-said { position: absolute; left: 0; right: 0; bottom: calc(100% + 9px); height: 44px; transform-origin: var(--middle, 50%) calc(100% - var(--half, 19px)); }
+.gauge-said { position: absolute; left: 0; right: 0; bottom: calc(100% + 9px); height: 44px; transform-origin: 50% calc(100% - 19px); }
 .gauge-said.on { animation: tag 0.22s; }
-.gauge-said.on:has(.perfect) { animation-duration: 0.3s; }
+.gauge-said.on.great { animation-duration: 0.3s; }
 .gauge-tag { position: absolute; bottom: 0; translate: var(--at) 0; padding: 6px 13px 8px; border-radius: 10px; background: var(--yellow); font: 800 23px/1 var(--head); white-space: nowrap; }
 .gauge-tag:is(.wildLeft, .wildRight) { background: var(--red); color: var(--white); }
 .gauge-tag.perfect { background: var(--grass); font-size: 30px; }
 @keyframes tag { 0% { transform: translateY(12px) scale(0.7); } 70% { transform: translateY(-2px) scale(1.06); } }
-.gauge-burst { position: absolute; left: var(--middle, 50%); bottom: calc(100% + 27px); }
+.gauge-burst { position: absolute; left: 50%; bottom: calc(100% + 27px); }
 .gauge-burst i { position: absolute; left: 0; bottom: 0; width: 6px; height: 16px; margin-left: -3px; border-radius: 3px; background: var(--yellow); transform-origin: 50% 100%; opacity: 0; }
 .gauge-burst i:nth-of-type(even) { background: var(--white); }
 .gauge-burst.on i { animation: burst 0.6s 0.08s ease-out; }
@@ -528,6 +531,8 @@ a { color: inherit; }
 
 /* The table stands in the middle of the screen, the last green goes on living behind a flat dark veil. */
 .round-result { position: absolute; inset: 0; display: grid; overflow-y: auto; background: rgb(23 50 44 / 0.34); padding: var(--top) var(--right) var(--bottom) var(--left); user-select: text; }
+/* Nobody has to scroll what is not seen, so it is not made ready for that. */
+.round-result.gone { visibility: hidden; overflow: hidden; }
 .round-inner { position: relative; width: 100%; max-width: 460px; margin: auto; padding: 18px 20px 24px; background: var(--white); border-radius: var(--r-panel); box-shadow: 0 5px 0 var(--line); }
 .round-inner header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .round-inner h2 { font-size: 36px; }
@@ -553,10 +558,14 @@ a { color: inherit; }
 
 /* Everything is dark but the thing the card talks about. The dark part catches all touches. */
 .tour, .tour-veil { position: absolute; inset: 0; pointer-events: none; }
+/* Out of sight between two things that it has to say, and gone when there is no tutorial at all. */
+.tour.gone { visibility: hidden; }
+.tour.off :is(.tour-card, .tour-skip, path), .tour-watch.off .tour-skip { pointer-events: none !important; }
+[data-webkit] .tour:not(.gone) { will-change: opacity; }
 .tour-veil { width: 100%; height: 100%; }
 .tour-veil path { fill: rgb(23 50 44 / 0.62); pointer-events: fill; touch-action: none; }
 .tour-veil .ring { fill: none; stroke: var(--yellow); stroke-width: 4; pointer-events: none; }
-.play:has(.tour.low) .controls { visibility: hidden; }
+.hud[data-low] .controls { visibility: hidden; }
 .tour-card {
   position: absolute; left: 50%; top: calc(var(--top) + 112px); transform: translateX(-50%); width: min(520px, calc(100% - var(--left) - var(--right)));
   padding: 14px 16px 16px; border-radius: var(--r-panel); background: var(--white); box-shadow: 0 4px 0 var(--line); pointer-events: auto;

@@ -6,19 +6,24 @@ import { Icon } from "./Icon";
 
 type Props = {
   title: string; onClose(): void; children: ReactNode;
+  /** A panel that is needed during the game stands on the page all the time, closed. Then nothing has to be put together when it opens. */
+  open?: boolean;
   /** Two parts: a picture at the side, on the other one tabs, whatever they show and buttons. */
   split?: { aside: ReactNode; tabs: ReactNode; shown: string; foot: ReactNode };
 };
 
 /** Panel over the game. Uses the native dialog, so focus works by itself. Whoever opens it decides in `onClose` whether it really goes away. */
-export function Sheet({ title, onClose, children, split }: Props) {
+export function Sheet({ title, onClose, children, split, open = true }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
-    return () => d?.close();
-  }, []);
+    if (!open || !d) return;
+    if (!d.open) d.showModal();
+    return () => d.close();
+  }, [open]);
+  const shown = useRef(open);
+  useEffect(() => void (shown.current = open), [open]);
   return (
     <dialog
       ref={ref} className={split ? "sheet split" : "sheet"} aria-label={title}
@@ -36,7 +41,7 @@ export function Sheet({ title, onClose, children, split }: Props) {
       onClose={() => {
         // Closed by the browser after all, as the back gesture of a phone may do.
         const d = ref.current;
-        if (!d || d.open) return;
+        if (!d || d.open || !shown.current) return;
         d.showModal();
         onClose();
       }}
