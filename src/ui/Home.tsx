@@ -86,7 +86,6 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
         <header className="home-head">
           <div className="home-name">
             <h1><Logo /></h1>
-            <p>{t("app.lead")}</p>
           </div>
           <div className="home-tools">
             <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label={t("settings.title")}>

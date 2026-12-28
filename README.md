@@ -179,7 +179,7 @@ Otisk do názvu píše `npm run stamp`. Nový nebo změněný soubor ulož do `p
 
 Přechod na novou verzi jde vyzkoušet i bez nasazení: `GAME_VERSION=zkouska npm run build` sestaví hru, která se hlásí jako jiná verze.
 
-Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`.
+Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`. Kopec s jamkou, vlajkou a míčkem je stejný jako na načítací obrazovce ve hře: tvary a tloušťku loga mají obě ze `src/lib/teaser.ts`, umístění je v `splash` ve skriptu a u `.loading` v `globals.css`, takže se mění spolu. Po změně skript pusť znovu.
 
 ## Náhledy odkazů a vyhledávače
 
