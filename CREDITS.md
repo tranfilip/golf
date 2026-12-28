@@ -1,6 +1,6 @@
 # Credits
 
-Everything in this repository that comes from somebody else, and what was done with it.
+Everything in this repository, the game at [golfingers.app](https://golfingers.app), that comes from somebody else, and what was done with it.
 
 ## Sounds
 

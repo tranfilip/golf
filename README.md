@@ -1,5 +1,7 @@
 ![Golfingers](public/logo.svg)
 
+**Hraj na [golfingers.app](https://golfingers.app).**
+
 3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
 ![Deváté odpaliště v Hodkovičkách](public/img/preview.bbf3aad5.webp)
@@ -185,7 +187,7 @@ Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` 
 
 Každá stránka má adresu pro češtinu (`/`, `/hra/<id>`) a pro angličtinu (`/en`, `/en/hra/<id>`). Adresa se řídí jazykem hry, takže zkopírovaný odkaz má náhled ve stejném jazyce. Titulky, popisy a karty pro Open Graph a Twitter skládá `src/lib/meta.ts`, obrázky 1200 × 630 nakreslí při buildu `src/app/og` z obrázků v `public/img`. Nové hřiště se do nich i do `sitemap.xml` dostane samo.
 
-Doménu dodá Vercel v proměnné `VERCEL_PROJECT_PRODUCTION_URL`. Jinde se použije `golfingers.vercel.app`.
+Hra běží na [golfingers.app](https://golfingers.app). Adresa je na jediném místě, `SITE` v `src/lib/meta.ts`, a skládá se z ní canonical, Open Graph, `sitemap.xml` i `robots.txt`. `www.golfingers.app` a `golfingers.vercel.app` se na ni přesměrovávají v nastavení domén na Vercelu. Manifest a service worker mají adresy bez domény, platí tedy pro tu, ze které se hra otevřela.
 
 ## Šatník
 
