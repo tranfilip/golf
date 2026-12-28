@@ -2,16 +2,15 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
 import { pathOf } from "@/lib/address";
 import { getReady } from "@/lib/early";
-import { show } from "@/lib/inside";
 import { useSettings } from "@/lib/settings";
 import { loadBest, loadLast, loadRound, type Lang } from "@/lib/storage";
 import { renewAtHome } from "@/lib/version";
 import { useWardrobe } from "@/lib/wardrobe";
-import { Backdrop } from "./Backdrop";
+import { Backdrop, type ShowBehind } from "./Backdrop";
 import { Courses, courses, type Saved } from "./Courses";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
@@ -50,12 +49,12 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   const [saved, setSaved] = useState<Saved>({ best: {}, rounds: {}, last: null });
   const [settings, setSettings] = useState(false);
   const [wardrobe, setWardrobe] = useState(false);
-  /** Course that is seen behind the cards, once the player has picked one. */
-  const [picked, setPicked] = useState<string | null>(null);
-  /** The course in front and those next to it, the closest ones first. */
-  const [around, setAround] = useState<string[]>([]);
-  /** What the camera of the studio is to look at, only while the game is being developed. */
-  const [studio, setStudio] = useState<string | null>(null);
+  /** The course in front whenever the cards stand still. While they move only the picture behind them hears of it, see below. */
+  const [front, setFront] = useState<string | null>(null);
+  const behind = useRef<ShowBehind>(null);
+  const show = useCallback((ids: string[]) => behind.current?.(ids), []);
+  /** Whether the pictures behind the cards are being taken right now, only while the game is being developed. */
+  const [studio, setStudio] = useState(false);
   const keyboard = useKeyboard();
   const covered = settings || wardrobe;
   const router = useRouter();
@@ -63,28 +62,26 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   const tutorial = async () => {
     // The rules of the game come with it, the cards do not have to wait for them.
     (await import("@/game/tutorial")).startTutorial();
-    router.push(pathOf(lang, picked ?? saved.last ?? courses[0].id));
+    router.push(pathOf(lang, front ?? courses[0].id));
   };
 
   useEffect(() => {
     init();
     dress();
     setSaved({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last: loadLast() });
-    if (!Studio) return;
-    setStudio(new URLSearchParams(window.location.search).get("studio"));
-    show({ studio: setStudio });
+    if (Studio) setStudio(new URLSearchParams(window.location.search).has("studio"));
   }, [init, dress]);
   useAddress(titles);
   // Only here and between two holes, nobody is in the middle of anything.
   useEffect(() => (covered ? undefined : renewAtHome()), [covered]);
 
   // The course that will be played, if any. Settings and clothes may change something about it, so it has to wait for them.
-  const front = around[0];
   useEffect(() => (covered || studio || !front ? undefined : getReady(front, () => router.prefetch(pathOf(lang, front)))), [front, covered, studio, router, lang]);
 
+  if (Studio && studio) return <Studio />;
   return (
     <main className="home">
-      {Studio && studio ? <Studio name={studio} /> : <Backdrop course={picked} around={around} />}
+      <Backdrop first={courses[0].id} ref={behind} />
       <div className="home-front" style={{ "--keyboard": `${keyboard}px` } as CSSProperties}>
         <header className="home-head">
           <div className="home-name">
@@ -100,7 +97,7 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
             </button>
           </div>
         </header>
-        <Courses saved={saved} asleep={covered} onPick={setPicked} onRest={setAround} />
+        <Courses saved={saved} asleep={covered} onFront={show} onRest={setFront} />
         <Sources className="on-home" />
       </div>
       {settings && <Settings onClose={() => setSettings(false)} onTutorial={tutorial} />}

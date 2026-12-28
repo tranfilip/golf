@@ -40,8 +40,3 @@ export async function quiet(): Promise<void> {
   do await breath();
   while (!isQuiet() && (await new Promise<void>((done) => setTimeout(done, 60)), true));
 }
-
-/** Waits only until the strip stands still. */
-export async function settled(): Promise<void> {
-  while (hush.on) await new Promise<void>((done) => setTimeout(done, 16));
-}

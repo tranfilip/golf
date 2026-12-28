@@ -51,7 +51,7 @@ export const live = {
   camera: { x: 0, y: 0, z: 0 },
   /** Whatever the camera must see right now. Trees in between step aside. */
   focus: { x: 0, y: 0, z: 0 },
-  /** Holds the camera still, used by scripts/render-images.mjs for the pictures on the cards. */
+  /** Holds the camera still. Nothing in the game does that, only somebody who takes a picture in the development version, see lib/inside.ts. */
   still: null as { x: number; y: number; z: number; yaw: number; pitch: number; dist: number } | null,
   /** Where the camera stands for a single picture that nobody sees, and what it looks at, see scene/tour.ts. */
   tour: null as Record<"from" | "to", { x: number; y: number; z: number }> | null,

@@ -105,7 +105,7 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, pás karet, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, pás karet, záběry hřišť, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 npm run bench      # změří hru v Chromiu a ve WebKitu na pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
@@ -341,7 +341,7 @@ Hlídají to testy `tests/holes-*.test.ts`. Ověřují, že se nic nepřekrývá
 
 Jamek je 849 a jedna zabere i s postavením kolem sekundy. `npm test` proto z každého hřiště vezme čtyři, na kterých se toho může pokazit nejvíc: nejvíc cest kolem vody, nejvíc domů a zdí, nejhustší bunkery a odpaliště, nejužší průseky lesem. Vybírá je `tests/sample.ts` podle mapy, vždycky stejně, a přidává k nim ty, na kterých se průměrnému hráči hraje nejhůř. Po zásahu do skládání jamek nebo do dat hřišť spusť `npm run test:all`, který projde všechny.
 
-Obrázky za kartami na úvodní stránce fotí kamera nad odpalištěm první jamky (`src/scene/overflight.ts`), tak vysoko, aby jí v záběru nestály domy. Focení je popsané v části [Obrázky](#obrázky).
+Odkud se hřiště fotí na úvodní stránku, je pro každé zvlášť v `src/scene/album.ts`: jamka, směr a vzdálenost od greenu. `tests/album.test.ts` hlídá, že kamera nestojí v domě ani v zemi a že na green vidí. Focení je popsané v části [Obrázky](#obrázky).
 
 ## Voda a břehy
 
@@ -398,7 +398,7 @@ O tom, s kolika body se kreslí, rozhoduje `src/scene/pace.ts`. Nic se tím nezp
 
 ### Rytmus pohybu
 
-`requestAnimationFrame` volá za hry jediné místo, `src/game/frames.ts`. Kdo chce něco dělat s každým snímkem (scéna, jezdec na baru, počítadlo metrů, tutoriál, pás karet), zapíše se tam přes `onFrame` a dostane stejný čas jako všichni ostatní. Stránka je na řadě před scénou.
+`requestAnimationFrame` volá za hry jediné místo, `src/game/frames.ts`. Kdo chce něco dělat s každým snímkem (scéna, jezdec na baru, počítadlo metrů, tutoriál), zapíše se tam přes `onFrame` a dostane stejný čas jako všichni ostatní. Stránka je na řadě před scénou.
 
 Každý snímek je přesně jeden krok. Krok trvá tak dlouho jako jedno obnovení displeje (`Steps`), ne tak dlouho, jak říkají hodiny prohlížeče: Safari hlásí čas v celých milisekundách a pokaždé jinak pozdě. Když displej jeden snímek vynechá, hra na ten okamžik stojí a pak jde dál stejným krokem, nic nedohání. Kamera, míček, postavička, vlajka i jezdec se tak posouvají rovnoměrně. Teprve když zařízení vynechává víc než desetinu snímků, kroky se plynule prodlouží, aby hra nebyla pomalá. O rozlišení a kvalitě dál rozhodují skutečné časy.
 
@@ -444,8 +444,9 @@ Safari a všechny prohlížeče na iPhonu jsou uvnitř WebKit a chovají se jina
 - **Za hry se posílá co nejméně.** Kdykoli se přepíše kousek pole, které čip zrovna čte, vezme Safari novou paměť pro celé pole a zbytek do ní zkopíruje. Po 64 MB takové paměti čeká, až čip všechno dokončí. Proto je všechno, co se za jamku nemění (kde strom nebo trs stojí, jak je velký, natočený a barevný), od načtení v textuře (`ledger` v `src/scene/ledger.ts`) a shader si to najde podle čísla. Za hry odchází jen seznam čísel, čtyři bajty na strom, a vždycky celý. Všechny úrovně podrobnosti všech druhů stromů mají jeden společný seznam, každá v něm má svůj úsek a mění se jen, kolik se z něj kreslí. Trávník posílá jedno číslo na hrst trsů, polohu a výšku země si shader spočítá. Kolik toho smí být, hlídají `lists` a `renewed` v `perf-budget.json`.
 - **Zarovnaná data.** Každý údaj ve vrcholech zabírá násobek čtyř bajtů. Jiné si Safari při prvním kreslení přerovnává do další kopie.
 - **Čekání na čip.** Stránka a kreslení jsou v Safari dva programy. Každý dotaz do WebGL (`getError`, `getParameter`, `readPixels`, `fenceSync` a podobné) stránku zastaví, dokud druhý program všechno nedožene. Během hry se proto neptáme nikdy.
-- **Pás karet na úvodní stránce.** Kdyby se pás posouval jako stránka, Safari by vodorovný tah vzalo jako krok zpět nebo vpřed v historii. Pás proto posouváme sami přes `transform` (`src/ui/useStrip.ts`, pohyb počítá `src/ui/glide.ts`) a prohlížeč tah vůbec nedostane. Rozměry se čtou jen při změně výběru nebo okna, nikdy během pohybu. Každá karta má pořád vlastní vrstvu a tlačítko na ní drží místo, i když není vidět, takže výměna vybrané karty uprostřed tahu nic nepřeskládá a překreslí jen ty dvě. Obrázky nejbližších karet se dekódují předem. Dokud se pás hýbe nebo se někdo dotýká displeje, nic se na pozadí nepřipravuje (`src/lib/hush.ts`, `src/lib/quiet.ts`). Platí to ve všech prohlížečích, jen zásah proti tahu od kraje displeje je jen pro Safari.
-- **Úvodní stránka nic nekreslí ve 3D.** Dřív za kartami běžela živá scéna. Každé další hřiště se muselo spočítat, poslat na čip a přeletět, a než se to stalo, trhaly se i karty. Teď jsou tam předem vyfocené obrázky (`src/ui/Backdrop.tsx`, o pořadí rozhoduje `src/ui/gallery.ts`). Obrázky dvou sousedních karet na obě strany už visí na stránce dekódované a s vlastní vrstvou, při výměně se mění jen `opacity`. WebGL kontext vznikne až po ťuknutí na Hrát, nebo když si někdo otevře šatník.
+- **Pás karet posouvá prohlížeč.** Dřív ho hýbala stránka: v každém snímku přepsala `transform`, takže když měla zrovna jinou práci (React po výměně karty, překreslení dvou karet kvůli prolínání stínů a barev, dekódování obrázku), pás stál. Teď je to obyčejné vodorovné posouvání se `scroll-snap`, které Safari i Chrome dělají mimo stránku, takže jede dál, i když stránka na chvíli stojí. `src/ui/useStrip.ts` jen poslouchá: všechny posluchače jsou pasivní, protože na jiný by Safari s každým dotykem čekalo. Kartu, která je vpředu, hlásí `IntersectionObserver` přes tenkou čáru uprostřed první karty, a rovnou v DOM se přepíše `data-active` na dvou kartách. React se o výběru dozví, až když pás stojí. Kam pás dojede po švihu, počítá `src/ui/strip.ts`, aby se pozadí měnilo hned po puštění prstu.
+- **Karta nemění rozměry.** Každá má na pásu pevné místo (`.course-slot`) a tlačítko na ní zabírá místo, i když není vidět. Vybraná karta se zvětší jen přes `transform`. Stín, rámeček ani barva se nepřelévají, protože by se karta překreslovala v každém snímku, a na pásu není žádný `filter` ani `backdrop-filter`. Obrázky na kartách mají přesně velikost karty ve dvou hustotách a nejbližší se dekódují předem.
+- **Úvodní stránka nic nekreslí ve 3D.** Za kartami jsou předem vyfocené obrázky (`src/ui/Backdrop.tsx`, o pořadí rozhoduje `src/ui/gallery.ts`). Dva sousední na obě strany visí na stránce stažené a dekódované (`img.decode()`), s vlastní vrstvou a průhledností 0. Další se připravují, jen když pás stojí. Prolnutí začne, jakmile je jasné, ke které kartě pás míří, ne až když zastaví, a trvá 320 ms. Mění se při něm jen `opacity`. Kdo projede deset karet najednou, uvidí až tu poslední. WebGL kontext vznikne až po ťuknutí na Hrát, nebo když si někdo otevře šatník.
 - **Hra se chystá, zatímco si hráč vybírá.** `src/lib/early.ts` v klidných chvílích načte po jednom kód hry, postavičku a stromy a nechá worker složit jamku, na které hráč u vybrané karty začne, s jeho rozehraným kolem, počasím a denní dobou (`foresee` v `src/game/store.ts`). Na čip z toho nejde nic, shadery se překládají až za načítací obrazovkou. Kdo na úvodní stránce déle čekal, ten měl dřív část shaderů přeloženou z živé scény. Teď si na ně počká za načítací obrazovkou, zato se kvůli nim nezastaví karty.
 
 ### Přehled výkonu
@@ -547,8 +548,9 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 | Nejdelší zásek při změně jamky | 150 ms | pod 50 ms |
 | Nejdelší snímek v půl vteřině po klepnutí na bar | 34 ms | 16,8 ms |
 | 3D scény na úvodní stránce | 0 | 0 |
-| Čas od snímku ke snímku při swipování karet (95 ze 100 je rychlejších) | 20 ms | 16,8 ms |
-| Změny Reactu na snímek při swipování karet | 0,1 | 0,05 |
+| Čas od snímku ke snímku při swipování karet (95 ze 100 je rychlejších) | 20 ms | 16,7 ms |
+| Změny Reactu na snímek při swipování karet | 0,1 | 0,02 |
+| Od karty vpředu k začátku prolnutí obrázku za ní | 100 ms | 17 ms |
 | Co zůstane v paměti po šesti jamkách: textury, modely, počet modelů | 1 MB, 1 MB, 5 | 0, 0,02 MB, 1 |
 
 Platí vždy nejhorší ze všech scén. Jsou mezi nimi česká, ikonická i vymyšlená hřiště, den, noc, západ slunce a déšť, na každém míření, otáčení, let, jízda, kutálení a změna jamky, k tomu celé kolo, úvodní stránka a klepání na bary. Scéna `desk` je velké okno počítače s dvojnásobným rozlišením, kde je toho vidět nejvíc najednou. Seznam je v `scripts/bench.mjs`.
@@ -565,7 +567,7 @@ Dvě scény, klepání na bary a úvodní stránka se hrají i ve WebKitu, proto
 | Práce procesoru na snímek (medián na počítači) | 6 ms | 6 ms * |
 | Čas od snímku ke snímku při otáčení | 22 ms | 23 ms * |
 | Nejdelší snímek v půl vteřině po klepnutí na bar | 40 ms | 44 ms * |
-| Úvodní stránka: 3D scény, čas mezi snímky a změny Reactu při swipování | 0, 25 ms, 0,1 | zatím neměřeno |
+| Úvodní stránka: 3D scény, čas mezi snímky a změny Reactu při swipování, začátek prolnutí | 0, 25 ms, 0,1, 100 ms | 0, 21 ms, 0,03, 0 ms |
 
 Prvních pět řádků na počítači nezávisí. `--browser webkit` nebo `--browser chromium` pustí jen jeden prohlížeč.
 
@@ -778,7 +780,7 @@ Zakreslený rough a v zahraničí i vřesoviště jdou do hřiště jako plochy 
 
 Hřiště v jiné než české krajině mají pole `"theme"` (`links`, `cliffs` nebo `maquis`). S `"cliffs": true` se země u pobřežní čáry láme do moře, jinak se k němu svažuje. `"flat": true` srovná kopečky, které v rovině dělají nezmapované stromy. Klubovnu bez značky v OSM určí pole `"clubhouse"` číslem budovy nebo souřadnicemi. Moře vznikne samo z pobřežní čáry (`natural=coastline`) a pláže z ploch `natural=beach` a `natural=sand`. Pole `"tee"` u jamky vybere přednější ze zmapovaných odpališť. Když v OSM chybí hranice hřiště, vynechá se `"osmCourse"` a skript ji povede kolem jamek.
 
-Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš všechny čtyři skripty a do `public/img/<id>.webp` uložíš obrázek (`scripts/render-images.mjs` ho vyfotí přímo ze hry). Obrázky za kartami k němu dodá `npm run previews -- --new`, bez nich neprojde `npm test`. Popis formátu je v `src/game/course/types.ts`.
+Nové hřiště přidáš tak, že vytvoříš `data/config/<id>.json`, pustíš všechny čtyři skripty, vybereš mu záběry a vyfotíš ho. Záběry navrhne `node scripts/find-views.mjs <id>`, zapíšeš je do `src/scene/album.ts` a obrázky na kartu i za ni dodá `npm run previews -- --new`. Bez nich neprojde `npm test`. Popis formátu je v `src/game/course/types.ts`.
 
 Země se píše do pole `"country"` dvoupísmenným kódem podle ISO 3166-1, třeba `"CZ"` nebo `"SK"`, a do pole `"region"` přijde její kraj. Filtry na úvodní stránce se skládají z těchto dvou polí a název země v obou jazycích doplní prohlížeč, takže hřiště z další země nepotřebuje žádnou změnu v kódu. Jen Skotsko a Severní Irsko mají kód části země podle ISO 3166-2 (`"GB-SCT"`, `"GB-NIR"`), jejich názvy a zkratka USA jsou v `src/lib/courses.ts`. Tam jsou i anglická jména míst a krajů, která se od českých liší, třeba Prahy nebo Andalusie.
 
@@ -829,17 +831,24 @@ splash: ["splash-1.mp3", "splash-2.mp3"],
 
 ## Obrázky
 
-`npm run previews` vyfotí ze hry obrázky za kartami na úvodní stránce do `public/img/home`. Vývojový server si pustí sám, potřebuje jen Playwright (`npm i --no-save playwright`).
+`npm run previews` vyfotí ze hry obrázky za kartami do `public/img/home`, obrázky na kartách do `public/img` a obrázek pro náhledy odkazů `preview.webp`. Vývojový server si pustí sám, potřebuje jen Playwright (`npm i --no-save playwright`). Na počítači bez grafické karty trvají všechna hřiště kolem půl hodiny.
 
 ```bash
-npm run previews                      # všechna hřiště a záběr, kterým stránka začíná
-npm run previews -- --new             # jen ty, které chybí, třeba po přidání hřiště
-npm run previews -- karlstejn hero    # jen tyhle
+npm run previews                          # všechna hřiště
+npm run previews -- --new                 # jen obrázky, které chybí, třeba po přidání hřiště
+npm run previews -- karlstejn             # jen tohle hřiště
+npm run previews -- karlstejn --cut card  # a jen jeden výřez: tall, low, wide nebo card
+npm run previews -- --check               # nic nefotí, jen projde hotové obrázky
 ```
 
-Každý záběr má tři výřezy ve WebP a kamera se u každého postaví jinak, aby název hry a karty nic důležitého nezakryly: `tall` pro displej na výšku (860 × 1864), `low` pro telefon na šířku (1688 × 780) a `wide` pro počítač (2560 × 1440). Prohlížeč stahuje jen ten, který se hodí. Rozměry a pravidla jsou v `src/lib/pictures.ts`, scénu staví `src/scene/Studio.tsx`, která je jen ve vývojové verzi (`/?studio=karlstejn`). Po změně vzhledu hry je potřeba obrázky vyfotit znovu.
+Každé hřiště má za kartou tři výřezy ve WebP: `tall` pro displej na výšku, `low` pro telefon na šířku a `wide` pro počítač. Prohlížeč stahuje jen ten, který se hodí. Čtvrtý, `card`, je na kartě ve dvou velikostech. Rozměry jsou v `src/lib/pictures.ts`, místa pro kameru v `src/scene/album.ts` a scénu staví `src/scene/Studio.tsx`, která je jen ve vývojové verzi (`/?studio=karlstejn`). Na obrázcích je jen hřiště, golfista s vozítkem je jen na `preview.webp`.
 
-`node scripts/render-images.mjs http://localhost:3000` vyfotí ze spuštěné vývojové verze obrázky na kartách a obrázek pro náhledy odkazů (`preview`) do `public/img`.
+Fotí se v kvalitě, jakou hra sama nepoužívá (`src/scene/finest.ts`): nejpodrobnější modely a tráva do dálky a stíny v mapě 8192 × 8192. Obrázek se uloží, až když projde dvěma kontrolami:
+
+1. **Scéna je celá.** Studio počká na modely, textury, porost, stíny a shadery, nakreslí ještě dvanáct snímků a pak porovná dva po sobě. Musí být do posledního bodu stejné. Neprojde nenahraná textura, nepřeložený shader, prázdná mapa stínů, chyba WebGL ani golfista, vozítko nebo míček v záběru.
+2. **Na obrázku něco je.** `scripts/lib-picture.mjs` hledá velkou plochu jedné barvy, příliš oblohy, černá a vypálená místa a málo barev. Limity jsou nastavené podle starých obrázků, které byly vidět napůl prázdné.
+
+Co neprojde, vyfotí se znovu na čerstvě otevřené stránce, nejvýš třikrát. Pak zůstane starý obrázek, skript vypíše důvod a skončí chybou. Obvykle pomůže jiný záběr. Po změně vzhledu hry je potřeba obrázky vyfotit znovu.
 
 ## Licence
 

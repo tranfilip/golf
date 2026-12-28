@@ -18,9 +18,14 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 
 ### Úvodní stránka
 - **Úvodní stránka nesmí vykreslovat 3D.** Žádné plátno, žádný WebGL kontext (ani na zkoušku přes `hasWebGL`) a žádný import ze `src/scene`, který by kreslil. Jediná výjimka je šatník, a ten až po otevření.
-- **Náhledy hřišť jsou předem vykreslené obrázky** v `public/img/home`, fotí je `npm run previews`. K novému hřišti patří `npm run previews -- --new`, po změně vzhledu hry `npm run previews`.
-- Prolnutí mění jen `opacity` na vrstvě, která už existuje. Obrázky sousedních karet visí na stránce dekódované předem (`src/ui/gallery.ts`), nová vrstva vznikne, jen když pás karet stojí.
-- Pás karet se posouvá jen přes `transform` (`src/ui/useStrip.ts`). Během tahu se nesmí měnit layout ani běžet React v každém snímku. Co se mění s vybranou kartou, drží místo pořád (`visibility`, ne `display`).
+- **Náhledy hřišť jsou předem vykreslené obrázky:** pozadí v `public/img/home`, karty v `public/img`. Všechny fotí `npm run previews`, k novému hřišti patří záběr v `src/scene/album.ts` a `npm run previews -- --new`, po změně vzhledu hry `npm run previews`. Na náhledu je jen hřiště: žádný golfista, vozítko ani míček.
+- **Náhled, který neprojde kontrolou skriptu, se neukládá a limity kontroly se nezvedají.** Vyber jiný záběr (`node scripts/find-views.mjs <id>`). Hotové obrázky projde `npm run previews -- --check`. Výsledek vždycky i prohlédni očima.
+- **Pás karet posouvá prohlížeč, ne stránka:** vodorovné posouvání se `scroll-snap`. Žádná vlastní smyčka, která by ho hýbala, a žádný `preventDefault`.
+- **Všechny posluchače dotyku, kolečka a posouvání jsou pasivní.** Na jediný nepasivní by Safari s každým dotykem čekalo.
+- **Během swipu neběží React a nic se neměří.** Vybranou kartu hlásí `IntersectionObserver`, `data-active` se přepíše rovnou v DOM (`src/ui/useStrip.ts`). React se o ní dozví, až když pás stojí.
+- **Karta drží místo a rozměry, i když není vybraná.** Zvětšuje se jen přes `transform`, tlačítko na ní se schovává přes `visibility`, ne `display`. Žádný `transition` na stínu, rámečku nebo barvě, žádný `filter` ani `backdrop-filter`.
+- Obrázky na kartách mají přesnou velikost karty (`srcset`), dekódují se předem a nejdou přes `/_next/image`.
+- **Pozadí se začne prolínat, jakmile je jasné, ke které kartě pás míří,** ne až když zastaví. Prolnutí mění jen `opacity` na vrstvě, která už existuje. Dva sousední obrázky na obě strany visí na stránce stažené a dekódované předem (`src/ui/gallery.ts`), další se stahují a věší, až když pás stojí.
 - Hru připravuje předem `src/lib/early.ts`: jen kód a čísla, po kouskách a vždy až po `quiet()`. Nic z toho nesmí sáhnout na čip.
 
 ### React a stránka
@@ -78,6 +83,13 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | `inert`, `:has()`, `*` a měření po ťuknutí přepočítaly při míření → bar 85 až 121 prvků, teď 25 až 32 | počty změřeny v Chromiu, zásek 171 ms na iPhonu úsudek | #67 |
 | Živá 3D scéna na úvodní stránce brzdila swipování karet: déle než 20 ms trvalo 63 až 75 z 490 snímků, s obrázky 5 až 7 z 558 (Chromium, procesor zpomalený 4×) | změřeno, dopad na iPhone úsudek | #70 |
 | Živá scéna přeložila většinu shaderů předem. Bez ní na ně první hra po načtení stránky čeká za načítací obrazovkou, se softwarovým kreslením o 5 až 7 s déle, když hráč předtím na úvodní stránce čekal 12 s. Při rychlém ťuknutí rozdíl není | změřeno, dopad na iPhone úsudek | #70 |
+| Pás karet posouvaný stránkou stojí, kdykoli má stránka jinou práci. Posouvaný prohlížečem jede dál | změřeno v Chromiu: když stránka při swipu půl vteřiny nic nestíhala, ukázal starý pás 0 až 1 nový snímek, nový 27 až 29. Že totéž platí v Safari, je úsudek | #71 |
+| Pozadí se vyměnilo až po zastavení pásu, 160 ms čekání a stažení obrázku. Teď začne prolnutí ve stejném snímku jako výměna karty (WebKit 154 až 237 ms → 0 ms, u rychlých švihů předtím až 1,2 s) | změřeno | #71 |
+| Věšení velkých obrázků dalších sousedů uprostřed swipu stálo 185 až 275 ms dekódování na osm swipů, po odložení na klid 5 až 45 ms | změřeno v Chromiu, procesor zpomalený 4× | #71 |
+| Umělý posun prstem z Chromia (`Input.synthesizeScrollGesture`) posouváním v emulaci telefonu nehne a měří pak stojící stránku. Benchmark proto posílá jednotlivé dotyky | změřeno | #71 |
+| Prolínání stínu, rámečku a barvy překreslovalo při každé výměně dvě karty po dobu 0,2 s. Bez něj a bez posouvání stránkou kleslo malování během osmi swipů ze 400 až 500 ms na 20 až 40 ms | součet změřen v Chromiu, podíl prolínání a dopad na iPhone úsudek | #71 |
+| Obrázek na kartě ze zmenšovače `/_next/image` přišel a dekódoval se až ve chvíli, kdy karta vjela do záběru | podle kódu, prázdná karta na iPhonu úsudek | #71 |
+| Dlouhé plynulé posunutí začne prohlížeč při práci pozdě. Klid delší než 110 ms proto neznamená, že pás stojí, dokud není u karty, ke které jede | změřeno | #71 |
 | `z-index` obrázků na pozadí přelezl přes ovládání, dokud `.backdrop` neměl `isolation: isolate` | změřeno | #70 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
@@ -112,6 +124,7 @@ Benchmark musí projít v Chromiu i ve WebKitu. Na pomalém počítači můžou 
 | rozlišení | během jamky stejné |
 
 5. Stejnou jamku na stejném Macu porovnej v Safari a v Chromu.
+6. Po změně úvodní stránky projeď karty prstem na iPhonu a dvěma prsty na trackpadu, pomalu i rychlým švihem. Pás nesmí cuknout a pozadí se musí začít měnit ještě během pohybu.
 
 ### 3. V popisu PR
 - Uveď výsledek `npm run bench`, nebo že neběžel a proč.

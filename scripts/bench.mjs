@@ -47,6 +47,9 @@ const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isM
 /** The large window of a computer, where the most can be seen at once. */
 const DESK = { viewport: { width: 1470, height: 833 }, deviceScaleFactor: 2 };
 
+/** The page of a phone in a window that has a mouse wheel. One pixel for one of the page: all of them are painted by the processor here. */
+const SMALL = { viewport: PHONE.viewport, deviceScaleFactor: 1 };
+
 /** Holes of all three kinds, at every hour and in the weather that costs the most. `hole` counts from 1. */
 export const SCENES = [
   { name: "hodkovicky", course: "hodkovicky", hole: 9, daytime: "day", weather: "clear", quality: "medium" },
@@ -316,11 +319,13 @@ async function playRound(browser) {
 }
 
 /**
- * Goes through the cards of the home page with a finger, and begins to play. There must be no graphics chip at all before that,
- * and nothing may hold up the strip: neither the page nor what is got ready for the game in the meantime.
+ * The home page. There must not be a scene in 3D. The strip of cards is moved the way a player does it: in Chromium by a finger, in WebKit, where
+ * no finger can be sent, by a mouse wheel. With every picture the page writes down how long it has been busy, whether the strip has moved, which
+ * card is in front, and whether the picture behind it has begun to come up.
  */
 async function visitHome(browser) {
-  const { page, close } = await pageFor(browser, { name: "home" }, true);
+  const device = browser.browserType().name() === "chromium" ? PHONE : SMALL;
+  const { page, cdp, close } = await pageFor(browser, { name: "home", device }, true);
   await page.addInitScript(() => {
     window.bench.contexts = 0;
     const { getContext } = HTMLCanvasElement.prototype;
@@ -328,44 +333,86 @@ async function visitHome(browser) {
       if (/webgl/.test(kind)) window.bench.contexts++;
       return getContext.call(this, kind, ...how);
     };
-    // Only real fingers can be captured.
-    Element.prototype.setPointerCapture = () => {};
   });
   const from = Date.now();
   await page.goto(base);
   await page.waitForFunction(() => document.querySelector(".backdrop img")?.complete, null, { timeout: 60_000 });
   const out = { load: Date.now() - from };
-  await page.waitForTimeout(1500);
-  out.swipe = await page.evaluate(async () => {
-    const { now } = window.bench;
-    const box = document.querySelector(".strip");
-    const next = () => new Promise((done) => requestAnimationFrame(done));
-    const front = () => document.querySelector(".course[data-active] h3").textContent;
-    const gaps = [];
-    const [commits, cards] = [now.commits, new Set([front()])];
-    let last = await next();
-    const picture = async () => {
-      const t = await next();
-      gaps.push(t - last);
-      last = t;
-      cards.add(front());
-    };
-    for (const way of [-1, -1, -1, -1, 1, 1]) {
-      const finger = (type, x) => box.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: innerHeight - 100 }));
-      const x = innerWidth / 2 - way * 110;
-      finger("pointerdown", x);
-      for (let i = 1; i <= 12; i++) {
-        await picture();
-        finger("pointermove", x + way * i * 18);
-      }
-      finger("pointerup", x + way * 216);
-      for (let i = 0; i < 70; i++) await picture();
+  await page.waitForTimeout(2500);
+  const { width, height } = device.viewport;
+  const [x, y] = [width / 2, height - 130];
+  if (!cdp) await page.mouse.move(x, y);
+  /** One card further, or back: a short flick of 160 pixels, or a turn of the wheel. */
+  const swipe = async (way) => {
+    if (!cdp) return page.mouse.wheel(way * 150, 0);
+    const finger = (type, step) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: x + way * (80 - step * 20), y }] });
+    await finger("touchStart", 0);
+    for (let step = 1; step <= 8; step++) {
+      await finger("touchMove", step);
+      await page.waitForTimeout(12);
     }
-    gaps.sort((a, b) => a - b);
-    return { pictures: gaps.length, cards: cards.size, commits: now.commits - commits, gap95: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1) };
+    await finger("touchEnd");
+  };
+  await page.evaluate(() => {
+    const { now } = window.bench;
+    const idOf = (img) => decodeURIComponent(img.currentSrc || img.src).match(/\/img\/(?:home\/)?([\w-]+?)(?:-(?:small|tall|low|wide))?\.webp/)?.[1];
+    const front = () => idOf(document.querySelector(".course[data-active] .course-img img"));
+    const log = (window.bench.swipe = { gaps: [], moving: [], work: [], fades: [], cards: 0, commits: now.commits, during: 0, on: true });
+    const slot = document.querySelector(".strip li");
+    let [place, before] = [slot.getBoundingClientRect().x, now.commits];
+    /** The card whose picture has not begun to come up yet, and since when. */
+    let [seen, since] = [front(), null];
+    let last = 0;
+    const { port1, port2 } = new MessageChannel();
+    let began = 0;
+    // It comes when everything that belongs to the picture has been done: scripts, styles, layout and painting.
+    port1.onmessage = () => log.work.push(performance.now() - began);
+    const picture = (t) => {
+      if (!log.on) return;
+      began = performance.now();
+      port2.postMessage(0);
+      const { x } = slot.getBoundingClientRect();
+      const moved = Math.abs(x - place) > 0.05;
+      if (last) log.gaps.push(t - last);
+      if (last && moved) log.moving.push(t - last), (log.during += now.commits - before);
+      [last, place, before] = [t, x, now.commits];
+      const id = front();
+      if (id !== seen) [seen, since] = [id, t], log.cards++;
+      if (since !== null)
+        for (const el of document.querySelectorAll(".backdrop picture"))
+          if (idOf(el.querySelector("img")) === seen && +getComputedStyle(el).opacity > 0) {
+            log.fades.push(t - since);
+            since = null;
+            break;
+          }
+      requestAnimationFrame(picture);
+    };
+    requestAnimationFrame(picture);
+  });
+  for (const way of [1, 1, 1, 1, -1, -1]) {
+    await swipe(way);
+    await page.waitForTimeout(1300);
+  }
+  // Somebody who goes through the cards quickly.
+  for (const way of [1, 1, 1]) {
+    await swipe(way);
+    await page.waitForTimeout(250);
+  }
+  await page.waitForTimeout(1300);
+  out.swipe = await page.evaluate(() => {
+    const { swipe: log, now } = window.bench;
+    log.on = false;
+    const share = (list, part) => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))];
+    return {
+      pictures: log.gaps.length, cards: log.cards, commits: now.commits - log.commits,
+      moving: log.moving.length, during: log.during, moving95: share(log.moving, 0.95), movingLate: log.moving.filter((gap) => gap > 20).length,
+      gap95: share(log.gaps, 0.95), worst: Math.max(...log.gaps), late: log.gaps.filter((gap) => gap > 20).length,
+      work50: share(log.work, 0.5), work95: share(log.work, 0.95), work99: share(log.work, 0.99), workMost: Math.max(...log.work), busy: log.work.reduce((n, ms) => n + ms, 0),
+      fades: log.fades, fade: share(log.fades, 0.5),
+    };
   });
   // The picture of the card in front has come up by now, and those of its neighbours hang there.
-  await page.waitForTimeout(3000);
+  await page.waitForTimeout(1500);
   out.contexts = await page.evaluate(() => window.bench.contexts);
   out.shown = await page.evaluate(() => [...document.querySelectorAll(".backdrop picture")].filter((el) => getComputedStyle(el).opacity === "1").length);
   await page.evaluate(() => document.querySelector(".course[data-active] a.btn").click());
@@ -479,6 +526,7 @@ const LIMITS = {
   contexts: [(s) => s.contexts, "scenes in 3D on the home page", 0],
   swiped: [(s) => s.swipe?.gap95, "ms from picture to picture while the cards are swiped, 95 of 100 are quicker", 1],
   changes: [(s) => s.swipe && s.swipe.commits / s.swipe.pictures, "changes by React for one picture while the cards are swiped", 2],
+  fades: [(s) => s.swipe?.fade, "ms from the card in front to the beginning of its picture behind the page", 0],
 };
 /** The same for WebKit, with limits of its own under "webkit". The first two do not depend on the machine at all. */
 const WEBKIT_LIMITS = {
@@ -496,6 +544,7 @@ const WEBKIT_LIMITS = {
   contexts: LIMITS.contexts,
   swiped: LIMITS.swiped,
   changes: LIMITS.changes,
+  fades: LIMITS.fades,
 };
 const budget = JSON.parse(await readFile(new URL("../perf-budget.json", import.meta.url), "utf8"));
 let over = 0;
