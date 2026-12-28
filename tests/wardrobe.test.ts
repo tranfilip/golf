@@ -7,7 +7,6 @@ import en from "../src/i18n/en.json";
 import { loadOutfit, saveOutfit } from "../src/lib/storage.ts";
 import { inksOf, paintSkin, placeOn, type Canvas2D } from "../src/scene/ballskin.ts";
 import { cartModels } from "../src/scene/cartmodel.ts";
-import { headOf } from "../src/scene/clubheads.ts";
 import { facing, skin } from "../src/scene/golfball.ts";
 import { dressed, golferGeometry } from "../src/scene/golfer/body.ts";
 import { BONES } from "../src/scene/golfer/figure.ts";
@@ -204,7 +203,7 @@ describe("balls", () => {
 function posed(o: Outfit, state: Partial<GolferState>, now = 0, geo = golferGeometry(o)): { x: number; y: number; z: number; bone: number }[] {
   const g: GolferState = { x: 0, y: 0, face: 0, act: "idle", t: 0, club: "iron7" as GolferState["club"], speed: 0, mood: 1, back: 0, armed: true, ...state };
   const bones = BONES.map(() => new THREE.Bone());
-  applyPose(bones, poseOf(g, now, { steer: 0, push: 0 }, 0, o.body), headOf(g.club), true, 1, o.body);
+  applyPose(bones, poseOf(g, now, { steer: 0, push: 0 }, 0, o.body), g.club, true, 1, o.body);
   for (const b of bones) b.updateMatrix();
   const [p, at, weight] = ["position", "skinIndex", "skinWeight"].map((name) => geo.getAttribute(name));
   const [own, moved, sum] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];

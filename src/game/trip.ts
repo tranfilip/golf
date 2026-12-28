@@ -53,19 +53,30 @@ export type CartState = {
 };
 
 /** Where the feet stand: distance to the ball and how far it lies towards the target. */
-export const STANCE: Record<"driver" | "iron" | "wedge" | "putter", { far: number; ahead: number }> = {
-  driver: { far: 1.07, ahead: 0.1 },
-  iron: { far: 0.9, ahead: 0.04 },
-  wedge: { far: 0.8, ahead: 0 },
-  putter: { far: 0.7, ahead: 0.04 },
+export const STANCE: Record<ClubId, { far: number; ahead: number }> = {
+  driver: { far: 1.04, ahead: 0.1 },
+  wood3: { far: 1, ahead: 0.09 },
+  wood5: { far: 0.97, ahead: 0.08 },
+  hybrid: { far: 0.94, ahead: 0.065 },
+  iron4: { far: 0.92, ahead: 0.05 },
+  iron5: { far: 0.905, ahead: 0.045 },
+  iron6: { far: 0.89, ahead: 0.04 },
+  iron7: { far: 0.875, ahead: 0.035 },
+  iron8: { far: 0.86, ahead: 0.03 },
+  iron9: { far: 0.845, ahead: 0.02 },
+  pw: { far: 0.825, ahead: 0.01 },
+  gw: { far: 0.81, ahead: 0 },
+  sw: { far: 0.795, ahead: 0 },
+  lw: { far: 0.78, ahead: 0 },
+  putter: { far: 0.61, ahead: 0.04 },
 };
-export type Grip = keyof typeof STANCE;
+export type Grip = "driver" | "iron" | "wedge" | "putter";
 const GRIPS: Record<ClubKind, Grip> = { wood: "driver", iron: "iron", wedge: "wedge", putter: "putter" };
 export const gripOf = (id: ClubId): Grip => GRIPS[clubById(id).kind];
 
 /** Right-handed player: stands to the left of the line and looks across it. */
 export function stance<T extends { x: number; y: number; face: number }>(ball: Vec2, yaw: number, club: ClubId, out: T = { x: 0, y: 0, face: 0 } as T): T {
-  const { far, ahead } = STANCE[gripOf(club)];
+  const { far, ahead } = STANCE[club];
   const face = yaw - Math.PI / 2;
   out.x = ball[0] - Math.cos(face) * far - Math.cos(yaw) * ahead;
   out.y = ball[1] - Math.sin(face) * far - Math.sin(yaw) * ahead;

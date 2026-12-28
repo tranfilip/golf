@@ -7,6 +7,7 @@ import { clamp, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
 import { CAPPED, type CappedClub, type Outfit } from "@/game/outfit";
 import type { GolferState } from "@/game/trip";
+import { sizeOf } from "./clubheads";
 import { HEAD_UP, REST, SLOTS, woodModels } from "./bag";
 import { coverModel, coverShade } from "./covermodels";
 import { SOFT } from "./finish";
@@ -169,8 +170,9 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
   const kit = useMemo(() => {
     const { solid, deep, clear, shadow } = skin;
     const copies = (models: THREE.BufferGeometry[]) => new Copies(models, CAPPED.length, solid, deep, clear);
-    const { shaft, driver, wood } = woodModels();
-    const [shafts, drivers, woods] = [[shaft], [driver], [wood]].map(copies);
+    const { shaft, driver, wood, hybrid } = woodModels();
+    const [shafts, drivers, woods, hybrids] = [[shaft], [driver], [wood], [hybrid]].map(copies);
+    const heads = { driver: drivers, wood3: woods, wood5: woods, hybrid: hybrids };
     const byDesign = new Map<string, Copies>();
     const mine = Object.fromEntries(CAPPED.map((club) => {
       const cap = covers[club];
@@ -183,10 +185,10 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
     flat.name = "cover-shadow";
     drawAlways(flat);
     flat.renderOrder = 2;
-    const sets = [shafts, drivers, woods, ...byDesign.values()];
+    const sets = [shafts, drivers, woods, hybrids, ...byDesign.values()];
     const root = new THREE.Group();
     root.add(...sets.flatMap((c) => c.all), flat);
-    return { shafts, drivers, woods, mine, sets, flat, root };
+    return { shafts, heads, mine, sets, flat, root };
   }, [designs, skin]);
   // They stay where they are while the player tries on other ones.
   const run = useMemo(() => ({
@@ -318,8 +320,8 @@ export function Headcovers({ hold, state, floor, outfit, time = nowSeconds, chos
       kit.shafts.add(it, seen < 1, near);
       const bare = model ? smoothstep(c.now.p.distanceTo(home.p) / 0.2) : 1;
       if (bare < 0.01) continue;
-      it.multiply(HEAD_UP).scale(tip.copy(ONE).multiplyScalar(bare));
-      kit[club === "driver" ? "drivers" : "woods"].add(it, seen < 1, near);
+      it.multiply(HEAD_UP).scale(tip.copy(ONE).multiplyScalar(bare * sizeOf(club)));
+      kit.heads[club].add(it, seen < 1, near);
     }
     for (const c of kit.sets) c.end();
     kit.flat.count = shades;

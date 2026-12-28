@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { CLASSIC, type Outfit } from "@/game/outfit";
 import { C } from "@/game/palette";
-import { HEADS, headParts, hoselParts } from "../clubheads";
+import { HEADS, hoselParts, modelParts } from "../clubheads";
 import { fromShelf } from "../packed";
 import { buildRig, gather, keeper, tube, turned, type Part } from "../shapes";
 import { armParts, legParts, shoeParts, topParts } from "./clothes";
@@ -18,7 +18,7 @@ function clubs(): Part[] {
     // One metre long, stretched to the length of each club.
     { geo: tube(0.0095, 0.0078, 1, 8), color: C.metal, at: [0, -0.5, 0], bone: B.shaft },
     ...hoselParts().map((p) => ({ ...p, bone: B.hosel })),
-    ...HEADS.flatMap((h) => headParts[h]().map((p) => ({ ...p, bone: B[h] }))),
+    ...HEADS.flatMap((h) => modelParts(h).map((p) => ({ ...p, bone: B[h] }))),
   ];
 }
 
