@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import type { ClubId } from "@/game/clubs";
 import { C } from "@/game/palette";
+import type { Finish } from "./finish";
 import { chunk, plate, tube, type Part } from "./shapes";
 
 export const HEADS = ["driver", "wood", "iron", "wedge", "putter"] as const;
@@ -25,12 +26,12 @@ function bulb(upper: boolean): THREE.BufferGeometry {
 }
 
 /** Driver and fairway woods. `s` is half of the length from heel to toe. */
-function wood(s: number, crown: string, mark: string): Part[] {
+function wood(s: number, crown: string, mark: string, sole: string = C.ink, finish: Finish = "lacquer"): Part[] {
   const h = s * 0.42;
   const z = s * 0.62;
   return [
-    { geo: bulb(true), color: crown, finish: "lacquer", at: [-0.012, h, z], scale: [s, s * 0.56, s] },
-    { geo: bulb(false), color: C.ink, at: [-0.012, h, z], scale: [s * 1.004, h / 0.62, s * 1.004] },
+    { geo: bulb(true), color: crown, finish, at: [-0.012, h, z], scale: [s, s * 0.56, s] },
+    { geo: bulb(false), color: sole, finish: "plastic", at: [-0.012, h, z], scale: [s * 1.004, h / 0.62, s * 1.004] },
     { geo: chunk(0.014, s * 0.74, s * 1.42, 0.014), color: C.metal, at: [-0.012 + s * 0.41, h * 1.06, z], turn: [0, 0, 0.17] },
     ...[-0.18, 0.06, 0.3].map((y): Part => ({ geo: chunk(0.004, 0.004, s * 0.8, 0.001), color: C.metalDark, at: [-0.003 + s * (0.415 - y * 0.18), h + y * s, z] })),
     // Aiming mark on the crown.
@@ -84,7 +85,8 @@ function putter(): Part[] {
 }
 
 export const headParts: Record<Head, () => Part[]> = {
-  driver: () => wood(0.088, C.red, C.white),
+  // Matt black all around, with no more than a soft dark grey sheen.
+  driver: () => wood(0.088, C.black, C.white, C.black, "plastic"),
   wood: () => wood(0.066, C.teal, C.white),
   iron: () => iron(0.098, 0.036, 0.068, 0.42, 0.024, C.red),
   wedge: () => iron(0.096, 0.04, 0.078, 0.78, 0.036, C.yellow),
