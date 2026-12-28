@@ -30,7 +30,7 @@ export async function listGame(root: string): Promise<Omit<Game, "version">> {
   // Every browser with service workers reads woff2, so the older format stays away. Pictures in there are icons.
   const build = (await below(join(root, BUILT, "static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
   // What the home page begins with.
-  const first = (Object.keys(CUTS) as Cut[]).map((cut) => pictureUrl(courses[0].id, cut));
+  const first = (Object.keys(CUTS) as Cut[]).flatMap((cut) => [false, true].map((soft) => pictureUrl(courses[0].id, cut, soft)));
   return {
     pages: ["/", "/en", "/offline"],
     build: build.map((path) => `/_next/static${path}`),

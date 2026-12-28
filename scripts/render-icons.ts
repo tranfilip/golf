@@ -8,7 +8,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { APPLE, ICONS, iconPath, MASKABLE } from "../src/pwa/icons.ts";
-import { BALL, CLOTH, CUP, LOGO, STICK } from "../src/lib/teaser.ts";
+import { BALL, CLOTH, CUP, STICK } from "../src/lib/teaser.ts";
 import { SPLASHES } from "../src/pwa/splash.ts";
 import { stamp } from "./stamp.ts";
 
@@ -19,13 +19,14 @@ const RED = "#e5492f";
 const WHITE = "#fff";
 const YELLOW = "#ffc629";
 const INK = "#17322c";
+const BLACK = "#000";
 
 const file = (path: string) => new URL(`../public${path}`, import.meta.url);
 const outline = async (path: string) => (await readFile(file(path), "utf8")).match(/<path[^>]* d="([^"]+)"/)![1];
-/** The G on a grid of 64 and the whole name, which is 1127.69 wide and 100 high. */
+/** The G on a grid of 64 and the whole name, which is 1095.75 wide and 100 high. */
 const letter = await outline("/icon.svg");
 const name = await outline("/logo.svg");
-const NAME = 1127.69;
+const NAME = 1095.75;
 
 const svg = (w: number, h: number, body: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`);
 const save = async (path: string, picture: Buffer) =>
@@ -41,13 +42,11 @@ const tile = (size: number, round: number, share: number) => {
 /** The name of the game in the sky and a hole on a green hill below it, the same as `.loading` in src/app/globals.css. */
 const splash = (w: number, h: number, scale: number) => {
   const wide = Math.min(w * 0.72, 520 * scale);
-  const k = wide / (NAME + LOGO.bold);
+  const k = wide / NAME;
   const hill = h * 0.2;
   const [across, high] = [w / scale, h / scale];
   /** Pixels for a point of flag, cup and ball. */
   const size = scale * (high <= 540 ? 0.65 : Math.min(across, high) >= 700 ? 1.4 : 1);
-  const word = (down: number, colour: string) =>
-    `<path transform="translate(${(w - NAME * k) / 2} ${h * 0.44 - 50 * k + down}) scale(${k})" fill="${colour}" stroke="${colour}" stroke-width="${LOGO.bold}" stroke-miterlimit="3" d="${name}"/>`;
   return svg(w, h, `<rect width="${w}" height="${h}" fill="${SKY}"/>
     <ellipse cx="${w * 0.62}" cy="${h + w * 0.9 - hill}" rx="${w * 1.5}" ry="${w * 0.9}" fill="${GRASS}"/>
     <g transform="translate(${w * 0.62} ${h * 0.8 + 14 * scale}) scale(${size})">
@@ -57,7 +56,7 @@ const splash = (w: number, h: number, scale: number) => {
       <circle cx="-50" cy="7" r="${BALL / 2}" fill="${DARK}"/>
       <circle cx="-52" cy="4" r="${BALL / 2}" fill="${WHITE}"/>
     </g>
-    ${word(LOGO.edge * scale, INK)}${word(0, WHITE)}`);
+    <path transform="translate(${(w - wide) / 2} ${h * 0.44 - 50 * k}) scale(${k})" fill="${BLACK}" d="${name}"/>`);
 };
 
 await Promise.all(["/icons", "/splash"].map((dir) => mkdir(file(dir), { recursive: true })));

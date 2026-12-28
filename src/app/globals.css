@@ -125,8 +125,18 @@ a { color: inherit; }
 /* Isolated, or the pictures would rise over the cards: each one that comes up lies higher than all before it. */
 .backdrop { position: absolute; inset: 0; isolation: isolate; background: var(--sky); }
 /* Each picture has a layer of its own, painted once and long before it is seen. Only opacity changes then, see ui/gallery.ts. */
-.backdrop picture { position: absolute; inset: 0; opacity: 0; will-change: opacity; pointer-events: none; }
+.backdrop .view { position: absolute; inset: 0; opacity: 0; will-change: opacity; pointer-events: none; }
+.backdrop picture { position: absolute; inset: 0; }
 .backdrop img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/*
+ * Behind the logo lies a copy that has been blurred in advance, down to --soft, and from there it runs out. It is painted into the layer of
+ * its picture together with it, so it costs nothing while the pictures change. A filter would have to be worked out anew for each frame.
+ */
+.backdrop { --soft: calc(var(--top) + 48px); }
+.backdrop .soft {
+  --veil: linear-gradient(#000 var(--soft), rgb(0 0 0 / 0.5) calc(var(--soft) + 24px), transparent calc(var(--soft) + 60px)) no-repeat;
+  -webkit-mask: var(--veil); mask: var(--veil);
+}
 
 /*
  * The keyboard of a phone pushes the cards up, so that whoever searches sees what has been found.
@@ -138,11 +148,8 @@ a { color: inherit; }
   position: absolute; inset: 0 0 var(--keyboard, 0px); display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: calc(var(--bottom) - 4px);
 }
 .home-head { position: absolute; top: calc(var(--top) + 4px); left: calc(var(--left) + 4px); right: var(--right); display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
-.home-name { flex: 0 1 560px; min-width: 0; padding-top: 6px; }
-/* The logo on a picture: white, with an edge below it like a button. */
-.logo { --edge: 4px; position: relative; display: block; }
-.logo svg { position: relative; display: block; width: 100%; height: auto; overflow: visible; color: var(--white); fill: currentColor; stroke: currentColor; }
-.logo svg:first-child { position: absolute; top: var(--edge); left: 0; color: var(--ink); }
+.home-name { flex: 0 1 500px; min-width: 0; margin-right: 18px; padding-top: 8px; }
+.logo { display: block; width: 100%; height: auto; fill: #000; }
 .home-tools { display: flex; flex-direction: column; gap: 12px; }
 
 /* Search and filters in one row above the cards. */
@@ -252,6 +259,7 @@ a { color: inherit; }
 @media (orientation: portrait) and (min-width: 600px) {
   .home-front { --card: 360px; --shot: 170px; }
   .home-tools { flex-direction: row; }
+  .backdrop { --soft: calc(var(--top) + 64px); }
 }
 /* A phone held sideways: two or three cards, everything in low rows. */
 @media (orientation: landscape) {
@@ -259,14 +267,15 @@ a { color: inherit; }
 }
 @media (orientation: landscape) and (max-height: 540px) {
   .home-front { --card: 320px; --under: 13px; }
-  .home-name { flex-basis: 290px; padding-top: 3px; }
-  .logo { --edge: 3px; }
+  .home-name { flex-basis: 260px; padding-top: 5px; }
+  .backdrop { --soft: 46px; }
   .filters { margin-bottom: -4px; }
   .course-img { width: 27%; }
 }
 @media (orientation: landscape) and (min-width: 900px) and (min-height: 541px) {
   .home-front { --card: 330px; --shot: clamp(84px, 15svh, 170px); --text: 189px; --under: 18px; padding-bottom: 16px; }
   .home-head { top: 34px; left: 40px; right: 40px; }
+  .backdrop { --soft: 92px; }
   .filters { padding: 0 40px; margin-bottom: 4px; }
   .strip { --in: 44px; }
   .strip ul { padding-right: 44px; }
@@ -280,7 +289,8 @@ a { color: inherit; }
 @media (orientation: landscape) and (min-width: 1500px) and (min-height: 860px) {
   .home-front { --card: 390px; --text: 203px; padding-bottom: 24px; }
   .home-head { top: 52px; left: 64px; right: 64px; }
-  .home-name { flex-basis: 720px; }
+  .home-name { flex-basis: 640px; }
+  .backdrop { --soft: 124px; }
   .filters { padding: 0 64px; margin-bottom: 8px; }
   .strip { --in: 68px; }
   .strip ul { padding-right: 68px; }

@@ -8,6 +8,8 @@
  *   npm run previews -- karlstejn --cut card                        and only this cut: tall, low, wide or card
  *   npm run previews -- --check                                     takes nothing, only looks through the pictures that are there
  *
+ *   npm run previews -- --soft                                      takes nothing either, only makes the blurred copies anew
+ *
  * --at     address of a development server that runs already. Otherwise one is started: only there the page has a studio.
  * --jobs   so many pictures at the same time, 3 if nothing is said
  *
@@ -20,8 +22,8 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { fileUrl } from "../src/lib/files.ts";
-import { CARD, cardPath, CUTS, picturePath } from "../src/lib/pictures.ts";
+import { fileUrl, withMark } from "../src/lib/files.ts";
+import { CARD, cardPath, CUTS, picturePath, SOFT } from "../src/lib/pictures.ts";
 import { ALBUM, viewFor } from "../src/scene/album.ts";
 import { faultsIn } from "./lib-picture.mjs";
 import { stamp } from "./stamp.ts";
@@ -32,7 +34,7 @@ const option = (name, plain) => {
   return at < 0 ? plain : args.splice(at, 2)[1];
 };
 const [own, jobs, cut] = [option("at", null), Number(option("jobs", 3)), option("cut", null)];
-const [missing, check] = [args.includes("--new"), args.includes("--check")];
+const [missing, check, soft] = ["new", "check", "soft"].map((name) => args.includes(`--${name}`));
 const only = args.filter((a) => !a.startsWith("--"));
 const PORT = 3177;
 const base = own ?? `http://localhost:${PORT}`;
@@ -74,11 +76,28 @@ if (check) {
       if (faults.length) failed.push(`${name}: ${faults.join("; ")}`);
     }
   });
-} else if (list.length) await render().finally(stamp);
+} else {
+  if (list.length && !soft) await render().finally(stamp);
+  await soften();
+  await stamp();
+}
 if (failed.length) {
   console.error(`\n${failed.length} of the pictures are not good:\n  ${failed.join("\n  ")}`);
   process.exitCode = 1;
-} else console.log(check ? "All pictures are complete." : "All pictures have been taken and checked.");
+} else console.log(soft ? "The blurred copies are made." : check ? "All pictures are complete." : "All pictures have been taken and checked.");
+
+/** The copies that lie behind the logo. They come from the finished pictures, and the same picture always gives the same copy. */
+async function soften() {
+  const marks = JSON.parse(await readFile(`${root}src/lib/files.json`, "utf8"));
+  for (const [cut, { page }] of Object.entries(CUTS))
+    await Promise.all(courses.map(async (course) => {
+      const path = picturePath(course, cut);
+      // Its picture has failed, that is said anyway.
+      if (!marks[path]) return;
+      const small = await sharp(`${root}public${withMark(path, marks[path])}`).resize(...page.map((side) => Math.round(side * SOFT.sharp)), { kernel: "lanczos3" }).toBuffer();
+      await writeFile(`${root}public${picturePath(course, cut, true)}`, await sharp(small).blur(SOFT.blur * SOFT.sharp).webp({ quality: 95, effort: 6, smartSubsample: true }).toBuffer());
+    }));
+}
 
 /** Several at a time, as long as there are some left. */
 async function each(many, run) {

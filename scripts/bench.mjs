@@ -355,7 +355,7 @@ async function visitHome(browser) {
   };
   await page.evaluate(() => {
     const { now } = window.bench;
-    const idOf = (img) => decodeURIComponent(img.currentSrc || img.src).match(/\/img\/(?:home\/)?([\w-]+?)(?:-(?:small|tall|low|wide))?(?:\.[0-9a-f]{8})?\.webp/)?.[1];
+    const idOf = (img) => decodeURIComponent(img.currentSrc || img.src).match(/\/img\/(?:home\/)?([\w-]+?)(?:-(?:small|tall|low|wide)(?:-soft)?)?(?:\.[0-9a-f]{8})?\.webp/)?.[1];
     const front = () => idOf(document.querySelector(".course[data-active] .course-img img"));
     const log = (window.bench.swipe = { gaps: [], moving: [], work: [], fades: [], cards: 0, commits: now.commits, during: 0, on: true });
     const slot = document.querySelector(".strip li");
@@ -379,7 +379,7 @@ async function visitHome(browser) {
       const id = front();
       if (id !== seen) [seen, since] = [id, t], log.cards++;
       if (since !== null)
-        for (const el of document.querySelectorAll(".backdrop picture"))
+        for (const el of document.querySelectorAll(".backdrop .view"))
           if (idOf(el.querySelector("img")) === seen && +getComputedStyle(el).opacity > 0) {
             log.fades.push(t - since);
             since = null;
@@ -414,7 +414,7 @@ async function visitHome(browser) {
   // The picture of the card in front has come up by now, and those of its neighbours hang there.
   await page.waitForTimeout(1500);
   out.contexts = await page.evaluate(() => window.bench.contexts);
-  out.shown = await page.evaluate(() => [...document.querySelectorAll(".backdrop picture")].filter((el) => getComputedStyle(el).opacity === "1").length);
+  out.shown = await page.evaluate(() => [...document.querySelectorAll(".backdrop .view")].filter((el) => getComputedStyle(el).opacity === "1").length);
   await page.evaluate(() => document.querySelector(".course[data-active] a.btn").click());
   const at = Date.now();
   await drawn(page);
