@@ -27,9 +27,11 @@ import { keepCourse } from "@/lib/pwa";
 import { isStale } from "@/lib/version";
 import { useSettings } from "@/lib/settings";
 import { loadBest, type Lang } from "@/lib/storage";
+import { CLOTH, CUP, STICK } from "@/lib/teaser";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Icon } from "./Icon";
+import { Logo } from "./Logo";
 import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { write } from "./write";
 import { push } from "./Press";
@@ -211,31 +213,39 @@ function Notice({ text, action, onAction }: { text: string; action: string; onAc
 }
 
 /** Pixels from where the ball starts to the middle of the hole, and to where it waits in front of the hole until all is ready. Its place on the screen is in globals.css. */
-const ROLL = { hole: 220, lip: 184 };
+const ROLL = { hole: 160, lip: 134 };
 
-/** Seen from above. The ball rolls by transitions of the style, so it runs smoothly from step to step even while the page is busy. */
+/** The same picture as in scripts/render-icons.ts, only that the ball is on its way here. It rolls by transitions of the style, so it runs smoothly from step to step even while the page is busy. */
 function Loading() {
   const { t } = useText();
   const done = useLoading((s) => s.done);
   const x = done < 1 ? ROLL.lip * done : ROLL.hole;
   return (
     <div className="loading" role="status">
-      <div
-        className={done < 1 ? "roll" : "roll holed"} role="progressbar" aria-label={t("loading")}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
-      >
-        <i className="cup" />
-        <span className="ball" style={{ transform: `translateX(${x}px)` }}>
-          <span>
-            {/* The top of a rolling ball runs ahead of its middle by as much as the ball has moved. */}
-            <svg width="240" height="20" aria-hidden style={{ transform: `translateX(${x - ROLL.hole}px)` }}>
-              <pattern id="dimples" width="7" height="8" patternUnits="userSpaceOnUse">
-                <path d="M1.75 2h0M5.25 6h0" />
-              </pattern>
-              <rect width="240" height="20" fill="url(#dimples)" />
-            </svg>
+      <div className="hill" />
+      <div className="loading-logo" aria-hidden="true"><Logo /></div>
+      <div className="hole">
+        <svg className="flag" width="1" height="1" aria-hidden="true">
+          <ellipse {...CUP} fill="var(--ink)" />
+          <path d={STICK} fill="var(--ink)" />
+          <path d={CLOTH} fill="var(--red)" />
+        </svg>
+        <div
+          className={done < 1 ? "roll" : "roll holed"} role="progressbar" aria-label={t("loading")}
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(done * 100)}
+        >
+          <span className="ball" style={{ transform: `translateX(${x}px)` }}>
+            <span>
+              {/* The top of a rolling ball runs ahead of its middle by as much as the ball has moved. */}
+              <svg width="180" height="16" aria-hidden style={{ transform: `translateX(${x - ROLL.hole}px)` }}>
+                <pattern id="dimples" width="7" height="8" patternUnits="userSpaceOnUse">
+                  <path d="M1.75 2h0M5.25 6h0" />
+                </pattern>
+                <rect width="180" height="16" fill="url(#dimples)" />
+              </svg>
+            </span>
           </span>
-        </span>
+        </div>
       </div>
       <p>{t("loading")}</p>
     </div>
