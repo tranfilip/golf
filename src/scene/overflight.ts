@@ -1,19 +1,17 @@
 /**
- * Camera of the home page. It glides over the first hole of a course, and on its way to another course it climbs until
- * nothing but sky is in the picture. That is where one course is swapped for the other, so nobody sees it happen.
+ * Where the camera stands for the pictures behind the home page: over the first hole of a course, see Studio.tsx.
  * Frame: x east, y north, z up.
  */
-import { clamp, lerp, lineLength, long, pointOnLine, smoothstep, type Vec2 } from "@/game/geom";
+import { lerp, lineLength, long, pointOnLine, smoothstep, type Vec2 } from "@/game/geom";
 import { gapTo } from "@/game/solids";
-import type { HoleWorld } from "@/game/world";
+import { TREE_SIZE } from "@/game/woods";
+import type { HoleWorld, Tree } from "@/game/world";
 
 type Spot = { x: number; y: number; z: number };
 /** Where the camera stands and which way it looks. It looks down with a `pitch` above zero and up with one below. */
 export type View = Spot & { yaw: number; pitch: number };
 
-const RAD = Math.PI / 180;
 export const newView = (): View => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 });
-export const copyView = (out: View, v: View): View => Object.assign(out, v);
 
 /** Turns the camera from where it stands towards a place. */
 export function face(out: View, at: Spot): View {
@@ -82,47 +80,15 @@ export function glide(out: View, at: Spot, world: HoleWorld, seconds: number, pi
   return face(out, at);
 }
 
-/** Metres it rises and moves back while the other course is still being made. */
-const LIFT = { up: 11, back: 9 };
-/** Rises a little and keeps looking at the same place, `k` from 0 to 1. This is the first answer to a pick. */
-export function lifted(v: View, at: Spot, k: number): View {
-  if (k <= 0) return v;
-  v.x -= Math.cos(v.yaw) * LIFT.back * k;
-  v.y -= Math.sin(v.yaw) * LIFT.back * k;
-  v.z += LIFT.up * k;
-  return face(v, at);
-}
-
-/** Seconds of the way up into the sky and of the way down from it. */
-export const UP = 1.15;
-export const DOWN = 2.3;
-/** Metres up and ahead on the way into the sky, and how far above and behind its goal the camera comes out of it. */
-const CLIMB = { up: 95, ahead: 45 };
-const DIVE = { up: 90, back: 28, turn: 0.5 };
-/** Degrees above the horizon at which there are neither hills nor clouds any more. */
-const CLEAR = 17;
-
-/** Pitch at which all of the picture is sky. `below` is the share of its height that lies under the point the camera looks at. */
-export const skyPitch = (fov: number, below: number): number => -Math.atan(2 * below * Math.tan((fov * RAD) / 2)) - CLEAR * RAD;
-
-/** From wherever the camera was up into the sky. */
-export function climb(out: View, from: View, sky: number, k: number): View {
-  const go = k * k;
-  out.x = from.x + Math.cos(from.yaw) * CLIMB.ahead * go;
-  out.y = from.y + Math.sin(from.yaw) * CLIMB.ahead * go;
-  out.z = from.z + CLIMB.up * go;
-  out.yaw = from.yaw;
-  out.pitch = lerp(from.pitch, sky, smoothstep(k));
-  return out;
-}
-
-/** Out of the sky to the view `to`, which may already be moving. */
-export function dive(out: View, to: View, world: HoleWorld, sky: number, k: number): View {
-  const left = (1 - clamp(k, 0, 1)) ** 3;
-  out.yaw = to.yaw + DIVE.turn * left;
-  out.x = to.x - Math.cos(out.yaw) * DIVE.back * left;
-  out.y = to.y - Math.sin(out.yaw) * DIVE.back * left;
-  out.z = roof(world, out.x, out.y, to.z + DIVE.up * left);
-  out.pitch = lerp(sky, to.pitch, smoothstep(k * 1.35));
-  return out;
+/**
+ * Whether a tree stands between the camera and what it looks at, or right in front of it. In the game such a tree turns to glass and
+ * the camera soon leaves it behind. In a picture that stands still it would only look like a mistake.
+ */
+export function blocks(tree: Tree, eye: Spot, at: Spot): boolean {
+  const { wide, top } = TREE_SIZE[tree.look];
+  const [ax, ay, dx, dy] = [tree.x - eye.x, tree.y - eye.y, at.x - eye.x, at.y - eye.y];
+  const t = Math.min(1.02, Math.max(0, (ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+  const z = lerp(eye.z, at.z, t);
+  // The trunk below the crown would be seen through as well, so it does not matter which part of the tree it is.
+  return long(ax - dx * t, ay - dy * t) < wide * tree.s + 1.6 && z < tree.z + top * tree.s + 1;
 }

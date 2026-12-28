@@ -2,11 +2,14 @@ import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { CourseSummary } from "../src/game/course/types.ts";
+import { CUTS, HERO, pictureUrl, type Cut } from "../src/lib/pictures.ts";
 import { loadCourse } from "./helpers.ts";
 
 const index = json as CourseSummary[];
 const names = (dir: string, ext: string) =>
   readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => f.replace(ext, "")).sort();
+const CUT_NAMES = Object.keys(CUTS) as Cut[];
+const pictureFile = (name: string, cut: Cut) => new URL(`../public${pictureUrl(name, cut)}`, import.meta.url);
 
 describe.each(index)("$name", (summary) => {
   const course = loadCourse(summary.id);
@@ -28,6 +31,15 @@ describe.each(index)("$name", (summary) => {
   it("has a picture for its card", () => {
     expect(existsSync(new URL(`../public/img/${summary.id}.webp`, import.meta.url))).toBe(true);
   });
+
+  it("has a picture behind the home page for every screen, made by npm run previews -- --new", () => {
+    expect(CUT_NAMES.filter((cut) => !existsSync(pictureFile(summary.id, cut)))).toEqual([]);
+  });
+});
+
+it("has pictures for the start of the home page, and none that nobody needs", () => {
+  const all = [HERO, ...index.map((c) => c.id)].flatMap((name) => CUT_NAMES.map((cut) => pictureUrl(name, cut).split("/").pop()!.replace(".webp", "")));
+  expect(names("../public/img/home", ".webp")).toEqual(all.sort());
 });
 
 describe("the list of courses", () => {

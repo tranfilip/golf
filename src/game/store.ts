@@ -174,19 +174,67 @@ let underfoot: WeatherKind = "clear";
 /** Where a stroke that does not count is made from. */
 let practice: Vec2 = [0, 0];
 
-/** The hole that is being played or prepared. */
-let ahead: { courseId: string; n: number; place: Promise<Ready> } | null = null;
+/** The hole that is being played or prepared. On the home page it is the one that would be played, see `foresee`. */
+let ahead: { course: CourseData; n: number; time: Daytime; place: Promise<Ready> } | null = null;
 /** The one after that, which the worker makes in the meantime, and the time of the day it is made for. */
 let early: { courseId: string; n: number; time: Daytime } | null = null;
-function ready(course: CourseData, n: number): Promise<Ready> {
-  if (ahead?.courseId === course.id && ahead.n === n) return ahead.place;
-  // The sun may have gone on since, but what is there already is there at once.
-  const time = early?.courseId === course.id && early.n === n ? early.time : timeOf(useGame.getState().light);
-  const mine = { courseId: course.id, n, place: prepare(course, n, time, (share) => ahead === mine && !useGame.getState().place && loaded("hole", share)) };
+function begin(course: CourseData, n: number, time: Daytime): Promise<Ready> {
+  // Nobody looks at the bar before the course is open.
+  const mine = { course, n, time, place: prepare(course, n, time, (share) => ahead === mine && opened.open && !useGame.getState().place && loaded("hole", share)) };
   // Whoever tries again after a failure must not get the same failure.
   mine.place.catch(() => ahead === mine && (ahead = null));
   ahead = mine;
   return mine.place;
+}
+function ready(course: CourseData, n: number): Promise<Ready> {
+  if (ahead?.course === course && ahead.n === n) return ahead.place;
+  // The sun may have gone on since, but what is there already is there at once.
+  return begin(course, n, early?.courseId === course.id && early.n === n ? early.time : timeOf(useGame.getState().light));
+}
+
+async function courseData(id: string): Promise<CourseData> {
+  const res = await fetch(courseUrl(id));
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+/** Sky over a course as it was picked in the settings, or as it really is as far as anybody knows. */
+function skyOver(course: CourseData, real: Weather | null): { light: Light; weather: Weather } {
+  const { realWeather, daytime, weather: picked } = useSettings.getState();
+  const [lon, lat] = course.origin;
+  return {
+    // Without an answer from the service it is a clear day, whatever the clock says.
+    light: !realWeather ? lightOf(daytime) : real ? lightAt(new Date(), lat, lon) : DAYLIGHT,
+    weather: weatherOver(rulesOf(course), realWeather ? (real ?? PRESETS.clear) : PRESETS[picked], realWeather),
+  };
+}
+
+/**
+ * On the home page: has the hole made that this player would play on a course. `open` finds all of it here.
+ * The graphics chip gets nothing of it before that.
+ * @param quiet waits for a moment in which the page has nothing to do
+ */
+export async function foresee(courseId: string, quiet: () => Promise<void>, gone: () => boolean): Promise<void> {
+  const over = () => gone() || opened.open;
+  await stockUp();
+  if (over()) return;
+  const course = ahead?.course.id === courseId ? ahead.course : await courseData(courseId);
+  if (over()) return;
+  const sky = skyOver(course, useSettings.getState().realWeather ? await weatherAt(course.id, course.origin) : null);
+  if (over()) return;
+  const round = loadRound(courseId, course.holes.length);
+  const n = round?.scores.length ?? 0;
+  const time = timeOf(sky.light);
+  const made = await (ahead?.course === course && ahead.n === n && ahead.time === time ? ahead.place : begin(course, n, time));
+  if (over()) return;
+  await made.look(groundIn(sky.weather.kind, course.theme), round?.ball ?? null);
+  await quiet();
+  if (over()) return;
+  // Its shapes, one at a time. The hole itself is put together behind the loading screen: that cannot be split up, and the cards would wait for it.
+  const { thingsOf } = await import("@/scene/groundwork");
+  const things = thingsOf(made.parts);
+  do await quiet();
+  while (!over() && !things.next().done);
 }
 
 export const useGame = create<Game>((set, get) => {
@@ -273,11 +321,7 @@ export const useGame = create<Game>((set, get) => {
   const setSky = () => {
     const { course, phase, light: old, weather: was } = get();
     if (!course) return;
-    const { realWeather, daytime, weather: picked } = useSettings.getState();
-    const [lon, lat] = course.origin;
-    // Without an answer from the service it is a clear day, whatever the clock says.
-    const light = !realWeather ? lightOf(daytime) : real ? lightAt(new Date(), lat, lon) : DAYLIGHT;
-    const weather = weatherOver(rulesOf(course), realWeather ? (real ?? PRESETS.clear) : PRESETS[picked], realWeather);
+    const { light, weather } = skyOver(course, real);
     if (DAYTIMES.some((t) => Math.abs(light[t] - old[t]) > 1e-4)) set({ light });
     if (weather === was) return;
     set({ weather });
@@ -592,9 +636,8 @@ export const useGame = create<Game>((set, get) => {
       void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
       set({ phase: "loading", error: false, course: null, place: null, world: null, terrain: null, round: null, kept: null, newBest: false, curtain: false, drawn: false });
       try {
-        const res = await fetch(courseUrl(courseId));
-        if (!res.ok) throw new Error(String(res.status));
-        const course = (await res.json()) as CourseData;
+        // The hole that waits here belongs to the very same data.
+        const course = ahead?.course.id === courseId ? ahead.course : await courseData(courseId);
         if (ticket !== request) return;
         loaded("course");
         saveLast(courseId);

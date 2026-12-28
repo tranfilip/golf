@@ -208,6 +208,19 @@ describe("the service worker", () => {
     expect(device.asked).toEqual([]);
   });
 
+  it("keeps the pictures behind the home page that have been seen", async () => {
+    const path = "/img/home/one-tall.webp";
+    const game = version(1);
+    game.files[path] = "a";
+    device.server[path] = "large picture one";
+    const sw = device.run(game);
+    await sw.install();
+    expect(device.asked).not.toContain(path);
+    await sw.get(path);
+    device.online = false;
+    expect(await text(await sw.get(path))).toBe("large picture one");
+  });
+
   it("leaves a web worker the address with its orders", async () => {
     const sw = device.run(version(1));
     await sw.install();

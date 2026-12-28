@@ -120,11 +120,13 @@ a { color: inherit; }
 
 /* ---- home ----------------------------------------------------------------- */
 
-/* The scene fills the screen, everything else lies on it: the name of the game at the top, the cards of the courses at the bottom. */
+/* A picture fills the screen, everything else lies on it: the name of the game at the top, the cards of the courses at the bottom. */
 .home { position: fixed; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
-.backdrop { position: absolute; inset: 0; background: var(--sky) url("/img/hero.webp") 50% 50% / cover no-repeat; }
-.backdrop-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
-.backdrop.ready .backdrop-scene { opacity: 1; }
+/* Isolated, or the pictures would rise over the cards: each one that comes up lies higher than all before it. */
+.backdrop { position: absolute; inset: 0; isolation: isolate; background: var(--sky); }
+/* Each picture has a layer of its own, painted once and long before it is seen. Only opacity changes then, see ui/gallery.ts. */
+.backdrop picture { position: absolute; inset: 0; opacity: 0; will-change: opacity; pointer-events: none; }
+.backdrop img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /*
  * The keyboard of a phone pushes the cards up, so that whoever searches sees what has been found.
@@ -178,6 +180,8 @@ a { color: inherit; }
 /*
  * The strip always stops with a card at the left edge. The 4px are the frame of the picked card, which lines up with the filters.
  * It does not scroll, useStrip.ts shifts the list as one picture. So neither page nor browser may take the swipe for one of theirs.
+ * Every card has a layer of its own all the time. When another one is picked in the middle of a swipe, only these two are painted
+ * again, and none of them changes the place of anything.
  */
 .strip { overflow: hidden; overscroll-behavior: none; touch-action: none; }
 .strip[hidden] { display: none; }
@@ -186,7 +190,7 @@ a { color: inherit; }
 .strip li { pointer-events: auto; }
 .course {
   --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: var(--card); min-height: var(--tall);
-  border-radius: var(--r-panel); background: var(--mist); color: var(--ink-soft); overflow: hidden;
+  border-radius: var(--r-panel); background: var(--mist); color: var(--ink-soft); overflow: hidden; will-change: transform;
   transform: translateY(calc(0px - var(--up))) scale(var(--size)); transform-origin: 50% 100%; transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, color 0.2s;
 }
 .course[data-active] { --size: 1; z-index: 1; background: var(--white); color: var(--ink); box-shadow: 0 0 0 4px var(--yellow), 0 5px 0 4px var(--yellow-edge); }
@@ -198,7 +202,7 @@ a { color: inherit; }
 .course-pick { position: absolute; z-index: 1; inset: 0; border-radius: inherit; }
 .course-pick:focus-visible { outline-offset: -4px; }
 .course-img { position: relative; flex: none; height: var(--shot); background: var(--grass-dark); }
-.course-img img { object-fit: cover; transition: opacity 0.2s; }
+.course-img img { object-fit: cover; }
 .course:not([data-active]) .course-img { background: var(--mist); }
 .course:not([data-active]) img { opacity: 0.72; }
 .course-badge { position: absolute; top: 9px; left: 9px; padding: 5px 10px 6px; border-radius: 9px; background: var(--red); color: var(--white); font: 700 16px/1 var(--head); }
@@ -211,6 +215,8 @@ a { color: inherit; }
 .course-meta { margin-top: 5px; font-size: 14px; line-height: 1.3; font-weight: 700; color: var(--ink-soft); }
 .course-meta span + span { margin-left: 11px; }
 .course-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; margin-top: auto; padding-top: 8px; box-sizing: content-box; }
+/* It keeps its place on all other cards, so that nothing has to be laid out anew when it comes. */
+.course:not([data-active]) .btn { visibility: hidden; }
 .course-foot .btn { z-index: 2; flex: 0 1 180px; min-height: 52px; margin-bottom: 4px; padding: 0 14px 2px; font-size: 25px; white-space: nowrap; touch-action: none; }
 .course-best { font-size: 14px; line-height: 1.2; white-space: nowrap; }
 .course-best strong { display: block; font: 800 25px/1 var(--head); margin-top: 1px; }
@@ -218,9 +224,6 @@ a { color: inherit; }
 .nothing:not(:empty) { display: grid; gap: 14px; place-content: center; justify-items: center; width: var(--card); min-height: var(--tall); margin: 7px auto var(--under); padding: 22px; border-radius: var(--r-panel); background: var(--white); box-shadow: 0 4px 0 var(--line); }
 .nothing p { font: 800 24px/1 var(--head); text-align: center; }
 
-@media (max-aspect-ratio: 11/10) {
-  .backdrop { background-image: url("/img/hero-tall.webp"); }
-}
 @media (max-width: 599px) {
   .search { width: 100%; }
   .search ~ :is(.pills, .steps) { display: none; }
@@ -801,7 +804,7 @@ a { color: inherit; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button, .course, .course-img img, .fitting-hint { transition: none; }
+  .btn, .icon-btn, .pill, .club, .club-panel.cancel, .choice-row button, .course, .fitting-hint { transition: none; }
   .search { animation: none; }
   .gauge-said, .gauge-burst i { animation: none !important; }
   .feat b { animation: none; }
