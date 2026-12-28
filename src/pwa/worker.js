@@ -2,8 +2,11 @@
  * Service worker: keeps the game on the device, so that it starts at once and also without a connection.
  *
  * src/app/sw.js/route.ts writes the list of files in here when the game is built. Any change of the game changes the list,
- * so the browser finds a new worker. That one gets everything ready beside the old one and waits until the player agrees or
- * until the game is closed everywhere. Until then all pages and scripts come from one and the same version.
+ * so the browser finds a new worker. That one gets everything ready beside the old one and takes over at once.
+ *
+ * Pages come from the server, and only without a connection from here. So whoever opens the game has the newest version, even
+ * while the worker is still an old one. Everything else has a name or a mark that changes with what is in it, and comes from
+ * here first. The kept pages and scripts always belong to one and the same version.
  *
  * @type {{
  *   version: string,
@@ -22,6 +25,8 @@ const APP = APPS + GAME.version;
 /** Courses that have been played, their pictures and the music. They stay when the game changes. */
 const SAVED = "golfingers-saved";
 const AT_ONCE = 6;
+/** Milliseconds that a page may take before a kept one is shown. A connection that is as good as none would hold up the start for a minute. */
+const PATIENCE = 5000;
 
 const built = new Set(GAME.build);
 /** A file is kept under its name and its mark, so a changed one is never mistaken for the old one. */
@@ -81,13 +86,14 @@ async function install() {
   });
   await each(GAME.pages, keepPage);
   await renew();
+  // Only now that everything is there. If anything has gone wrong, the version before this one stays.
+  void self.skipWaiting();
 }
 
 /** Takes away what no version needs any more. */
 async function tidy() {
-  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  // Another tab may still run the version before this one and ask for its scripts.
-  if (windows.length < 2) for (const name of await caches.keys()) if (name.startsWith(APPS) && name !== APP) await caches.delete(name);
+  // A page that still runs the version before this one has loaded all of its scripts before the first stroke.
+  for (const name of await caches.keys()) if (name.startsWith(APPS) && name !== APP) await caches.delete(name);
   const cache = await caches.open(SAVED);
   for (const request of await cache.keys()) {
     const url = new URL(request.url);
@@ -104,7 +110,6 @@ self.addEventListener("activate", (e) => e.waitUntil(tidy().then(() => self.clie
 
 self.addEventListener("message", (e) => {
   const { type, course } = e.data ?? {};
-  if (type === "refresh") return self.skipWaiting();
   if (type !== "keep") return;
   e.waitUntil((async () => {
     await keepCourse(course).catch(() => {});
@@ -121,13 +126,16 @@ const copy = (e, key, answer) => {
 };
 
 async function page(e, path) {
+  // Not even the browser may answer with a page that it has kept itself.
+  const asked = fetch(e.request, { cache: "no-cache" });
+  let timer;
+  const slow = new Promise((done) => (timer = setTimeout(done, PATIENCE)));
+  const answer = await Promise.race([asked, slow]).catch(() => null);
+  clearTimeout(timer);
+  if (answer && answer.status < 500) return answer;
   const known = await (await caches.open(APP)).match(path);
   if (known) return known;
-  try {
-    return await fetch(e.request);
-  } catch {
-    return Response.redirect("/offline", 302);
-  }
+  return asked.catch(() => Response.redirect("/offline", 302));
 }
 
 async function script(e, path) {

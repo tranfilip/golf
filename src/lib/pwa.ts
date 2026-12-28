@@ -1,5 +1,6 @@
-/** The game as an application: installing it, keeping it on the device and getting a new version. */
+/** The game as an application: installing it and keeping it on the device. How it gets a new version is in version.ts. */
 import { create } from "zustand";
+import { watchVersion } from "./version";
 
 /** Chrome and its relatives hand over the question whether to install the game, to be asked when it suits. */
 type Offer = Event & { prompt(): Promise<unknown> };
@@ -7,16 +8,11 @@ type Offer = Event & { prompt(): Promise<unknown> };
 type Store = {
   /** How the game can be installed here: the system asks, or the player is told where to tap. Null where it is installed already or cannot be. */
   install: "ask" | "ios" | null;
-  /** A newer version lies ready and waits until the player wants it. */
-  fresh: ServiceWorker | null;
 };
-export const usePwa = create<Store>(() => ({ install: null, fresh: null }));
+export const usePwa = create<Store>(() => ({ install: null }));
 
 /** The offer may come before the scripts of the game have been loaded. This line in the page keeps it for them. */
 export const KEEP_OFFER = 'addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.installOffer=e})';
-
-/** A game that stays open for days looks for a new version when somebody comes back to it, but not more often than this, in milliseconds. */
-const LOOK_EVERY = 30 * 60_000;
 
 let offer: Offer | null = null;
 
@@ -55,56 +51,21 @@ export async function askInstall(): Promise<void> {
 
 const worker = () => (process.env.NODE_ENV === "production" && "serviceWorker" in navigator ? navigator.serviceWorker : null);
 
-function watchVersion(): () => void {
+/** Puts the service worker beside the game. It takes over at once, see src/pwa/worker.js, the page itself follows in version.ts. */
+function register(): () => void {
   const sw = worker();
   if (!sw) return () => {};
-  let gone = false;
-  let registration: ServiceWorkerRegistration | undefined;
-  let looked = Date.now();
-  const back = () => {
-    if (document.hidden || !registration || Date.now() - looked < LOOK_EVERY) return;
-    looked = Date.now();
-    registration.update().catch(() => {});
-  };
-  const start = async () => {
-    try {
-      registration = await sw.register("/sw.js", { updateViaCache: "none" });
-    } catch {
-      // The game runs without it too, only not without a connection.
-      return;
-    }
-    const r = registration;
-    // Some browsers that keep the worker away answer with nothing.
-    if (!r) return;
-    const look = () => {
-      // The very first one is no news, there has been nothing before it.
-      if (!gone && r.waiting && sw.controller) usePwa.setState({ fresh: r.waiting });
-    };
-    look();
-    r.addEventListener("updatefound", () => r.installing?.addEventListener("statechange", look));
-  };
+  // The game runs without it too, only not without a connection.
+  const start = () => void sw.register("/sw.js", { updateViaCache: "none" }).catch(() => {});
   // First the page, then the copy of it.
-  if (document.readyState === "complete") void start();
+  if (document.readyState === "complete") start();
   else window.addEventListener("load", start, { once: true });
-  document.addEventListener("visibilitychange", back);
-  return () => {
-    gone = true;
-    window.removeEventListener("load", start);
-    document.removeEventListener("visibilitychange", back);
-  };
+  return () => window.removeEventListener("load", start);
 }
 
 export function startPwa(): () => void {
-  const ends = [watchInstall(), watchVersion()];
+  const ends = [watchInstall(), register(), watchVersion()];
   return () => ends.forEach((end) => end());
-}
-
-/** Changes to the version that lies ready. Only this page is loaded again, others go on with what they have. */
-export function takeFresh(): void {
-  const { fresh } = usePwa.getState();
-  if (!fresh) return;
-  navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
-  fresh.postMessage({ type: "refresh" });
 }
 
 /** From now on this course can be played without a connection. */

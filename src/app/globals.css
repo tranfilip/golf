@@ -139,8 +139,6 @@ a { color: inherit; }
 .home-name { flex: 0 1 560px; min-width: 0; padding-top: 6px; }
 .home-name svg { display: block; width: 100%; height: auto; }
 .home-name p { margin-top: 9px; font-size: 16px; line-height: 1.25; font-weight: 700; }
-.pill.fresh { margin-top: 12px; }
-.pill.fresh svg { width: 18px; height: 18px; flex: none; }
 .home-tools { display: flex; flex-direction: column; gap: 12px; }
 
 /* Search and filters in one row above the cards. */

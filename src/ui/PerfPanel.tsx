@@ -11,6 +11,7 @@ import { Rhythm } from "@/lib/rhythm";
 import { scalesHere, type Sweep } from "@/lib/scales";
 import { Smooth } from "@/lib/smooth";
 import { BEAT, Stalls, type Stall } from "@/lib/stalls";
+import { VERSION, versionOnServer } from "@/lib/version";
 import { timed, watcher, type Job, type LongFrame, type Tap, type Turn } from "@/lib/watcher";
 import { chip } from "@/scene/chip";
 import type { Why } from "@/scene/pace";
@@ -27,7 +28,7 @@ const EVERY = { graph: 500, text: 1000 };
 const TAPPED = 500;
 /** Size of the graph on the page, and the milliseconds at its upper end. */
 const GRAPH = { width: 268, height: 60, top: 66 };
-const LINES = 16;
+const LINES = 17;
 const LINE = 16;
 /** The log of the stalls below that is written a little smaller, so that all of a stall fits into a line. */
 const LOG = { size: 11, line: 14 };
@@ -389,10 +390,12 @@ export function PerfPanel() {
       const few = Math.max(1, Math.round(slow / 100));
       for (let i = 0; i < few && slow; i++) late += slowest[slow - 1 - i] / few;
       const { change, scale, size } = now;
+      const onServer = versionOnServer();
       const share = (v: number) => number(v * 100);
       const whole = (size[0] * size[1]) / scale ** 2;
       text.current!.textContent = [
         `FPS ${number((1000 * count) / sum).padStart(3)}  1% low ${number(1000 / late).padStart(3)}`,
+        `verze ${VERSION}${onServer === null ? "" : onServer === VERSION ? " (nejnovější)" : ` (na serveru ${onServer})`}`,
         `takt ${number(turned / turns ? 1000 / (turned / turns) : NaN)} Hz, ${browser}`,
         `záseky > ${STALL} ms: ${stalls}, nejdelší ${number(longest)} ms`,
         `nové shadery během hry: ${number(now.late - shaders)}`,
@@ -546,7 +549,7 @@ export function PerfPanel() {
   return (
     <div ref={frame} style={box} aria-hidden="true">
       <div style={{ cursor: "pointer", pointerEvents: "auto" }} onClick={() => reset.current()}>
-        <div ref={text} style={{ height: (open ? 1 : LINES) * LINE, contain: "strict" }}>{"FPS –"}</div>
+        <div ref={text} style={{ height: (open ? 1 : LINES) * LINE, contain: "strict" }}>{`FPS –\nverze ${VERSION}`}</div>
         <div ref={table} style={{ display: open ? "none" : "block", height: TABLE, paddingTop: 5, boxSizing: "border-box", fontSize: LOG.size, lineHeight: `${LOG.line}px`, contain: "strict" }} />
         <canvas ref={graph} style={{ display: open ? "none" : "block", width: GRAPH.width, height: GRAPH.height, marginTop: 5, willChange: "transform" }} />
       </div>

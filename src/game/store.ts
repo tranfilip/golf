@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
+import { course as opened, lookForNew, takeNew } from "@/lib/version";
 import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
@@ -417,6 +418,8 @@ export const useGame = create<Game>((set, get) => {
     pose(feat ? "triumph" : "dance", over < 0 ? 2 : over === 0 ? 1 : -1);
     enter("holed");
     prepareNext(true);
+    // Nobody plays now, and the answer is there before the curtain closes.
+    void lookForNew();
   };
 
   /** Saves the round after a shot, or its result when that was the last one. */
@@ -531,7 +534,12 @@ export const useGame = create<Game>((set, get) => {
       await place.look(soil(course), round.ball, true);
       return place;
     });
-    void Promise.all([made, wait(CURTAIN)]).then(([place]) => {
+    // The best moment for a newer version: what has been played is saved, and a page that is loaded again goes on right here.
+    const renewed = wait(CURTAIN).then(() => {
+      keepNow();
+      return takeNew(() => ticket === request);
+    });
+    void Promise.all([made, renewed]).then(([place]) => {
       if (ticket !== request) return;
       loadHole(place.build(), round);
       void askSky(course);
@@ -578,6 +586,7 @@ export const useGame = create<Game>((set, get) => {
     async open(courseId) {
       keepNow();
       const ticket = ++request;
+      opened.open = true;
       startLoading();
       void rest();
       void stockUp((share) => loaded("stock", share)).then(() => ticket === request && loaded("stock"));
@@ -616,6 +625,7 @@ export const useGame = create<Game>((set, get) => {
     close() {
       keepNow();
       request++;
+      opened.open = false;
       ahead = null;
       holdClock(false, "hole");
       real = null;
