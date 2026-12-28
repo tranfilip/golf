@@ -227,12 +227,25 @@ export function topParts({ body, top }: Outfit): Part[] {
 
 // ---- arms --------------------------------------------------------------------------
 
-/** Closed hand around something that lies along y, the thumb is on the side of `s`. */
-function palm(color: string, dark: string, s: number, bone: number, k: number): Part[] {
+/**
+ * Fist around something that lies along y, whose other end is at −y. The back of the hand looks away from the side of `s`. From there
+ * the fingers go around over +z until their tips meet the palm, and the thumb lies along the grip on the side of −z.
+ */
+function fist(color: string, s: number, bone: number, k: number): Part[] {
+  /** Around the grip: 0 is the back of the hand, a quarter of a turn further the knuckles, half a turn the palm. */
+  const around = (a: number, r: number, y: number): XYZ => [-s * Math.cos(a) * r * k, y * k, Math.sin(a) * r * k];
+  /** The tip of the forefinger lies hidden under the thumb. */
+  const finger = (y: number, r: number, thick: number, to: number): Part[] => [
+    { geo: pipe([around(-0.5, r * 0.45, y), ...[0.25, 0.95, 1.6, 2.25, 2.9, to].map((a) => around(a, r, y))], thick * k, 8, 6), color, bone },
+    { geo: blob(to > 4 ? 0 : 1), color, at: around(to, r, y), scale: thick * k, bone },
+  ];
+  const thumb: XYZ[] = [[-s * 0.016, 0.03, -0.034], [-s * 0.004, 0.0, -0.045], [s * 0.004, -0.03, -0.046], [s * 0.004, -0.058, -0.038]].map(([x, y, z]) => [x * k, y * k, z * k]);
   return [
-    { geo: block(0.102 * k, 0.114 * k, 0.094 * k, 0.9, 0.86, 16, 10), color, at: [0, -0.004, 0.002], bone },
-    ...[0.03, 0, -0.03].map((y): Part => ({ geo: chunk(0.078 * k, 0.028 * k, 0.036 * k, 0.012), color: y ? color : dark, at: [-s * 0.004, y * k, 0.04 * k], bone })),
-    { geo: chunk(0.034 * k, 0.072 * k, 0.034 * k, 0.016), color, at: [s * 0.045 * k, 0.022 * k, 0.024 * k], turn: [0.35, 0, s * 0.45], bone },
+    { geo: block(0.084 * k, 0.108 * k, 0.082 * k, 0.8, 0.72, 12, 7), color, at: [-s * 0.005 * k, 0.004 * k, -0.007 * k], bone },
+    // From the forefinger, which is next to the club head, to the little one.
+    ...finger(-0.037, 0.0345, 0.0155, 4.25), ...finger(-0.0115, 0.038, 0.016, 3.85), ...finger(0.0145, 0.037, 0.0155, 3.5), ...finger(0.0385, 0.034, 0.014, 3.4),
+    { geo: pipe(thumb, 0.0165 * k, 5, 7), color, bone },
+    { geo: blob(1), color, at: thumb[3], scale: 0.0165 * k, bone },
   ];
 }
 
@@ -263,8 +276,8 @@ export function armParts({ body, skin, top, glove }: Outfit): Part[] {
             { geo: capsule(0.054 * k, 0.053 * k, upper * 0.94, 14), color: tone.base, finish: "plain", bone: arm },
           ] as Part[]),
       { geo: capsule(0.053 * k, 0.045 * k, lower * 0.95, 14), color: tone.base, finish: "plain", bone: fore },
-      ...(worn && !long ? [{ geo: tube(0.054 * k, 0.051 * k, 0.05, 16), color: worn.base, finish: "leather", at: [0, -lower * 0.86, 0], bone: fore } as Part] : []),
-      ...madeOf(worn ? "leather" : "plain", palm(worn?.base ?? tone.base, worn?.dark ?? tone.dark, s, hand, k === 1 ? 1 : 0.92)),
+      ...(worn && !long ? [{ geo: tube(0.054 * k, 0.05 * k, 0.08, 16), color: worn.base, finish: "leather", at: [0, -lower * 0.92, 0], bone: fore } as Part] : []),
+      ...madeOf(worn ? "leather" : "plain", fist(worn?.base ?? tone.base, s, hand, k === 1 ? 1 : 0.92)),
     ]);
   });
 }

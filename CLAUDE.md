@@ -62,6 +62,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 
 ### Rozpočet
 - **Nové efekty, porost a vizuální změny musí projít `perf-budget.json`.** Když limit nevyjde, zlevni změnu. Limit nezvyšuj bez souhlasu a důvodu v PR.
+- **Golfista má nejvýš 30 000 trojúhelníků v každém oblečení** (`tests/wardrobe.test.ts`). Žena s kudrlinami je těsně pod limitem, takže nový detail na těle musí jinde ubrat.
 
 ### Výjimky, které v kódu už jsou
 Nerozšiřuj je a nepřidávej další.

@@ -13,7 +13,7 @@ import { boarding, DOOR, DRAW_CAPPED, FLOOR, gripOf, SEAT, STANCE, STOW_CAPPED, 
 import { AT_BAG, REST, SLOTS } from "../bag";
 import { HELM } from "../cartmodel";
 import { HEADS, type Head } from "../clubheads";
-import { B, BONES, HIP_DROP, SIZES } from "./figure";
+import { B, BONES, HIP_DROP, SIZES, TOP, WRIST } from "./figure";
 
 type V = [number, number, number];
 export type Pose = {
@@ -179,7 +179,7 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
   set(p.hipYaw, putt ? 0 : arm * (arm < 0 ? (she ? 0.33 : 0.26) : she ? 0.64 : 0.6));
   set(p.chest, lean, twist, 0);
   set(p.head, lerp(0.62, -0.06, turned * (putt ? 0.55 : 1)), turned * 1.2, 0);
-  put(p.handL, like(grip).addScaledVector(clubDir, -0.035));
+  put(p.handL, like(grip).addScaledVector(clubDir, -0.047));
   put(p.handR, like(grip).addScaledVector(clubDir, 0.055));
   // Her left heel comes off the ground at the top of a long backswing.
   const heel = she ? smoothstep((back - 0.45) / 0.55) : 0;
@@ -240,13 +240,20 @@ function upright(len = 0.8): Pose {
   return p;
 }
 
+/** Puts the grip into the right hand. The direction of the club has to be known. */
+function grasp(p: Pose): void {
+  const { dir, handR } = p;
+  const k = TOP / Math.hypot(dir[0], dir[1], dir[2]);
+  set(p.grip, handR[0] + dir[0] * k, handR[1] + dir[1] * k, handR[2] + dir[2] * k);
+}
 /** Rests the club on the ground next to the shoe. */
 function cane(p: Pose, x: number, y: number, z: number): Pose {
   set(p.handR, x, y, z);
-  set(p.grip, x, y, z);
-  const h = Math.min(p.len[0] * 0.995, y);
-  const out = Math.sqrt(Math.max(0, p.len[0] ** 2 - h * h));
+  const len = p.len[0] + TOP;
+  const h = Math.min(len * 0.995, y);
+  const out = Math.sqrt(Math.max(0, len ** 2 - h * h));
   put(p.dir, v3(-0.5 * out, -h, 0.86 * out).normalize());
+  grasp(p);
   set(p.square, 1, 0, 0.3);
   set(p.rest, 1);
   return p;
@@ -257,15 +264,15 @@ const HELD = 0.3;
 /** Club over the right shoulder. She carries it at her side, level and with the head in front. */
 function carry(p: Pose): Pose {
   if (she) {
-    set(p.handR, -0.265, 0.6, 0.06);
+    set(p.handR, -0.285, 0.6, 0.06);
     put(p.dir, v3(-0.1, -0.1, 0.98).normalize());
     put(p.grip, vec(p.handR).addScaledVector(vec(p.dir), -HELD));
     set(p.square, -1, 0, 0);
     return p;
   }
   set(p.handR, -0.23, 0.86, 0.2);
-  set(p.grip, -0.23, 0.86, 0.2);
   set(p.dir, -0.06, 0.6, -0.8);
+  grasp(p);
   set(p.square, 0, 0.8, 0.6);
   return p;
 }
@@ -330,7 +337,7 @@ function walkArm(to: V, s: number, k: number): void {
   const { run } = GAIT;
   const bend = lerp(she ? 0.0 : 0.03, she ? 0.2 : 0.17, run);
   // Hers hang closer in front and further out behind, and when she runs the elbows stay high.
-  set(to, s * (lerp(she ? 0.262 : 0.28, she ? 0.225 : 0.245, run) - (she ? k * 0.035 : 0)), 0.61 + bend + Math.max(0, k) * lerp(she ? 0.05 : 0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(she ? 0.2 : 0.17, 0.23, run));
+  set(to, s * (lerp(she ? 0.262 : 0.286, she ? 0.232 : 0.275, run) - (she ? k * 0.035 : 0)), 0.61 + bend + Math.max(0, k) * lerp(she ? 0.05 : 0.07, 0.17, run) + Math.max(0, -k) * 0.03, 0.08 + k * lerp(she ? 0.2 : 0.17, 0.23, run));
 }
 
 const board: Boarding = { f: 0, l: 0, face: 0, up: 0 };
@@ -444,7 +451,7 @@ function bagPose(k: number, len: number, t: number): Pose {
   mixed(p.grip, IN, OUT, pull);
   mixed(p.handR, p.handR, p.grip, reach);
   mixed(p.handR, p.handR, up.handR, over);
-  const slide = lerp(0.86 * len, she ? HELD : 0, smoothstep((k - 0.4) / 0.45));
+  const slide = lerp(0.86 * len, she ? HELD : -TOP, smoothstep((k - 0.4) / 0.45));
   const dir = v3(0, 1, 0.12).normalize().lerp(vec(up.dir).normalize(), over).normalize();
   put(p.dir, dir);
   put(p.grip, vec(p.handR).addScaledVector(dir, -slide));
@@ -541,7 +548,7 @@ function cappedPose(k: number, len: number, club: CappedClub): Pose {
   mixed(p.handR, p.handR, end.handR, over);
   dir.lerp(vec(end.dir).normalize(), over).normalize();
   put(p.dir, dir);
-  if (over > 0) put(p.grip, vec(p.handR).addScaledVector(dir, -lerp(len - BELOW, she ? HELD : 0, smoothstep((k - 0.62) / 0.34))));
+  if (over > 0) put(p.grip, vec(p.handR).addScaledVector(dir, -lerp(len - BELOW, she ? HELD : -TOP, smoothstep((k - 0.62) / 0.34))));
   else put(p.grip, like(tip).addScaledVector(dir, -len));
   mixed(p.square, p.square, end.square, over);
 
@@ -633,8 +640,8 @@ function herJoy(p: Pose, t: number, great: boolean): Pose {
   set(p.chest, -0.06 * hop, 0, left ? 0.07 : -0.07);
   set(p.handL, 0.4, 1.36 + hop * 0.24, 0.1);
   set(p.handR, -0.37, 1.34 + hop * 0.24, 0.12);
-  same(p.grip, p.handR);
   set(p.dir, -0.4, 0.9, 0.1);
+  grasp(p);
   set(p.head, -0.18, 0.1, left ? -0.1 : 0.1);
   set(p.mouth, 0, 1, 0);
   set(p.brow, 1, 0.3);
@@ -650,8 +657,8 @@ function onToes(p: Pose, k: number): void {
   set(p.footR, -0.09 + up * 0.075, A + up * 0.29, up * 0.1, -0.25 - up * 0.7, up * 0.9);
   set(p.handL, lerp(0.36, 0.3, up), lerp(1.15, 1.44, up), 0.1);
   set(p.handR, lerp(-0.36, -0.3, up), lerp(1.15, 1.44, up), 0.1);
-  same(p.grip, p.handR);
   put(p.dir, v3(-0.25, 0.95, 0.05).normalize());
+  grasp(p);
   set(p.head, -0.12 * up, 0, 0);
 }
 
@@ -673,8 +680,8 @@ function herDance(p: Pose, t: number, side: number): Pose {
   set(p.footR, -0.1 - Math.max(0, -side) * 0.03, A + Math.max(0, side) * 0.045, Math.max(0, side) * 0.05, -0.25, Math.max(0, side) * 0.6);
   set(p.handL, 0.36 + side * 0.08, lerp(0.92 + side * 0.24, 1.42, high), 0.2 - 0.08 * high);
   set(p.handR, -0.36 + side * 0.08, lerp(0.98 - side * 0.24, 1.42, high), 0.2 - 0.08 * high);
-  same(p.grip, p.handR);
   put(p.dir, v3(-0.35 - side * 0.3, 0.9, 0.1).normalize());
+  grasp(p);
   return p;
 }
 
@@ -693,8 +700,8 @@ function herTriumph(p: Pose, t: number): Pose {
     set(p.footR, -0.085, A + up * 1.05, -0.2 * air, -0.12, 1.05 * air);
     set(p.handL, 0.36 + 0.06 * air, 1.05 + 0.38 * air + up - crouch, 0.08);
     set(p.handR, -0.36 - 0.06 * air, 1.05 + 0.38 * air + up - crouch, 0.08);
-    same(p.grip, p.handR);
     put(p.dir, v3(-0.45, 0.88, 0.05).normalize());
+    grasp(p);
     return p;
   }
   if (t < stars + JOY.turn) {
@@ -708,8 +715,8 @@ function herTriumph(p: Pose, t: number): Pose {
   set(p.head, -0.12, 0, wave * 0.1);
   set(p.handL, 0.35 + wave * 0.1, 1.42, 0.12);
   set(p.handR, -0.35 + wave * 0.1, 1.42, 0.12);
-  same(p.grip, p.handR);
   put(p.dir, v3(-0.25 + wave * 0.25, 0.92, 0.05).normalize());
+  grasp(p);
   return p;
 }
 
@@ -749,8 +756,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       set(p.footR, -0.12, A, -0.02, 0.7, 0);
       // Hand above the eyes.
       set(p.handL, 0.33, 1.38, 0.2);
-      set(p.grip, -0.18, 0.62, 0.24);
       set(p.handR, -0.18, 0.62, 0.24);
+      grasp(p);
       set(p.brow, 0.1, -0.05);
       set(p.mouth, 0.6, 0, 0);
       return p;
@@ -777,8 +784,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
         set(p.footR, -0.13, A + hop * 0.22, -hop * 0.05, -0.3, hop * 0.5);
         set(p.handL, 0.33, 1.42 + hop * 0.24, 0.1);
         set(p.handR, -0.3, 1.4 + hop * 0.24, 0.12);
-        set(p.grip, -0.3, 1.4 + hop * 0.24, 0.12);
         set(p.dir, -0.35, 0.92, 0.1);
+        grasp(p);
         set(p.head, -0.2, 0.15, 0.08);
         set(p.mouth, 0, 1, 0);
         set(p.brow, 1, 0.3);
@@ -834,8 +841,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       set(p.footR, -0.15, A + hop * 0.17 + Math.max(0, side) * 0.05, 0, -0.35, Math.max(0, side) * 0.4);
       set(p.handL, 0.34, 1.3 + side * 0.13 + hop * 0.2, 0.14);
       set(p.handR, -0.34, 1.34 - side * 0.13 + hop * 0.2, 0.14);
-      set(p.grip, -0.34, 1.34 - side * 0.13 + hop * 0.2, 0.14);
       put(p.dir, v3(-0.3 - side * 0.35, 0.9, 0.05).normalize());
+      grasp(p);
       set(p.mouth, 0.2, 0.9, 0);
       set(p.brow, 0.9, 0.2);
       return p;
@@ -862,8 +869,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
         set(p.footR, -0.13 - 0.22 * wide, A + up * (star ? 0.92 : 1.12), star ? 0 : -0.16 * air, -0.3 - 0.3 * wide, 0.5 * air);
         set(p.handL, 0.32 + 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
         set(p.handR, -0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
-        set(p.grip, -0.32 - 0.14 * wide, 1.08 + 0.34 * air + up - crouch, 0.1);
         put(p.dir, v3(-0.2 - 0.5 * wide, 0.9, 0.05).normalize());
+        grasp(p);
         return p;
       }
       const beat = Math.sin(((t - stars - JOY.turn) / JOY.pump) * Math.PI * 4);
@@ -874,15 +881,15 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       set(p.footR, -0.2, A, -0.06, -0.35, 0);
       set(p.handL, 0.22, 1.02 + beat * 0.16, 0.34);
       set(p.handR, -0.33, 1.34, 0.08);
-      set(p.grip, -0.33, 1.34, 0.08);
       set(p.dir, -0.35, 0.92, 0.1);
+      grasp(p);
       return p;
     }
     default: {
       const p = cane(upright(len), -0.29, 0.62, 0.14);
       p.hips[0] = Math.sin(now * 0.7) * 0.015;
       set(p.head, 0, Math.sin(now * 0.45) * 0.35, 0);
-      set(p.handL, 0.25, 0.66, -0.02);
+      set(p.handL, 0.272, 0.66, -0.02);
       if (she) {
         // One hand on the hip and the weight on one leg.
         p.hips[0] += 0.028;
@@ -890,7 +897,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
         set(p.hipYaw, -0.12);
         set(p.chest, 0.0, 0.08, 0.045 + Math.sin(now * 0.7) * 0.01);
         set(p.head, 0, Math.sin(now * 0.45) * 0.35, -0.05 + Math.sin(now * 0.6) * 0.05);
-        set(p.handL, 0.215, 0.665, 0.035);
+        set(p.handL, 0.288, 0.665, 0.03);
         set(p.footL, 0.075, A, -0.01, 0.15, 0);
         set(p.footR, -0.12, A, 0.07, -0.4, 0);
       }
@@ -903,6 +910,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
 
 const DOWNWARDS = new THREE.Vector3();
 const STILL = new THREE.Quaternion();
+/** Turn of an empty fist on its forearm: the knuckles look down the arm, the thumb lies in front. */
+export const LOOSE = new THREE.Quaternion().setFromAxisAngle(X, 0.9);
 const basis = new THREE.Matrix4();
 const [ax, ay, az] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
@@ -947,20 +956,39 @@ function pushOut(v: V, middle: THREE.Vector3, r: number): void {
   if (d < r && d > 1e-4) put(v, off.multiplyScalar(r / d).add(middle));
 }
 
+/** Whether the right hand is on the club, from 0 to 1. */
+const holding = (p: Pose) => smoothstep((0.16 - gap(vec(p.handR), p)) / 0.09);
+/** The same for the left one next to it. Further up it only holds a cover, or passes by. */
+const together = (p: Pose) => smoothstep((0.11 - gap(vec(p.handL), p)) / 0.05) * smoothstep((0.2 - vec(p.handL).distanceTo(vec(p.handR))) / 0.08);
+const HELD_BY = ["handL", "handR", "grip"] as const;
 /** Such a large head is easily in the way. Hands and the club go around it. */
 function keepClear(p: Pose, middle: THREE.Vector3, armed: boolean): void {
   const r = 0.29 * SIZE.head;
-  pushOut(p.handL, middle, r);
-  pushOut(p.handR, middle, r);
-  pushOut(p.grip, middle, r);
-  if (!armed) return;
+  if (!armed) {
+    pushOut(p.handL, middle, r);
+    pushOut(p.handR, middle, r);
+    return;
+  }
+  // The club and the hands that hold it go together, or it would slip out of their fingers.
+  const both = together(p) > 0;
+  const deep = both && vec(p.handL).distanceTo(middle) < vec(p.handR).distanceTo(middle) ? p.handL : p.handR;
+  const shift = vec(deep).negate();
+  pushOut(deep, middle, r);
+  shift.add(vec(deep));
+  for (const v of HELD_BY) if (p[v] !== deep && (both || v !== "handL")) put(p[v], vec(p[v]).add(shift));
+  if (!both) pushOut(p.handL, middle, r);
   const grip = vec(p.grip);
   const dir = vec(p.dir).normalize();
   const along = clamp(like(middle).sub(grip).dot(dir), 0, p.len[0]);
   const off = like(grip).addScaledVector(dir, along).sub(middle);
   const d = off.length();
   if (along < 0.12 || d > r || d < 1e-4) return;
-  put(p.dir, off.multiplyScalar(r / d).add(middle).sub(grip).normalize());
+  const way = off.multiplyScalar(r / d).add(middle).sub(grip).normalize();
+  // It turns in the right hand, and the left one stays on it.
+  const at = vec(p.handR).sub(grip).dot(dir);
+  if (both) put(p.handL, vec(p.handR).addScaledVector(way, vec(p.handL).sub(grip).dot(dir) - at));
+  put(p.grip, vec(p.handR).addScaledVector(way, -at));
+  put(p.dir, way);
 }
 
 const euler = (p: V, order: THREE.EulerOrder) => quaternion().setFromEuler(bent.set(p[0], p[1], p[2], order));
@@ -1018,29 +1046,31 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   }
 
   const chestTurn = spine;
+  const both = armed ? together(p) : 0;
   /** How far the right hand stays from its place, the left one goes with it. */
   const slip = v3(0, 0, 0);
   for (let s = -1; s < 2; s += 2) {
     const root = on(s * SIZE.shoulder, SIZE.chest, 0, chestTurn, waist);
     const pole = v3(s * 0.55, -0.75, -0.45).applyQuaternion(chestTurn);
     const goal = vec(s > 0 ? p.handL : p.handR);
-    // A hand on the club lies along it, the knuckles look away from the arm.
-    const hold = armed ? smoothstep((0.11 - gap(goal, p)) / 0.05) : 0;
+    // A hand on the club is closed around it.
+    const hold = !armed ? 0 : s > 0 ? both : holding(p);
     if (s > 0) goal.addScaledVector(slip, hold);
-    const end = limb(bone(s > 0 ? "armL" : "armR"), bone(s > 0 ? "foreL" : "foreR"), root, goal, SIZE.upper, SIZE.lower, pole);
+    const end = limb(bone(s > 0 ? "armL" : "armR"), bone(s > 0 ? "foreL" : "foreR"), root, goal, SIZE.upper, SIZE.lower + WRIST, pole);
     if (s < 0) slip.subVectors(end, goal);
     const hand = bone(s > 0 ? "handL" : "handR");
     hand.position.copy(end);
     const fore = bone(s > 0 ? "foreL" : "foreR").quaternion;
-    hand.quaternion.copy(fore);
+    hand.quaternion.copy(fore).multiply(LOOSE);
     if (hold > 0) {
-      const along = vec(p.dir).normalize();
-      const out = v3(0, 0, 1).applyQuaternion(fore).addScaledVector(DOWNWARDS.set(0, -1, 0).applyQuaternion(fore), 0.9);
-      const side = vector().crossVectors(like(along).negate(), out);
-      if (side.lengthSq() > 1e-4) {
-        aim(hand, end, along, side);
-        hand.quaternion.slerpQuaternions(fore, hand.quaternion, hold);
-      }
+      // Both hands together stay on the grip as they are, whatever the arms do. One alone goes by the club face and its forearm.
+      const lateral = v3(1, 0, 0).applyQuaternion(fore);
+      const face = vec(p.square).normalize();
+      const side = like(face).multiplyScalar(face.dot(lateral)).addScaledVector(lateral, 0.35).lerp(face.negate(), both);
+      const free = quaternion().copy(hand.quaternion);
+      aim(hand, end, vec(p.dir).normalize(), side);
+      // Not `slerpQuaternions` with itself: that forgets where it was to go before it starts.
+      hand.quaternion.copy(free.slerp(hand.quaternion, hold));
     }
   }
   for (let s = 1; s > -2; s -= 2) {
@@ -1064,6 +1094,13 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   // The club never leaves the right hand, even where the arm is a little too short. Its head stays where it belongs.
   const tip = vec(p.dir).normalize().multiplyScalar(p.len[0]).add(vec(p.grip));
   const grip = vec(p.grip).add(slip);
+  if (armed) {
+    // The shaft still goes through the middle of the fist, however far down that is.
+    const fist = vec(p.handR).add(slip);
+    const down = vec(p.handR).sub(vec(p.grip)).dot(vec(p.dir).normalize());
+    const straight = like(fist).addScaledVector(like(tip).sub(fist).normalize(), -down);
+    grip.lerp(straight, holding(p));
+  }
   const dir = like(tip).sub(grip);
   const len = dir.length();
   dir.normalize();
