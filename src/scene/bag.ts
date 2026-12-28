@@ -6,7 +6,8 @@ import * as THREE from "three";
 import type { CappedClub, Dye } from "@/game/outfit";
 import { C } from "@/game/palette";
 import { BAG, CLUBS } from "@/game/trip";
-import { headParts, hoselParts, type Head } from "./clubheads";
+import type { ClubId } from "@/game/clubs";
+import { headOf, headParts, hoselParts, SOCKET, LIE } from "./clubheads";
 import { fromShelf } from "./packed";
 import { build, chunk, madeOf, pillow, pipe, tube, turned, type Part, type XYZ } from "./shapes";
 
@@ -56,17 +57,20 @@ const moved = (parts: Part[], by: THREE.Matrix4): Part[] => parts.map((p) => ({ 
 /** In the bag the heads stand up. */
 const UPSIDE = new THREE.Matrix4().makeRotationX(Math.PI);
 
+/** A head with its neck in the frame of the shaft, as in the hands of the golfer. */
+const headOnShaft = (club: ClubId): Part[] => [...moved(headParts(club), new THREE.Matrix4().makeRotationX(LIE[headOf(club)])), ...hoselParts()];
+
 /** Irons, wedge and putter, which stand low in the middle of the bag. The four long clubs are not part of it, see Headcovers.tsx. */
 export function ironParts(): Part[] {
-  const club = (head: Head, x: number, z: number, h: number, turn: number): Part[] => {
+  const club = (id: ClubId, x: number, z: number, h: number, turn: number): Part[] => {
     const lean: XYZ = [z * 0.5, turn, -x * 0.5];
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x * (1 + h * 0.5), RIM + h, z * (1 + h * 0.5)), new THREE.Quaternion().setFromEuler(new THREE.Euler(...lean)), new THREE.Vector3(LARGE, LARGE, LARGE));
     return [
-      { geo: tube(0.0085, 0.0085, h + 0.06, 8), color: C.metal, at: [x * (1 + h * 0.25), RIM - 0.02 + h / 2, z * (1 + h * 0.25)], turn: [lean[0], 0, lean[2]] },
-      ...moved([...headParts[head](), ...hoselParts()], m.multiply(UPSIDE)),
+      { geo: tube(0.0085, 0.0085, h + 0.04 - SOCKET, 8), color: C.metal, at: [x * (1 + h * 0.25), RIM - 0.02 + (h - SOCKET) / 2, z * (1 + h * 0.25)], turn: [lean[0], 0, lean[2]] },
+      ...moved(headOnShaft(id), m.multiply(UPSIDE)),
     ];
   };
-  return [club("iron", 0.03, 0.01, 0.15, 0.5), club("iron", -0.02, 0.03, 0.12, 0.2), club("iron", -0.02, -0.035, 0.1, -0.2), club("wedge", 0.03, -0.03, 0.09, 0.7), club("putter", 0.115, 0.0, 0.1, 0.1)].flat();
+  return [club("iron4", 0.03, 0.01, 0.15, 0.5), club("iron7", -0.02, 0.03, 0.12, 0.2), club("iron9", -0.02, -0.035, 0.1, -0.2), club("sw", 0.03, -0.03, 0.09, 0.7), club("putter", 0.115, 0.0, 0.1, 0.1)].flat();
 }
 
 // ---- places of the long clubs --------------------------------------------------
@@ -93,11 +97,12 @@ export const REST = frame([-0.205, RIM + 0.115, 0], [-0.05, RIM - 0.06, 0], [-0.
 /** Head of an uncovered club on the end of its shaft. */
 export const HEAD_UP = UPSIDE.clone().scale(new THREE.Vector3(LARGE, LARGE, LARGE));
 
-/** The shaft of a long club in the frame of its cover, and the heads of driver and woods in the frame of a head. */
+/** The shaft of a long club in the frame of its cover, and the heads of driver, woods and hybrid in the frame of a head. */
 export const woodModels = () => ({
-  shaft: fromShelf("bag shaft", () => build([{ geo: tube(0.0085, 0.0085, SHAFT, 8), color: C.metal, at: [0, -SHAFT / 2, 0] }])),
-  driver: fromShelf("bag driver", () => build([...headParts.driver(), ...hoselParts()])),
-  wood: fromShelf("bag wood", () => build([...headParts.wood(), ...hoselParts()])),
+  shaft: fromShelf("bag shaft", () => build([{ geo: tube(0.0085, 0.0085, SHAFT, 8), color: C.metal, at: [0, -SHAFT / 2 - SOCKET, 0] }])),
+  driver: fromShelf("bag driver", () => build(headOnShaft("driver"))),
+  wood: fromShelf("bag wood", () => build(headOnShaft("wood3"))),
+  hybrid: fromShelf("bag hybrid", () => build(headOnShaft("hybrid"))),
 });
 
 /** Behind the seats, a little inclined towards them. */

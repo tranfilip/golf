@@ -6,8 +6,7 @@ import * as THREE from "three";
 import { clamp, long, smoothstep } from "@/game/geom";
 import { nowSeconds } from "@/game/live";
 import type { Outfit } from "@/game/outfit";
-import { FLOOR, gripOf, STANCE, type CartState, type GolferState } from "@/game/trip";
-import { headOf } from "../clubheads";
+import { FLOOR, STANCE, type CartState, type GolferState } from "@/game/trip";
 import { WEAR } from "../finish";
 import type { Hold } from "../Headcovers";
 import { brightMaterial, drawAlways, outlineOf, ownCopy } from "../shapes";
@@ -110,7 +109,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     const ground = (rig.ground = floor(g.x, g.y));
 
     const stroke = g.act === "address" || g.act === "swing";
-    const { far, ahead } = STANCE[gripOf(g.club)];
+    const { far, ahead } = STANCE[g.club];
     const tilt = cart.tilt;
     rig.ride.steer = tilt?.steer ?? cart.steer;
     rig.ride.push = tilt?.dip ?? 0;
@@ -152,7 +151,7 @@ export function Golfer({ state, cart, floor, outfit, time = nowSeconds, hold }: 
     // Under its cover the head of a club takes no room.
     const bare = g.capped ? smoothstep(uncovering(g).off / 0.2) : 1;
     rig.places.next();
-    applyPose(rig.bones, shown, headOf(g.club), inHand(g), blink, body, bare);
+    applyPose(rig.bones, shown, g.club, inHand(g), blink, body, bare);
     if (hold) hold.golfer = rig;
 
     // In the cart he leans with it.

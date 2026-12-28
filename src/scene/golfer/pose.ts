@@ -7,12 +7,13 @@
  * are when somebody gets in is the same for both, the game counts on it.
  */
 import * as THREE from "three";
+import { CLUBS, type ClubId } from "@/game/clubs";
 import { clamp, lerp, smoothstep } from "@/game/geom";
 import { isCapped, type Body, type CappedClub } from "@/game/outfit";
 import { boarding, DOOR, DRAW_CAPPED, FLOOR, gripOf, SEAT, STANCE, STOW_CAPPED, type Boarding, type GolferState, type Grip } from "@/game/trip";
 import { AT_BAG, REST, SLOTS } from "../bag";
 import { HELM } from "../cartmodel";
-import { HEADS, type Head } from "../clubheads";
+import { headOf, HEADS, loftTurn, PIVOT, sizeOf, SOCKET, SWEET } from "../clubheads";
 import { B, BONES, HIP_DROP, SIZES, TOP, WRIST } from "./figure";
 
 type V = [number, number, number];
@@ -123,8 +124,6 @@ const SWING: Record<Body, Record<Grip, Swing>> = {
     putter: { arm: 0.42, club: 0.42, through: 0.55, lean: 0.56, hands: [0.02, 0.525, 0.285], wide: 0.085, follow: 0.55 },
   },
 };
-/** From the end of the shaft to the sweet spot: towards the target and towards the toe. */
-const SPOT: Record<Grip, [number, number]> = { driver: [0.034, 0.063], iron: [0.02, 0.058], wedge: [0.016, 0.058], putter: [0.028, 0.032] };
 /** Clubs are a little larger than life, otherwise nobody would tell them apart from ten metres. */
 const HEAD_SCALE = 1.22;
 
@@ -148,9 +147,11 @@ function sweep(dir: THREE.Vector3, angle: number): THREE.Vector3 {
  * `arm` and `club` are angles from the address position, negative in the backswing. `out` goes from 0 at impact to 1 at
  * the finish. `rise` is how much higher than the feet the ball lies.
  */
-function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0): Pose {
+function swingPose(id: ClubId, arm: number, club: number, out: number, rise = 0): Pose {
+  const kind = gripOf(id);
   const s = SWING[body][kind];
-  const { far, ahead } = STANCE[kind];
+  const { far, ahead } = STANCE[id];
+  const [front, toe] = SWEET[headOf(id)];
   const putt = kind === "putter";
   const full = putt ? 0 : clamp(Math.abs(arm) / 1.8, 0, 1);
   const back = arm < 0 ? full : 0;
@@ -160,7 +161,7 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
   const centre = shoulders(p.hips[0], p.hips[1], p.hips[2], lean);
   const still = shoulders(0, 0.585, -0.13, s.lean);
   const hands = v3(s.hands[0] + ahead * 0.6, s.hands[1] + rise * 0.55, s.hands[2]);
-  const ball = v3(ahead - 0.06 - SPOT[kind][0], 0.012 + rise, far - SPOT[kind][1]);
+  const ball = v3(ahead - 0.06 - front * HEAD_SCALE, 0.012 + rise, far - toe * HEAD_SCALE);
   const len = ball.distanceTo(hands);
   const reach = hands.distanceTo(still);
   const armDir = sweep(like(hands).sub(still).normalize(), arm);
@@ -197,7 +198,8 @@ function swingPose(kind: Grip, arm: number, club: number, out: number, rise = 0)
   return p;
 }
 
-function swingAt(kind: Grip, power: number, t: number, rise: number): Pose {
+function swingAt(id: ClubId, power: number, t: number, rise: number): Pose {
+  const kind = gripOf(id);
   const s = SWING[body][kind];
   const putt = kind === "putter";
   const p = topOf(kind, power);
@@ -205,17 +207,19 @@ function swingAt(kind: Grip, power: number, t: number, rise: number): Pose {
   if (t < down) {
     const k = Math.max(0, t) / down;
     // The hands lead, the club head comes last and fastest.
-    return swingPose(kind, -s.arm * p * (1 - k ** 1.7), -s.club * p * (1 - k ** (putt ? 1.7 : 2.6)), 0, rise);
+    return swingPose(id, -s.arm * p * (1 - k ** 1.7), -s.club * p * (1 - k ** (putt ? 1.7 : 2.6)), 0, rise);
   }
   const k = clamp((t - down) / s.follow, 0, 1);
   const go = 1 - (1 - k) ** 2.6;
   const size = putt ? 0.35 + 0.65 * power : 0.42 + 0.58 * power;
-  return swingPose(kind, s.through * size * go, (putt ? s.through : s.club * 1.02) * size * (1 - (1 - k) ** 3.2), go * (putt ? 1 : 0.4 + 0.6 * power), rise);
+  return swingPose(id, s.through * size * go, (putt ? s.through : s.club * 1.02) * size * (1 - (1 - k) ** 3.2), go * (putt ? 1 : 0.4 + 0.6 * power), rise);
 }
 
 /** Even the softest stroke needs a visible backswing. */
 const topOf = (kind: Grip, back: number) => (kind === "putter" ? 0.15 + 0.85 * back : 0.12 + 0.88 * smoothstep(back) * 0.6 + 0.88 * back * 0.4);
 
+/** Lie of the club whose pose is being worked out. */
+let leaning = 0.7;
 /** Upright, arms relaxed. Everything that is not a stroke starts here. */
 function upright(len = 0.8): Pose {
   const p = pose();
@@ -232,7 +236,7 @@ function upright(len = 0.8): Pose {
   set(p.dir, 0, -1, 0);
   set(p.square, 1, 0, 0);
   set(p.len, len);
-  set(p.lie, 0.4);
+  set(p.lie, leaning);
   set(p.brow, 0.2, 0.1);
   set(p.mouth, 1, 0, 0);
   set(p.eyes, 1);
@@ -608,12 +612,15 @@ export function twirl(g: GolferState, who: Body): number {
   return k > 0 && k < 1 ? 2 * Math.PI * smoothstep((k - 0.12) / 0.7) : 0;
 }
 
-/** Length of the clubs in the hands of each of them. */
+/** Length of every club in the hands of each of them, and how far its shaft leans while the sole lies flat. */
 const lengths = (who: Body) => {
   turnTo(who);
-  return Object.fromEntries((["driver", "iron", "wedge", "putter"] as const).map((k) => [k, swingPose(k, 0, 0, 0).len[0]])) as Record<Grip, number>;
+  return Object.fromEntries(CLUBS.map(({ id }) => {
+    const { len, lie } = swingPose(id, 0, 0, 0);
+    return [id, { len: len[0], lie: lie[0] }];
+  })) as Record<ClubId, { len: number; lie: number }>;
 };
-const LEN: Record<Body, Record<Grip, number>> = { woman: lengths("woman"), man: lengths("man") };
+const LEN: Record<Body, Record<ClubId, { len: number; lie: number }>> = { woman: lengths("woman"), man: lengths("man") };
 
 /** The free hand waves, or she jumps with her heels in the air when it was a great one. */
 function herJoy(p: Pose, t: number, great: boolean): Pose {
@@ -727,7 +734,8 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
   quaternion.again();
   pose.again();
   const kind = gripOf(g.club);
-  const len = LEN[body][kind];
+  const { len, lie } = LEN[body][g.club];
+  leaning = lie;
   switch (g.act) {
     case "address": {
       const s = SWING[body][kind];
@@ -735,7 +743,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       // A waggle now and then, and a look at the target.
       const beat = now % WAGGLE.every;
       const waggle = g.back > 0 ? 0 : Math.sin(now * (she ? 3.4 : 5)) * (she ? 0.1 : 0.07) * smoothstep((beat - 0.4) / 0.4) * smoothstep((2.4 - beat) / 0.5);
-      const p = swingPose(kind, -s.arm * top + waggle * 0.25, -s.club * top + waggle, 0, rise);
+      const p = swingPose(g.club, -s.arm * top + waggle * 0.25, -s.club * top + waggle, 0, rise);
       if (!g.back) {
         const look = smoothstep((beat - 2.8) / 0.35) * smoothstep((4.5 - beat) / 0.35);
         set(p.head, lerp(0.62, 0.05, look), look * 1.25, 0);
@@ -746,7 +754,7 @@ export function poseOf(g: GolferState, now: number, ride: { steer: number; push:
       return p;
     }
     case "swing":
-      return swingAt(kind, g.back, g.t, rise);
+      return swingAt(g.club, g.back, g.t, rise);
     case "watch": {
       const p = cane(upright(len), -0.27, 0.6, 0.12);
       set(p.hipYaw, 0.9);
@@ -1001,7 +1009,7 @@ let moving: THREE.Bone[] = [];
 const bone = (n: (typeof BONES)[number]) => moving[B[n]];
 
 /** `bare` is how much of the club head has come out of its cover. */
-export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boolean, blink: number, who: Body = "man", bare = 1): void {
+export function applyPose(bones: THREE.Bone[], p: Pose, club: ClubId, armed: boolean, blink: number, who: Body = "man", bare = 1): void {
   turnTo(who);
   vector.again();
   quaternion.again();
@@ -1111,14 +1119,20 @@ export function applyPose(bones: THREE.Bone[], p: Pose, head: Head, armed: boole
   const level = quaternion().copy(turn).multiply(about(X, p.lie[0]));
   const shown = armed ? 1 : 0.0001;
   bone("grip").scale.setScalar(shown);
-  bone("shaft").scale.set(shown, shown * len, shown);
+  bone("shaft").scale.set(shown, shown * (len - SOCKET), shown);
   bone("hosel").position.copy(tip);
   bone("hosel").quaternion.copy(turn);
   bone("hosel").scale.setScalar(armed ? HEAD_SCALE : 0.0001);
+  const head = headOf(club);
+  // The blades of irons turn to their loft inside the neck.
+  const loft = loftTurn(club);
+  const large = HEAD_SCALE * sizeOf(club) * Math.max(0.0001, bare);
+  const own = quaternion().copy(level).multiply(about(Z, loft));
+  const at = v3(Math.sin(loft) * PIVOT, (1 - Math.cos(loft)) * PIVOT, 0).multiplyScalar(large).applyQuaternion(level).add(tip);
   for (const n of HEADS) {
     const b = bone(n);
-    b.position.copy(tip);
-    b.quaternion.copy(level);
-    b.scale.setScalar(armed && n === head ? HEAD_SCALE * Math.max(0.0001, bare) : 0.0001);
+    b.position.copy(at);
+    b.quaternion.copy(own);
+    b.scale.setScalar(armed && n === head ? large : 0.0001);
   }
 }

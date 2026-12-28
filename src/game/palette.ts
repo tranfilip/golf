@@ -74,7 +74,7 @@ export const C = {
   /** Ribbon behind a ball that flies straight. */
   trail: "#fffbe8",
   ink: "#0b3b47",
-  /** Head of the driver. */
+  /** Heads of the driver, the woods and the hybrid. */
   black: "#1b1c1e",
   red: "#ea4f35",
   yellow: "#ffc425",
@@ -87,6 +87,8 @@ export const C = {
   woodMid: "#c5834a",
   woodDark: "#8d5a38",
   metal: "#cfdad8",
+  /** Heads of the irons, the wedges and the putter. */
+  steel: "#a3b1b3",
   metalDark: "#5f7378",
   walls: ["#fff6e2", "#ffdfb8", "#f9f0d8", "#ffe59c", "#eaf5ee"],
   roofs: ["#ee7a50", "#db6549", "#8fb4bd", "#c95c43", "#b3c6c2"],

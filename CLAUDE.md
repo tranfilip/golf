@@ -62,7 +62,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 
 ### Rozpočet
 - **Nové efekty, porost a vizuální změny musí projít `perf-budget.json`.** Když limit nevyjde, zlevni změnu. Limit nezvyšuj bez souhlasu a důvodu v PR.
-- **Golfista má nejvýš 30 000 trojúhelníků v každém oblečení** (`tests/wardrobe.test.ts`). Žena s kudrlinami je těsně pod limitem, takže nový detail na těle musí jinde ubrat.
+- **Golfista má nejvýš 30 000 trojúhelníků v každém oblečení** (`tests/wardrobe.test.ts`). Žena s kudrlinami má nejvíc, asi 27 700. Na golfistovi visí modely všech šesti hlav holí najednou, vidět je jen jedna, takže se každý trojúhelník na holi počítá, i když není v ruce. Hole stejného druhu proto sdílejí jednu hlavu a sklon plochy se jen natočí (`loftTurn` v `src/scene/clubheads.ts`).
 
 ### Výjimky, které v kódu už jsou
 Nerozšiřuj je a nepřidávej další.
