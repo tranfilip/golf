@@ -1,39 +1,41 @@
 /** Puts the service worker together: src/pwa/worker.js with the list of all files of this build. Runs only while the game is being built. */
-import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import courses from "../game/course/index.json" with { type: "json" };
+import { fileUrl, markOf, plainOf, STAMPED } from "../lib/files.ts";
 import { CUTS, pictureUrl, type Cut } from "../lib/pictures.ts";
+import { below, mark } from "./disk.ts";
 
-/** Paths of all files below a folder, in a fixed order. */
-async function below(folder: string): Promise<string[]> {
-  const all = await readdir(/* turbopackIgnore: true */ folder, { recursive: true, withFileTypes: true });
-  return all.filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder.length).replaceAll("\\", "/")).sort();
-}
-
-const mark = (data: Buffer | string) => createHash("sha256").update(data).digest("hex").slice(0, 12);
-
-export type Game = { version: string; pages: string[]; build: string[]; core: string[]; music: string[]; files: Record<string, string> };
+export type Game = { version: string; pages: string[]; build: string[]; core: string[]; music: string[]; files: string[] };
 
 /** Folder with the scripts of this very build, see `distDir` in next.config.ts. */
 const BUILT = process.env.NEXT_PUBLIC_BENCH ? ".next-bench" : ".next";
 
+/** All files that have a mark in their name. Fails when one of them does not fit: a changed file under its old name would never reach anybody who has played before. */
+export async function stampedFiles(root: string): Promise<string[]> {
+  const pub = join(root, "public");
+  const paths = (await below(pub)).filter((path) => STAMPED.test(path));
+  for (const path of paths) {
+    const plain = plainOf(path);
+    if (path !== fileUrl(plain) || markOf(plain) !== mark(await readFile(join(pub, path)))) throw new Error(`public${path}: the name does not fit what is in the file. Run "npm run stamp".`);
+  }
+  return paths;
+}
+
 /** @param root folder of the project, after its scripts have been built */
 export async function listGame(root: string): Promise<Omit<Game, "version">> {
-  const pub = join(root, "public");
-  const files: Record<string, string> = {};
+  const paths = await stampedFiles(root);
   // Icons and the pictures for the start belong to the system, it asks for them on its own.
-  for (const path of await below(pub)) if (/^\/(courses|img|music|sounds)\//.test(path)) files[path] = mark(await readFile(join(pub, path)));
+  const files = paths.filter((path) => !/^\/(icons|splash)\//.test(path));
   // Every browser with service workers reads woff2, so the older format stays away. Pictures in there are icons.
   const build = (await below(join(root, BUILT, "static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
-  const paths = Object.keys(files);
   // What the home page begins with.
   const first = (Object.keys(CUTS) as Cut[]).map((cut) => pictureUrl(courses[0].id, cut));
   return {
     pages: ["/", "/en", "/offline"],
     build: build.map((path) => `/_next/static${path}`),
-    core: paths.filter((path) => path.startsWith("/sounds/") || first.includes(path)),
-    music: paths.filter((path) => path.startsWith("/music/")),
+    core: files.filter((path) => path.startsWith("/sounds/") || first.includes(path)),
+    music: files.filter((path) => path.startsWith("/music/")),
     files,
   };
 }

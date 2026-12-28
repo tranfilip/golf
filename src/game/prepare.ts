@@ -4,6 +4,7 @@
  */
 import type { Model, Stock } from "@/scene/packed";
 import { useWardrobe } from "@/lib/wardrobe";
+import { fileUrl } from "@/lib/files";
 import { scalesHere } from "@/lib/scales";
 import { timed } from "@/lib/watcher";
 import type { Parts } from "@/scene/groundwork";
@@ -80,7 +81,7 @@ function ask<T>(job: Job & { ahead?: boolean }, onStep?: OnStep): Promise<T | un
   }
 }
 
-export const courseUrl = (id: string) => `/courses/${id}.json`;
+export const courseUrl = (id: string) => fileUrl(`/courses/${id}.json`);
 /** Which hole a question is about. The worker loads the course itself. */
 const hole = (course: CourseData, n: number) => ({ url: new URL(courseUrl(course.id), location.href).href, n });
 const holeOf = ({ course, hole: own }: HoleWorld) => hole(course, course.holes.indexOf(own));

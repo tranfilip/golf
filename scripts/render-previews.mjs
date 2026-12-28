@@ -20,9 +20,11 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { CARD, cardUrl, CUTS, pictureUrl } from "../src/lib/pictures.ts";
+import { fileUrl } from "../src/lib/files.ts";
+import { CARD, cardPath, CUTS, picturePath } from "../src/lib/pictures.ts";
 import { ALBUM, viewFor } from "../src/scene/album.ts";
 import { faultsIn } from "./lib-picture.mjs";
+import { stamp } from "./stamp.ts";
 
 const args = process.argv.slice(2);
 const option = (name, plain) => {
@@ -40,13 +42,13 @@ const TRIES = 3;
 const FINER = { tall: 2, low: 2, wide: 1.5, card: 2 };
 const POSTER = "preview";
 
-/** The files that come out of one picture, with their sizes and how well they are kept. */
+/** The files that come out of one picture, with their sizes and how well they are kept. A new one is saved under `path`, the one that is there has a mark in its name. */
 function filesOf(course, kind) {
-  const file = (url, size, quality) => ({ path: `${root}public${url}`, size, quality });
+  const file = (url, size, quality) => ({ path: `${root}public${url}`, kept: `${root}public${fileUrl(url)}`, size, quality });
   if (course === POSTER) return [file("/img/preview.webp", [1600, 900], 82)];
-  if (kind === "card") return CARD.widths.map((width) => file(cardUrl(course, width), [width, Math.round((width * CARD.page[1]) / CARD.page[0])], 82));
+  if (kind === "card") return CARD.widths.map((width) => file(cardPath(course, width), [width, Math.round((width * CARD.page[1]) / CARD.page[0])], 82));
   const { page, sharp: dots } = CUTS[kind];
-  return [file(pictureUrl(course, kind), page.map((side) => Math.round(side * dots)), 80)];
+  return [file(picturePath(course, kind), page.map((side) => Math.round(side * dots)), 80)];
 }
 
 const courses = JSON.parse(await readFile(`${root}src/game/course/index.json`, "utf8")).map((c) => c.id);
@@ -60,19 +62,19 @@ for (const course of only.length ? only : [...courses, POSTER])
   for (const kind of course === POSTER ? ["card"] : [...Object.keys(CUTS), "card"]) {
     if (cut && kind !== cut) continue;
     const files = filesOf(course, kind);
-    if (missing && (await Promise.all(files.map((f) => there(f.path)))).every(Boolean)) continue;
+    if (missing && (await Promise.all(files.map((f) => there(f.kept)))).every(Boolean)) continue;
     list.push({ course, kind, files, name: course === POSTER ? POSTER : `${course} ${kind}` });
   }
 
 const failed = [];
 if (check) {
   await each(8, async ({ name, files }) => {
-    for (const { path, size } of files) {
-      const faults = (await there(path)) ? await faultsIn(path, size) : ["is missing"];
+    for (const { kept, size } of files) {
+      const faults = (await there(kept)) ? await faultsIn(kept, size) : ["is missing"];
       if (faults.length) failed.push(`${name}: ${faults.join("; ")}`);
     }
   });
-} else if (list.length) await render();
+} else if (list.length) await render().finally(stamp);
 if (failed.length) {
   console.error(`\n${failed.length} of the pictures are not good:\n  ${failed.join("\n  ")}`);
   process.exitCode = 1;

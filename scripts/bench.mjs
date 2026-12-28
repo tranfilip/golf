@@ -355,7 +355,7 @@ async function visitHome(browser) {
   };
   await page.evaluate(() => {
     const { now } = window.bench;
-    const idOf = (img) => decodeURIComponent(img.currentSrc || img.src).match(/\/img\/(?:home\/)?([\w-]+?)(?:-(?:small|tall|low|wide))?\.webp/)?.[1];
+    const idOf = (img) => decodeURIComponent(img.currentSrc || img.src).match(/\/img\/(?:home\/)?([\w-]+?)(?:-(?:small|tall|low|wide))?(?:\.[0-9a-f]{8})?\.webp/)?.[1];
     const front = () => idOf(document.querySelector(".course[data-active] .course-img img"));
     const log = (window.bench.swipe = { gaps: [], moving: [], work: [], fades: [], cards: 0, commits: now.commits, during: 0, on: true });
     const slot = document.querySelector(".strip li");

@@ -35,6 +35,7 @@ import { settle } from "./lib-heights.ts";
 import { seaOf } from "./lib-land.ts";
 import type { Feature, FeatureCollection, Pos, Tags } from "./lib-osm.ts";
 import { summaryOf } from "./lib-summary.ts";
+import { stamp } from "./stamp.ts";
 import { houseSolid } from "../src/game/footprints.ts";
 import { gapTo } from "../src/game/solids.ts";
 
@@ -869,3 +870,4 @@ for (const cfg of configs) {
 const list = new URL("src/game/course/index.json", root);
 index.push(...(JSON.parse(await readFile(list, "utf8")) as CourseSummary[]).filter((c) => c.series));
 await writeFile(list, `${JSON.stringify(index, null, 2)}\n`);
+await stamp();

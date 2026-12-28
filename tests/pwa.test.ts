@@ -1,9 +1,12 @@
 /** The game as an installed application: its pictures and the service worker, which runs here with a pretended network. */
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { beforeEach, describe, expect, it } from "vitest";
 import manifest from "../src/app/manifest.ts";
-import type { Game } from "../src/pwa/build.ts";
+import { fileUrl, withMark } from "../src/lib/files.ts";
+import FILES from "../src/lib/files.json" with { type: "json" };
+import { stampedFiles, type Game } from "../src/pwa/build.ts";
 import { APPLE, iconUrl } from "../src/pwa/icons.ts";
 import { SPLASHES } from "../src/pwa/splash.ts";
 
@@ -118,17 +121,22 @@ class Device {
   }
 }
 
+/** What is in a file stands in its name. */
+const [A, B] = ["aaaaaaaa", "bbbbbbbb"];
+const a = (path: string) => withMark(path, A);
+const b = (path: string) => withMark(path, B);
+
 /** Two courses, one piece of music. `n` changes with every version, `marks` are files that are different in it. */
 const version = (n: number, marks: Record<string, string> = {}): Game => ({
   version: `v${n}`, pages: ["/", "/en", "/offline"], build: ["/_next/static/chunks/same.js", `/_next/static/chunks/app${n}.js`],
-  core: ["/sounds/birds.mp3"], music: ["/music/theme.mp3"],
-  files: Object.fromEntries(["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/one-small.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => [path, marks[path] ?? "a"])),
+  core: [a("/sounds/birds.mp3")], music: [a("/music/theme.mp3")],
+  files: ["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/one-small.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => withMark(path, marks[path] ?? A)),
 });
 const site = (n: number, more: Record<string, string> = {}): Record<string, string> => ({
   ...Object.fromEntries(["/", "/en", "/offline", "/hra/one", "/hra/two", "/en/hra/one", "/en/hra/two"].map((path) => [path, `${path} ${n} <script src="/_next/static/chunks/app${n}.js"></script>`])),
   "/_next/static/chunks/same.js": "same", [`/_next/static/chunks/app${n}.js`]: `app ${n}`,
-  "/courses/one.json": "course one", "/courses/two.json": "course two", "/img/one.webp": "picture one", "/img/one-small.webp": "small picture one", "/img/two.webp": "picture two",
-  "/sounds/birds.mp3": "birds", "/music/theme.mp3": "theme", ...more,
+  [a("/courses/one.json")]: "course one", [a("/courses/two.json")]: "course two", [a("/img/one.webp")]: "picture one", [a("/img/one-small.webp")]: "small picture one", [a("/img/two.webp")]: "picture two",
+  [a("/sounds/birds.mp3")]: "birds", [a("/music/theme.mp3")]: "theme", ...more,
 });
 
 describe("the service worker", () => {
@@ -148,13 +156,13 @@ describe("the service worker", () => {
     expect(await text(await sw.get("/", "navigate"))).toContain("/ 1");
     expect(await text(await sw.get("/hra/one", "navigate"))).toContain("/hra/one 1");
     expect(await text(await sw.get("/en/hra/one", "navigate"))).toContain("/en/hra/one 1");
-    expect(await text(await sw.get("/courses/one.json"))).toBe("course one");
+    expect(await text(await sw.get(a("/courses/one.json")))).toBe("course one");
     expect(await text(await sw.get("/_next/static/chunks/app1.js"))).toBe("app 1");
-    expect(await text(await sw.get("/sounds/birds.mp3"))).toBe("birds");
-    expect(await text(await sw.get("/music/theme.mp3"))).toBe("theme");
+    expect(await text(await sw.get(a("/sounds/birds.mp3")))).toBe("birds");
+    expect(await text(await sw.get(a("/music/theme.mp3")))).toBe("theme");
     // The picture on its card, whichever size the screen asks for.
-    expect(await text(await sw.get("/img/one.webp"))).toBe("picture one");
-    expect(await text(await sw.get("/img/one-small.webp"))).toBe("small picture one");
+    expect(await text(await sw.get(a("/img/one.webp")))).toBe("picture one");
+    expect(await text(await sw.get(a("/img/one-small.webp")))).toBe("small picture one");
   });
 
   it("says so where a course has not been played yet", async () => {
@@ -163,7 +171,7 @@ describe("the service worker", () => {
     device.online = false;
     const answer = await sw.get("/hra/two", "navigate");
     expect([answer!.status, answer!.headers.get("location")]).toEqual([302, "/offline"]);
-    await expect(sw.get("/courses/two.json")).rejects.toThrow();
+    await expect(sw.get(a("/courses/two.json"))).rejects.toThrow();
   });
 
   it("shows the newest page as long as there is a connection, even before the new worker is there", async () => {
@@ -203,16 +211,16 @@ describe("the service worker", () => {
     const sw = device.run(version(1));
     await sw.install();
     await sw.play("one");
-    await sw.get("/img/two.webp");
+    await sw.get(a("/img/two.webp"));
     device.asked = [];
-    for (const path of ["/_next/static/chunks/same.js", "/courses/one.json", "/sounds/birds.mp3", "/music/theme.mp3", "/img/one.webp", "/img/two.webp"]) await sw.get(path);
+    for (const path of ["/_next/static/chunks/same.js", ...["/courses/one.json", "/sounds/birds.mp3", "/music/theme.mp3", "/img/one.webp", "/img/two.webp"].map(a)]) await sw.get(path);
     expect(device.asked).toEqual([]);
   });
 
   it("keeps the pictures behind the home page that have been seen", async () => {
-    const path = "/img/home/one-tall.webp";
+    const path = a("/img/home/one-tall.webp");
     const game = version(1);
-    game.files[path] = "a";
+    game.files.push(path);
     device.server[path] = "large picture one";
     const sw = device.run(game);
     await sw.install();
@@ -245,22 +253,22 @@ describe("the service worker", () => {
     await old.install();
     await old.activate();
     await old.play("one");
-    device.server = site(2, { "/courses/one.json": "better course one" });
+    device.server = site(2, { [b("/courses/one.json")]: "better course one" });
     device.asked = [];
-    const now = device.run(version(2, { "/courses/one.json": "b" }));
+    const now = device.run(version(2, { "/courses/one.json": B }));
     await now.install();
     expect(device.asked, "only what has changed is loaded").not.toContain("/_next/static/chunks/same.js");
     expect(await text(await old.get("/_next/static/chunks/app1.js"))).toBe("app 1");
-    expect(await text(await old.get("/courses/one.json"))).toBe("course one");
+    expect(await text(await old.get(a("/courses/one.json")))).toBe("course one");
 
     await now.activate();
     device.online = false;
     expect(await text(await now.get("/", "navigate"))).toContain("/ 2");
     expect(await text(await now.get("/hra/one", "navigate"))).toContain("/hra/one 2");
-    expect(await text(await now.get("/courses/one.json"))).toBe("better course one");
+    expect(await text(await now.get(b("/courses/one.json")))).toBe("better course one");
     expect([...device.stores.keys()].sort()).toEqual(["golfingers-app-v2", "golfingers-saved"]);
     const names = [...device.stores.get("golfingers-saved")!.all.keys()];
-    expect(names.filter((n) => n.includes("one.json"))).toEqual([`${HOST}/courses/one.json?rev=b`]);
+    expect(names.filter((n) => n.includes("/one."))).toEqual([HOST + a("/img/one.webp"), HOST + b("/courses/one.json")]);
   });
 
   it("never mixes two versions while the server changes from one to the other", async () => {
@@ -273,12 +281,12 @@ describe("the service worker", () => {
     await old.install();
     await old.play("one");
     device.server = site(2);
-    delete device.server["/courses/one.json"];
-    const now = device.run(version(2, { "/courses/one.json": "b" }));
+    delete device.server[a("/courses/one.json")];
+    const now = device.run(version(2, { "/courses/one.json": B }));
     await now.install();
     await now.activate();
     device.online = false;
-    expect(await text(await now.get("/courses/one.json"))).toBe("course one");
+    expect(await text(await now.get(b("/courses/one.json")))).toBe("course one");
   });
 
   it("goes on when a course cannot be kept", async () => {
@@ -287,5 +295,48 @@ describe("the service worker", () => {
     device.online = false;
     await expect(sw.play("one")).resolves.toBe(undefined);
     await expect(sw.play("nowhere")).resolves.toBe(undefined);
+  });
+
+  it("leaves new pictures to the browser while the old worker is still there, and takes the old ones away afterwards", async () => {
+    const [picture, more] = ["/img/two.webp", { [b("/img/two.webp")]: "new picture two" }];
+    const old = device.run(version(1));
+    await old.install();
+    await old.activate();
+    await old.get(a(picture));
+    device.server = site(2, more);
+    // The page is new already and asks for the new name. The old worker does not know it and must not have an answer.
+    expect(await old.get(b(picture))).toBe(undefined);
+    const now = device.run(version(2, { [picture]: B }));
+    await now.install();
+    await now.activate();
+    expect(await text(await now.get(b(picture)))).toBe("new picture two");
+    const kept = [...device.stores.get("golfingers-saved")!.all.keys()];
+    expect(kept).toContain(HOST + b(picture));
+    expect(kept).not.toContain(HOST + a(picture));
+  });
+
+  it("throws away what older versions have kept with ?rev=, but not a course that is still to come", async () => {
+    const saved = new Store();
+    device.stores.set("golfingers-saved", saved);
+    device.stores.set("golfingers-app-v0", new Store());
+    for (const path of ["/img/one.webp", "/img/home/one-tall.webp", "/music/theme.mp3", "/courses/one.json", "/courses/two.json"]) await saved.put(`${path}?rev=0123456789ab`, new Response(`old ${path}`));
+    delete device.server[a("/courses/two.json")];
+    const sw = device.run(version(1));
+    await sw.install();
+    await sw.activate();
+    expect([...device.stores.keys()].sort()).toEqual(["golfingers-app-v1", "golfingers-saved"]);
+    // The course that has been played comes anew with the picture on its card.
+    expect([...saved.all.keys()].filter((key) => key.includes("rev="))).toEqual([`${HOST}/courses/two.json?rev=0123456789ab`]);
+    expect(await text(await sw.get(a("/img/one.webp")))).toBe("picture one");
+    device.online = false;
+    expect(await text(await sw.get(a("/courses/one.json")))).toBe("course one");
+    expect(await text(await sw.get(a("/courses/two.json")))).toBe("old /courses/two.json");
+  });
+});
+
+describe("the names of the files", () => {
+  it("hold a mark of what is in them, npm run stamp puts it there", async () => {
+    // Throws when a name does not fit.
+    expect((await stampedFiles(fileURLToPath(new URL("..", import.meta.url)))).sort()).toEqual(Object.keys(FILES).map(fileUrl).sort());
   });
 });

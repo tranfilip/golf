@@ -1,4 +1,5 @@
 /** The pictures of the courses on the home page. All of them are taken from the game in advance by scripts/render-previews.mjs. */
+import { fileUrl } from "./files.ts";
 
 /**
  * Cuts of the picture behind the page: for a screen held upright, for a phone held sideways, and for a large one. The camera stands a
@@ -12,8 +13,11 @@ export const CUTS = {
 } as const;
 export type Cut = keyof typeof CUTS;
 
-export const pictureUrl = (name: string, cut: Cut): string => `/img/home/${name}-${cut}.webp`;
+/** Where a picture lies without the mark in its name, see files.ts. Only the script that takes them needs that. */
+export const picturePath = (name: string, cut: Cut): string => `/img/home/${name}-${cut}.webp`;
+export const pictureUrl = (name: string, cut: Cut): string => fileUrl(picturePath(name, cut));
 
 /** The picture on a card in two sizes, for screens with up to two and with three pixels for one of the page. A card is 340 pixels wide at most, but for the largest windows. */
 export const CARD = { page: [340, 208], widths: [680, 1020] } as const;
-export const cardUrl = (name: string, width: (typeof CARD.widths)[number]): string => `/img/${name}${width === CARD.widths[0] ? "-small" : ""}.webp`;
+export const cardPath = (name: string, width: (typeof CARD.widths)[number]): string => `/img/${name}${width === CARD.widths[0] ? "-small" : ""}.webp`;
+export const cardUrl = (name: string, width: (typeof CARD.widths)[number]): string => fileUrl(cardPath(name, width));

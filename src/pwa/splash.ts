@@ -1,4 +1,5 @@
 /** Pictures that an iPhone or an iPad shows while the installed game starts. iOS takes only one that fits the screen to the pixel. */
+import { fileUrl } from "../lib/files.ts";
 
 /** Width and height of the screens in points and the pixels of a point. */
 const SCREENS = [
@@ -10,14 +11,15 @@ const SCREENS = [
   [1024, 1366, 2], [1032, 1376, 2],
 ] as const;
 
-/** `scale` says how many pixels a point has, `width` and `height` are the pixels of the picture. */
-export type Splash = { url: string; media: string; width: number; height: number; scale: number };
+/** `path` is where it lies without the mark in its name, see src/lib/files.ts. `scale` says how many pixels a point has, `width` and `height` are the pixels of the picture. */
+export type Splash = { path: string; url: string; media: string; width: number; height: number; scale: number };
 
 export const SPLASHES: Splash[] = SCREENS.flatMap(([w, h, scale]) =>
   (["portrait", "landscape"] as const).map((way) => {
     const [width, height] = way === "portrait" ? [w * scale, h * scale] : [h * scale, w * scale];
     // iOS always gives the size of the device as if it was held upright.
     const media = `screen and (device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${scale}) and (orientation: ${way})`;
-    return { url: `/splash/${width}x${height}.png`, media, width, height, scale };
+    const path = `/splash/${width}x${height}.png`;
+    return { path, url: fileUrl(path), media, width, height, scale };
   }),
 );

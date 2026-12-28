@@ -28,6 +28,12 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Pozadí se začne prolínat, jakmile je jasné, ke které kartě pás míří,** ne až když zastaví. Prolnutí mění jen `opacity` na vrstvě, která už existuje. Dva sousední obrázky na obě strany visí na stránce stažené a dekódované předem (`src/ui/gallery.ts`), další se stahují a věší, až když pás stojí.
 - Hru připravuje předem `src/lib/early.ts`: jen kód a čísla, po kouskách a vždy až po `quiet()`. Nic z toho nesmí sáhnout na čip.
 
+### Soubory a mezipaměť
+- **Každý soubor, který se může změnit, má v názvu otisk obsahu** (`karlstejn-wide.d2082416.webp`): náhledy, hřiště, zvuky, hudba, ikony i úvodní obrázky v `public`. Nový nebo změněný soubor ulož pod názvem bez otisku a pusť `npm run stamp`, skripty, které soubory vyrábějí, to dělají samy. Nesedící název shodí build i test.
+- **Adresu souboru vždycky skládej přes `fileUrl`** (`src/lib/files.ts`), nikdy ji nepiš natvrdo ani k ní nepřidávej `?rev=`.
+- **Dlouhou platnost a cache-first smí mít jen soubor s otiskem v názvu.** Ostatní (`sw.js`, `version.json`, manifest, `icon.svg`, `/og`) se pokaždé ověřují na serveru a service worker je nepodává. Nová složka v `public` patří do `STAMPED` a do pravidla v `next.config.ts`.
+- **Nový service worker při aktivaci smaže všechno, co do jeho verze nepatří.** Zůstat smí jen starší hřiště, dokud se nestáhne nové, a to jen pro hraní bez připojení.
+
 ### React a stránka
 - **Žádný React stav, který se mění každý snímek nebo s pohybem prstu.** Vzdálenosti a popisky zapisuj přes ref přímo do DOM (`src/ui/write.ts`), polohu jen přes `transform`.
 - `Play` se při změně fáze **nesmí celá překreslit**. Fázi čte jen malá komponenta, která ji potřebuje (`useIsPhase` v `src/ui/steps.ts`).
@@ -91,6 +97,8 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Obrázek na kartě ze zmenšovače `/_next/image` přišel a dekódoval se až ve chvíli, kdy karta vjela do záběru | podle kódu, prázdná karta na iPhonu úsudek | #71 |
 | Dlouhé plynulé posunutí začne prohlížeč při práci pozdě. Klid delší než 110 ms proto neznamená, že pás stojí, dokud není u karty, ke které jede | změřeno | #71 |
 | `z-index` obrázků na pozadí přelezl přes ovládání, dokud `.backdrop` neměl `isolation: isolate` | změřeno | #70 |
+| Náhledy bez otisku v názvu: starý service worker podal nové stránce všechny náhledy staré (0 nových z 57 při prvním otevření po nasazení). S otiskem v názvu je hned nových 56 z 56 | změřeno v Chromiu, oprava i ve WebKitu | #72 |
+| Nový service worker si mohl z mezipaměti prohlížeče (platnost hodina a den navíc) uložit starý obrázek pod značku nového, a ten by zůstal až do další změny | podle kódu | #72 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).

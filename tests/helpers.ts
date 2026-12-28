@@ -10,12 +10,13 @@ import type { SurfId } from "../src/game/surface.ts";
 import { windOver } from "../src/game/themes.ts";
 import { CALM, windFor } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
+import { fileUrl } from "../src/lib/files.ts";
 
 const courses = new Map<string, CourseData>();
 /** A course as the game gets it. All tests of a file share it, so nobody may change it. */
 export function loadCourse(id: string): CourseData {
   let course = courses.get(id);
-  if (!course) courses.set(id, (course = JSON.parse(readFileSync(new URL(`../public/courses/${id}.json`, import.meta.url), "utf8")) as CourseData));
+  if (!course) courses.set(id, (course = JSON.parse(readFileSync(new URL(`../public${fileUrl(`/courses/${id}.json`)}`, import.meta.url), "utf8")) as CourseData));
   return course;
 }
 

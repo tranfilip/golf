@@ -2,12 +2,13 @@ import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { CourseSummary } from "../src/game/course/types.ts";
-import { CARD, cardUrl, CUTS, pictureUrl, type Cut } from "../src/lib/pictures.ts";
+import { plainOf } from "../src/lib/files.ts";
+import { CARD, cardUrl, CUTS, picturePath, pictureUrl, type Cut } from "../src/lib/pictures.ts";
 import { loadCourse } from "./helpers.ts";
 
 const index = json as CourseSummary[];
 const names = (dir: string, ext: string) =>
-  readdirSync(new URL(dir, import.meta.url)).filter((f) => f.endsWith(ext)).map((f) => f.replace(ext, "")).sort();
+  readdirSync(new URL(dir, import.meta.url)).map(plainOf).filter((f) => f.endsWith(ext)).map((f) => f.replace(ext, "")).sort();
 const CUT_NAMES = Object.keys(CUTS) as Cut[];
 const pictureFile = (name: string, cut: Cut) => new URL(`../public${pictureUrl(name, cut)}`, import.meta.url);
 
@@ -38,7 +39,7 @@ describe.each(index)("$name", (summary) => {
 });
 
 it("has no pictures that nobody needs", () => {
-  const all = index.map((c) => c.id).flatMap((name) => CUT_NAMES.map((cut) => pictureUrl(name, cut).split("/").pop()!.replace(".webp", "")));
+  const all = index.map((c) => c.id).flatMap((name) => CUT_NAMES.map((cut) => picturePath(name, cut).split("/").pop()!.replace(".webp", "")));
   expect(names("../public/img/home", ".webp")).toEqual(all.sort());
 });
 

@@ -2,6 +2,7 @@
  * Calm music that goes on from the first touch until the page is closed, whatever screen is shown. One track runs into
  * the next: it begins while the last tones of the one before are still fading, on the clock of the sound card.
  */
+import { fileUrl } from "@/lib/files";
 import { useSettings } from "@/lib/settings";
 import { timed } from "@/lib/watcher";
 import { decode } from "./bank";
@@ -45,7 +46,7 @@ function cue({ ctx, music }: Mixer, { index, buffer }: Track, start: number, at 
 async function fetchTrack(index: number, instead: Track | null): Promise<Track | null> {
   loading = true;
   try {
-    return { index, buffer: await decode(`/music/${TRACKS[index]}`, RATE) };
+    return { index, buffer: await decode(fileUrl(`/music/${TRACKS[index]}`), RATE) };
   } catch {
     failed = performance.now() / 1000;
     // Without a connection the one that is there simply plays again.

@@ -11,6 +11,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import type { CourseSummary } from "../src/game/course/types.ts";
 import { ORIGINALS } from "./originals/index.ts";
 import { summaryOf } from "./lib-summary.ts";
+import { stamp } from "./stamp.ts";
 
 const root = new URL("../", import.meta.url);
 const list = new URL("src/game/course/index.json", root);
@@ -24,3 +25,4 @@ for (const plan of ORIGINALS) {
   console.log(`${course.id}: par ${summary.par}, ${summary.length} m, ${course.landmarks?.length ?? 0} landmarks, holes ${course.holes.map((h) => `${h.par}/${h.length}`).join(" ")}`);
 }
 await writeFile(list, `${JSON.stringify([...index.filter((c) => !c.series), ...made], null, 2)}\n`);
+await stamp();
