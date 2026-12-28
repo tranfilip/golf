@@ -7,8 +7,9 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import sharp from "sharp";
-import { APPLE, ICONS, iconUrl, MASKABLE } from "../src/pwa/icons.ts";
+import { APPLE, ICONS, iconPath, MASKABLE } from "../src/pwa/icons.ts";
 import { SPLASHES } from "../src/pwa/splash.ts";
+import { stamp } from "./stamp.ts";
 
 const SKY = "#bfe6ee";
 const GRASS = "#6cb84c";
@@ -45,9 +46,10 @@ const splash = (w: number, h: number, scale: number) => {
 
 await Promise.all(["/icons", "/splash"].map((dir) => mkdir(file(dir), { recursive: true })));
 await Promise.all([
-  ...ICONS.map((size) => save(iconUrl("icon", size), tile(size, 14 / 64, 1))),
+  ...ICONS.map((size) => save(iconPath("icon", size), tile(size, 14 / 64, 1))),
   // Whatever lies outside a circle of 80 % may be cut off.
-  ...MASKABLE.map((size) => save(iconUrl("maskable", size), tile(size, 0, 0.82))),
-  ...APPLE.map((size) => save(iconUrl("apple", size), tile(size, 0, 0.94))),
-  ...SPLASHES.map(({ url, width, height, scale }) => save(url, splash(width, height, scale))),
+  ...MASKABLE.map((size) => save(iconPath("maskable", size), tile(size, 0, 0.82))),
+  ...APPLE.map((size) => save(iconPath("apple", size), tile(size, 0, 0.94))),
+  ...SPLASHES.map(({ path, width, height, scale }) => save(path, splash(width, height, scale))),
 ]);
+await stamp();

@@ -5,6 +5,7 @@ import type { CourseSummary } from "@/game/course/types";
 import { countOf, translate } from "@/i18n/text";
 import { pathOf } from "./address";
 import { countryName, placeName, titleOf, whereOf } from "./courses";
+import { markOf } from "./files";
 import type { Lang } from "./storage";
 
 export const LANGS: Lang[] = ["cs", "en"];
@@ -44,7 +45,8 @@ export const versions = (id?: string) => ({ ...Object.fromEntries(LANGS.map((l) 
 export function pageMeta(lang: Lang, c?: CourseSummary): Metadata {
   const title = pageTitle(lang, c);
   const description = describe(lang, c);
-  const image = { url: `/og/${lang}/${c?.id ?? "home"}.jpg`, ...OG, type: "image/jpeg", alt: c ? headOf(c, lang) : translate(lang, "app.name") };
+  // Whoever shows links keeps the picture by its address, so a new one gets a new address.
+  const image = { url: `/og/${lang}/${c?.id ?? "home"}.jpg?v=${markOf(`/img/${c?.id ?? "preview"}.webp`)}`, ...OG, type: "image/jpeg", alt: c ? headOf(c, lang) : translate(lang, "app.name") };
   return {
     title: { absolute: title },
     description,

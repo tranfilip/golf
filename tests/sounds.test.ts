@@ -4,6 +4,7 @@ import { seamless } from "../src/game/bank.ts";
 import { motorAt, tyreOn } from "../src/game/cartsound.ts";
 import { footingAt } from "../src/game/footing.ts";
 import { gainOf } from "../src/game/mixer.ts";
+import { fileUrl, plainOf } from "../src/lib/files.ts";
 import { RECORDINGS, TRACKS } from "../src/game/recordings.ts";
 import { rollAt } from "../src/game/rollsound.ts";
 import { LOOPS, SOUNDS, synth } from "../src/game/synth.ts";
@@ -55,12 +56,12 @@ describe("sounds", () => {
 
   it("finds every recording on the disk and every file in the list", () => {
     const listed = [...new Set(Object.values(RECORDINGS).flat())];
-    for (const f of listed) expect(existsSync(new URL(`../public/sounds/${f}`, import.meta.url)), f).toBe(true);
-    expect(readdirSync(new URL("../public/sounds", import.meta.url)).sort()).toEqual([...listed].sort());
+    for (const f of listed) expect(existsSync(new URL(`../public${fileUrl(`/sounds/${f}`)}`, import.meta.url)), f).toBe(true);
+    expect(readdirSync(new URL("../public/sounds", import.meta.url)).map(plainOf).sort()).toEqual([...listed].sort());
   });
 
   it("finds the music on the disk", () => {
-    expect(readdirSync(new URL("../public/music", import.meta.url)).sort()).toEqual([...TRACKS].sort());
+    expect(readdirSync(new URL("../public/music", import.meta.url)).map(plainOf).sort()).toEqual([...TRACKS].sort());
   });
 
   it("runs every loop into its beginning without a jump", () => {
@@ -83,7 +84,7 @@ describe("sounds", () => {
 
   it("starts every recorded knock at once, so it meets the picture", () => {
     for (const f of Object.values(RECORDINGS).flat().filter((n) => n.endsWith(".wav"))) {
-      const b = readFileSync(new URL(`../public/sounds/${f}`, import.meta.url));
+      const b = readFileSync(new URL(`../public${fileUrl(`/sounds/${f}`)}`, import.meta.url));
       const data = new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length));
       let peak = 0;
       data.forEach((v, i) => (peak = Math.abs(v) > Math.abs(data[peak]) ? i : peak));

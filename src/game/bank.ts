@@ -1,4 +1,5 @@
 /** Keeps the samples of all sounds except the music. Where they come from, a file or synth.ts, makes no difference to whoever plays them. */
+import { fileUrl } from "@/lib/files";
 import { timed } from "@/lib/watcher";
 import { RECORDINGS } from "./recordings";
 import { LOOPS, SOUNDS, synth, type SoundName } from "./synth";
@@ -44,7 +45,7 @@ export async function load(): Promise<void> {
     Object.entries(RECORDINGS).map(async ([name, list]) => {
       try {
         files.set(name as SoundName, await Promise.all(list.map(async (f) => {
-          const b = await decode(`/sounds/${f}`);
+          const b = await decode(fileUrl(`/sounds/${f}`));
           return LOOPS.includes(name as SoundName) ? buffer(seamless(b.getChannelData(0), RATE)) : b;
         })));
       } catch {

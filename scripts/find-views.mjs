@@ -6,6 +6,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { HoleWorld } from "../src/game/world.ts";
+import { fileUrl } from "../src/lib/files.ts";
 import { CARD, CUTS } from "../src/lib/pictures.ts";
 import { lensOf } from "../src/scene/album.ts";
 import { look, viewOf, worth } from "../src/scene/shots.ts";
@@ -15,7 +16,7 @@ const DISTANCES = [85, 120];
 const SHOWN = 6;
 
 for (const id of process.argv.slice(2)) {
-  const course = JSON.parse(await readFile(new URL(`../public/courses/${id}.json`, import.meta.url), "utf8"));
+  const course = JSON.parse(await readFile(new URL(`../public${fileUrl(`/courses/${id}.json`)}`, import.meta.url), "utf8"));
   const found = { tall: [], wide: [], card: [] };
   for (const hole of course.holes) {
     const world = new HoleWorld(course, hole);

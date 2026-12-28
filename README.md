@@ -2,7 +2,7 @@
 
 3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
 
-![Deváté odpaliště v Hodkovičkách](public/img/preview.webp)
+![Deváté odpaliště v Hodkovičkách](public/img/preview.bbf3aad5.webp)
 
 Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města, kraje nebo regionu i země, na slovo „Originals“ ukáže všechna vymyšlená hřiště a diakritika v ní není potřeba. Za kartami je záběr na první jamku vybraného hřiště a s kartou se prolne na další. Když u karty chvíli zůstaneš, stáhnou se na pozadí data hřiště (25 až 330 kB) a připraví se jamka, na které začneš, takže po ťuknutí na Hrát se už jen kreslí.
 
@@ -172,8 +172,10 @@ O hraní bez připojení se stará service worker. Vzor je `src/pwa/worker.js`, 
 
 - **Hned při první návštěvě** se uloží celá hra: stránky, skripty, písma a zvuky. Modely nejsou soubory, skládá je kód. Hudba se stáhne až po otevření prvního hřiště, při zapnutém šetření dat jen ta, která opravdu hraje.
 - **Hřiště** se uloží, jakmile ho poprvé otevřeš. Od té chvíle jde hrát bez připojení. Počasí je pak jasný den. Hřiště, které uložené není, místo chyby ukáže stránku s vysvětlením.
-- **Nová verze** se hráči načte sama a na nic se neptá. Stránky přicházejí vždycky ze serveru. Uložená se ukáže, jen když server neodpoví do 5 vteřin nebo hlásí chybu. Kdo hru otevře, má tedy vždycky nejnovější. Skripty, písma, zvuky a hřiště mají v názvu nebo ve značce otisk obsahu, takže se berou nejdřív z uložených. Nový service worker začne platit hned, jak má všechno stažené, a starou verzi smaže. Uložená hřiště zůstanou, znovu se stáhnou jen ta, která se změnila.
+- **Nová verze** se hráči načte sama a na nic se neptá. Stránky přicházejí vždycky ze serveru. Uložená se ukáže, jen když server neodpoví do 5 vteřin nebo hlásí chybu. Kdo hru otevře, má tedy vždycky nejnovější. Skripty, písma, obrázky, zvuky a hřiště mají v názvu otisk obsahu, takže se berou nejdřív z uložených a změněný soubor se se starým nikdy nesplete. Nový service worker začne platit hned, jak má všechno stažené, a starou verzi i zastaralé obrázky a zvuky smaže. Uložená hřiště zůstanou, znovu se stáhnou jen ta, která se změnila.
 - **Otevřená hra** se ptá serveru na `/version.json`, kde je commit posledního buildu (`src/lib/version.ts`): na úvodní stránce po otevření, každých 5 minut a při návratu do aplikace, během kola po každé dohrané jamce. Když je tam jiná verze, stránka se načte znovu, a to na úvodní stránce po dvou vteřinách bez doteku, nebo za oponou mezi jamkami. Rozehrané kolo je v té chvíli uložené a pokračuje další jamkou. Během jamky se nic nezjišťuje ani nestahuje. Stejná verze se nezkouší častěji než jednou za 10 minut, takže se stránka nemůže načítat pořád dokola.
+
+Otisk do názvu píše `npm run stamp`. Nový nebo změněný soubor ulož do `public` pod obyčejným názvem, třeba `public/sounds/splash-1.mp3`, a skript ho přejmenuje na `splash-1.<otisk>.mp3`, starý smaže a zapíše seznam do `src/lib/files.json`. Skripty, které vyrábějí hřiště, náhledy a ikony, ho pouštějí samy. Adresu souboru vrací `fileUrl` v `src/lib/files.ts`. Když název nesedí s obsahem, build skončí chybou. Soubory s otiskem si prohlížeč smí nechat napořád, na všechny ostatní se pokaždé ptá serveru (`next.config.ts`).
 
 Přechod na novou verzi jde vyzkoušet i bez nasazení: `GAME_VERSION=zkouska npm run build` sestaví hru, která se hlásí jako jiná verze.
 
@@ -793,7 +795,7 @@ src/game     jádro bez Reactu: svět jedné jamky, terén, fyzika míčku, hole
 src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objekty, zvířata, golfista, vozítko, kamera
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
-src/pwa      service worker, seznam ikon a úvodních obrázků
+src/pwa      service worker, otisky souborů, seznam ikon a úvodních obrázků
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
@@ -823,7 +825,7 @@ Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky zn�
 
 Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky, škrábnutí o cestu, dopad na cestu, štěrk a kámen, listí, šplouchnutí a kaluže, bag a headcover, pneumatiky na štěrku, zvířata, potok, moře a déšť v listí a na střeše. Počítané jsou úder z písku a tráva kolem hole v roughu, náraz do tyče a zaplápolání praporku, dopady na trávu, green, písek, hlínu a dřevo, ťuknutí o kmen, kutálení, déšť na trávě, vítr, zbytek vozítka, signály i fanfára s potleskem po hole in one a eaglu.
 
-Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
+Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, pustíš `npm run stamp`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 
 ```ts
 splash: ["splash-1.mp3", "splash-2.mp3"],

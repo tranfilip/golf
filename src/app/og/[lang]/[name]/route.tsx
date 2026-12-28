@@ -4,6 +4,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 import { translate } from "@/i18n/text";
 import { titleOf, whereOf } from "@/lib/courses";
+import { fileUrl } from "@/lib/files";
 import { courseOf, courses, LANGS, OG } from "@/lib/meta";
 import type { Lang } from "@/lib/storage";
 
@@ -56,7 +57,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ lang: stri
     { ...OG, fonts: await fonts },
   );
   // The picture goes below the drawing, which cannot read webp itself.
-  const photo = sharp(await read(`public/img/${course ? id : "preview"}.webp`)).resize(OG.width, OG.height, { position: course ? "centre" : "top" });
+  const photo = sharp(await read(`public${fileUrl(`/img/${course ? id : "preview"}.webp`)}`)).resize(OG.width, OG.height, { position: course ? "centre" : "top" });
   const jpg = await photo.composite([{ input: Buffer.from(await drawn.arrayBuffer()) }]).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
   return new Response(new Uint8Array(jpg), { headers: { "Content-Type": "image/jpeg" } });
 }
