@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
 import { pathOf } from "@/lib/address";
-import { takeFresh, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { loadBest, loadLast, loadRound, type Lang } from "@/lib/storage";
+import { renewAtHome } from "@/lib/version";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
 import { Courses, courses, type Saved } from "./Courses";
@@ -53,7 +53,6 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   const keyboard = useKeyboard();
   const ready = useCallback(() => setScene("ready"), []);
   const covered = settings || wardrobe;
-  const fresh = usePwa((s) => s.fresh !== null);
   const router = useRouter();
   /** The tutorial needs a hole, the course in the middle has one. */
   const tutorial = async () => {
@@ -72,6 +71,8 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
     return () => clearTimeout(later);
   }, [init, dress]);
   useAddress(titles);
+  // Only here and between two holes, nobody is in the middle of anything.
+  useEffect(() => (covered ? undefined : renewAtHome()), [covered]);
 
   return (
     <main className="home">
@@ -87,13 +88,6 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
           <div className="home-name">
             <h1><Logo /></h1>
             <p>{t("app.lead")}</p>
-            {/* Only here, nobody is in the middle of a hole. */}
-            {fresh && (
-              <button type="button" className="pill fresh" onClick={takeFresh}>
-                {t("update.ready")}
-                <Icon name="refresh" size={18} />
-              </button>
-            )}
           </div>
           <div className="home-tools">
             <button type="button" className="icon-btn" onClick={() => setSettings(true)} aria-label={t("settings.title")}>

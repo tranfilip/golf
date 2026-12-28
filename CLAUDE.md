@@ -14,6 +14,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - V horkých cestách (míření, bar, let, dopad, kutálení, částice, stopa míčku, kamera) **nevytvářej nic**: objekty, pole, vektory, řetězce ani closures. Žádné `new`, `{}`, `[]`, spread, `map`/`filter`, `clone()` ani šablonové řetězce. Všechno předalokuj a používej znovu.
 - Dotazy na terén a fyziku zapisují do pole, které dostanou (`slope`, `treesNear`, `windVector`). Dráha při míření se počítá nejvýš jednou za snímek, ne s každým pohybem prstu.
 - **Data další jamky a úklid paměti jen za oponou, nikdy během hraní.** Hotová jamka čeká ve workeru (`src/game/prepare.ts`), uklízí `tidyUp` (`src/lib/heap.ts`).
+- **Nová verze hry se zjišťuje, stahuje a načítá jen mimo hranou jamku:** na úvodní stránce, po dohrané jamce a za oponou (`src/lib/version.ts`). Nikdy nevolej `location.reload()` ani `registration.update()` odjinud.
 
 ### React a stránka
 - **Žádný React stav, který se mění každý snímek nebo s pohybem prstu.** Vzdálenosti a popisky zapisuj přes ref přímo do DOM (`src/ui/write.ts`), polohu jen přes `transform`.
@@ -86,8 +87,9 @@ Benchmark musí projít v Chromiu i ve WebKitu. Na pomalém počítači můžou 
 
 ### 2. Na iPhonu, u vizuálních změn i na Macu
 1. Otevři hru v Safari s `?perf`, nejlépe na produkci. Lišta Vercelu v náhledech přidává vlastní záseky.
-2. Zahraj **celou jamku bez screenshotů během hraní**. Screenshot udělej až na konci.
-3. Zkontroluj:
+2. Zkontroluj řádek **verze**: musí to být commit, který testuješ, jinak měříš starou hru.
+3. Zahraj **celou jamku bez screenshotů během hraní**. Screenshot udělej až na konci.
+4. Zkontroluj:
 
 | V přehledu | Má být |
 |---|---|
@@ -99,7 +101,7 @@ Benchmark musí projít v Chromiu i ve WebKitu. Na pomalém počítači můžou 
 | velký úklid paměti během jamky | žádný |
 | rozlišení | během jamky stejné |
 
-4. Stejnou jamku na stejném Macu porovnej v Safari a v Chromu.
+5. Stejnou jamku na stejném Macu porovnej v Safari a v Chromu.
 
 ### 3. V popisu PR
 - Uveď výsledek `npm run bench`, nebo že neběžel a proč.

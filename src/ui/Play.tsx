@@ -24,6 +24,7 @@ import { titleOf } from "@/lib/courses";
 import { WEBKIT } from "@/lib/engine";
 import { INSIDE, show } from "@/lib/inside";
 import { keepCourse } from "@/lib/pwa";
+import { isStale } from "@/lib/version";
 import { useSettings } from "@/lib/settings";
 import { loadBest, type Lang } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
@@ -96,7 +97,8 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
     return () => clearTimeout(gone);
   }, [waiting]);
 
-  const leave = useCallback(() => router.push(pathOf(lang)), [router, lang]);
+  // Next.js would go on with the scripts that are there. A newer version needs a new page.
+  const leave = useCallback(() => (isStale() ? location.assign(pathOf(lang)) : router.push(pathOf(lang))), [router, lang]);
   const shut = useCallback(() => setPanel(null), []);
   useKeys();
   if (!webgl) return <Notice text={t("error.webgl")} action={t("done.home")} onAction={leave} />;
