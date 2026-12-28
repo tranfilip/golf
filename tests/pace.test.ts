@@ -161,12 +161,12 @@ describe("the size of the pictures", () => {
     expect(Math.min(...holes(made(), { hz: 60, cost: 60 }, 4).scales)).toBeCloseTo(0.7, 9);
   });
 
-  it("comes back in large steps after some easy holes in a row, stalls or not", () => {
+  it("comes back from what the last visit has left, a step after each easy hole up to all of it, stalls or not", () => {
     for (const cost of [6, stalling]) {
       const pace = made(PIXELS * 0.7 ** 2);
       expect(pace.scale).toBe(0.7);
       const { scales } = holes(pace, { hz: 60, cost, safari: true }, 5, { hiccups: false });
-      expect([...new Set(scales)]).toEqual([0.7, 0.85, 1]);
+      expect(scales).toEqual([0.85, 1, 1, 1, 1]);
       expect(pace.last!.why).toBe("room");
       expect(pace.limit).toBe(Infinity);
     }
@@ -177,11 +177,58 @@ describe("the size of the pictures", () => {
     const scales = [22, 10, 22, 10, 22, 10].map((cost, n) => holes(pace, { hz: 60, cost, fixed: 3, safari: true }, 1, { from: n * 60, hiccups: false }).scales[0]);
     expect(new Set(scales).size).toBe(1);
   });
-  it("never tries a size again that has been too large on this visit", () => {
+  it("gives a size that has been too large another chance, but less and less often", () => {
     const pace = made();
     const { scales } = holes(pace, { hz: 60, cost: 20.4, fixed: 2, safari: true }, 30, { hiccups: false });
-    expect(scales.filter((scale, i) => i && scale !== scales[i - 1]).length).toBeLessThanOrEqual(2);
-    expect(scales.every((scale) => scale < 1)).toBe(true);
+    const tries = scales.flatMap((scale, i) => (i && scale > scales[i - 1] ? [i] : []));
+    expect(scales[0]).toBeLessThan(1);
+    expect(tries.length).toBeLessThanOrEqual(2);
+    expect(tries[0]).toBeGreaterThanOrEqual(6);
+    for (let i = 1; i < tries.length; i++) expect(tries[i] - tries[i - 1]).toBeGreaterThanOrEqual(12);
+    // Whatever has held up the device for a while may be over.
+    holes(pace, { hz: 60, cost: 8, safari: true }, 30, { from: 1800 });
+    expect(pace.scale).toBe(1);
+  });
+  it("is no smaller after something that has not been the game", () => {
+    // A screenshot that holds up two seconds of pictures.
+    const screenshot = (at: number) => (at > 20 && at < 22 ? 90 : 9);
+    // Another app for a while, and a browser that finds its pace only slowly after that.
+    const away = (at: number) => (at > 20 && at < 20.1 ? 9000 : at >= 29 && at < 30.4 ? 60 : 9);
+    for (const cost of [screenshot, away])
+      for (const hold of [true, false])
+        for (const seconds of [32, 60]) {
+          const pace = made();
+          pace.hold = hold;
+          expect(run(pace, { hz: 60, cost, safari: true }, 0, seconds, false).every((t) => t.scale === 1)).toBe(true);
+          pace.between();
+          expect(pace.scale).toBe(1);
+          expect(pace.limit).toBe(Infinity);
+        }
+    // The panel tries out everything, and tells so.
+    const pace = made();
+    for (let at = 0, n = 0; at < 30; n++) {
+      pace.turn(at);
+      if (at > 10 && at < 25) pace.rest();
+      at += at > 10 && at < 25 ? 0.2 : 1 / 60;
+    }
+    pace.between();
+    expect(pace.scale).toBe(1);
+  });
+  it("still hears a device on which every picture is a pause", () => {
+    const pace = made();
+    run(pace, { hz: 60, cost: 300 }, 0, 10);
+    expect(pace.full).toBe(true);
+  });
+  it("takes what a hole has told along when the scene goes away", () => {
+    const pace = made(PIXELS * 0.85 ** 2);
+    let told = 0;
+    pace.onBudget = (pixels) => (told = pixels);
+    run(pace, { hz: 60, cost: 8 }, 0, 4);
+    pace.leave();
+    expect(told).toBe(0);
+    run(pace, { hz: 60, cost: 8 }, 10, 30);
+    pace.leave();
+    expect(told).toBe(Infinity);
   });
   it("comes back when it was not the pixels that took so long, and stays then", () => {
     const pace = made();

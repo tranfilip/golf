@@ -27,6 +27,22 @@ import { wayOf } from "./watch";
 type Get = () => RootState;
 
 const pause = () => new Promise<void>((done) => setTimeout(done));
+/**
+ * One of each kind of thing that throws a shadow: a thing of its own, and many copies of one. The shader of such a shadow is
+ * made only when it falls into the shadow map, `compile` does not know it. A hole without a tree has none for the trees, and
+ * the first one with trees would have to make it.
+ */
+function sampleCasters(): { casters: THREE.Mesh[]; dispose(): void } {
+  // With normals, as every model here has them: without any it would be another shader.
+  const corners = () => new THREE.Float32BufferAttribute(new Float32Array(9), 3);
+  const shape = new THREE.BufferGeometry().setAttribute("position", corners()).setAttribute("normal", corners());
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const many = new THREE.InstancedMesh(shape, unseen, 1);
+  const casters = [new THREE.Mesh(shape, unseen), many];
+  for (const o of casters) Object.assign(o, { name: "caster", castShadow: true, frustumCulled: false });
+  return { casters, dispose: () => [shape, unseen, many].forEach((it) => it.dispose()) };
+}
+
 /** Lets the page breathe whenever this much time has gone by, in milliseconds. */
 const SLICE = 8;
 function breather(): () => Promise<void> {
@@ -416,7 +432,18 @@ export async function warmUp(get: Get, first: boolean, world: HoleWorld | null, 
   if (!world) await touchAll(get, gone);
   if (gone()) return;
   // Everybody finds their place, and the shadows are drawn.
-  await picture();
+  const { scene, gl } = get();
+  const samples = first ? sampleCasters() : null;
+  if (samples) {
+    scene.add(...samples.casters);
+    gl.shadowMap.needsUpdate = true;
+  }
+  try {
+    await picture();
+  } finally {
+    if (samples) scene.remove(...samples.casters);
+    samples?.dispose();
+  }
   if (gone()) return;
   if (first) {
     onStep(0.7);

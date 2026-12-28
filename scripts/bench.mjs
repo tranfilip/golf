@@ -7,7 +7,8 @@
  *
  * --browser "chromium", "webkit" or both, which it is by default. Safari and all browsers on an iPhone are WebKit, and what is
  *          slow there often costs nothing anywhere else. A scene in WebKit has "webkit" before its name.
- * --only   names of scenes, "round" is a whole round, "home" the home page and "bars" the taps on both bars of a stroke
+ * --only   names of scenes, "round" is a whole round, "home" the home page and "bars" the taps on both bars of a stroke,
+ *          "links" the way from a hole without trees to one with some
  * --json   file for all the numbers
  * --root   directory with the build, its own by default
  * --with   a browser other than the one that belongs to playwright, "webkit=/path/to/pw_run.sh"
@@ -179,6 +180,7 @@ async function playWebKit(browser, s) {
   await page.evaluate(() => window.golfingers.game.getState().skip());
   await wait(page, 5, ["aim", "tap"]);
   Object.assign(out, await firsts(page));
+  out.late = await page.evaluate(() => window.bench.programs.late);
   await close();
   return out;
 }
@@ -228,13 +230,13 @@ async function playScene(browser, s) {
   await page.evaluate(() => window.golfingers.game.getState().endPractice());
   await wait(page, 5, ["aim", "tap"]);
   await wait(page, 3);
-  // A shader that was missing until now has held up the picture.
-  out.late = (await holds(page, cdp)).programs - out.holds.programs;
   Object.assign(out, await firsts(page));
   // On to the next hole, or back to the first one.
   const at = await place(page);
   out.change = await hop(page, s.next ?? 0);
   out.change = { ms: out.change, ...(await since(page, at)) };
+  // A shader that was missing until now has held up the picture, also in the moment when one hole takes the place of the other.
+  out.late = await page.evaluate(() => window.bench.programs.late);
   await close();
   return out;
 }
@@ -297,6 +299,21 @@ const hop = (page, n) =>
     });
     return performance.now() - from;
   }, n);
+
+/**
+ * From a hole where no tree throws a shadow to one where some do. Nothing of that may be new to the chip, and nothing of the
+ * new hole may be drawn before the curtain covers it, which only shows at the pace of the display.
+ */
+async function playLinks(browser) {
+  const { page, close } = await pageFor(browser, { name: "links", course: "matauri-bay", hole: 1 }, true);
+  await page.goto(`${base}/hra/matauri-bay`);
+  await drawn(page);
+  for (const n of [1, 0, 2]) await hop(page, n);
+  await page.waitForTimeout(500);
+  const late = await page.evaluate(() => window.bench.programs.late);
+  await close();
+  return { late };
+}
 
 /** Whoever plays a whole round must not have more and more in memory. */
 async function playRound(browser) {
@@ -464,10 +481,11 @@ const JOBS = {
   chromium: [
     ...SCENES.map((s) => [s.name, async (browser) => ({ ...(await playScene(browser, s)), ...(option("paint", false) && { paint: await paintScene(browser, s) }) })]),
     ["round", playRound],
+    ["links", playLinks],
     ["home", visitHome],
     ["bars", playBars],
   ],
-  webkit: [...SCENES.filter((s) => WEBKIT.includes(s.name)).map((s) => [`webkit ${s.name}`, (browser) => playWebKit(browser, s)]), ["webkit bars", playBars], ["webkit home", visitHome]],
+  webkit: [...SCENES.filter((s) => WEBKIT.includes(s.name)).map((s) => [`webkit ${s.name}`, (browser) => playWebKit(browser, s)]), ["webkit links", playLinks], ["webkit bars", playBars], ["webkit home", visitHome]],
 };
 let browser;
 try {
@@ -530,6 +548,7 @@ const LIMITS = {
 };
 /** The same for WebKit, with limits of its own under "webkit". The first two do not depend on the machine at all. */
 const WEBKIT_LIMITS = {
+  late: LIMITS.late,
   cold: LIMITS.cold,
   made: LIMITS.made,
   lists: LIMITS.lists,

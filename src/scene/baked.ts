@@ -96,12 +96,15 @@ const painter = () =>
     return { material, mesh, scene, camera: new THREE.Camera(), target: null as THREE.WebGLRenderTarget | null };
   });
 
-/** Has the shader of the painter made together with all others. */
+/** Has the shader of the painter made together with all others. For a map and not for the canvas: that would be another one, with the film in it, and the right one would only be made with the first strip. */
 export function layPainter(gl: THREE.WebGLRenderer): void {
   const { mesh, scene, camera } = painter();
+  const before = gl.getRenderTarget();
+  gl.setRenderTarget(forGood("painter's pixel", (): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(1, 1, { format: THREE.RedFormat, depthBuffer: false })));
   mesh.geometry = new THREE.BufferGeometry();
   for (const name of ["position", "normal"]) mesh.geometry.setAttribute(name, new THREE.Float32BufferAttribute([], 3));
   gl.compile(scene, camera);
+  gl.setRenderTarget(before);
 }
 
 const [CAST, PLACE] = [new THREE.Matrix4(), new THREE.Vector3()];

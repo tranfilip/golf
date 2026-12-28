@@ -13,6 +13,10 @@
  * one time for it: behind the curtain between two holes, see `between`. What a whole hole has told decides there, in large
  * steps and with some room left, so that the size does not go back and forth. Only on the first hole of a visit nobody knows
  * anything yet, so there it may happen once on the way to the ball.
+ *
+ * What is known from the last visit is only a guess to begin with. As soon as a hole has gone by in time the pixels come
+ * back, a step after each hole up to all of them. They go only when picture after picture has been late for seconds, and
+ * nothing counts that has not been the game: a screenshot, another app, or the panel that measures something, see `rest`.
  */
 
 /** Seconds between two pictures, as often as anybody needs them. */
@@ -56,15 +60,20 @@ const GAIN = 0.15;
 /** The size changes by this much at least, or by as much as there is left. */
 const BIG = 0.15;
 /**
- * What a hole has to tell: so many measurements, or it says nothing. When more than the first share of them were too slow, the
- * next hole gets fewer pixels. It is an easy hole when there were hardly any, and after so many of those in a row the pixels
- * come back, but never up to a size that has been too large on this visit. Once there has been one, it takes much longer.
+ * What a hole has to tell: so many measurements, or it says nothing. When more than the first share of them were too slow, and
+ * at least so many, the next hole gets fewer pixels. It is an easy hole when there were only a few, and after so many of those
+ * in a row some pixels come back. Once a size has been too large on this visit it takes much longer, and twice as long
+ * whenever that was too early.
  */
-const HOLE = { fewest: 8, slow: 0.2, easy: 0.03, row: 2, burnt: 6 };
+const HOLE = { fewest: 8, slow: 0.2, many: 5, easy: 0.08, row: 1, burnt: 6 };
+/** So many measurements in a row have to be hopeless before something is done in the middle of a hole. Those are seconds, and a screenshot is over by then. */
+const DIRE = 4;
 /** Seconds in which a fast display has to be in time before it gets all of its pictures again. Whenever that was too early, the next wait is twice as long. */
 const WAIT = { fast: 90, most: 900 };
 /** Seconds after a change that are not looked at. */
 const SETTLE = 0.3;
+/** The same after a disturbance that has nothing to do with the game. The browser needs a moment to find its pace again. */
+const REST = 1.5;
 
 /** Why the size of the picture has changed: what was right the last time, late pictures, no use of fewer pixels, or room for more. */
 export type Why = "known" | "late" | "useless" | "room";
@@ -107,8 +116,13 @@ export class Pace {
   /** How many measurements of this hole there were, and how long a picture took in those that were too slow. */
   private looks = 0;
   private readonly slows: number[] = [];
-  /** Easy holes in a row. */
+  /** Easy holes in a row, and how many of them it takes once a size has been too large. */
   private easy = 0;
+  private burnt: number = HOLE.burnt;
+  /** Seconds of pictures that are still not looked at after a disturbance. */
+  private deaf = 0;
+  /** Whether the last picture came after a pause. */
+  private paused = false;
   /** The size before some pixels were taken away and how long a picture took then, until it is known whether that has been of any use. */
   private before: { share: number; time: number } | null = null;
   /** Fewer pixels have been of no use, so nothing is tried any more. */
@@ -156,6 +170,12 @@ export class Pace {
   skipOne(): void {
     this.steady = false;
   }
+  /** Something has held up the pictures that is not the game. Whatever comes right after it says nothing about the device either. */
+  rest(): void {
+    this.steady = this.second = false;
+    this.deaf = REST;
+    this.settle();
+  }
   /** Starts all over, with another level of detail or another scene. `budget` is what the device could do the last time. */
   reset(budget = Infinity): void {
     this.tick = FULL;
@@ -165,6 +185,8 @@ export class Pace {
     this.before = this.last = null;
     this.over = Infinity;
     this.again = WAIT.fast;
+    this.burnt = HOLE.burnt;
+    this.deaf = 0;
     this.budget = budget;
     this.share = this.fitting();
     this.recall();
@@ -228,19 +250,23 @@ export class Pace {
     this.urgent = 0;
     this.settle();
     if (looks < HOLE.fewest) return false;
-    if (many > looks * HOLE.slow) {
+    if (isMuch(many, looks)) {
       this.easy = 0;
       this.lower(times[many >> 1]);
     } else {
       this.before = null;
       this.easy = many <= looks * HOLE.easy ? this.easy + 1 : 0;
-      if (this.easy >= (this.over < Infinity ? HOLE.burnt : HOLE.row)) this.raise();
+      if (this.easy >= (this.over < Infinity ? this.burnt : HOLE.row)) this.raise();
     }
     return this.share !== share;
   }
+  /** The scene goes away in the middle of a hole. What that has told holds for the next game. */
+  leave(): void {
+    this.between();
+  }
 
   private get isHard(): boolean {
-    return this.looks >= HOLE.fewest && this.slows.length > this.looks * HOLE.slow;
+    return this.looks >= HOLE.fewest && isMuch(this.slows.length, this.looks);
   }
 
   /** So many turns of the display fit into one picture. */
@@ -263,8 +289,13 @@ export class Pace {
     const since = at - this.drawn;
     // The clock of a browser is never quite even, half a turn too early is still in time.
     if (this.halved && this.drawn >= 0 && since >= 0 && since < (this.turns - 0.5) * this.tick) return false;
-    this.second = this.steady && since > 0;
     this.took = this.drawn >= 0 ? Math.max(0, since) : 0;
+    // The page was away, or something has stopped all of it. One pause after the other is simply a very slow device.
+    const paused = this.took > PAUSE;
+    if (paused && !this.paused) this.rest();
+    this.paused = paused;
+    this.second = this.steady && since > 0 && this.deaf <= 0;
+    this.deaf = Math.max(0, this.deaf - Math.min(this.took, PAUSE));
     if (this.second) this.look(since, slipped ? this.tick : 0);
     this.steady = true;
     this.drawn = at;
@@ -308,7 +339,7 @@ export class Pace {
     }
     this.looks++;
     if (late) this.slows.push(time);
-    if (this.hopeless) this.urgent = time;
+    if (this.hopeless && this.slow >= DIRE) this.urgent = time;
     this.good = !late && seen <= (fast ? this.tick : FULL) * FINE ? this.good + spent : 0;
     if (!this.halved || this.hold || this.good < this.again) return;
     // Perhaps the display can have all of its pictures again.
@@ -357,11 +388,17 @@ export class Pace {
   private raise(): void {
     const { share } = this;
     const to = Math.min(1, snap(share + BIG));
-    if (share === 1 || this.pixels * to * to >= this.over * 0.999) return;
+    if (share === 1) return;
     this.easy = 0;
+    // It gets another chance, but should that be too much again, the next one is a long time off.
+    if (this.over < Infinity) this.burnt *= 2;
+    this.over = Infinity;
     this.change("room", to, FULL);
   }
 }
+
+/** Whether so many slow measurements are more than a bad moment. */
+const isMuch = (slow: number, looks: number): boolean => slow >= HOLE.many && slow > looks * HOLE.slow;
 
 /** How long a picture takes as a rule: the mean of the middle one of some groups. */
 function usual(times: readonly number[]): number {

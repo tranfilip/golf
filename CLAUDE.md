@@ -50,6 +50,8 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - Pole mají od začátku místo pro nejvyšší počet, mění se jen, kolik se jich kreslí. Co se posílat musí, odchází před začátkem kreslení snímku, ne uprostřed.
 - **Počet a typy světel jsou konstantní:** jedno slunce nebo měsíc se stínem, jedno světlo oblohy, mlha. Mění se jen barva a síla. Lampy a okna jsou svítící tvary, ne světla.
 - **Žádná změna, která překompiluje shadery.** Přepínej přes uniformy, ne přes `defines`, nový materiál nebo `needsUpdate`. **Nové shadery během hry musí být 0.**
+- **Program se překládá předem přesně v té variantě, ve které se kreslí.** Pro three.js je kreslení do textury a na plátno jiný program (`layPainter` v `baked.ts` proto nastaví texturu). Hloubkové shadery stínů `gl.compile` nezná, vznikají až vykreslením do mapy stínů: nový druh věci, která vrhá stín, patří do `sampleCasters` ve `warmup.ts`. První jamka nemusí mít všechno, co mají další.
+- **Nová jamka je zakrytá (`cover`) dřív, než se může nakreslit,** tedy v `useLayoutEffect`. `useEffect` přijde pozdě a snímek mezi tím by jamku kreslil nepřipravenou.
 - Během hry se nikdy neptej WebGL (`getError`, `getParameter`, `readPixels`, `fenceSync`), stránka by čekala na čip.
 - Neměň nastavení plátna: bez průhlednosti (`chip.ts`), v Safari s vlastními vzorky (`negative.ts`), nejvýš 2 body na bod stránky.
 
@@ -57,6 +59,8 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Každý snímek je přesně jeden krok simulace.** Vynechaný čas se nedohání ani neprůměruje.
 - `requestAnimationFrame` volá za hry jen `src/game/frames.ts`. Ostatní používají `onFrame` a `frameTime()`, ne vlastní smyčku, `performance.now()` ani `Date.now()`.
 - **Rozlišení se mění jen mezi jamkami, nikdy během hry.**
+- **Uložený rozpočet pixelů je jen výchozí odhad.** Po každé jamce, kterou zařízení stihlo, se rozlišení vrátí o krok nahoru až na 100 % a nová hodnota se uloží. Velikost, která na této návštěvě nestačila, dostane další šanci až po 6 lehkých jamkách, pak po dvojnásobku.
+- **Rozlišení se snižuje jen po opakovaném nestíhání** (`HOLE` a `DIRE` v `pace.ts`), nikdy kvůli jedné špičce. Co snímky zdrží a není to hra (měření v `?perf`, přepnutí aplikace, pauza nad 250 ms), hlásí `pace.rest()` a do měření se nepočítá.
 - Dlouhý výpočet patří do workeru, nebo se rozdělí do snímků (`think` a `ponder` v `src/game/store.ts`). To platí i pro zvuky.
 - Práci z jednoho okamžiku (míček v jamce, dopad, ťuknutí na bar) rozlož do několika snímků.
 
@@ -102,6 +106,9 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Rozmazaná kopie za logem swipování v průměru nezdržela: 95 % snímků do 16,8 ms (WebKit 19 až 21 ms) a začátek prolnutí 17 až 33 ms jako předtím. Snímků nad 20 ms bylo v Chromiu 6 až 8 z 750 místo 2 až 7, ve WebKitu 24 a 37 z 600 místo 22 a 28 | změřeno, v Chromiu procesor zpomalený 4×, dopad na iPhone neověřený | #74 |
 | Náhledy bez otisku v názvu: starý service worker podal nové stránce všechny náhledy staré (0 nových z 57 při prvním otevření po nasazení). S otiskem v názvu je hned nových 56 z 56 | změřeno v Chromiu, oprava i ve WebKitu | #72 |
 | Nový service worker si mohl z mezipaměti prohlížeče (platnost hodina a den navíc) uložit starý obrázek pod značku nového, a ten by zůstal až do další změny | podle kódu | #72 |
+| „Nové shadery během hry: 1“ byl hloubkový shader stínů stromů (`MeshDepthMaterial`). Vznikl při přechodu z první jamky bez stromů, které vrhají stín, na další (Matauri Bay 1 → 2), v snímku nakresleném dřív, než se scéna zakryla | změřeno ve WebKitu, že šlo o stejný shader i na iPhonu a Macu, je úsudek | #79 |
+| Přepínače v `?perf` samy přeloží shadery: „vyhlazení hran“ 1, „barevné ladění“ 30. Do počtu pozdních se proto nepočítají | změřeno | #79 |
+| Rozlišení 88 % je nejmenší povolená velikost střední kvality na Applu (1,5 z 1,75). Nahoru vedly až dvě jamky po sobě s nejvýš 3 % pomalých měření při jedné návštěvě a dolů stačily dvě vteřiny zdržení | podle kódu a testů, konkrétní příčina na zařízení úsudek | #79 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).
@@ -127,7 +134,7 @@ Benchmark musí projít v Chromiu i ve WebKitu. Na pomalém počítači můžou 
 | V přehledu | Má být |
 |---|---|
 | záseky nad 50 ms | žádné |
-| nové shadery během hry | 0 |
+| nové shadery během hry | 0, jinak je pod grafem řádek `shader:` s názvem, fází hry a časem |
 | „poprvé v obraze“ pod záseky | nic |
 | „nová příprava na čipu“, „nová vrstva stránky“ | nic |
 | kroky hry | téměř vše ve sloupci **1**, sloupec **2+** na 0 |

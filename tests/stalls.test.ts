@@ -16,7 +16,7 @@ function play(frames: Frame[], stalls = new Stalls()): Stalls {
   for (const { gap, game = 2, drawing = 1, others = 0, phase = "let", made: more = 0, width = 860 } of frames) {
     const turn = {
       ...SAME, at, began: at, work: game + drawing, drawing, made: { shaders: made, maps: made, shapes: made },
-      size: [width, 1400], fresh: { things: [], ways: [], came: [] },
+      size: [width, 1400], fresh: { things: [], ways: [], came: [], shaders: [] },
     } satisfies Turn;
     stalls.turn(turn, phase, 50);
     made += more;
@@ -65,7 +65,7 @@ describe("a stall", () => {
 describe("work with a name", () => {
   afterEach(() => void (watcher.begin = watcher.end = null));
   const turn = (at: number, work = 1, things: string[] = []) =>
-    ({ ...SAME, at, began: at, work, drawing: 0, made: { shaders: 0, maps: 0, shapes: 0 }, size: [860, 1400], fresh: { things, ways: [], came: [] } }) satisfies Turn;
+    ({ ...SAME, at, began: at, work, drawing: 0, made: { shaders: 0, maps: 0, shapes: 0 }, size: [860, 1400], fresh: { things, ways: [], came: [], shaders: [] } }) satisfies Turn;
 
   it("belongs to the stall it was done in, and nobody counts it without the panel", () => {
     let done = 0;
