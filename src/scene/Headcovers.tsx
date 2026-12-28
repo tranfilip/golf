@@ -74,6 +74,8 @@ class Copies {
   private readonly lags: THREE.InstancedBufferAttribute[];
   private readonly n = [0, 0];
   private near = false;
+  /** Clubs are stiff: what tells how far something lags behind stays the same and does not go to the chip again. */
+  private soft = false;
 
   constructor(models: THREE.BufferGeometry[], most: number, solid: THREE.Material, deep: THREE.Material, clear: THREE.Material) {
     this.lags = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute);
@@ -104,7 +106,10 @@ class Copies {
     const k = ghost ? 1 : 0;
     const i = this.n[k]++;
     this.all[k].setMatrixAt(i, at);
-    if (lag) this.lags[k].setXYZW(i, lag.x, lag.y, lag.z, lag.w);
+    if (lag) {
+      this.lags[k].setXYZW(i, lag.x, lag.y, lag.z, lag.w);
+      this.soft = true;
+    }
     this.near ||= near;
   }
   end(): void {
@@ -117,7 +122,7 @@ class Copies {
       mesh.boundingSphere!.center.copy(center);
       mesh.boundingSphere!.radius = radius + LARGEST;
       mesh.instanceMatrix.needsUpdate = true;
-      this.lags[i ? 1 : 0].needsUpdate = true;
+      if (this.soft) this.lags[i ? 1 : 0].needsUpdate = true;
     });
   }
   dispose(): void {
