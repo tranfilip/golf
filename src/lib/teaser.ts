@@ -1,7 +1,6 @@
 /**
- * The picture of a hole on a hill below the logo: on the loading screen, see `Loading` in src/ui/Play.tsx, and on the pictures that iOS shows
- * while the installed game starts, see scripts/render-icons.ts. All in points, seen from the middle of the cup.
- * The hill and the place of the cup on it are in both of them and have to stay the same.
+ * The hole on a hill below the logo, on the pictures that iOS shows while the installed game starts, see scripts/render-icons.ts.
+ * All in points, seen from the middle of the cup. The loading screen of a hole is another picture, see `Loading` in src/ui/Play.tsx.
  */
 export const CUP = { rx: 17, ry: 6 };
 /** The stick stands in the cup, the cloth flies at its top. */

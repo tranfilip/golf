@@ -39,7 +39,7 @@ const tile = (size: number, round: number, share: number) => {
   return svg(size, size, `<rect width="${size}" height="${size}" rx="${size * round}" fill="${YELLOW}"/><path transform="translate(${at} ${at}) scale(${k})" fill="${INK}" d="${letter}"/>`);
 };
 
-/** The name of the game in the sky and a hole on a green hill below it, the same as `.loading` in src/app/globals.css. */
+/** The name of the game in the sky and a hole on a green hill below it. Only for the start of the game, the loading screen of a hole looks different. */
 const splash = (w: number, h: number, scale: number) => {
   const wide = Math.min(w * 0.72, 520 * scale);
   const k = wide / NAME;
