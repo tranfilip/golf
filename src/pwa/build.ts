@@ -2,6 +2,8 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import courses from "../game/course/index.json" with { type: "json" };
+import { CUTS, pictureUrl, type Cut } from "../lib/pictures.ts";
 
 /** Paths of all files below a folder, in a fixed order. */
 async function below(folder: string): Promise<string[]> {
@@ -25,10 +27,12 @@ export async function listGame(root: string): Promise<Omit<Game, "version">> {
   // Every browser with service workers reads woff2, so the older format stays away. Pictures in there are icons.
   const build = (await below(join(root, BUILT, "static"))).filter((path) => /\.(js|css|woff2)$/.test(path) && !/\/_\w+Manifest\.js$/.test(path));
   const paths = Object.keys(files);
+  // What the home page begins with.
+  const first = (Object.keys(CUTS) as Cut[]).map((cut) => pictureUrl(courses[0].id, cut));
   return {
     pages: ["/", "/en", "/offline"],
     build: build.map((path) => `/_next/static${path}`),
-    core: paths.filter((path) => path.startsWith("/sounds/") || path.startsWith("/img/home/hero-")),
+    core: paths.filter((path) => path.startsWith("/sounds/") || first.includes(path)),
     music: paths.filter((path) => path.startsWith("/music/")),
     files,
   };

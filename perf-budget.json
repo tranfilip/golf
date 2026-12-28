@@ -24,6 +24,7 @@
   "contexts": 0,
   "swiped": 20,
   "changes": 0.1,
+  "fades": 100,
   "webkit": {
     "cold": 0,
     "made": 0,
@@ -38,6 +39,7 @@
     "tap": 40,
     "contexts": 0,
     "swiped": 25,
-    "changes": 0.1
+    "changes": 0.1,
+    "fades": 100
   }
 }

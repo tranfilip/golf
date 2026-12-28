@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import json from "../src/game/course/index.json" with { type: "json" };
 import type { CourseSummary } from "../src/game/course/types.ts";
-import { CUTS, HERO, pictureUrl, type Cut } from "../src/lib/pictures.ts";
+import { CARD, cardUrl, CUTS, pictureUrl, type Cut } from "../src/lib/pictures.ts";
 import { loadCourse } from "./helpers.ts";
 
 const index = json as CourseSummary[];
@@ -28,8 +28,8 @@ describe.each(index)("$name", (summary) => {
     expect(course.estimated.every((n) => n >= 1 && n <= course.holes.length)).toBe(true);
   });
 
-  it("has a picture for its card", () => {
-    expect(existsSync(new URL(`../public/img/${summary.id}.webp`, import.meta.url))).toBe(true);
+  it("has a picture for its card in both sizes", () => {
+    expect(CARD.widths.filter((width) => !existsSync(new URL(`../public${cardUrl(summary.id, width)}`, import.meta.url)))).toEqual([]);
   });
 
   it("has a picture behind the home page for every screen, made by npm run previews -- --new", () => {
@@ -37,8 +37,8 @@ describe.each(index)("$name", (summary) => {
   });
 });
 
-it("has pictures for the start of the home page, and none that nobody needs", () => {
-  const all = [HERO, ...index.map((c) => c.id)].flatMap((name) => CUT_NAMES.map((cut) => pictureUrl(name, cut).split("/").pop()!.replace(".webp", "")));
+it("has no pictures that nobody needs", () => {
+  const all = index.map((c) => c.id).flatMap((name) => CUT_NAMES.map((cut) => pictureUrl(name, cut).split("/").pop()!.replace(".webp", "")));
   expect(names("../public/img/home", ".webp")).toEqual(all.sort());
 });
 

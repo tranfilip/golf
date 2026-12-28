@@ -122,13 +122,13 @@ class Device {
 const version = (n: number, marks: Record<string, string> = {}): Game => ({
   version: `v${n}`, pages: ["/", "/en", "/offline"], build: ["/_next/static/chunks/same.js", `/_next/static/chunks/app${n}.js`],
   core: ["/sounds/birds.mp3"], music: ["/music/theme.mp3"],
-  files: Object.fromEntries(["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => [path, marks[path] ?? "a"])),
+  files: Object.fromEntries(["/courses/one.json", "/courses/two.json", "/img/one.webp", "/img/one-small.webp", "/img/two.webp", "/sounds/birds.mp3", "/music/theme.mp3"].map((path) => [path, marks[path] ?? "a"])),
 });
 const site = (n: number, more: Record<string, string> = {}): Record<string, string> => ({
   ...Object.fromEntries(["/", "/en", "/offline", "/hra/one", "/hra/two", "/en/hra/one", "/en/hra/two"].map((path) => [path, `${path} ${n} <script src="/_next/static/chunks/app${n}.js"></script>`])),
   "/_next/static/chunks/same.js": "same", [`/_next/static/chunks/app${n}.js`]: `app ${n}`,
-  "/courses/one.json": "course one", "/courses/two.json": "course two", "/img/one.webp": "picture one", "/img/two.webp": "picture two",
-  "/sounds/birds.mp3": "birds", "/music/theme.mp3": "theme", "/_next/image": "small picture", ...more,
+  "/courses/one.json": "course one", "/courses/two.json": "course two", "/img/one.webp": "picture one", "/img/one-small.webp": "small picture one", "/img/two.webp": "picture two",
+  "/sounds/birds.mp3": "birds", "/music/theme.mp3": "theme", ...more,
 });
 
 describe("the service worker", () => {
@@ -152,8 +152,9 @@ describe("the service worker", () => {
     expect(await text(await sw.get("/_next/static/chunks/app1.js"))).toBe("app 1");
     expect(await text(await sw.get("/sounds/birds.mp3"))).toBe("birds");
     expect(await text(await sw.get("/music/theme.mp3"))).toBe("theme");
-    // The card shows the whole picture where the small one has never been loaded.
-    expect(await text(await sw.get("/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75"))).toBe("picture one");
+    // The picture on its card, whichever size the screen asks for.
+    expect(await text(await sw.get("/img/one.webp"))).toBe("picture one");
+    expect(await text(await sw.get("/img/one-small.webp"))).toBe("small picture one");
   });
 
   it("says so where a course has not been played yet", async () => {
@@ -202,9 +203,9 @@ describe("the service worker", () => {
     const sw = device.run(version(1));
     await sw.install();
     await sw.play("one");
-    await sw.get("/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75");
+    await sw.get("/img/two.webp");
     device.asked = [];
-    for (const path of ["/_next/static/chunks/same.js", "/courses/one.json", "/sounds/birds.mp3", "/music/theme.mp3", "/_next/image?url=%2Fimg%2Fone.webp&w=640&q=75"]) await sw.get(path);
+    for (const path of ["/_next/static/chunks/same.js", "/courses/one.json", "/sounds/birds.mp3", "/music/theme.mp3", "/img/one.webp", "/img/two.webp"]) await sw.get(path);
     expect(device.asked).toEqual([]);
   });
 

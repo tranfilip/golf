@@ -32,6 +32,8 @@ const built = new Set(GAME.build);
 /** A file is kept under its name and its mark, so a changed one is never mistaken for the old one. */
 const keyOf = (path) => `${path}?rev=${GAME.files[path]}`;
 const courseFile = (id) => `/courses/${id}.json`;
+/** The picture on its card, see CARD in src/lib/pictures.ts. Every screen takes one of both. */
+const cardFiles = (id) => [`/img/${id}-small.webp`, `/img/${id}.webp`].filter((path) => GAME.files[path]);
 /** In all languages, the address follows the settings of the player. */
 const coursePages = (id) => [`/hra/${id}`, `/en/hra/${id}`];
 
@@ -66,7 +68,7 @@ async function save(path) {
 /** Everything that a course needs to be played without a connection. */
 async function keepCourse(id) {
   if (!GAME.files[courseFile(id)]) return;
-  await Promise.all([save(courseFile(id)), save(`/img/${id}.webp`), ...coursePages(id).map(keepPage)]);
+  await Promise.all([save(courseFile(id)), ...cardFiles(id).map(save), ...coursePages(id).map(keepPage)]);
 }
 
 /** Courses that have been played so far. */
@@ -96,9 +98,8 @@ async function tidy() {
   for (const name of await caches.keys()) if (name.startsWith(APPS) && name !== APP) await caches.delete(name);
   const cache = await caches.open(SAVED);
   for (const request of await cache.keys()) {
-    const url = new URL(request.url);
-    const path = url.searchParams.get("url") ?? url.pathname;
-    if (url.searchParams.get("rev") === GAME.files[path]) continue;
+    const { pathname: path, searchParams } = new URL(request.url);
+    if (GAME.files[path] && searchParams.get("rev") === GAME.files[path]) continue;
     // An older course is better than none.
     if (path.startsWith("/courses/") && GAME.files[path] && !(await cache.match(keyOf(path)))) continue;
     await cache.delete(request);
@@ -151,30 +152,12 @@ async function file(e, path) {
   if (known) return known;
   try {
     const answer = await fetch(e.request);
-    if (GAME.music.includes(path) || path.startsWith("/img/home/")) copy(e, keyOf(path), answer);
+    if (GAME.music.includes(path) || path.startsWith("/img/")) copy(e, keyOf(path), answer);
     return answer;
   } catch (error) {
     // The same course as it was some versions ago.
     const old = await (await caches.open(SAVED)).match(path, { ignoreSearch: true });
     if (old) return old;
-    throw error;
-  }
-}
-
-/** Pictures on the cards, which the server makes in several sizes. */
-async function picture(e, url) {
-  const path = url.searchParams.get("url") ?? "";
-  if (!GAME.files[path]) return fetch(e.request);
-  const key = `${url.pathname}${url.search}&rev=${GAME.files[path]}`;
-  const known = await caches.match(key);
-  if (known) return known;
-  try {
-    const answer = await fetch(e.request);
-    copy(e, key, answer);
-    return answer;
-  } catch (error) {
-    const whole = await caches.match(keyOf(path));
-    if (whole) return whole;
     throw error;
   }
 }
@@ -185,6 +168,5 @@ self.addEventListener("fetch", (e) => {
   const path = url.pathname;
   if (e.request.mode === "navigate") e.respondWith(page(e, path.replace(/(.)\/$/, "$1")));
   else if (path.startsWith("/_next/static/")) e.respondWith(script(e, path));
-  else if (path === "/_next/image") e.respondWith(picture(e, url));
   else if (GAME.files[path]) e.respondWith(file(e, path));
 });
