@@ -200,7 +200,7 @@ Security Advisor hlásí, že přihlášený hráč může spustit `public.delet
 
 ### Přihlášení
 
-E-mail obsahuje odkaz i kód. Kód je tu kvůli hře nainstalované na iPhonu: odkaz z pošty se otevře v Safari, které má vlastní úložiště a o nainstalované hře neví. Klíč z odkazu vezme `src/lib/account/back.ts` z adresy dřív, než se spustí cokoli dalšího, takže se nedostane do statistik ani do historie prohlížeče.
+Přihlašuje se hlavně šestimístným kódem z e-mailu, po poslední číslici se odešle sám. V Supabase proto musí být Email OTP Length 6 (Authentication → Sign In / Providers → Email). Odkaz v e-mailu je jen záložní. Ve hře nainstalované na iPhonu totiž nepomůže: odkaz z pošty se otevře v Safari, které má vlastní úložiště a o nainstalované hře neví. Klíč z odkazu vezme `src/lib/account/back.ts` z adresy dřív, než se spustí cokoli dalšího, takže se nedostane do statistik ani do historie prohlížeče.
 
 Google a Apple se přidají zapnutím v Supabase a zápisem do `PROVIDERS` v `src/lib/account/config.ts`. Tlačítko, texty i návrat do hry už jsou hotové.
 
