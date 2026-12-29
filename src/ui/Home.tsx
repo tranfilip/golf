@@ -11,7 +11,7 @@ import { useAccount } from "@/lib/account/state";
 import { pathOf } from "@/lib/address";
 import { getReady } from "@/lib/early";
 import { useSettings } from "@/lib/settings";
-import { loadBest, loadLast, loadRound, type Lang } from "@/lib/storage";
+import { loadBest, loadLast, loadRound, takeAway, type Lang } from "@/lib/storage";
 import { renewAtHome } from "@/lib/version";
 import { useWardrobe } from "@/lib/wardrobe";
 import { Backdrop, type ShowBehind } from "./Backdrop";
@@ -47,7 +47,7 @@ function useKeyboard(): number {
   return high;
 }
 
-const loadSaved = (): Saved => ({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last: loadLast() });
+const loadSaved = (last = loadLast()): Saved => ({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last });
 
 export function Home({ titles }: { titles: Record<Lang, string> }) {
   const { t, lang } = useText();
@@ -79,9 +79,10 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
     init();
     dress();
     look();
-    // Through a link from an e-mail.
-    if (cameBack()) setProfile(true);
-    setSaved(loadSaved());
+    // Through a link from an e-mail or from Google, on the same card as before.
+    const back = cameBack();
+    if (back) setProfile(true);
+    setSaved(loadSaved((back && takeAway()) || undefined));
     if (Studio) setStudio(new URLSearchParams(window.location.search).has("studio"));
   }, [init, dress, look]);
   useAddress(titles);
@@ -90,7 +91,7 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
 
   // Whatever has been changed in the settings and in the wardrobe is sent as soon as they are closed.
   const changing = settings || wardrobe;
-  useEffect(() => (changing || !player ? undefined : keepInStep(() => setSaved(loadSaved()))), [changing, player]);
+  useEffect(() => (changing || !player ? undefined : keepInStep(() => setSaved((s) => loadSaved(s.last ?? undefined)))), [changing, player]);
 
   // The course that will be played, if any. Settings and clothes may change something about it, so it has to wait for them.
   useEffect(() => (covered || studio || !front ? undefined : getReady(front, () => router.prefetch(pathOf(lang, front)))), [front, covered, studio, router, lang]);
@@ -123,7 +124,7 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
       </div>
       {settings && <Settings onClose={() => setSettings(false)} onTutorial={tutorial} />}
       {wardrobe && <Wardrobe onClose={() => setWardrobe(false)} />}
-      {profile && <Profile onClose={() => setProfile(false)} />}
+      {profile && <Profile front={front} onClose={() => setProfile(false)} />}
     </main>
   );
 }

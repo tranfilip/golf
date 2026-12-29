@@ -4,8 +4,9 @@ export const PUBLIC_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 /** A build without them is the game as it is without accounts, the button does not even show. */
 export const ACCOUNTS = ADDRESS !== "" && PUBLIC_KEY !== "";
 
-/** Ways to sign in besides the e-mail. To add one, turn it on in Supabase and write it in here, for example "google" or "apple". */
-export const PROVIDERS = [] as const satisfies readonly ("google" | "apple")[];
+/** Ways to sign in besides the e-mail. To add one, turn it on in Supabase and write it in here. */
+export type Provider = "google" | "apple";
+export const PROVIDERS: readonly Provider[] = ["google"];
 
 /** Where the browser keeps who is signed in. */
 export const SESSION = "golfingers.auth";

@@ -113,4 +113,4 @@ Current weather by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC
 
 ## Models and pictures
 
-The golfer, the cart, the trees and everything else on the courses are made by code in `src/scene`. The pictures in `public/img` are taken from the game.
+The golfer, the cart, the trees and everything else on the courses are made by code in `src/scene`. The pictures in `public/img` are taken from the game, except `google-g.webp`: the logo of Google, cut out of the [buttons for signing in](https://developers.google.com/identity/branding-guidelines) that Google provides, without any changes. It is a trademark of Google LLC and is used only on the button that signs in with Google.

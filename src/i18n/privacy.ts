@@ -27,6 +27,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         text: ["Účet je dobrovolný a slouží k tomu, aby tvoje data byla ve všech tvých zařízeních. Ukládá se v něm:"],
         list: [
           "e-mail, na který chodí přihlašovací kód a záložní odkaz, a čas založení účtu a posledního přihlášení,",
+          "při přihlášení přes Google taky tvoje jméno a další údaje popsané níž,",
           "přezdívka, pokud si ji zvolíš,",
           "nejlepší skóre a dohraná kola: hřiště, počet ran na jamkách a čas dohrání,",
           "rozehraná kola,",
@@ -39,6 +40,14 @@ export const PRIVACY: Record<Lang, Privacy> = {
         ],
       },
       {
+        title: "Přihlášení přes Google",
+        text: [
+          "Místo kódu z e-mailu se můžeš přihlásit přes Google. Heslo zadáváš jen Googlu, hra ho nikdy neuvidí. Google se dozví, že se do hry přihlašuješ, a nakládá s tím podle svých zásad ochrany soukromí.",
+          "Od Googlu bereme e-mail a jméno. E-mail určuje tvůj účet: když se stejnou adresou přihlásíš kódem, je to pořád jeden účet. Z křestního jména ti navrhneme přezdívku. Ostatní ji uvidí, až když ji uložíš, a můžeš si zvolit jinou.",
+          "Spolu s nimi Google předává i číslo tvého účtu u Googlu, podle kterého tě příště pozná přihlašování, a odkaz na profilový obrázek. Obojí se uloží k účtu, obrázek ale hra nepoužívá. K poště, kontaktům ani ničemu dalšímu v účtu Google přístup nemáme.",
+        ],
+      },
+      {
         title: "Kde data leží",
         text: [
           "Databázi a přihlašování provozuje pro hru Supabase. Data leží v datovém centru ve Frankfurtu nad Mohanem, tedy v Evropské unii. Supabase si při přihlašování a ukládání zapisuje technické údaje, například IP adresu, kvůli bezpečnosti a omezení zneužití.",
@@ -48,7 +57,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
       {
         title: "Jak dlouho a jak účet smazat",
         text: [
-          "Data v účtu zůstávají, dokud účet nesmažeš. Smažeš ho přímo ve hře: na úvodní stránce otevři Profil a zvol Smazat účet. Hned tím zmizí e-mail, přezdívka i všechna uložená data. Pokud existuje záloha databáze, zmizí z ní, až ji přepíše novější.",
+          "Data v účtu zůstávají, dokud účet nesmažeš. Smažeš ho přímo ve hře: na úvodní stránce otevři Profil a zvol Smazat účet. Hned tím zmizí e-mail, jméno a další údaje od Googlu, přezdívka i všechna uložená data. Pokud existuje záloha databáze, zmizí z ní, až ji přepíše novější.",
           "Skóre uložené v prohlížeči po smazání účtu zůstane, dokud v něm nesmažeš data stránky.",
         ],
       },
@@ -84,6 +93,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         text: ["An account is voluntary. It is there so that you have your data on all your devices. It stores:"],
         list: [
           "the email address that sign-in codes and backup links go to, and when the account was created and last signed in to,",
+          "if you sign in with Google, also your name and the other data described below,",
           "your nickname, if you pick one,",
           "best scores and finished rounds: the course, the strokes on each hole and when you finished,",
           "rounds in progress,",
@@ -96,6 +106,14 @@ export const PRIVACY: Record<Lang, Privacy> = {
         ],
       },
       {
+        title: "Signing in with Google",
+        text: [
+          "Instead of a code from an email you can sign in with Google. You give your password only to Google, the game never sees it. Google learns that you are signing in to the game and treats that according to its own privacy policy.",
+          "From Google we take your email address and your name. The email address decides which account is yours: if you sign in by code with the same address, it is still one account. We suggest a nickname made from your first name. Others see it only once you save it, and you can pick another one.",
+          "Along with them Google passes on the number of your Google account, by which the sign-in recognises you the next time, and a link to your profile picture. Both are stored with the account, but the game does not use the picture. We have no access to your mail, contacts or anything else in your Google account.",
+        ],
+      },
+      {
         title: "Where the data are",
         text: [
           "Supabase runs the database and the sign-in for the game. The data are in a data centre in Frankfurt am Main, in the European Union. When you sign in or save something, Supabase logs technical data such as your IP address for security and to limit abuse.",
@@ -105,7 +123,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
       {
         title: "How long, and how to delete the account",
         text: [
-          "The data stay in the account until you delete it. You can do that in the game: open Profile on the home page and choose Delete account. Your email, nickname and all stored data are gone at once. If there is a backup of the database, they disappear from it when a newer one replaces it.",
+          "The data stay in the account until you delete it. You can do that in the game: open Profile on the home page and choose Delete account. Your email, your name and the other data from Google, your nickname and all stored data are gone at once. If there is a backup of the database, they disappear from it when a newer one replaces it.",
           "Scores stored in your browser stay there after the account is deleted, until you delete the data of the site.",
         ],
       },
