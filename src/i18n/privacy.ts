@@ -26,7 +26,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         title: "Co ukládá účet",
         text: ["Účet je dobrovolný a slouží k tomu, aby tvoje data byla ve všech tvých zařízeních. Ukládá se v něm:"],
         list: [
-          "e-mail, na který chodí přihlašovací odkaz, a čas založení účtu a posledního přihlášení,",
+          "e-mail, na který chodí přihlašovací kód a záložní odkaz, a čas založení účtu a posledního přihlášení,",
           "přezdívka, pokud si ji zvolíš,",
           "nejlepší skóre a dohraná kola: hřiště, počet ran na jamkách a čas dohrání,",
           "rozehraná kola,",
@@ -56,7 +56,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         title: "Co se posílá i bez účtu",
         list: [
           "Stránky hry běží na serverech společnosti Vercel, která při načtení vidí tvou IP adresu a údaje o prohlížeči.",
-          "Návštěvnost a rychlost hry měří Vercel Web Analytics a Speed Insights. Nepoužívají cookies a jednotlivé hráče nepoznávají. Odkaz, kterým se přihlašuješ, se do měření nedostane. Měříme z oprávněného zájmu na tom, aby hra fungovala (čl. 6 odst. 1 písm. f GDPR).",
+          "Návštěvnost a rychlost hry měří Vercel Web Analytics a Speed Insights. Nepoužívají cookies a jednotlivé hráče nepoznávají. Kód ani odkaz, kterým se přihlašuješ, se do měření nedostane. Měříme z oprávněného zájmu na tom, aby hra fungovala (čl. 6 odst. 1 písm. f GDPR).",
           "Skutečné počasí na hřišti posílá Open-Meteo.com, které přitom vidí tvou IP adresu a polohu hřiště, ne tvoji. V nastavení se dá skutečné počasí vypnout.",
         ],
       },
@@ -83,7 +83,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         title: "What an account stores",
         text: ["An account is voluntary. It is there so that you have your data on all your devices. It stores:"],
         list: [
-          "the email address that sign-in links go to, and when the account was created and last signed in to,",
+          "the email address that sign-in codes and backup links go to, and when the account was created and last signed in to,",
           "your nickname, if you pick one,",
           "best scores and finished rounds: the course, the strokes on each hole and when you finished,",
           "rounds in progress,",
@@ -113,7 +113,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         title: "What is sent even without an account",
         list: [
           "The game is served by Vercel, who see your IP address and details of your browser when a page loads.",
-          "Vercel Web Analytics and Speed Insights measure visits and how fast the game is. They use no cookies and do not recognise individual players. The link you sign in with never gets into them. We measure because of our legitimate interest in a game that works (Article 6(1)(f) GDPR).",
+          "Vercel Web Analytics and Speed Insights measure visits and how fast the game is. They use no cookies and do not recognise individual players. The code or link you sign in with never gets into them. We measure because of our legitimate interest in a game that works (Article 6(1)(f) GDPR).",
           "Real weather at a course comes from Open-Meteo.com, who see your IP address and the location of the course, not yours. You can turn real weather off in the settings.",
         ],
       },

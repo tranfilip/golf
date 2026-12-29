@@ -21,6 +21,8 @@ type Signin = Awaited<ReturnType<typeof signin>>;
 /** Seconds until Supabase sends another e-mail to the same address, and milliseconds for which a link and a code hold. */
 const AGAIN = 60;
 const HOLDS = 60 * 60_000;
+/** Digits of the code, the same number as in the settings of Supabase. */
+const DIGITS = 6;
 const ROUNDS = 20;
 
 /** The address that an e-mail has been sent to. An iPhone may close the game while its owner looks for the code, so it is remembered. */
@@ -87,29 +89,37 @@ function SignIn({ failed }: { failed: Trouble | null }) {
   const send = async (to: string) => {
     if (await run((s) => s.sendLink(to, lang))) remember({ email: to, at: Date.now() });
   };
-  const enter = async (e: FormEvent) => {
-    e.preventDefault();
-    if (asked && (await run((s) => s.useCode(asked.email, code)))) write(ASKED, null);
+  const enter = async (whole: string) => {
+    if (asked && (await run((s) => s.useCode(asked.email, whole)))) write(ASKED, null);
+  };
+  /** Takes the digits out of whatever has been typed or pasted, and signs in with the last one of them. */
+  const type = (text: string) => {
+    const now = text.replace(/\D/g, "").slice(0, DIGITS);
+    if (busy || now === code) return;
+    setCode(now);
+    if (now.length === DIGITS) void enter(now);
   };
 
   if (asked)
     return (
       <>
         <p>{t("account.sent", { email: asked.email })}</p>
-        <form className="fields" onSubmit={enter}>
+        <form className="fields" onSubmit={(e) => (e.preventDefault(), void enter(code))}>
           <label className="field">
             {t("account.code")}
+            {/* No maxLength: it would cut a pasted code with spaces before they are taken out. */}
             <input
-              className="code" type="text" inputMode="numeric" autoComplete="one-time-code" enterKeyHint="go" required minLength={6} maxLength={10} value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              className="code" type="text" inputMode="numeric" autoComplete="one-time-code" enterKeyHint="go" required value={code}
+              onChange={(e) => type(e.target.value)}
             />
           </label>
           <Problem wrong={wrong} />
-          <button type="submit" className="btn wide" disabled={busy || code.length < 6}>{t("account.enter")}</button>
+          <button type="submit" className="btn wide" disabled={busy || code.length < DIGITS}>{t("account.enter")}</button>
           <button type="button" className="btn plain" disabled={busy || left > 0} onClick={() => void send(asked.email)}>
             {left > 0 ? t("account.againIn", { n: left }) : t("account.again")}
           </button>
           <button type="button" className="btn plain" disabled={busy} onClick={() => (setWrong(null), remember(null))}>{t("account.otherEmail")}</button>
+          <p className="note">{t("account.spare")}</p>
         </form>
       </>
     );

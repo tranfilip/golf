@@ -17,7 +17,7 @@ async function or<T extends { error: unknown }>(ask: PromiseLike<T>): Promise<T>
 }
 const home = (lang: Lang) => location.origin + pathOf(lang);
 
-/** Sends a link and a code. Whoever has no account gets one with it. */
+/** Sends a code, and a link in case the code does not work. Whoever has no account gets one with it. */
 export const sendLink = (email: string, lang: Lang) => or(db.auth.signInWithOtp({ email, options: { emailRedirectTo: home(lang) } }));
 
 /** For a game that has been installed on an iPhone: a link would open in Safari, which knows nothing of it. */
