@@ -189,12 +189,14 @@ Hrát jde bez účtu a nic se tím nemění. Kdo se na úvodní stránce v Profi
 
 ### Nastavení Supabase
 
-1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
+1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho, potom stejně `20261229180000_rls_auto_enable.sql`. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
 2. **Odesílání e-mailů:** v Authentication → Emails → SMTP Settings nastav vlastní SMTP. Vestavěné odesílání doručuje jen členům projektu, nejvýš dva e-maily za hodinu, a šablony s ním upravit nejde.
 3. **Šablona:** v Authentication → Emails → Templates vlož `supabase/templates/sign-in.html` do šablony **Magic Link** i **Confirm signup**. Druhou dostane každý, kdo se přihlašuje poprvé.
 4. **Adresy:** Site URL je `https://golfingers.app`, v Redirect URLs je `https://golfingers.app/**`. Pro vývoj přidej `http://localhost:3000/**`.
 
 Změna databáze je vždycky nový soubor ve složce `supabase/migrations`, už spuštěný se neupravuje. `tests/database.test.ts` pouští všechny migrace ve skutečném Postgresu (PGlite) a zkouší, že nikdo nevidí cizí data.
+
+Security Advisor hlásí, že přihlášený hráč může spustit `public.delete_account()` s právy vlastníka. Je to záměr: bez toho by si hráč nesmazal účet. Funkce nic nepřijímá a maže jen toho, kdo ji volá.
 
 ### Přihlášení
 
