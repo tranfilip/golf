@@ -1,4 +1,7 @@
-/** Everything the game remembers lives in localStorage, there are no accounts. */
+/**
+ * Everything the game remembers lives in localStorage, with an account or without one. What belongs to the player and not to the
+ * device carries `at`, the moment of its last change in milliseconds, so that account/merge.ts knows what is newer.
+ */
 import { DAYTIMES, type Daytime } from "@/game/daylight";
 import { mend, type Keys, type Outfit } from "@/game/outfit";
 import type { Round, Shot } from "@/game/rules";
@@ -9,7 +12,7 @@ import { timed } from "./watcher";
 const PREFIX = "golfingers.";
 /** The game used to have another name. Rounds and best scores saved under it are still found. */
 const OLD_PREFIX = "odpal.";
-const KEY = {
+export const KEY = {
   settings: "settings",
   best: "best",
   outfit: "outfit",
@@ -20,6 +23,8 @@ const KEY = {
   pixels: "allowance",
   modest: "modest",
   rounds: "rounds",
+  history: "history",
+  owner: "owner",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -62,7 +67,7 @@ export type Settings = {
 };
 export type Best = { strokes: number; date: string };
 
-function read<T>(key: string): T | null {
+export function read<T>(key: string): T | null {
   try {
     const raw = window.localStorage.getItem(PREFIX + key) ?? window.localStorage.getItem(OLD_PREFIX + key);
     return raw ? (JSON.parse(raw) as T) : null;
@@ -71,7 +76,7 @@ function read<T>(key: string): T | null {
   }
 }
 
-function write(key: string, value: unknown): void {
+export function write(key: string, value: unknown): void {
   try {
     timed("save", () => {
       if (value === null) window.localStorage.removeItem(PREFIX + key);
@@ -82,6 +87,16 @@ function write(key: string, value: unknown): void {
     // Private mode or a full disk: the game goes on, it just will not remember.
   }
 }
+
+/** Endings of all names in the storage that begin like this. */
+export function namesOf(start: string): string[] {
+  const names = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? "");
+  return [...new Set(names.flatMap((name) => [PREFIX, OLD_PREFIX].filter((p) => name.startsWith(p + start)).map((p) => name.slice(p.length + start.length))))];
+}
+
+/** Something the player has changed, with the moment of it. What was saved before there were accounts has none. */
+export type Dated<T> = T & { at?: number };
+const dated = <T extends object>(value: T): Dated<T> => ({ ...value, at: Date.now() });
 
 /** There used to be a single switch for all sounds. Whoever had it off still has the main volume off. */
 function loadVolumes(saved: Partial<Settings> & { sound?: boolean }): Volumes {
@@ -113,7 +128,7 @@ export function loadSettings(): Settings {
     quality: QUALITIES.find((q) => q === saved.quality) ?? "auto",
   };
 }
-export const saveSettings = (s: Settings) => write(KEY.settings, s);
+export const saveSettings = (s: Settings) => write(KEY.settings, dated(s));
 
 /** The level that was right for this device the last time, the next visit begins with it. */
 export const loadLevel = (): Level | null => LEVELS.find((l) => l === read(KEY.level)) ?? null;
@@ -132,7 +147,7 @@ export function loadBudgets(): Budgets {
 export const saveBudgets = (b: Budgets) => write(KEY.pixels, b);
 
 export const loadOutfit = (earned?: Keys): Outfit => mend(read(KEY.outfit), earned);
-export const saveOutfit = (o: Outfit) => write(KEY.outfit, o);
+export const saveOutfit = (o: Outfit) => write(KEY.outfit, dated(o));
 
 export const loadBest = (): Record<string, Best> =>
   Object.fromEntries(Object.entries(read<Record<string, Best>>(KEY.best) ?? {}).filter(([, b]) => Number.isInteger(b?.strokes)));
@@ -155,7 +170,7 @@ function isShot(s: Shot | undefined): s is Shot {
 }
 
 export function loadRound(courseId: string, holes: number): Round | null {
-  const r = read<Round>(KEY.round(courseId));
+  const r = read<Dated<Round>>(KEY.round(courseId));
   const ok =
     r?.v === 1 &&
     r.courseId === courseId &&
@@ -166,11 +181,43 @@ export function loadRound(courseId: string, holes: number): Round | null {
     (r.seed === undefined || Number.isInteger(r.seed)) &&
     (r.ball === null || (Array.isArray(r.ball) && r.ball.length === 2 && r.ball.every(Number.isFinite)));
   if (!ok) return null;
-  const { shot, ...round } = r;
+  const { shot, at: _, ...round } = r;
   return isShot(shot) ? { ...round, shot } : round;
 }
-export const saveRound = (r: Round) => write(KEY.round(r.courseId), r);
-export const clearRound = (courseId: string) => write(KEY.round(courseId), null);
+export const saveRound = (r: Round) => write(KEY.round(r.courseId), dated(r));
+/** What is left of a round that is over: nothing but when that was. Otherwise it would come back from another device that has not heard of it. */
+export const clearRound = (courseId: string) => read(KEY.round(courseId)) && write(KEY.round(courseId), dated({ v: 0 }));
+
+/** A round that has been played to its end. */
+export type Finished = {
+  id: string; courseId: string;
+  /** Strokes and par of every hole. The par is the one of that day, the data of a course may change. */
+  scores: number[]; pars: number[];
+  /** When, in milliseconds. */
+  at: number;
+  /** The account has it already. */
+  sent?: true;
+};
+/** So many of them stay on the device. */
+const HISTORY = 500;
+export const loadHistory = (): Finished[] => {
+  const all = read<Finished[]>(KEY.history);
+  return Array.isArray(all) ? all.filter((r) => r && typeof r.id === "string" && Array.isArray(r.scores) && Array.isArray(r.pars) && Number.isFinite(r.at)) : [];
+};
+/** The oldest go first when there are too many, but those that are in the account go before all others. */
+export function saveHistory(all: Finished[]): void {
+  let over = all.length - HISTORY;
+  const left = over > 0 ? all.filter((r) => !(r.sent && over > 0 && over--)) : all;
+  write(KEY.history, left.slice(-HISTORY));
+}
+/** Only pages with https have the short way to such a name. */
+function newId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 15) | 64;
+  b[8] = (b[8] & 63) | 128;
+  return [...b].map((v) => v.toString(16).padStart(2, "0")).join("").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+}
+export const recordRound = (courseId: string, scores: number[], pars: number[]) => saveHistory([...loadHistory(), { id: newId(), courseId, scores, pars, at: Date.now() }]);
 /** Course that was opened last, the home page begins with it. */
 export const loadLast = (): string | null => read<string>(KEY.last);
 export const saveLast = (courseId: string) => write(KEY.last, courseId);

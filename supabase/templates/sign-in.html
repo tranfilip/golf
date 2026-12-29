@@ -1,0 +1,19 @@
+<div style="max-width:440px;margin:0 auto;padding:28px 20px;font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#17322c">
+  <p style="margin:0 0 24px;font-size:26px;font-weight:bold">Golfingers</p>
+
+  <p style="margin:0 0 16px">Klepnutím na tlačítko se přihlásíš do hry.</p>
+  <p style="margin:0 0 18px">
+    <a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=email" style="display:inline-block;padding:14px 26px;border-radius:14px;background:#ffc629;color:#17322c;font-weight:bold;text-decoration:none">Přihlásit se</a>
+  </p>
+  <p style="margin:0 0 6px">Nebo ve hře opiš tenhle kód:</p>
+  <p style="margin:0 0 16px;font-size:30px;font-weight:bold;letter-spacing:5px">{{ .Token }}</p>
+  <p style="margin:0;font-size:14px;color:#4b635b">Odkaz i kód platí hodinu a jen jednou. Pokud se nepřihlašuješ ty, nemusíš nic dělat.</p>
+
+  <p style="margin:28px 0 16px;padding-top:24px;border-top:2px solid #d5e2d8">Tap the button to sign in to the game.</p>
+  <p style="margin:0 0 18px">
+    <a href="{{ .RedirectTo }}#token_hash={{ .TokenHash }}&amp;type=email" style="display:inline-block;padding:14px 26px;border-radius:14px;background:#ffc629;color:#17322c;font-weight:bold;text-decoration:none">Sign in</a>
+  </p>
+  <p style="margin:0 0 6px">Or type this code in the game:</p>
+  <p style="margin:0 0 16px;font-size:30px;font-weight:bold;letter-spacing:5px">{{ .Token }}</p>
+  <p style="margin:0;font-size:14px;color:#4b635b">The link and the code work once and for one hour. If it is not you who is signing in, you can ignore this email.</p>
+</div>

@@ -16,6 +16,14 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Data další jamky a úklid paměti jen za oponou, nikdy během hraní.** Hotová jamka čeká ve workeru (`src/game/prepare.ts`), uklízí `tidyUp` (`src/lib/heap.ts`).
 - **Nová verze hry se zjišťuje, stahuje a načítá jen mimo hranou jamku:** na úvodní stránce, po dohrané jamce a za oponou (`src/lib/version.ts`). Nikdy nevolej `location.reload()` ani `registration.update()` odjinud.
 
+### Účet
+- **Během jamky nesmí do účtu nic odejít ani z něj přijít.** Hlídá to `gate` (`src/lib/account/gate.ts`): zamkne se, když je jamka vidět, a odemkne s míčkem v jamce. Dotazy na data při zamčení skončí a nové se odmítnou. Doběhnout smí jen rozjetá obnova přihlášení, jinak by hráče odhlásila. Každé volání Supabase proto patří přes `db` z `client.ts`, nikdy vlastním `fetch`.
+- **Stahuje se jen na úvodní stránce** (`home.ts`), po dohrané jamce a za oponou se jen odesílá (`save.ts`). Co přijde, se do stránky zapíše až po `quiet()`, aby na to nečekal pás karet.
+- **Knihovna Supabase (67 kB) se spouští jen přihlášenému hráči nebo při přihlašování,** vždycky přes `import()`. Do hry smí staticky jen `gate.ts`, `save.ts`, `state.ts` a `config.ts`. Před jamkou se načte za načítací obrazovkou (`warmUp`).
+- **Žádné hodiny na pozadí:** `autoRefreshToken`, opakování dotazů ani Realtime během jamky nezapínej.
+- Čas změny (`at`) se zapisuje do stejného záznamu jako data, ne zvlášť. Rána tak má pořád jediný zápis do `localStorage`.
+- Kvalita grafiky se mezi zařízeními nepřenáší.
+
 ### Úvodní stránka
 - **Úvodní stránka nesmí vykreslovat 3D.** Žádné plátno, žádný WebGL kontext (ani na zkoušku přes `hasWebGL`) a žádný import ze `src/scene`, který by kreslil. Jediná výjimka je šatník, a ten až po otevření.
 - **Náhledy hřišť jsou předem vykreslené obrázky:** pozadí v `public/img/home`, karty v `public/img`. Všechny fotí `npm run previews`, k novému hřišti patří záběr v `src/scene/album.ts` a `npm run previews -- --new`, po změně vzhledu hry `npm run previews`. Na náhledu je jen hřiště: žádný golfista, vozítko ani míček.
@@ -109,6 +117,7 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | „Nové shadery během hry: 1“ byl hloubkový shader stínů stromů (`MeshDepthMaterial`). Vznikl při přechodu z první jamky bez stromů, které vrhají stín, na další (Matauri Bay 1 → 2), v snímku nakresleném dřív, než se scéna zakryla | změřeno ve WebKitu, že šlo o stejný shader i na iPhonu a Macu, je úsudek | #79 |
 | Přepínače v `?perf` samy přeloží shadery: „vyhlazení hran“ 1, „barevné ladění“ 30. Do počtu pozdních se proto nepočítají | změřeno | #79 |
 | Rozlišení 88 % je nejmenší povolená velikost střední kvality na Applu (1,5 z 1,75). Nahoru vedly až dvě jamky po sobě s nejvýš 3 % pomalých měření při jedné návštěvě a dolů stačily dvě vteřiny zdržení | podle kódu a testů, konkrétní příčina na zařízení úsudek | #79 |
+| Klient Supabase si ve výchozím nastavení každých 30 s hlídá platnost přihlášení a neúspěšné dotazy sám opakuje, tedy i uprostřed jamky. Obojí je vypnuté. V zahraném konci kola odešlo všechno až 1,5 s po míčku v jamce, během jamky nic | výchozí nastavení podle kódu knihovny, průběh změřen v Chromiu s napodobeninou Supabase, na iPhonu neověřeno | #81 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).
