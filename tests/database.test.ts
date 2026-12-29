@@ -29,6 +29,14 @@ beforeAll(async () => {
     create table auth.users (id uuid primary key, email text);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     insert into auth.users values ('${ANNA}', 'anna@example.com'), ('${BEN}', 'ben@example.com');
+    create function public.rls_auto_enable() returns event_trigger language plpgsql security definer set search_path = 'pg_catalog' as $$
+    declare made record;
+    begin
+      for made in select object_identity from pg_event_trigger_ddl_commands() where command_tag = 'CREATE TABLE' and schema_name = 'public' loop
+        execute format('alter table %s enable row level security', made.object_identity);
+      end loop;
+    end $$;
+    create event trigger ensure_rls on ddl_command_end when tag in ('CREATE TABLE') execute function public.rls_auto_enable();
   `);
   const folder = new URL("../supabase/migrations/", import.meta.url);
   for (const file of readdirSync(folder).sort()) await db.exec(readFileSync(new URL(file, folder), "utf8"));
@@ -100,6 +108,26 @@ describe("the database of the accounts", () => {
     // A clock that is ahead does not win for ever.
     await as(ANNA, OPEN, ['{"v":3}', "2099-01-01T10:00:00Z"]);
     expect(await as(ANNA, "select changed_at <= now() as ok from open_rounds")).toEqual([{ ok: true }]);
+  });
+
+  it("lets players run only one function with the rights of the owner, and that one takes nothing", async () => {
+    const { rows } = await db.query(`
+      select proname, pronargs, proconfig, has_function_privilege('anon', oid, 'execute') as anon,
+        has_function_privilege('authenticated', oid, 'execute') as player,
+        exists (select 1 from aclexplode(coalesce(proacl, acldefault('f', proowner))) where grantee = 0) as everybody
+      from pg_proc where pronamespace = 'public'::regnamespace and prosecdef order by proname`);
+    expect(rows).toEqual([
+      { proname: "delete_account", pronargs: 0, proconfig: ['search_path=""'], anon: false, player: true, everybody: false },
+      { proname: "rls_auto_enable", pronargs: 0, proconfig: ["search_path=pg_catalog"], anon: false, player: false, everybody: false },
+    ]);
+  });
+
+  it("still guards new tables by itself", async () => {
+    // Made by somebody who may not run the function: the trigger has to work anyway.
+    await db.exec("begin; grant create on schema public to authenticated; set local role authenticated; create table public.later (id int)");
+    const { rows } = await db.query("select relrowsecurity as guarded from pg_class where oid = 'public.later'::regclass");
+    await db.exec("rollback");
+    expect(rows).toEqual([{ guarded: true }]);
   });
 
   it("deletes an account with everything in it, and nobody else's", async () => {
