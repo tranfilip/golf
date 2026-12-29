@@ -6,6 +6,7 @@ import { GIMME } from "@/game/rules";
 import { sound } from "@/game/sound";
 import { WEATHER_CHOICE } from "@/game/weather";
 import { useText } from "@/i18n";
+import { privacyOf } from "@/lib/address";
 import { askInstall, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
 import { CHANNELS, QUALITIES, VOLUMES, type Channel } from "@/lib/storage";
@@ -153,13 +154,14 @@ export function Settings({ open, onClose, onTutorial, onRestart, onLeave }: { /*
 }
 
 function About({ onClose }: { onClose(): void }) {
-  const { t } = useText();
+  const { t, lang } = useText();
   return (
     <Sheet title={t("settings.about")} onClose={onClose}>
       <section className="about">
         <h3>{t("settings.data")}</h3>
         <p>{t("settings.dataText")}</p>
         <Credit />
+        <p className="credit"><a href={privacyOf(lang)} target="_blank" rel="noreferrer">{t("account.privacy")}</a></p>
       </section>
     </Sheet>
   );

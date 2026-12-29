@@ -4,6 +4,10 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
+import { cameBack } from "@/lib/account/back";
+import { ACCOUNTS } from "@/lib/account/config";
+import { keepInStep } from "@/lib/account/home";
+import { useAccount } from "@/lib/account/state";
 import { pathOf } from "@/lib/address";
 import { getReady } from "@/lib/early";
 import { useSettings } from "@/lib/settings";
@@ -14,6 +18,7 @@ import { Backdrop, type ShowBehind } from "./Backdrop";
 import { Courses, courses, type Saved } from "./Courses";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
+import { Profile } from "./Profile";
 import { Settings, Sources } from "./Settings";
 import { useAddress } from "./useAddress";
 import { Wardrobe } from "./Wardrobe";
@@ -42,6 +47,8 @@ function useKeyboard(): number {
   return high;
 }
 
+const loadSaved = (): Saved => ({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last: loadLast() });
+
 export function Home({ titles }: { titles: Record<Lang, string> }) {
   const { t, lang } = useText();
   const init = useSettings((s) => s.init);
@@ -49,6 +56,9 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   const [saved, setSaved] = useState<Saved>({ best: {}, rounds: {}, last: null });
   const [settings, setSettings] = useState(false);
   const [wardrobe, setWardrobe] = useState(false);
+  const [profile, setProfile] = useState(false);
+  const look = useAccount((s) => s.init);
+  const player = useAccount((s) => s.user?.id);
   /** The course in front whenever the cards stand still. While they move only the picture behind them hears of it, see below. */
   const [front, setFront] = useState<string | null>(null);
   const behind = useRef<ShowBehind>(null);
@@ -56,7 +66,7 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   /** Whether the pictures behind the cards are being taken right now, only while the game is being developed. */
   const [studio, setStudio] = useState(false);
   const keyboard = useKeyboard();
-  const covered = settings || wardrobe;
+  const covered = settings || wardrobe || profile;
   const router = useRouter();
   /** The tutorial needs a hole, the course in the middle has one. */
   const tutorial = async () => {
@@ -68,12 +78,19 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
   useEffect(() => {
     init();
     dress();
-    setSaved({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last: loadLast() });
+    look();
+    // Through a link from an e-mail.
+    if (cameBack()) setProfile(true);
+    setSaved(loadSaved());
     if (Studio) setStudio(new URLSearchParams(window.location.search).has("studio"));
-  }, [init, dress]);
+  }, [init, dress, look]);
   useAddress(titles);
   // Only here and between two holes, nobody is in the middle of anything.
   useEffect(() => (covered ? undefined : renewAtHome()), [covered]);
+
+  // Whatever has been changed in the settings and in the wardrobe is sent as soon as they are closed.
+  const changing = settings || wardrobe;
+  useEffect(() => (changing || !player ? undefined : keepInStep(() => setSaved(loadSaved()))), [changing, player]);
 
   // The course that will be played, if any. Settings and clothes may change something about it, so it has to wait for them.
   useEffect(() => (covered || studio || !front ? undefined : getReady(front, () => router.prefetch(pathOf(lang, front)))), [front, covered, studio, router, lang]);
@@ -94,6 +111,11 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
             <button type="button" className="icon-btn" onClick={() => setWardrobe(true)} aria-label={t("wardrobe.title")}>
               <Icon name="hanger" />
             </button>
+            {ACCOUNTS && (
+              <button type="button" className="icon-btn" onClick={() => setProfile(true)} aria-label={t("account.title")}>
+                <Icon name="person" />
+              </button>
+            )}
           </div>
         </header>
         <Courses saved={saved} asleep={covered} onFront={show} onRest={setFront} />
@@ -101,6 +123,7 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
       </div>
       {settings && <Settings onClose={() => setSettings(false)} onTutorial={tutorial} />}
       {wardrobe && <Wardrobe onClose={() => setWardrobe(false)} />}
+      {profile && <Profile onClose={() => setProfile(false)} />}
     </main>
   );
 }

@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { useSettings } from "@/lib/settings";
 import { course as opened, lookForNew, takeNew } from "@/lib/version";
-import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, saveLast, saveRound } from "@/lib/storage";
+import { gate } from "@/lib/account/gate";
+import { saveNow, saveSoon, warmUp } from "@/lib/account/save";
+import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, recordRound, saveLast, saveRound } from "@/lib/storage";
 import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
@@ -166,7 +168,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * What would otherwise be fetched in the middle of a hole, when it is needed for the first time: the code for the next hole, and
  * the letters. A browser fetches a font only when it has to write with it, and one with Czech letters only for the first of those.
  */
-const rest = (): Promise<unknown> => Promise.allSettled([import("@/scene/ahead"), ...[...(globalThis.document?.fonts ?? [])].map((font) => font.load())]);
+const rest = (): Promise<unknown> => Promise.allSettled([import("@/scene/ahead"), warmUp(), ...[...(globalThis.document?.fonts ?? [])].map((font) => font.load())]);
 
 /** Weather that the ground of the hole is in. The sky may have changed since. */
 let underfoot: WeatherKind = "clear";
@@ -464,12 +466,15 @@ export const useGame = create<Game>((set, get) => {
     prepareNext(true);
     // Nobody plays now, and the answer is there before the curtain closes.
     void lookForNew();
+    gate.unlock();
+    saveSoon(course.id);
   };
 
   /** Saves the round after a shot, or its result when that was the last one. */
   const keep = (course: CourseData, next: Round) => {
     if (next.scores.length < course.holes.length) return saveRound(next);
     set({ newBest: recordBest(course.id, next.scores.reduce((a, b) => a + b, 0)) });
+    recordRound(course.id, next.scores, course.holes.map((h) => h.par));
     clearRound(course.id);
   };
   /**
@@ -572,6 +577,7 @@ export const useGame = create<Game>((set, get) => {
     const ticket = request;
     const n = round.scores.length;
     set({ curtain: true });
+    gate.unlock();
     // Whoever begins the same hole anew needs another place for it. With the one that is there the scene would not notice anything.
     if (ahead?.n === n && world?.hole === course.holes[n]) ahead = null;
     const made = ready(course, n).then(async (place) => {
@@ -581,6 +587,7 @@ export const useGame = create<Game>((set, get) => {
     // The best moment for a newer version: what has been played is saved, and a page that is loaded again goes on right here.
     const renewed = wait(CURTAIN).then(() => {
       keepNow();
+      saveNow();
       return takeNew(() => ticket === request);
     });
     void Promise.all([made, renewed]).then(([place]) => {
@@ -669,6 +676,7 @@ export const useGame = create<Game>((set, get) => {
       keepNow();
       request++;
       opened.open = false;
+      gate.unlock();
       ahead = null;
       holdClock(false, "hole");
       real = null;
@@ -682,6 +690,8 @@ export const useGame = create<Game>((set, get) => {
       const { drawn, curtain, place } = get();
       if (drawn) return;
       const start = () => {
+        // From now on nothing goes to the account or comes from it.
+        gate.lock();
         holdClock(false, "hole");
         set({ drawn: true, curtain: false });
         sound.ready();
@@ -890,6 +900,7 @@ export const useGame = create<Game>((set, get) => {
       if (!course) return;
       keepNow();
       clearRound(course.id);
+      saveSoon(course.id);
       request++;
       // Nothing of the old round may still finish and be saved behind the curtain.
       live.sim = live.pending = live.fate = live.trip = null;

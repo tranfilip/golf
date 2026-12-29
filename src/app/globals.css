@@ -743,6 +743,41 @@ a { color: inherit; }
 .install li { display: flex; align-items: center; gap: 14px; }
 .install span { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: var(--r-btn); background: var(--yellow); }
 .note { font-size: 14px; color: var(--ink-soft); }
+/* ---- account -------------------------------------------------------------- */
+
+.fields { display: grid; gap: 14px; margin: 18px 0 6px; }
+.field { display: grid; gap: 7px; font-weight: 700; }
+.field input {
+  width: 100%; height: 50px; margin: 0; padding: 0 14px; border: 0; border-radius: 12px; background: var(--mist);
+  color: var(--ink); font: 700 18px/1.2 var(--body); user-select: text; -webkit-user-select: text;
+}
+.field input.code { font: 800 28px/1 var(--head); letter-spacing: 0.18em; }
+.field input::placeholder { color: var(--ink-soft); opacity: 1; }
+.field input:focus-visible { outline-offset: -3px; }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.wrong { color: var(--red-edge); font-weight: 700; }
+.field-row { display: flex; align-items: flex-end; gap: 10px; }
+.field-row .field { flex: 1; min-width: 0; }
+.field-row .btn { min-height: 46px; margin-bottom: 4px; }
+.who { font-weight: 700; overflow-wrap: anywhere; }
+.played { margin: 8px 0 0; padding: 0; list-style: none; }
+.played li { display: flex; align-items: baseline; gap: 12px; padding: 9px 0; border-top: 2px solid var(--mist); }
+.played span { flex: 1; min-width: 0; font-weight: 700; }
+.played small { display: block; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+.played strong { font: 800 24px/1 var(--head); white-space: nowrap; }
+.played strong small { display: inline; margin-left: 4px; font: 700 18px/1 var(--head); }
+.part { margin-top: 24px; }
+.part h3 { font-size: 24px; }
+
+/* A page to be read, with nothing of the game on it. */
+.paper { min-height: 100dvh; background: var(--mist); }
+.paper article { max-width: 680px; margin: 0 auto; padding: calc(var(--top) + 12px) calc(var(--right) + 8px) calc(var(--bottom) + 32px) calc(var(--left) + 8px); }
+.paper h1 { margin: 26px 0 8px; font-size: 40px; text-wrap: balance; }
+.paper h2 { margin: 28px 0 8px; font-size: 26px; }
+.paper :is(p, ul) { margin: 0 0 10px; }
+.paper ul { padding-left: 20px; }
+.paper li { margin-bottom: 6px; }
+
 .about { font-size: 14px; }
 .about h3 { font-size: 20px; margin-bottom: 6px; }
 .about .credit { margin-top: 8px; font-weight: 700; }

@@ -2,7 +2,7 @@
 
 **Hraj na [golfingers.app](https://golfingers.app).**
 
-3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez účtů, bez denních limitů, na mobilu na výšku i na šířku.
+3D golf v prohlížeči. Vybereš si skutečné hřiště v Česku nebo ve světě, nebo jedno z vymyšlených, a hraješ jeho jamky popořadě, mezi údery jezdíš golfovým vozítkem. Bez denních limitů, [účet](#účty) je dobrovolný, na mobilu na výšku i na šířku.
 
 ![Deváté odpaliště v Hodkovičkách](public/img/preview.bbf3aad5.webp)
 
@@ -107,13 +107,13 @@ Potřebuješ Node 22.18 nebo novější.
 npm install
 npm run dev        # http://localhost:3000
 npm run build      # produkční build
-npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, pás karet, záběry hřišť, šatník, headcovery, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
+npm test           # fyzika, pravidla, obtížnost, převod z OSM, moře a krajina, břehy, lišta síly, okamžik ťuknutí, pás karet, záběry hřišť, šatník, headcovery, účty a jejich databáze, průchod všech jamek, překryvy, přesuny, kamera, počasí, odlétající drny, zvuky, tutoriál, úrovně grafiky, tráva, tempo snímků, co se kreslí a hraní bez připojení
 npm run test:all   # totéž na úplně všech jamkách, místo dvou až tří minut asi šest
 npm run typecheck
 npm run bench      # změří hru v Chromiu a ve WebKitu na pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
 ```
 
-Na Vercel stačí repozitář naimportovat. Není potřeba žádné nastavení ani proměnné prostředí, všechny stránky jsou statické.
+Na Vercel stačí repozitář naimportovat, všechny stránky jsou statické. Bez dalšího nastavení běží hra bez účtů. Účty zapnou dvě proměnné prostředí, viz [Účty](#účty).
 
 ## Ovládání
 
@@ -182,6 +182,45 @@ Otisk do názvu píše `npm run stamp`. Nový nebo změněný soubor ulož do `p
 Přechod na novou verzi jde vyzkoušet i bez nasazení: `GAME_VERSION=zkouska npm run build` sestaví hru, která se hlásí jako jiná verze.
 
 Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` do `public/icons` a `public/splash`. Jejich rozměry jsou v `src/pwa/icons.ts` a `src/pwa/splash.ts`. Kopec s jamkou, vlajkou a míčkem (tvary v `src/lib/teaser.ts`, umístění v `splash` ve skriptu) patří jen na tyhle obrázky, které iOS ukáže při otevření hry. Načítání jamky má vlastní obrazovku, míček na zeleném pásu (`Loading` v `src/ui/Play.tsx` a `.loading` v `globals.css`). Po změně skript pusť znovu.
+
+## Účty
+
+Hrát jde bez účtu a nic se tím nemění. Kdo se na úvodní stránce v Profilu přihlásí, má ve všech zařízeních nejlepší skóre, dohraná i rozehraná kola, šatník a nastavení. Účty a databázi obstarává Supabase (Frankfurt). Bez proměnných `NEXT_PUBLIC_SUPABASE_URL` a `NEXT_PUBLIC_SUPABASE_ANON_KEY` tlačítko profilu ve hře není. Druhá z nich je veřejný klíč (`sb_publishable_…`). Tajný klíč ani `service_role` hra nepotřebuje a nikam nepatří.
+
+### Nastavení Supabase
+
+1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
+2. **Odesílání e-mailů:** v Authentication → Emails → SMTP Settings nastav vlastní SMTP. Vestavěné odesílání doručuje jen členům projektu, nejvýš dva e-maily za hodinu, a šablony s ním upravit nejde.
+3. **Šablona:** v Authentication → Emails → Templates vlož `supabase/templates/sign-in.html` do šablony **Magic Link** i **Confirm signup**. Druhou dostane každý, kdo se přihlašuje poprvé.
+4. **Adresy:** Site URL je `https://golfingers.app`, v Redirect URLs je `https://golfingers.app/**`. Pro vývoj přidej `http://localhost:3000/**`.
+
+Změna databáze je vždycky nový soubor ve složce `supabase/migrations`, už spuštěný se neupravuje. `tests/database.test.ts` pouští všechny migrace ve skutečném Postgresu (PGlite) a zkouší, že nikdo nevidí cizí data.
+
+### Přihlášení
+
+E-mail obsahuje odkaz i kód. Kód je tu kvůli hře nainstalované na iPhonu: odkaz z pošty se otevře v Safari, které má vlastní úložiště a o nainstalované hře neví. Klíč z odkazu vezme `src/lib/account/back.ts` z adresy dřív, než se spustí cokoli dalšího, takže se nedostane do statistik ani do historie prohlížeče.
+
+Google a Apple se přidají zapnutím v Supabase a zápisem do `PROVIDERS` v `src/lib/account/config.ts`. Tlačítko, texty i návrat do hry už jsou hotové.
+
+### Co se kam ukládá
+
+Všechno se dál ukládá nejdřív do zařízení. Do účtu to odejde, jakmile je připojení a nikdo nehraje: na úvodní stránce (tam i zpátky) a po dohrané jamce (jen tam).
+
+| Tabulka | Co v ní je | Když se zařízení liší |
+| --- | --- | --- |
+| `profiles` | přezdívka, jediné, co vidí i ostatní | |
+| `rounds` | dohraná kola, rány i pary jamku po jamce | přidávají se všechna, nic se nepřepisuje |
+| `bests` | nejlepší skóre na hřišti | platí lepší |
+| `open_rounds` | rozehrané kolo na hřišti, prázdné po dohrání | platí poslední změna |
+| `belongings` | šatník a nastavení | platí poslední změna |
+
+- **Kvalita grafiky se nepřenáší.** Patří k zařízení: co utáhne počítač, by na telefonu trhalo.
+- **Při prvním přihlášení** se data ze zařízení a z účtu sloučí. Rozehrané kolo, které má zařízení navíc, zůstane, i když totéž hřiště jiné zařízení už dohrálo. Když je na jednom hřišti rozehrané kolo tady i v účtu, zůstane jen jedno: naposledy hrané, u kol z doby před účty to, které je dál.
+- **Po odhlášení** data v zařízení zůstanou a pořád patří témuž hráči. Když se přihlásí někdo jiný, odloží se stranou (`golfingers.aside.*`) a vrátí se s ním, takže se skóre dvou lidí na jednom tabletu nesmíchá.
+- **Smazání účtu** volá funkci `delete_account`, která smaže přihlášeného hráče a s ním všechny řádky. Skóre v zařízení zůstane.
+- Pravidla slučování jsou v `src/lib/account/merge.ts`. Přezdívky kontroluje databáze a stejně i hra (`nickname.ts`), shodu obou hlídá test.
+
+Zásady ochrany osobních údajů jsou na `/soukromi` a `/en/privacy`, text v `src/i18n/privacy.ts`. Provozovatel a kontakt se vyplní v `OPERATOR` tamtéž, dokud jsou prázdné, na stránce nejsou.
 
 ## Náhledy odkazů a vyhledávače
 
@@ -799,10 +838,12 @@ src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objek
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
 src/pwa      service worker, otisky souborů, seznam ikon a úvodních obrázků
+src/lib/account   účty: přihlášení, slučování dat, kdy se smí ukládat
+supabase     databáze účtů a šablona přihlašovacího e-mailu
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, posledních 500 dohraných kol, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 Rána se ke kolu uloží už ve chvíli, kdy hůl trefí míček: rychlost, rotace, vítr a počasí. Kdo stránku zavře nebo obnoví, než se míček zastaví, tomu ji hra po návratu dopočítá stejnou simulací (`playOut` v `src/game/rules.ts`), míček položí tam, kde by skončil, a ránu započítá.
 
