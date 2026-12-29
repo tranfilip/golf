@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { nicknameTrouble } from "../src/lib/account/nickname.ts";
+import { nicknameKey, nicknameTrouble, proposeNickname, rivalsOf } from "../src/lib/account/nickname.ts";
 
 const ANNA = "00000000-0000-4000-8000-00000000000a";
 const BEN = "00000000-0000-4000-8000-00000000000b";
@@ -47,6 +47,20 @@ const NEW_ROUND = "insert into rounds (id, course_id, scores, pars, finished_at)
 const BEST = "insert into bests (course_id, strokes, played_on) values ('karlstejn', $1, '2026-12-01') on conflict (user_id, course_id) do update set strokes = excluded.strokes, played_on = excluded.played_on";
 const OPEN = "insert into open_rounds (course_id, state, changed_at) values ('karlstejn', $1, $2) on conflict (user_id, course_id) do update set state = excluded.state, changed_at = excluded.changed_at";
 const NAME = "insert into profiles (id, nickname) values ($1, $2) on conflict (id) do update set id = excluded.id, nickname = excluded.nickname";
+
+describe("the names that are in the way of a new one", () => {
+  it("are found by the pattern, and are the same for the game and for the database", async () => {
+    const names = ["jiri", "J.i.ř.í", "ĴIRÍ 2", "Jiří_99", "Jiřina", "Jan", "Wolfeschlegelst2", "Þór", "Žlutý Míček"];
+    const find = async (first: string) =>
+      (await db.query<{ n: string }>("select n from unnest($1::text[]) as n where n ~ $2", [names, rivalsOf(first)])).rows.map((r) => r.n);
+    expect(await find("Jiří")).toEqual(["jiri", "J.i.ř.í", "ĴIRÍ 2", "Jiří_99", "Jiřina"]);
+    expect(await find("Wolfeschlegelste")).toEqual(["Wolfeschlegelst2"]);
+    expect(await find("Jean-Luc")).toEqual([]);
+    expect(proposeNickname("Jiří", await find("Jiří"))).toBe("Jiří3");
+    const { rows } = await db.query<{ key: string }>("select public.nickname_key(n) as key from unnest($1::text[]) as n", [names]);
+    expect(rows.map((r) => r.key)).toEqual(names.map(nicknameKey));
+  });
+});
 
 describe("the database of the accounts", () => {
   it("guards every table", async () => {

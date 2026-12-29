@@ -25,6 +25,7 @@ export const KEY = {
   rounds: "rounds",
   history: "history",
   owner: "owner",
+  away: "away",
   round: (courseId: string) => `round.${courseId}`,
   weather: (courseId: string) => `weather.${courseId}`,
 };
@@ -221,6 +222,14 @@ export const recordRound = (courseId: string, scores: number[], pars: number[]) 
 /** Course that was opened last, the home page begins with it. */
 export const loadLast = (): string | null => read<string>(KEY.last);
 export const saveLast = (courseId: string) => write(KEY.last, courseId);
+
+/** Course in front when the player left the page to sign in elsewhere. The home page begins with it once, when that player is back. */
+export const saveAway = (courseId: string | null) => write(KEY.away, courseId);
+export function takeAway(): string | null {
+  const courseId = read<string>(KEY.away);
+  if (courseId) write(KEY.away, null);
+  return courseId;
+}
 /** Whether nothing says that somebody has ever played here, and the tutorial has not been seen either. */
 export function isNewPlayer(): boolean {
   // It has been offered, but the page was closed before the first ball was reached.

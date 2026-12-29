@@ -3,7 +3,9 @@ import { pathOf } from "@/lib/address";
 import type { Lang } from "@/lib/storage";
 import type { Back } from "./back";
 import { db, troubleOf } from "./client";
+import type { Provider } from "./config";
 import { disown, saveOwner } from "./kept";
+import { firstName, proposeNickname, rivalsOf } from "./nickname";
 import { loadOwner, useAccount } from "./state";
 import { syncAll } from "./sync";
 
@@ -23,13 +25,21 @@ export const sendLink = (email: string, lang: Lang) => or(db.auth.signInWithOtp(
 /** For a game that has been installed on an iPhone: a link would open in Safari, which knows nothing of it. */
 export const useCode = (email: string, token: string) => or(db.auth.verifyOtp({ email, token, type: "email" }));
 
-/** Comes back with `?code=` to the home page, just like a link from an e-mail. */
-export const signInWith = (provider: "google" | "apple", lang: Lang) => or(db.auth.signInWithOAuth({ provider, options: { redirectTo: home(lang) } }));
+/** Leaves the game and comes back with `?code=` to the very page it has left, also in a preview of a pull request. See back.ts for the rest. */
+export async function signInWith(provider: Provider): Promise<void> {
+  // Without a connection the game would be gone and an error of the browser there instead.
+  if (navigator.onLine === false) throw "offline";
+  await or(db.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname + location.search } }));
+}
 
 /** Finishes what a link or a provider has begun. */
 export async function comeBack(back: Back): Promise<void> {
-  if ("failed" in back) throw back.failed === "otp_expired" ? "expired" : "other";
-  await or("hash" in back ? db.auth.verifyOtp({ token_hash: back.hash, type: "email" }) : db.auth.exchangeCodeForSession(back.code));
+  // Links from e-mails bring a hash, so everything else has begun at a provider. Whoever says no there comes back with an error.
+  if ("failed" in back) throw back.failed === "otp_expired" ? "expired" : "provider";
+  if ("hash" in back) return void (await or(db.auth.verifyOtp({ token_hash: back.hash, type: "email" })));
+  await or(db.auth.exchangeCodeForSession(back.code)).catch((trouble) => {
+    throw trouble === "offline" || trouble === "limit" ? trouble : "provider";
+  });
 }
 
 /** The scores stay on this device and still belong to the same player, see `adopt`. */
@@ -55,9 +65,20 @@ function keepName(id: string, nickname: string | null): void {
   if (owner?.id === id) saveOwner({ ...owner, nickname });
 }
 
-export async function loadNickname(id: string): Promise<void> {
+export async function loadNickname(id: string): Promise<string | null> {
   const { data } = await or(db.from("profiles").select("nickname").eq("id", id).maybeSingle());
-  keepName(id, (data?.nickname as string | undefined) ?? null);
+  const nickname = (data?.nickname as string | undefined) ?? null;
+  keepName(id, nickname);
+  return nickname;
+}
+
+/** A free nickname made of the first name that Google has sent, null if there is none. Nothing is saved, that is up to the player. */
+export async function suggestNickname(): Promise<string | null> {
+  const { data } = await or(db.auth.getSession());
+  const first = firstName(data.session?.user.user_metadata);
+  if (!first) return null;
+  const { data: rivals } = await or(db.from("profiles").select("nickname").filter("nickname", "match", rivalsOf(first)));
+  return proposeNickname(first, (rivals ?? []).map((r) => r.nickname as string));
 }
 
 export async function saveNickname(id: string, nickname: string): Promise<void> {

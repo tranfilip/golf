@@ -4,9 +4,10 @@ import { readBack } from "../src/lib/account/back.ts";
 import { gate } from "../src/lib/account/gate.ts";
 import { adopt, disown, markSent, readKept, saveOwner, writeKept } from "../src/lib/account/kept.ts";
 import { merge, type Kept, type OnDevice } from "../src/lib/account/merge.ts";
+import { firstName, nicknameKey, nicknameTrouble, proposeNickname } from "../src/lib/account/nickname.ts";
 import { CLASSIC } from "../src/game/outfit.ts";
 import { newRound } from "../src/game/rules.ts";
-import { clearRound, loadBest, loadHistory, loadOutfit, loadRound, loadSettings, recordBest, recordRound, saveOutfit, saveRound, saveSettings, type Finished } from "../src/lib/storage.ts";
+import { clearRound, loadBest, loadHistory, loadOutfit, loadRound, loadSettings, recordBest, recordRound, saveOutfit, saveAway, saveRound, saveSettings, takeAway, type Finished } from "../src/lib/storage.ts";
 
 const disk = new Map<string, string>();
 const localStorage = {
@@ -162,6 +163,33 @@ describe("a player whose account has been deleted elsewhere", () => {
   });
 });
 
+describe("a nickname made of the name at Google", () => {
+  it("is the first name, as far as it may be one", () => {
+    expect(firstName({ given_name: "Jiří", full_name: "Novák Jiří" })).toBe("Jiří");
+    expect(firstName({ full_name: "  Jean-Luc Picard", name: "x" })).toBe("Jean-Luc");
+    expect(firstName({ name: "J. R. Ewing" })).toBe("J");
+    expect(firstName({ name: "Иван Петров" })).toBe("");
+    expect(firstName({ full_name: 5 })).toBe("");
+    expect(firstName(undefined)).toBe("");
+    expect(firstName({ name: "Wolfeschlegelsteinhausen" })).toBe("Wolfeschlegelste");
+  });
+
+  it("gets a number when somebody has it already, and never more than 16 characters", () => {
+    expect(proposeNickname("Jiří", [])).toBe("Jiří");
+    expect(proposeNickname("Jiří", ["jiri", "JIRI 2", "Jiřina"])).toBe("Jiří3");
+    const long = proposeNickname("Wolfeschlegelste", ["Wolfeschlegelste"])!;
+    expect(long).toBe("Wolfeschlegelst2");
+    expect(nicknameTrouble(long)).toBeNull();
+    expect(nicknameKey("Žlutý Míček")).toBe("zlutymicek");
+  });
+
+  it("is left to the player when the name is not allowed", () => {
+    expect(proposeNickname("Kokot", [])).toBeNull();
+    expect(proposeNickname("Admin", [])).toBeNull();
+    expect(proposeNickname("", [])).toBeNull();
+  });
+});
+
 describe("the way to the account", () => {
   it("is closed while a hole is being played, and what was on its way is dropped", () => {
     const { signal } = gate;
@@ -196,5 +224,13 @@ describe("the way to the account", () => {
     expect(read("/en?code=123")).toEqual({ code: "123" });
     expect(read("/?error=access_denied&error_code=otp_expired&error_description=x")).toEqual({ failed: "otp_expired" });
     expect(read("/?perf")).toBeNull();
+    // Somebody has said no at Google.
+    expect(read("/?perf=&error=access_denied&error_description=x#error=access_denied&sb=")).toEqual({ failed: "access_denied" });
+  });
+
+  it("remembers once which card was in front", () => {
+    saveAway("karlstejn");
+    expect(takeAway()).toBe("karlstejn");
+    expect(takeAway()).toBeNull();
   });
 });

@@ -4,14 +4,15 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { formatToPar } from "@/game/rules";
 import { useText, type Key } from "@/i18n";
 import { takeBack, type Back } from "@/lib/account/back";
-import { PROVIDERS } from "@/lib/account/config";
+import { PROVIDERS, type Provider } from "@/lib/account/config";
 import { NICKNAME, nicknameTrouble, tidyNickname } from "@/lib/account/nickname";
 import type { Played } from "@/lib/account/signin";
 import { useAccount, type Trouble, type User } from "@/lib/account/state";
 import { privacyOf } from "@/lib/address";
 import { titleOf } from "@/lib/courses";
-import { loadHistory, read, write } from "@/lib/storage";
+import { loadHistory, read, saveAway, write } from "@/lib/storage";
 import { courses } from "./Courses";
+import { GoogleLogo } from "./GoogleLogo";
 import { Sheet } from "./Sheet";
 
 /** All that talks to Supabase. It is loaded when somebody really wants something from it. */
@@ -65,7 +66,7 @@ function Privacy() {
   return <p className="note"><a href={privacyOf(lang)} target="_blank" rel="noreferrer">{t("account.privacy")}</a></p>;
 }
 
-function SignIn({ failed }: { failed: Trouble | null }) {
+function SignIn({ failed, front }: { failed: Trouble | null; front: string | null }) {
   const { t, lang } = useText();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -91,6 +92,10 @@ function SignIn({ failed }: { failed: Trouble | null }) {
   };
   const enter = async (whole: string) => {
     if (asked && (await run((s) => s.useCode(asked.email, whole)))) write(ASKED, null);
+  };
+  const leaveFor = (provider: Provider) => {
+    saveAway(front);
+    void run((s) => s.signInWith(provider));
   };
   /** Takes the digits out of whatever has been typed or pasted, and signs in with the last one of them. */
   const type = (text: string) => {
@@ -126,6 +131,17 @@ function SignIn({ failed }: { failed: Trouble | null }) {
   return (
     <>
       <p>{t("account.why")}</p>
+      {PROVIDERS.length > 0 && (
+        <div className="providers">
+          {PROVIDERS.map((provider) => (
+            <button key={provider} type="button" className={`btn wide ${provider}`} disabled={busy} onClick={() => leaveFor(provider)}>
+              {provider === "google" && <GoogleLogo />}
+              {t(`account.with.${provider}`)}
+            </button>
+          ))}
+          <p className="or">{t("account.or")}</p>
+        </div>
+      )}
       <form
         className="fields"
         onSubmit={(e) => {
@@ -139,9 +155,6 @@ function SignIn({ failed }: { failed: Trouble | null }) {
         </label>
         <Problem wrong={wrong} />
         <button type="submit" className="btn wide" disabled={busy}>{t("account.send")}</button>
-        {(PROVIDERS as readonly ("google" | "apple")[]).map((provider) => (
-          <button key={provider} type="button" className="btn plain" disabled={busy} onClick={() => void run((s) => s.signInWith(provider, lang))}>{t(`account.with.${provider}`)}</button>
-        ))}
         <p className="note">{t("account.noPassword")}</p>
         <Privacy />
       </form>
@@ -155,8 +168,18 @@ function Nickname({ user }: { user: User }) {
   /** Null until somebody types. What comes from the account meanwhile is shown right away then. */
   const [typed, setTyped] = useState<string | null>(null);
   const { busy, wrong, setWrong, run } = useTask();
-  useEffect(() => void signin().then((s) => s.loadNickname(user.id)).catch(() => {}), [user.id]);
-  const text = typed ?? known ?? "";
+  /** Made of the name from Google for somebody who has no nickname yet. Others will see it, so only the player can save it. */
+  const [offered, setOffered] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void signin().then(async (s) => {
+      if (await s.loadNickname(user.id)) return;
+      const name = await s.suggestNickname();
+      if (!gone) setOffered(name);
+    }).catch(() => {});
+    return () => void (gone = true);
+  }, [user.id]);
+  const text = typed ?? known ?? offered ?? "";
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const name = tidyNickname(text);
@@ -177,10 +200,10 @@ function Nickname({ user }: { user: User }) {
             }}
           />
         </label>
-        <button type="submit" className="btn" disabled={busy || typed === null || tidyNickname(typed) === known}>{t("account.saveNickname")}</button>
+        <button type="submit" className="btn" disabled={busy || tidyNickname(text) === (known ?? "")}>{t("account.saveNickname")}</button>
       </div>
       <Problem wrong={wrong} />
-      <p className="note">{t("account.nicknameNote", NICKNAME)}</p>
+      <p className="note">{offered && !known && typed === null ? t("account.offered") : t("account.nicknameNote", NICKNAME)}</p>
     </form>
   );
 }
@@ -245,11 +268,14 @@ function Account({ user }: { user: User }) {
   );
 }
 
-/** Signing in, and what there is to an account once somebody has. */
-export function Profile({ onClose }: { onClose(): void }) {
+/**
+ * Signing in, and what there is to an account once somebody has.
+ * @param front the course in front on the home page, so that it is there again after a way through Google
+ */
+export function Profile({ front, onClose }: { front: string | null; onClose(): void }) {
   const { t } = useText();
   const user = useAccount((s) => s.user);
-  /** Somebody has come here through a link from an e-mail. */
+  /** Somebody has come here through a link from an e-mail or from Google. */
   const [back, setBack] = useState<Back | null>(null);
   const [failed, setFailed] = useState<Trouble | null>(null);
   useEffect(() => {
@@ -260,7 +286,7 @@ export function Profile({ onClose }: { onClose(): void }) {
   }, []);
   return (
     <Sheet title={t("account.title")} onClose={onClose}>
-      {back ? <p aria-live="polite">{t("account.finishing")}</p> : user ? <Account key={user.id} user={user} /> : <SignIn failed={failed} />}
+      {back ? <p aria-live="polite">{t("account.finishing")}</p> : user ? <Account key={user.id} user={user} /> : <SignIn failed={failed} front={front} />}
     </Sheet>
   );
 }
