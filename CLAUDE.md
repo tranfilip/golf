@@ -54,6 +54,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - `Play` se při změně fáze **nesmí celá překreslit**. Fázi čte jen malá komponenta, která ji potřebuje (`useIsPhase` v `src/ui/steps.ts`).
 - **Během hry žádné nové DOM elementy, vrstvy ani líně načítaný kód.** Panely, hlášky, nápovědy i písma jsou na stránce od načtení a jen se zviditelňují. Schovává třída `off`, ne odebrání z DOM ani `visibility: hidden` (Safari by vrstvu zahodilo).
 - **Žádné CSS, které při změně fáze přepočítá velkou část stránky:** `:has()`, `inert` na velkých částech, univerzální selektory (`*`) u ovládání. Neviditelné části mají `data-away` a `aria-hidden`.
+- **Rámeček zaměření se ukazuje jen při ovládání klávesnicí.** `src/ui/Focus.tsx` píše `data-quiet` jen na zaměřený prvek, nikdy na `html` ani `body`: přepočítala by se celá stránka. Nové pravidlo s `:focus-visible`, které něco kreslí, proto potřebuje `:where(:not([data-quiet]))`.
 - **Neměř rozměry hned po ťuknutí** (`getBoundingClientRect`, `offsetWidth`…).
 - Nový prvek nad scénou musí mít v Safari vlastní malou vrstvu (`[data-webkit]` v `globals.css`), nikdy vrstvu přes celou obrazovku.
 - Jezdce na baru posouvá stránka, ne CSS ani Web Animations. Ťuknutí se bere z `pointerdown` přímo na prvku, ne z `click`.

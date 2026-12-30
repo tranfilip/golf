@@ -16,6 +16,7 @@ import { pageTitle, SITE } from "@/lib/meta";
 import { KEEP_OFFER } from "@/lib/pwa";
 import { APPLE, iconUrl } from "@/pwa/icons";
 import { SPLASHES } from "@/pwa/splash";
+import { Focus } from "@/ui/Focus";
 import { Keeper } from "@/ui/Keeper";
 import { Perf } from "@/ui/Perf";
 import { Press } from "@/ui/Press";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: KEEP_OFFER }} />
         {children}
         <Press />
+        <Focus />
         <Speaker />
         <Keeper />
         <Perf />
