@@ -3,6 +3,8 @@
  * device carries `at`, the moment of its last change in milliseconds, so that account/merge.ts knows what is newer.
  */
 import { DAYTIMES, type Daytime } from "@/game/daylight";
+import { CLUBS } from "@/game/clubs";
+import type { Written } from "@/game/log";
 import { mend, type Keys, type Outfit } from "@/game/outfit";
 import type { Round, Shot } from "@/game/rules";
 import { WEATHER_CHOICE, WEATHER_KINDS, type Weather, type WeatherChoice } from "@/game/weather";
@@ -24,6 +26,9 @@ export const KEY = {
   modest: "modest",
   rounds: "rounds",
   history: "history",
+  // Rounds that have just been finished and wait to be put to all others, see `recordRound`.
+  finished: "finished",
+  awards: "awards",
   owner: "owner",
   away: "away",
   round: (courseId: string) => `round.${courseId}`,
@@ -77,15 +82,18 @@ export function read<T>(key: string): T | null {
   }
 }
 
-export function write(key: string, value: unknown): void {
+/** @returns whether it has been saved */
+export function write(key: string, value: unknown): boolean {
   try {
     timed("save", () => {
       if (value === null) window.localStorage.removeItem(PREFIX + key);
       else window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
       window.localStorage.removeItem(OLD_PREFIX + key);
     });
+    return true;
   } catch {
     // Private mode or a full disk: the game goes on, it just will not remember.
+    return false;
   }
 }
 
@@ -165,13 +173,15 @@ export function recordBest(courseId: string, strokes: number): boolean {
 function isShot(s: Shot | undefined): s is Shot {
   const { launch: l, wind: w } = s ?? {};
   return (
-    !!s && !!l && !!w && WEATHER_KINDS.includes(s.weather) && typeof l.rolling === "boolean" &&
+    !!s && !!l && !!w && (s.club === undefined || CLUBS.some((c) => c.id === s.club)) && WEATHER_KINDS.includes(s.weather) && typeof l.rolling === "boolean" &&
     [l.vx, l.vy, l.vz, l.spin, l.curve, w.speed, w.to].every(Number.isFinite)
   );
 }
 
+/** The strokes are kept next to the round, whoever plays it has nothing to do with them. See game/log.ts. */
+type Saved = Dated<Round> & Partial<Written>;
 export function loadRound(courseId: string, holes: number): Round | null {
-  const r = read<Dated<Round>>(KEY.round(courseId));
+  const r = read<Saved>(KEY.round(courseId));
   const ok =
     r?.v === 1 &&
     r.courseId === courseId &&
@@ -182,34 +192,46 @@ export function loadRound(courseId: string, holes: number): Round | null {
     (r.seed === undefined || Number.isInteger(r.seed)) &&
     (r.ball === null || (Array.isArray(r.ball) && r.ball.length === 2 && r.ball.every(Number.isFinite)));
   if (!ok) return null;
-  const { shot, at: _, ...round } = r;
+  const { shot, at: _, log: _log, hole: _hole, ...round } = r;
   return isShot(shot) ? { ...round, shot } : round;
 }
-export const saveRound = (r: Round) => write(KEY.round(r.courseId), dated(r));
+export const saveRound = (r: Round, strokes?: Written) => write(KEY.round(r.courseId), dated({ ...r, ...strokes }));
+/** What is known about the strokes of a round that is being played. `diary` finds out itself what can be believed. */
+export function loadWritten(courseId: string): Partial<Written> {
+  const { log, hole } = read<Saved>(KEY.round(courseId)) ?? {};
+  return { log: Array.isArray(log) ? log : undefined, hole };
+}
 /** What is left of a round that is over: nothing but when that was. Otherwise it would come back from another device that has not heard of it. */
 export const clearRound = (courseId: string) => read(KEY.round(courseId)) && write(KEY.round(courseId), dated({ v: 0 }));
 
-/** A round that has been played to its end. */
+/** A round that nobody goes on with any more. */
 export type Finished = {
   id: string; courseId: string;
   /** Strokes and par of every hole. The par is the one of that day, the data of a course may change. */
   scores: number[]; pars: number[];
+  /** The strokes of every hole, see game/log.ts. Rounds from before there were statistics do not have it. */
+  log?: string[];
+  /** The player has begun anew before the last hole. Its holes count, the round does not. */
+  cut?: true;
   /** When, in milliseconds. */
   at: number;
   /** The account has it already. */
   sent?: true;
 };
 /** So many of them stay on the device. */
-const HISTORY = 500;
-export const loadHistory = (): Finished[] => {
-  const all = read<Finished[]>(KEY.history);
+export const HISTORY = 500;
+const roundsIn = (key: string): Finished[] => {
+  const all = read<Finished[]>(key);
   return Array.isArray(all) ? all.filter((r) => r && typeof r.id === "string" && Array.isArray(r.scores) && Array.isArray(r.pars) && Number.isFinite(r.at)) : [];
 };
+/** Those that have been finished since the last time all of them were put together. */
+export const loadFinished = (): Finished[] => roundsIn(KEY.finished);
+export const loadHistory = (): Finished[] => [...new Map([...roundsIn(KEY.history), ...loadFinished()].map((r) => [r.id, r])).values()];
 /** The oldest go first when there are too many, but those that are in the account go before all others. */
 export function saveHistory(all: Finished[]): void {
   let over = all.length - HISTORY;
   const left = over > 0 ? all.filter((r) => !(r.sent && over > 0 && over--)) : all;
-  write(KEY.history, left.slice(-HISTORY));
+  if (write(KEY.history, left.slice(-HISTORY)) && read(KEY.finished)) write(KEY.finished, null);
 }
 /** Only pages with https have the short way to such a name. */
 function newId(): string {
@@ -218,7 +240,25 @@ function newId(): string {
   b[8] = (b[8] & 63) | 128;
   return [...b].map((v) => v.toString(16).padStart(2, "0")).join("").replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
 }
-export const recordRound = (courseId: string, scores: number[], pars: number[]) => saveHistory([...loadHistory(), { id: newId(), courseId, scores, pars, at: Date.now() }]);
+/**
+ * Hundreds of rounds with all of their strokes are half a megabyte, too much to be read and written while the ball is still in
+ * the cup. So a new one waits in a small list of its own until nobody plays, see `fileRounds`.
+ */
+export const recordRound = (courseId: string, scores: number[], pars: number[], log?: string[], cut = false) =>
+  write(KEY.finished, [...loadFinished(), { id: newId(), courseId, scores, pars, ...(log?.some(Boolean) && { log }), ...(cut && { cut }), at: Date.now() }]);
+/** Rounds that may wait. */
+const WAITING = 5;
+/** Puts the new rounds to all others. Only for when nobody plays. */
+export const fileRounds = (): void => void (loadFinished().length > WAITING && saveHistory(loadHistory()));
+
+/** Achievements that the player has, by name: when that was, and whether the account knows. */
+export type Awards = Record<string, { at: number; sent?: true }>;
+export const loadAwards = (): Awards => {
+  const all = read<Awards>(KEY.awards);
+  return all && typeof all === "object" ? Object.fromEntries(Object.entries(all).filter(([, a]) => Number.isFinite(a?.at))) : {};
+};
+export const saveAwards = (all: Awards) => write(KEY.awards, all);
+
 /** Course that was opened last, the home page begins with it. */
 export const loadLast = (): string | null => read<string>(KEY.last);
 export const saveLast = (courseId: string) => write(KEY.last, courseId);

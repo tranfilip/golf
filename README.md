@@ -185,11 +185,11 @@ Ikony a úvodní obrázky pro iOS kreslí z loga `node scripts/render-icons.ts` 
 
 ## Účty
 
-Hrát jde bez účtu a nic se tím nemění. Kdo se na úvodní stránce v Profilu přihlásí, má ve všech zařízeních nejlepší skóre, dohraná i rozehraná kola, šatník a nastavení. Účty a databázi obstarává Supabase (Frankfurt). Bez proměnných `NEXT_PUBLIC_SUPABASE_URL` a `NEXT_PUBLIC_SUPABASE_ANON_KEY` tlačítko profilu ve hře není. Druhá z nich je veřejný klíč (`sb_publishable_…`). Tajný klíč ani `service_role` hra nepotřebuje a nikam nepatří.
+Hrát jde bez účtu a nic se tím nemění. Kdo se na úvodní stránce v Profilu přihlásí, má ve všech zařízeních nejlepší skóre, dohraná i rozehraná kola, statistiky, úspěchy, šatník a nastavení. Účty a databázi obstarává Supabase (Frankfurt). Bez proměnných `NEXT_PUBLIC_SUPABASE_URL` a `NEXT_PUBLIC_SUPABASE_ANON_KEY` v Profilu chybí záložka Účet, statistiky a úspěchy v něm zůstanou. Druhá z nich je veřejný klíč (`sb_publishable_…`). Tajný klíč ani `service_role` hra nepotřebuje a nikam nepatří.
 
 ### Nastavení Supabase
 
-1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho, potom stejně `20261229180000_rls_auto_enable.sql`. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
+1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho, potom stejně `20261229180000_rls_auto_enable.sql` a `20261230120000_stats.sql`. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
 2. **Odesílání e-mailů:** v Authentication → Emails → SMTP Settings nastav vlastní SMTP. Vestavěné odesílání doručuje jen členům projektu, nejvýš dva e-maily za hodinu, a šablony s ním upravit nejde.
 3. **Šablona:** v Authentication → Emails → Templates vlož `supabase/templates/sign-in.html` do šablony **Magic Link** i **Confirm signup**. Druhou dostane každý, kdo se přihlašuje poprvé.
 4. **Adresy:** Site URL je `https://golfingers.app`, v Redirect URLs je `https://golfingers.app/**` a pro náhledy pull requestů `https://*-semaphor1.vercel.app/**`. Hvězdičky patří jen do Redirect URLs, ne do Site URL. Pro vývoj přidej `http://localhost:3000/**`.
@@ -215,18 +215,38 @@ Všechno se dál ukládá nejdřív do zařízení. Do účtu to odejde, jakmile
 | Tabulka | Co v ní je | Když se zařízení liší |
 | --- | --- | --- |
 | `profiles` | přezdívka, jediné, co vidí i ostatní | |
-| `rounds` | dohraná kola, rány i pary jamku po jamce | přidávají se všechna, nic se nepřepisuje |
+| `rounds` | dohraná kola, skóre, pary a zápis ran jamku po jamce, taky kola začatá znovu dřív, než skončila (`complete` je `false`) | přidávají se všechna, nic se nepřepisuje |
 | `bests` | nejlepší skóre na hřišti | platí lepší |
-| `open_rounds` | rozehrané kolo na hřišti, prázdné po dohrání | platí poslední změna |
+| `open_rounds` | rozehrané kolo na hřišti i se zápisem ran, prázdné po dohrání | platí poslední změna |
 | `belongings` | šatník a nastavení | platí poslední změna |
+| `achievements` | úspěchy a den, kdy je hráč získal | platí dřívější den |
 
 - **Kvalita grafiky se nepřenáší.** Patří k zařízení: co utáhne počítač, by na telefonu trhalo.
 - **Při prvním přihlášení** se data ze zařízení a z účtu sloučí. Rozehrané kolo, které má zařízení navíc, zůstane, i když totéž hřiště jiné zařízení už dohrálo. Když je na jednom hřišti rozehrané kolo tady i v účtu, zůstane jen jedno: naposledy hrané, u kol z doby před účty to, které je dál.
 - **Po odhlášení** data v zařízení zůstanou a pořád patří témuž hráči. Když se přihlásí někdo jiný, odloží se stranou (`golfingers.aside.*`) a vrátí se s ním, takže se skóre dvou lidí na jednom tabletu nesmíchá.
 - **Smazání účtu** volá funkci `delete_account`, která smaže přihlášeného hráče a s ním všechny řádky. Skóre v zařízení zůstane.
+- **Kola z jiných zařízení** se stahují po přírůstcích: zařízení si pamatuje čas posledního kola, které do účtu přišlo (`seen` v `golfingers.owner`), a ptá se jen na novější. Poprvé jich vezme nejvýš 500.
+- **Dokud neproběhla migrace** `20261230120000_stats.sql`, dohraná kola a úspěchy počkají v zařízení a všechno ostatní se ukládá jako dřív. Po ní odejdou samy.
 - Pravidla slučování jsou v `src/lib/account/merge.ts`. Přezdívky kontroluje databáze a stejně i hra (`nickname.ts`), shodu obou hlídá test.
 
+Synchronizaci zkouší `tests/sync.test.ts` s vymyšleným serverem, i s databází bez poslední migrace.
+
 Zásady ochrany osobních údajů jsou na `/soukromi` a `/en/privacy`, text v `src/i18n/privacy.ts`. Provozovatel a kontakt se vyplní v `OPERATOR` tamtéž, dokud jsou prázdné, na stránce nejsou.
+
+## Statistiky a úspěchy
+
+Jsou v Profilu na úvodní stránce, i bez účtu. Všechno se počítá z odehraných kol v zařízení, samotná čísla se nikam neukládají.
+
+**Zápis ran.** O každé ráně zůstane hůl, odkud a kam míček letěl, délka a jestli skončil v jamce, ve vodě nebo mimo hřiště. O jamce počasí, denní doba a nejsilnější vítr. Jamka je jeden krátký text (`src/game/log.ts`): 4 znaky na jamku a 6 na ránu, takže kolo na 18 jamek má asi půl kilobajtu. Fairway, green v regulaci i počet patů z toho vyplývají, proto se neukládají. Hole, povrchy, počasí a denní doby jsou v zápisu čísla podle pořadí v kódu: nové patří vždycky na konec, hlídá to `tests/log.test.ts`. Kola z doby před zápisem mají jen skóre a počítají se tam, kde to stačí.
+
+- **Fairway z odpaliště** je první rána na paru 4 a 5, která zůstala na fairwayi nebo na greenu.
+- **Green v regulaci** je green nejpozději dvě rány pod par jamky.
+- **Paty** jsou rány z greenu. **Délka drivu** se počítá z odpaliště na paru 4 a 5, když se míček neztratil.
+- **Kolo začaté znovu** před koncem se nepočítá jako kolo, ale jeho dohrané jamky ano. Rány nanečisto se nepočítají nikdy.
+
+**Úspěchy** jsou v `src/lib/awards.ts`: název, úroveň, co se počítá a kolik je potřeba. Texty jsou v `cs.json` a `en.json` pod `award.*`, ikony v `src/ui/AwardIcon.tsx`. Nový úspěch nepotřebuje migraci a hráči, kteří ho už mají odehraný, ho dostanou zpětně s datem toho kola. Jednou získaný úspěch zůstává, jeho název v kódu se proto nesmí měnit. Česká hřiště nezahrnují Golfingers Originals, ty mají vlastní úspěch.
+
+Všechna kola projde hra jednou za načítací obrazovkou (`src/lib/trophies.ts`). Potom už jen přidá každou dohranou jamku, 0,7 vteřiny po míčku v jamce. Oznámení se ukáže jen u výsledku jamky, po jednom, a co se nestihne, počká na konec další jamky.
 
 ## Náhledy odkazů a vyhledávače
 
@@ -844,12 +864,13 @@ src/scene    3D scéna v react-three-fiber: zem a voda, míček, rostliny, objek
 src/ui       obrazovky a ovládací prvky
 src/i18n     texty cs.json a en.json
 src/pwa      service worker, otisky souborů, seznam ikon a úvodních obrázků
+src/lib      nastavení, ukládání, statistiky, úspěchy
 src/lib/account   účty: přihlášení, slučování dat, kdy se smí ukládat
 supabase     databáze účtů a šablona přihlašovacího e-mailu
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
 
-Rozehrané kolo, nejlepší skóre, posledních 500 dohraných kol, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
+Rozehrané kolo, nejlepší skóre, posledních 500 kol se zápisem ran, úspěchy, oblečení, nastavení, naposledy otevřené hřiště, poslední počasí, změřená úroveň grafiky, počet začatých kol a to, že hráč viděl tutoriál, se ukládají do `localStorage` pod klíči `golfingers.*`. Data uložená pod starým názvem `odpal.*` hra při prvním spuštění převezme.
 
 Rána se ke kolu uloží už ve chvíli, kdy hůl trefí míček: rychlost, rotace, vítr a počasí. Kdo stránku zavře nebo obnoví, než se míček zastaví, tomu ji hra po návratu dopočítá stejnou simulací (`playOut` v `src/game/rules.ts`), míček položí tam, kde by skončil, a ránu započítá.
 
@@ -873,7 +894,7 @@ V dešti stojí na rovných místech kaluže. Kde leží, počítá `src/game/pu
 
 Vozítko je elektrické. Výška tónu motoru roste s rychlostí, pneumatiky znějí jinak na trávě, na cestě, na štěrku a na prknech mostu, při rozjezdu a zastavení cvakne relé (`src/game/cartsound.ts`). Skupiny a jejich hlasitost řídí `src/game/mixer.ts`.
 
-Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky, škrábnutí o cestu, dopad na cestu, štěrk a kámen, listí, šplouchnutí a kaluže, bag a headcover, pneumatiky na štěrku, zvířata, potok, moře a déšť v listí a na střeše. Počítané jsou úder z písku a tráva kolem hole v roughu, náraz do tyče a zaplápolání praporku, dopady na trávu, green, písek, hlínu a dřevo, ťuknutí o kmen, kutálení, déšť na trávě, vítr, zbytek vozítka, signály i fanfára s potleskem po hole in one a eaglu.
+Nahrávky efektů a ptáků leží v `public/sounds` a jejich seznam je v `src/game/recordings.ts`. Efekt, který v seznamu není, dopočítá `src/game/synth.ts` přímo v prohlížeči. Z nahrávek jsou odpaly všemi holemi, míček v jamce, švih, kroky, škrábnutí o cestu, dopad na cestu, štěrk a kámen, listí, šplouchnutí a kaluže, bag a headcover, pneumatiky na štěrku, zvířata, potok, moře a déšť v listí a na střeše. Počítané jsou úder z písku a tráva kolem hole v roughu, náraz do tyče a zaplápolání praporku, dopady na trávu, green, písek, hlínu a dřevo, ťuknutí o kmen, kutálení, déšť na trávě, vítr, zbytek vozítka, signály, dva tóny za nový úspěch i fanfára s potleskem po hole in one a eaglu.
 
 Vlastní nahrávku přidáš tak, že soubor uložíš do `public/sounds`, pustíš `npm run stamp`, zapíšeš ho do `recordings.ts` pod název efektu a zdroj s licencí doplníš do [CREDITS.md](CREDITS.md):
 

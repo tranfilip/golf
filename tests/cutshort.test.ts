@@ -1,6 +1,7 @@
 /** A stroke whose ball was still moving when the page was closed: it counts, and the ball lies where it would have stopped. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { live } from "../src/game/live.ts";
+import { diary, readHole } from "../src/game/log.ts";
 import { newRound, playOut, rollLuck, strike, type Round } from "../src/game/rules.ts";
 import { useGame } from "../src/game/store.ts";
 import { Surf } from "../src/game/surface.ts";
@@ -8,7 +9,7 @@ import type { Terrain } from "../src/game/terrain.ts";
 import { PRESETS } from "../src/game/weather.ts";
 import { HoleWorld } from "../src/game/world.ts";
 import { useSettings } from "../src/lib/settings.ts";
-import { isStarted, loadRound, loadRounds, saveRound } from "../src/lib/storage.ts";
+import { isStarted, loadRound, loadRounds, loadWritten, saveRound } from "../src/lib/storage.ts";
 import { loadCourse } from "./helpers.ts";
 
 const course = loadCourse("hodkovicky");
@@ -72,6 +73,25 @@ describe("a stroke that is cut short", () => {
       if (!n) expect(loadRounds()).toBe(1);
     }
   }, 30_000);
+
+  it("is written down for the statistics once the ball has stopped", async () => {
+    diary.open([], 0);
+    hit({ ...newRound(course.id, 7), ball: course.holes[0].line[0] }, 1, 0);
+    expect(loadRound(course.id, course.holes.length)!.shot!.club).toBe(useGame.getState().club);
+    expect(loadWritten(course.id).hole).toBeUndefined();
+    const sim = live.sim!;
+    while (!sim.done) sim.step();
+    useGame.getState().shotEnded();
+    await vi.waitUntil(() => !loadRound(course.id, course.holes.length)!.shot);
+    const { round, shot, club, world } = useGame.getState();
+    const { strokes, weather } = readHole(loadWritten(course.id).hole, round!.strokes)!;
+    expect(weather).toBe("rain");
+    expect(strokes).toHaveLength(1);
+    expect(strokes[0]).toMatchObject({ club, from: Surf.Tee, end: "rest", to: world!.surfaceAt(...round!.ball!) });
+    expect(strokes[0].length).toBeCloseTo(shot!.length, 0);
+    // Nothing of it is in the round that the game plays with.
+    expect(round).not.toHaveProperty("hole");
+  });
 
   it("finishes the hole when the ball was on its way in", () => {
     const world = new HoleWorld(course, course.holes[0]);

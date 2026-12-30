@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { diary } from "../src/game/log.ts";
+import { Surf } from "../src/game/surface.ts";
 import { nicknameKey, nicknameTrouble, proposeNickname, rivalsOf } from "../src/lib/account/nickname.ts";
 
 const ANNA = "00000000-0000-4000-8000-00000000000a";
@@ -42,11 +44,13 @@ beforeAll(async () => {
   for (const file of readdirSync(folder).sort()) await db.exec(readFileSync(new URL(file, folder), "utf8"));
 }, 60_000);
 
-const TABLES = ["profiles", "rounds", "bests", "open_rounds", "belongings"];
+const TABLES = ["profiles", "rounds", "bests", "open_rounds", "belongings", "achievements"];
 const NEW_ROUND = "insert into rounds (id, course_id, scores, pars, finished_at) values ($1, 'karlstejn', '{4,5,3}', '{4,4,3}', now())";
 const BEST = "insert into bests (course_id, strokes, played_on) values ('karlstejn', $1, '2026-12-01') on conflict (user_id, course_id) do update set strokes = excluded.strokes, played_on = excluded.played_on";
 const OPEN = "insert into open_rounds (course_id, state, changed_at) values ('karlstejn', $1, $2) on conflict (user_id, course_id) do update set state = excluded.state, changed_at = excluded.changed_at";
 const NAME = "insert into profiles (id, nickname) values ($1, $2) on conflict (id) do update set id = excluded.id, nickname = excluded.nickname";
+
+const AWARD = "insert into achievements (award, earned_at) values ($1, $2) on conflict (user_id, award) do update set award = excluded.award, earned_at = excluded.earned_at";
 
 describe("the names that are in the way of a new one", () => {
   it("are found by the pattern, and are the same for the game and for the database", async () => {
@@ -75,6 +79,7 @@ describe("the database of the accounts", () => {
     await as(ANNA, BEST, [12]);
     await as(ANNA, OPEN, ['{"v":1}', "2026-12-01T10:00:00Z"]);
     await as(ANNA, "insert into belongings (kind, value, changed_at) values ('outfit', '{}', now())");
+    await as(ANNA, AWARD, ["birdie", "2026-12-01T10:00:00Z"]);
     expect(await as(ANNA, "select strokes, par from rounds")).toEqual([{ strokes: 12, par: 11 }]);
     for (const table of TABLES.slice(1)) {
       expect(await as(ANNA, `select course from (select user_id as course from ${table}) as t`), table).toHaveLength(1);
@@ -122,6 +127,33 @@ describe("the database of the accounts", () => {
     // A clock that is ahead does not win for ever.
     await as(ANNA, OPEN, ['{"v":3}', "2099-01-01T10:00:00Z"]);
     expect(await as(ANNA, "select changed_at <= now() as ok from open_rounds")).toEqual([{ ok: true }]);
+  });
+
+  it("keeps the first day of an achievement, and none in the future", async () => {
+    const day = async () => (await as<{ earned_at: Date }>(ANNA, "select earned_at from achievements where award = 'birdie'"))[0].earned_at.toISOString().slice(0, 10);
+    await as(ANNA, AWARD, ["birdie", "2026-12-05T10:00:00Z"]);
+    expect(await day()).toBe("2026-12-01");
+    await as(ANNA, AWARD, ["birdie", "2026-11-05T10:00:00Z"]);
+    expect(await day()).toBe("2026-11-05");
+    await as(ANNA, AWARD, ["ace", "2099-01-01T10:00:00Z"]);
+    expect(await as(ANNA, "select earned_at <= now() as ok from achievements where award = 'ace'")).toEqual([{ ok: true }]);
+    await expect(as(ANNA, AWARD, ["Not an award", "2026-11-05T10:00:00Z"])).rejects.toThrow(/check constraint/);
+    await expect(as(BEN, `insert into achievements (user_id, award, earned_at) values ('${ANNA}', 'round', now())`)).rejects.toThrow(/row-level security/);
+  });
+
+  it("takes the strokes of a round only as the game writes them, and tells itself when they have come", async () => {
+    const add = (log: string[] | null, more = "") =>
+      as(ANNA, `insert into rounds (id, course_id, scores, pars, complete, log, finished_at${more && ", created_at"}) values (gen_random_uuid(), 'usti', '{2,5}', '{4,4}', false, $1, now()${more})`, [log]);
+    diary.open([], 0);
+    diary.note("driver", Surf.Tee, "rest", Surf.Fairway, 230.4, 2.8);
+    diary.note("pw", Surf.Fairway, "holed", 0, 80, 1);
+    const { log } = diary.write(1, "partly", "day");
+    await add([...log, ""]);
+    await add(null);
+    for (const wrong of [log, [...log, "110s"], [...log, "110S0521s0"], [...log, null as never], ["110s" + "0521s0".repeat(41), ""]]) await expect(add(wrong), String(wrong)).rejects.toThrow(/log_allowed/);
+    await add(["110s" + "0521s0".repeat(40), ""]);
+    await expect(add(null, ", now()")).rejects.toThrow(/permission denied/);
+    expect(await as(ANNA, "select strokes, complete, log from rounds where log[1] = '110s0521s0a2h0m8'")).toEqual([{ strokes: 7, complete: false, log: ["110s0521s0a2h0m8", ""] }]);
   });
 
   it("lets players run only one function with the rights of the owner, and that one takes nothing", async () => {

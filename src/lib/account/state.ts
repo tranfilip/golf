@@ -6,7 +6,7 @@ import { ACCOUNTS, SESSION } from "./config";
 export type User = { id: string; email: string };
 /** What has gone wrong, in the words of cs.json and en.json. */
 export type Trouble = "offline" | "limit" | "expired" | "provider" | "email" | "taken" | "nickname" | "other";
-export type Owner = { id: string; email: string; nickname: string | null; /** When the account and this device were the same the last time, in milliseconds. */ at: number };
+export type Owner = { id: string; email: string; nickname: string | null; /** When the account and this device were the same the last time, in milliseconds. */ at: number; /** When the last round of all that are here came to the account, by its own clock. */ seen?: string };
 
 type Store = {
   user: User | null;
@@ -30,7 +30,7 @@ export const signedIn = (): boolean => whoIsIn() !== null;
 /** Whose scores and clothes are on this device. It stays so after signing out, see `adopt` in kept.ts. */
 export const loadOwner = (): Owner | null => {
   const owner = read<Partial<Owner>>(KEY.owner);
-  return typeof owner?.id === "string" ? { id: owner.id, email: owner.email ?? "", nickname: owner.nickname ?? null, at: owner.at ?? 0 } : null;
+  return typeof owner?.id === "string" ? { id: owner.id, email: owner.email ?? "", nickname: owner.nickname ?? null, at: owner.at ?? 0, ...(owner.seen && { seen: owner.seen }) } : null;
 };
 
 export const useAccount = create<Store>((set, get) => ({

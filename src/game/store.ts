@@ -3,7 +3,8 @@ import { useSettings } from "@/lib/settings";
 import { course as opened, lookForNew, takeNew } from "@/lib/version";
 import { gate } from "@/lib/account/gate";
 import { saveNow, saveSoon, warmUp } from "@/lib/account/save";
-import { clearRound, countRound, isLearning, isStarted, loadRound, recordBest, recordRound, saveLast, saveRound } from "@/lib/storage";
+import { clearRound, countRound, isLearning, isStarted, loadRound, loadWritten, recordBest, recordRound, saveLast, saveRound } from "@/lib/storage";
+import { trophies } from "@/lib/trophies";
 import { useWardrobe } from "@/lib/wardrobe";
 import { clubById, clubChoice, isPutter, puttSwing, type ClubId } from "./clubs";
 import type { CourseData } from "./course/types";
@@ -11,6 +12,7 @@ import { DAYLIGHT, DAYTIMES, lightAt, lightOf, timeOf, type Daytime, type Light 
 import { knownWeather, weatherAt } from "./forecast";
 import { cameFrom } from "./foresight";
 import { dist, type Vec2 } from "./geom";
+import { diary, type Written } from "./log";
 import { holdClock, live, nowSeconds } from "./live";
 import { finishLoading, loaded, startLoading, stepsDone } from "./loading";
 import { isCapped } from "./outfit";
@@ -467,14 +469,19 @@ export const useGame = create<Game>((set, get) => {
     // Nobody plays now, and the answer is there before the curtain closes.
     void lookForNew();
     gate.unlock();
+    trophies.hole(round, parsOf(course), written(round).log);
     saveSoon(course.id);
   };
 
+  const parsOf = (course: CourseData) => course.holes.map((h) => h.par);
+  /** The strokes of the round as they are saved. */
+  const written = (round: Round): Written => diary.write(round.scores.length, underfoot, timeOf(get().light));
   /** Saves the round after a shot, or its result when that was the last one. */
   const keep = (course: CourseData, next: Round) => {
-    if (next.scores.length < course.holes.length) return saveRound(next);
+    const strokes = written(next);
+    if (next.scores.length < course.holes.length) return saveRound(next, strokes);
     set({ newBest: recordBest(course.id, next.scores.reduce((a, b) => a + b, 0)) });
-    recordRound(course.id, next.scores, course.holes.map((h) => h.par));
+    recordRound(course.id, next.scores, parsOf(course), strokes.log);
     clearRound(course.id);
   };
   /**
@@ -494,12 +501,21 @@ export const useGame = create<Game>((set, get) => {
     keep();
   };
 
+  /** A ball next to the hole is always tapped in with the putter, whatever is in the hand. */
+  const clubNow = (): ClubId => (get().auto ? "putter" : get().club);
+
   /** Shows a round that somebody comes back to. A ball that was on its way then has come to its end in the meantime. */
   const comeBack = (place: Place, saved: Round) => {
     const { shot, ...round } = saved;
     const { course } = get();
     if (!shot || !course) return loadHole(place, round);
-    const end = playOut(place.world, round, shot);
+    const { world } = place;
+    const from = round.ball ?? world.hole.line[0];
+    const lie = world.surfaceAt(from[0], from[1]);
+    const end = playOut(world, round, shot);
+    // From before strokes were written down.
+    if (!shot.club) diary.miss();
+    else diary.note(shot.club, lie, end.outcome, world.surfaceAt(end.round.ball?.[0] ?? end.sim.x, end.round.ball?.[1] ?? end.sim.y), dist(from, [end.sim.x, end.sim.y]), shot.wind.speed);
     keep(course, end.round);
     if (end.outcome !== "holed") return loadHole(place, end.round);
     // The hole as it was before that shot, and then the ball is in.
@@ -587,6 +603,7 @@ export const useGame = create<Game>((set, get) => {
     // The best moment for a newer version: what has been played is saved, and a page that is loaded again goes on right here.
     const renewed = wait(CURTAIN).then(() => {
       keepNow();
+      trophies.now();
       saveNow();
       return takeNew(() => ticket === request);
     });
@@ -665,6 +682,9 @@ export const useGame = create<Game>((set, get) => {
         ]);
         await place.look(soil(course), round.ball, true);
         if (ticket !== request) return;
+        // Nobody sees anything yet, so this is the time to go through all that has been played before.
+        diary.open(round.scores, round.strokes, saved && loadWritten(courseId));
+        trophies.begin(courseId);
         loaded("hole");
         comeBack(place.build(), round);
       } catch {
@@ -674,6 +694,7 @@ export const useGame = create<Game>((set, get) => {
 
     close() {
       keepNow();
+      trophies.now();
       request++;
       opened.open = false;
       gate.unlock();
@@ -837,7 +858,7 @@ export const useGame = create<Game>((set, get) => {
       // From now on the stroke counts, even if the page is closed before the ball stops.
       keepNow();
       if (!kept && !isStarted(round)) countRound();
-      if (!kept) saveRound({ ...round, shot: { launch: live.pending, wind: world.wind, weather: underfoot } });
+      if (!kept) saveRound({ ...round, shot: { launch: live.pending, wind: world.wind, weather: underfoot, club: clubNow() } }, written(round));
       void lookAhead(world, {
         ground: world.ground, wind: world.wind, ball: ballPos(), launch: live.pending, from: round.ball ?? world.hole.line[0], heading: live.heading,
         golfer: { ...live.golfer }, cart: { ...live.cart }, next: course.holes[round.scores.length + 1]?.line[0] ?? null,
@@ -849,7 +870,7 @@ export const useGame = create<Game>((set, get) => {
     },
 
     shotEnded() {
-      const { world, round, course, kept } = get();
+      const { world, round, course, kept, lie } = get();
       const sim = live.sim;
       if (!world || !round || !course || !sim) return;
       const from: Vec2 = round.ball ?? world.hole.line[0];
@@ -858,7 +879,11 @@ export const useGame = create<Game>((set, get) => {
       set({ shot: { length: dist(from, [sim.x, sim.y]), left: r.outcome === "holed" ? 0 : dist(r.ball, world.hole.pin) } });
       const next = count(round, r);
       // One that is only tried counts for nothing, see `practise`.
-      if (!kept) keepSoon(course, next);
+      if (!kept) {
+        const [x, y] = r.outcome === "rest" ? r.ball : from;
+        diary.note(clubNow(), lie, r.outcome, world.surfaceAt(x, y), dist(from, [sim.x, sim.y]), get().wind.speed);
+        keepSoon(course, next);
+      }
       set({ round: next, outcome: r.outcome });
       enter("pause");
     },
@@ -896,9 +921,15 @@ export const useGame = create<Game>((set, get) => {
     },
 
     restart() {
-      const { course } = get();
+      const { course, round, kept } = get();
       if (!course) return;
       keepNow();
+      const real = kept ?? round;
+      const holes = real?.scores.length ?? 0;
+      // The holes have been played, even if the round is never finished.
+      if (real && holes && holes < course.holes.length) recordRound(course.id, real.scores, parsOf(course).slice(0, holes), written(real).log, true);
+      trophies.anew();
+      diary.open([], 0);
       clearRound(course.id);
       saveSoon(course.id);
       request++;

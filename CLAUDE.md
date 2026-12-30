@@ -23,6 +23,12 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Žádné hodiny na pozadí:** `autoRefreshToken`, opakování dotazů ani Realtime během jamky nezapínej.
 - Čas změny (`at`) se zapisuje do stejného záznamu jako data, ne zvlášť. Rána tak má pořád jediný zápis do `localStorage`.
 - Kvalita grafiky se mezi zařízeními nepřenáší.
+- **Po jamce se odesílá jen to nové:** čekající kola z `golfingers.finished`, ne celá historie. Kola z jiných zařízení se stahují jen na úvodní stránce, a to od času posledního stažení (`seen`).
+
+### Statistiky a úspěchy
+- **Rána po sobě za hry nechá jen čísla v předem připravených polích** (`diary.note` v `src/game/log.ts`). Text z nich vznikne až s uložením kola 160 ms po dopadu, ve stejném zápisu do `localStorage` jako kolo.
+- **Celá historie se čte a zapisuje jen za načítací obrazovkou a na úvodní stránce** (`loadHistory`, `saveHistory`, `takeStock`). Dohrané kolo čeká v malém seznamu `golfingers.finished`, dokud ho `fileRounds` nepřidá k ostatním.
+- **Úspěchy se po jamce jen doplní o tu jednu jamku** (`trophies.hole`, 0,7 s po míčku v jamce), nikdy se kvůli nim znovu neprochází historie. Oznámení je na stránce od načtení a ukazuje se jen u výsledku jamky.
 
 ### Úvodní stránka
 - **Úvodní stránka nesmí vykreslovat 3D.** Žádné plátno, žádný WebGL kontext (ani na zkoušku přes `hasWebGL`) a žádný import ze `src/scene`, který by kreslil. Jediná výjimka je šatník, a ten až po otevření.
@@ -118,6 +124,7 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Přepínače v `?perf` samy přeloží shadery: „vyhlazení hran“ 1, „barevné ladění“ 30. Do počtu pozdních se proto nepočítají | změřeno | #79 |
 | Rozlišení 88 % je nejmenší povolená velikost střední kvality na Applu (1,5 z 1,75). Nahoru vedly až dvě jamky po sobě s nejvýš 3 % pomalých měření při jedné návštěvě a dolů stačily dvě vteřiny zdržení | podle kódu a testů, konkrétní příčina na zařízení úsudek | #79 |
 | Klient Supabase si ve výchozím nastavení každých 30 s hlídá platnost přihlášení a neúspěšné dotazy sám opakuje, tedy i uprostřed jamky. Obojí je vypnuté. V zahraném konci kola odešlo všechno až 1,5 s po míčku v jamce, během jamky nic | výchozí nastavení podle kódu knihovny, průběh změřen v Chromiu s napodobeninou Supabase, na iPhonu neověřeno | #81 |
+| 500 kol na 18 jamek se zápisem ran má 384 kB. Na počítači se přečte asi za 1 ms, ale projít je kvůli úspěchům trvá 6 až 25 ms a statistiky 5 až 16 ms, nejdéle poprvé. Čtení čísel přes `parseInt(slice())` stálo čtyřikrát víc. Proto jen tam, kde se nehraje. Pět čekajících kol má 4 kB | změřeno v Node na počítači, dopad na iPhone neověřený | statistiky |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).

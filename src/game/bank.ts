@@ -57,7 +57,7 @@ export async function load(): Promise<void> {
 }
 
 /** They are only heard when a hole is over, so everything else goes first. */
-const LAST: readonly SoundName[] = ["triumph", "applause", "good", "poor"];
+const LAST: readonly SoundName[] = ["award", "triumph", "applause", "good", "poor"];
 
 /** Has these sounds computed by a worker. */
 function bake(names: SoundName[]): void {

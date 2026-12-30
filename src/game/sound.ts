@@ -207,6 +207,9 @@ export const sound = {
   /** @param soon seconds from now until its time has come */
   fanfare: (good: boolean, soon = 0) => play(good ? "good" : "poor", { gain: good ? 0.34 : 0.3, at: soon + 0.2 }),
 
+  /** For an achievement, once the result of the hole has died away. */
+  award: () => play("award", { gain: 0.26 }),
+
   /** For a hole in one, an albatross or an eagle: horns and people clapping. */
   triumph(soon = 0) {
     play("triumph", { gain: 0.42, at: soon + 0.1 });

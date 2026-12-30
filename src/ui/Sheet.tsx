@@ -10,10 +10,12 @@ type Props = {
   open?: boolean;
   /** Two parts: a picture at the side, on the other one tabs, whatever they show and buttons. */
   split?: { aside: ReactNode; tabs: ReactNode; shown: string; foot: ReactNode };
+  /** Several pages with tabs above them. The panel keeps its size, whatever they show. */
+  book?: { tabs: ReactNode; shown: string };
 };
 
 /** Panel over the game. Uses the native dialog, so focus works by itself. Whoever opens it decides in `onClose` whether it really goes away. */
-export function Sheet({ title, onClose, children, split, open = true }: Props) {
+export function Sheet({ title, onClose, children, split, book, open = true }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
   useEffect(() => {
@@ -26,7 +28,7 @@ export function Sheet({ title, onClose, children, split, open = true }: Props) {
   useEffect(() => void (shown.current = open), [open]);
   return (
     <dialog
-      ref={ref} className={split ? "sheet split" : "sheet"} aria-label={title}
+      ref={ref} className={split ? "sheet split" : book ? "sheet book" : "sheet"} aria-label={title}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         // Left to itself the browser closes the panel on a second Escape without asking anybody.
@@ -55,8 +57,8 @@ export function Sheet({ title, onClose, children, split, open = true }: Props) {
           </button>
         </header>
         {split?.aside}
-        {split?.tabs}
-        <div className="sheet-scroll" key={split?.shown}>{children}</div>
+        {split?.tabs ?? book?.tabs}
+        <div className="sheet-scroll" key={split?.shown ?? book?.shown}>{children}</div>
         {split && <footer className="sheet-foot">{split.foot}</footer>}
       </div>
     </dialog>

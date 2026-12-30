@@ -19,6 +19,8 @@ export type Shot = {
   /** Wind over the hole and the weather that the ground was in. */
   wind: Wind;
   weather: WeatherKind;
+  /** Only for the statistics. A shot that was saved before there were any does not have it. */
+  club?: ClubId;
 };
 
 export type Round = {

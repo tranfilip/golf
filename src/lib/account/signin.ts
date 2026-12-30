@@ -85,10 +85,3 @@ export async function saveNickname(id: string, nickname: string): Promise<void> 
   await or(db.from("profiles").upsert({ id, nickname }));
   keepName(id, nickname);
 }
-
-export type Played = { id: string; courseId: string; strokes: number; par: number; at: number };
-/** The last rounds in the account, from all devices. */
-export async function loadPlayed(many: number): Promise<Played[]> {
-  const { data } = await or(db.from("rounds").select("id, course_id, strokes, par, finished_at").order("finished_at", { ascending: false }).limit(many));
-  return (data ?? []).map((r) => ({ id: r.id as string, courseId: r.course_id as string, strokes: r.strokes as number, par: r.par as number, at: Date.parse(r.finished_at as string) }));
-}
