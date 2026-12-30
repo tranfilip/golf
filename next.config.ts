@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
 import files from "./src/lib/files.json" with { type: "json" };
 
@@ -36,7 +37,11 @@ const config: NextConfig = {
   // The build for scripts/bench.mjs must not take the place of the real one.
   distDir: process.env.NEXT_PUBLIC_BENCH ? ".next-bench" : ".next",
   // Written into the files even when it is not set, see src/lib/inside.ts.
-  env: { NEXT_PUBLIC_BENCH: process.env.NEXT_PUBLIC_BENCH ?? "", NEXT_PUBLIC_VERSION: version() },
+  env: {
+    NEXT_PUBLIC_BENCH: process.env.NEXT_PUBLIC_BENCH ?? "", NEXT_PUBLIC_VERSION: version(),
+    // Without the first one nothing of Sentry gets into the game, see src/lib/report. The other is "production" or "preview" on Vercel.
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_BENCH ? "" : (process.env.NEXT_PUBLIC_SENTRY_DSN ?? ""), NEXT_PUBLIC_ENVIRONMENT: process.env.VERCEL_ENV ?? "development",
+  },
   poweredByHeader: false,
   devIndicators: false,
   agentRules: false,
@@ -59,4 +64,21 @@ const config: NextConfig = {
   },
 };
 
-export default config;
+/**
+ * Source maps, so that Sentry shows the code as it was written. Off until all three are set, then they are sent there with each build and taken
+ * out of it again, players never get them. Everything else that this could add to the game stays off.
+ */
+const { SENTRY_AUTH_TOKEN: authToken, SENTRY_ORG: org, SENTRY_PROJECT: project } = process.env;
+const maps = authToken && org && project && !process.env.NEXT_PUBLIC_BENCH;
+// The tool that sends them would also tell its makers how it is used. `telemetry: false` below does not stop that.
+if (maps) process.env.SENTRY_CLI_NO_TELEMETRY = "1";
+
+export default maps
+  ? withSentryConfig(config, {
+      authToken, org, project, telemetry: false, silent: true,
+      // No list of commits: it has the e-mails of those who made them.
+      release: { name: version(), inject: false, setCommits: false },
+      sourcemaps: { deleteSourcemapsAfterUpload: true },
+      buildTimeInstrumentation: false, routeManifestInjection: false,
+    })
+  : config;

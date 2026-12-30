@@ -1,4 +1,5 @@
 /** Keeps the samples of all sounds except the music. Where they come from, a file or synth.ts, makes no difference to whoever plays them. */
+import { report } from "@/lib/report/trap";
 import { fileUrl } from "@/lib/files";
 import { timed } from "@/lib/watcher";
 import { RECORDINGS } from "./recordings";
@@ -77,7 +78,8 @@ function bake(names: SoundName[]): void {
         const { name, take, data } = e.data;
         keep(name, take, data);
       });
-    worker.onerror = () => {
+    worker.onerror = (e) => {
+      report(e, "synth");
       worker.terminate();
       alone();
     };

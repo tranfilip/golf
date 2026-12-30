@@ -4,6 +4,7 @@ import { createRoot, extend, useFrame, useThree, type ReconcilerRoot } from "@re
 import { Component, createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { early, frameTime, onFrame, type Frame } from "@/game/frames";
+import { report } from "@/lib/report/trap";
 import { holdClock, live } from "@/game/live";
 import type { OnStep } from "@/game/packing";
 import { C } from "@/game/palette";
@@ -182,7 +183,7 @@ export function WarmUp({ world, played = false, onShown, onStep = ignore }: { wo
   useEffect(() => {
     let gone = false;
     cover(true);
-    void warmUp(get, first.current, played ? world : null, () => gone, onStep).catch((error) => console.error(error)).then(() => {
+    void warmUp(get, first.current, played ? world : null, () => gone, onStep).catch((error) => (console.error(error), report(error, "warmUp"))).then(() => {
       if (gone) return;
       first.current = false;
       warmed();

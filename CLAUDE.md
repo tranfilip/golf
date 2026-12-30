@@ -25,6 +25,12 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - Kvalita grafiky se mezi zařízeními nepřenáší.
 - **Po jamce se odesílá jen to nové:** čekající kola z `golfingers.finished`, ne celá historie. Kola z jiných zařízení se stahují jen na úvodní stránce, a to od času posledního stažení (`seen`).
 
+### Hlášení chyb
+- **Na stránce se nikdy nevolá `Sentry.init`.** Jeho výchozí integrace obalují `requestAnimationFrame`, časovače i posluchače, běžely by tedy v každém snímku. Chyby chytá `src/lib/report/trap.ts` dvěma posluchači, odesílá je klient bez integrací (`send.ts`).
+- **Knihovna Sentry (27 kB) jen přes `import("./send")`, a to až když je co poslat a `gate` je otevřený.** Během jamky se chyba jen zapíše do seznamu, neběží kvůli ní ani časovač. Jinde ve hře volej `report(error, "kde")`, nic ze `@sentry/nextjs`.
+- Žádný Session Replay, breadcrumbs ani měření během hry. Rychlost se posílá u 5 % načtení z časů, které si prohlížeč zapsal sám.
+- **`sendDefaultPii` od verze 11 neexistuje a výchozí nastavení sbírá všechno.** Vypíná to `dataCollection: NOTHING` (`clean.ts`), po aktualizaci knihovny zkontroluj, že nepřibylo nic dalšího.
+
 ### Statistiky a úspěchy
 - **Rána po sobě za hry nechá jen čísla v předem připravených polích** (`diary.note` v `src/game/log.ts`). Text z nich vznikne až s uložením kola 160 ms po dopadu, ve stejném zápisu do `localStorage` jako kolo.
 - **Celá historie se čte a zapisuje jen za načítací obrazovkou a na úvodní stránce** (`loadHistory`, `saveHistory`, `takeStock`). Dohrané kolo čeká v malém seznamu `golfingers.finished`, dokud ho `fileRounds` nepřidá k ostatním.
@@ -126,6 +132,7 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Rozlišení 88 % je nejmenší povolená velikost střední kvality na Applu (1,5 z 1,75). Nahoru vedly až dvě jamky po sobě s nejvýš 3 % pomalých měření při jedné návštěvě a dolů stačily dvě vteřiny zdržení | podle kódu a testů, konkrétní příčina na zařízení úsudek | #79 |
 | Klient Supabase si ve výchozím nastavení každých 30 s hlídá platnost přihlášení a neúspěšné dotazy sám opakuje, tedy i uprostřed jamky. Obojí je vypnuté. V zahraném konci kola odešlo všechno až 1,5 s po míčku v jamce, během jamky nic | výchozí nastavení podle kódu knihovny, průběh změřen v Chromiu s napodobeninou Supabase, na iPhonu neověřeno | #81 |
 | 500 kol na 18 jamek se zápisem ran má 384 kB. Na počítači se přečte asi za 1 ms, ale projít je kvůli úspěchům trvá 6 až 25 ms a statistiky 5 až 16 ms, nejdéle poprvé. Čtení čísel přes `parseInt(slice())` stálo čtyřikrát víc. Proto jen tam, kde se nehraje. Pět čekajících kol má 4 kB | změřeno v Node na počítači, dopad na iPhone neověřený | statistiky |
+| Hlášení chyb: bez chyby se knihovna Sentry nestáhne, chyba uprostřed jamky neposlala nic a odešla až po ní, `requestAnimationFrame` a `setTimeout` zůstaly původní | změřeno v Chromiu s napodobeninou Sentry, na iPhonu neověřeno | Sentry |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).

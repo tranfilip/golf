@@ -113,7 +113,7 @@ npm run typecheck
 npm run bench      # změří hru v Chromiu a ve WebKitu na pevných scénách a selže, když překročí výkonový rozpočet (víc v části Výkonový rozpočet)
 ```
 
-Na Vercel stačí repozitář naimportovat, všechny stránky jsou statické. Bez dalšího nastavení běží hra bez účtů. Účty zapnou dvě proměnné prostředí, viz [Účty](#účty).
+Na Vercel stačí repozitář naimportovat, všechny stránky jsou statické. Bez dalšího nastavení běží hra bez účtů. Účty zapnou dvě proměnné prostředí, viz [Účty](#účty). Hlášení chyb zapne `NEXT_PUBLIC_SENTRY_DSN`, viz [Hlášení chyb](#hlášení-chyb).
 
 ## Ovládání
 
@@ -232,6 +232,20 @@ Všechno se dál ukládá nejdřív do zařízení. Do účtu to odejde, jakmile
 Synchronizaci zkouší `tests/sync.test.ts` s vymyšleným serverem, i s databází bez poslední migrace.
 
 Zásady ochrany osobních údajů jsou na `/soukromi` a `/en/privacy`, text v `src/i18n/privacy.ts`. Provozovatel a kontakt se vyplní v `OPERATOR` tamtéž, dokud jsou prázdné, na stránce nejsou.
+
+## Hlášení chyb
+
+Chyby ze stránky i ze serveru chodí do Sentry, když je při buildu nastavená proměnná `NEXT_PUBLIC_SENTRY_DSN`. Bez ní se nic nezachytává, nestahuje ani neposílá. Release je commit (stejný jako **verze** v `?perf`), prostředí je `production` nebo `preview` podle `VERCEL_ENV`.
+
+- **Na stránce** chyby zachytávají jen dva posluchače (`src/lib/report/trap.ts`). Knihovna Sentry (27 kB) se stáhne, až když je co poslat, a nikdy během jamky: chyba počká na míček v jamce. Když hráč hru zavře dřív, odejde při příštím otevření. Z jedné stránky odejde nejvýš pět různých chyb.
+- Chyby, které hra sama odchytí a hráči je ukáže nebo obejde (načtení jamky, předehřátí, workery), hlásí `report(error, "kde")`.
+- **Na serveru** hlásí chyby `src/instrumentation.ts`.
+- **Měření rychlosti** se posílá u 5 % načtení stránky, a to jen časy, které si prohlížeč zapsal sám. Session Replay ve hře není.
+- **Osobní údaje** vyndává `src/lib/report/clean.ts`: e-maily, klíče, cookies, hlavičky a vše za otazníkem v adrese. Přihlášeného hráče zastupuje otisk čísla účtu, ne číslo samo.
+
+V Sentry zapni i **Prevent Storing of IP Addresses** (Project Settings → Security & Privacy). Hra o to žádá sama, tohle je pojistka.
+
+Source mapy se zatím nenahrávají, v Sentry je proto vidět jen zmenšený kód. Zapnou se samy, když jsou ve Vercelu nastavené všechny tři proměnné: `SENTRY_AUTH_TOKEN` (tajná, bez `NEXT_PUBLIC_`), `SENTRY_ORG` a `SENTRY_PROJECT`. Po nahrání se z buildu smažou, hráči je nedostanou.
 
 ## Statistiky a úspěchy
 
@@ -866,6 +880,7 @@ src/i18n     texty cs.json a en.json
 src/pwa      service worker, otisky souborů, seznam ikon a úvodních obrázků
 src/lib      nastavení, ukládání, statistiky, úspěchy
 src/lib/account   účty: přihlášení, slučování dat, kdy se smí ukládat
+src/lib/report    hlášení chyb do Sentry
 supabase     databáze účtů a šablona přihlašovacího e-mailu
 tests        testy, plus stats.ts pro ladění obtížnosti (node tests/stats.ts)
 ```
