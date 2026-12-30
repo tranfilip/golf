@@ -146,8 +146,22 @@ const Pills = memo(function Pills({ filter, onChange }: { filter: Filter; onChan
     const all = country ? regionsOf(courses, country) : [];
     return all.length > 1 ? all : [];
   }, [country]);
+  const row = useRef<HTMLDivElement>(null);
+  const start = useRef<HTMLSpanElement>(null);
+  // The browser tells when the start of the row has left it, so nothing runs with a swipe. Written right into the page, React has no part in it.
+  useEffect(() => {
+    const el = row.current!;
+    const watch = new IntersectionObserver((all) => {
+      const { boundingClientRect: box, intersectionRatio } = all[all.length - 1];
+      // Without a size the row is hidden behind the search.
+      if (box.width) el.toggleAttribute("data-scrolled", intersectionRatio < 1);
+    }, { root: el, threshold: [0, 1] });
+    watch.observe(start.current!);
+    return () => watch.disconnect();
+  }, []);
   return (
-    <div className="pills" role="group" aria-label={t("home.filter")}>
+    <div ref={row} className="pills" role="group" aria-label={t("home.filter")}>
+      <span ref={start} className="pills-start" aria-hidden="true" />
       {!country && all.filter((s) => !series || s === series).map((s) => (
         <button key={s} type="button" className="pill" aria-pressed={s === series} onClick={() => onChange({ ...NOWHERE, series: series ? null : s })}>
           {t(`home.${s}`)}
