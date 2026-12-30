@@ -15,7 +15,7 @@ export type SoundName =
   | "step" | "stepPath" | "stepGravel" | "stepSand" | "stepWood" | "stepWet" | "stepSnow"
   | "relay" | "creak" | "tyreGrass" | "tyrePath" | "tyreGravel" | "tyreWood"
   | "bagOut" | "bagIn" | "cover"
-  | "bird" | "owl" | "cricket" | "duck" | "wind" | "rain" | "rainLeaves" | "rainRoof" | "brook" | "waves" | "tick" | "good" | "poor" | "triumph" | "applause";
+  | "bird" | "owl" | "cricket" | "duck" | "wind" | "rain" | "rainLeaves" | "rainRoof" | "brook" | "waves" | "tick" | "good" | "poor" | "triumph" | "applause" | "award";
 
 /** Frequency in Hz, time to fall to a third in milliseconds, loudness. */
 type Mode = [hz: number, ms: number, gain: number];
@@ -601,6 +601,12 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
   good(tape) {
     const t = tape(1.5);
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => t.ring(bar(f), i * 0.1, 0.7 + i * 0.1, 0.001));
+    return t.done();
+  },
+  /** Two quiet notes, higher than those for the result that has just been heard. */
+  award(tape) {
+    const t = tape(1.3);
+    [1046.5, 1567.98].forEach((f, i) => t.ring(bar(f), i * 0.13, 0.6 + i * 0.2, 0.001));
     return t.done();
   },
   poor(tape) {

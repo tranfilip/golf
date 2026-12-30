@@ -13,13 +13,13 @@ export type Privacy = { title: string; date: string; operator: (name: string, co
 export const PRIVACY: Record<Lang, Privacy> = {
   cs: {
     title: "Ochrana osobních údajů",
-    date: "Platí od 29. prosince 2026.",
+    date: "Platí od 30. prosince 2026.",
     operator: (name, contact) => `Hru Golfingers na adrese golfingers.app provozuje ${name}. Ve věcech osobních údajů piš na ${contact}.`,
     parts: [
       {
         title: "Hraní bez účtu",
         text: [
-          "Hrát se dá bez účtu. Skóre, rozehraná kola, šatník a nastavení se pak ukládají jen v tvém prohlížeči a nikam se neposílají. Smažeš je tím, že v prohlížeči smažeš data stránky.",
+          "Hrát se dá bez účtu. Skóre, zápis ran, úspěchy, rozehraná kola, šatník a nastavení se pak ukládají jen v tvém prohlížeči a nikam se neposílají. Smažeš je tím, že v prohlížeči smažeš data stránky.",
         ],
       },
       {
@@ -29,7 +29,9 @@ export const PRIVACY: Record<Lang, Privacy> = {
           "e-mail, na který chodí přihlašovací kód a záložní odkaz, a čas založení účtu a posledního přihlášení,",
           "při přihlášení přes Google taky tvoje jméno a další údaje popsané níž,",
           "přezdívka, pokud si ji zvolíš,",
-          "nejlepší skóre a dohraná kola: hřiště, počet ran na jamkách a čas dohrání,",
+          "nejlepší skóre a odehraná kola: hřiště, počet ran na jamkách a čas dohrání,",
+          "zápis ran pro statistiky: hůl, délka rány, odkud a kam míček letěl, počasí a denní doba ve hře,",
+          "úspěchy a datum jejich splnění,",
           "rozehraná kola,",
           "šatník: postava, oblečení, headcovery a míček i s číslem a iniciálami, které na něj napíšeš,",
           "nastavení hry kromě kvality grafiky.",
@@ -57,7 +59,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
       {
         title: "Jak dlouho a jak účet smazat",
         text: [
-          "Data v účtu zůstávají, dokud účet nesmažeš. Smažeš ho přímo ve hře: na úvodní stránce otevři Profil a zvol Smazat účet. Hned tím zmizí e-mail, jméno a další údaje od Googlu, přezdívka i všechna uložená data. Pokud existuje záloha databáze, zmizí z ní, až ji přepíše novější.",
+          "Data v účtu zůstávají, dokud účet nesmažeš. Smažeš ho přímo ve hře: na úvodní stránce otevři Profil, v něm záložku Účet a zvol Smazat účet. Hned tím zmizí e-mail, jméno a další údaje od Googlu, přezdívka i všechna uložená data. Pokud existuje záloha databáze, zmizí z ní, až ji přepíše novější.",
           "Skóre uložené v prohlížeči po smazání účtu zůstane, dokud v něm nesmažeš data stránky.",
         ],
       },
@@ -79,13 +81,13 @@ export const PRIVACY: Record<Lang, Privacy> = {
   },
   en: {
     title: "Privacy policy",
-    date: "In force since 29 December 2026.",
+    date: "In force since 30 December 2026.",
     operator: (name, contact) => `The game Golfingers at golfingers.app is run by ${name}. For anything about personal data write to ${contact}.`,
     parts: [
       {
         title: "Playing without an account",
         text: [
-          "You can play without an account. Scores, rounds in progress, the wardrobe and the settings are then stored only in your browser and are not sent anywhere. You delete them by deleting the data of the site in your browser.",
+          "You can play without an account. Scores, the record of your shots, achievements, rounds in progress, the wardrobe and the settings are then stored only in your browser and are not sent anywhere. You delete them by deleting the data of the site in your browser.",
         ],
       },
       {
@@ -95,7 +97,9 @@ export const PRIVACY: Record<Lang, Privacy> = {
           "the email address that sign-in codes and backup links go to, and when the account was created and last signed in to,",
           "if you sign in with Google, also your name and the other data described below,",
           "your nickname, if you pick one,",
-          "best scores and finished rounds: the course, the strokes on each hole and when you finished,",
+          "best scores and rounds played: the course, the strokes on each hole and when you finished,",
+          "the record of your shots for the statistics: the club, the length, where the ball went from and to, the weather and the time of day in the game,",
+          "achievements and the day you earned them,",
           "rounds in progress,",
           "the wardrobe: the golfer, clothes, headcovers and the ball with the number and initials you put on it,",
           "the settings of the game except the graphics quality.",
@@ -123,7 +127,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
       {
         title: "How long, and how to delete the account",
         text: [
-          "The data stay in the account until you delete it. You can do that in the game: open Profile on the home page and choose Delete account. Your email, your name and the other data from Google, your nickname and all stored data are gone at once. If there is a backup of the database, they disappear from it when a newer one replaces it.",
+          "The data stay in the account until you delete it. You can do that in the game: open Profile on the home page, go to Account and choose Delete account. Your email, your name and the other data from Google, your nickname and all stored data are gone at once. If there is a backup of the database, they disappear from it when a newer one replaces it.",
           "Scores stored in your browser stay there after the account is deleted, until you delete the data of the site.",
         ],
       },

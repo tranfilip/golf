@@ -17,18 +17,23 @@ import { zoneOf } from "@/game/stroke";
 import { POWER_MAX } from "@/game/strokeconfig";
 import { Surf, SURFACE_KEYS } from "@/game/surface";
 import { nextStep, offerTutorial, readyTutorial, startTutorial, strikes, useTutorial } from "@/game/tutorial";
+import { sound } from "@/game/sound";
 import { groundIn } from "@/game/weather";
 import { useText, type Key } from "@/i18n";
 import { pathOf } from "@/lib/address";
 import { titleOf } from "@/lib/courses";
 import { WEBKIT } from "@/lib/engine";
+import { AWARDS, type AwardId } from "@/lib/awards";
 import { INSIDE, show } from "@/lib/inside";
 import { keepCourse } from "@/lib/pwa";
 import { isStale } from "@/lib/version";
 import { useSettings } from "@/lib/settings";
 import { loadBest, type Lang } from "@/lib/storage";
+import { useNews } from "@/lib/trophies";
 import { useWardrobe } from "@/lib/wardrobe";
 import { hasWebGL } from "@/lib/webgl";
+import { AwardIcon } from "./AwardIcon";
+import { RoundAwards } from "./Awards";
 import { Icon } from "./Icon";
 import { offPercent, PowerGauge, strokeTap, SwayGauge, zoneKey } from "./Meter";
 import { write } from "./write";
@@ -118,6 +123,7 @@ export function Play({ courseId, titles }: { courseId: string; titles: Record<La
         <Tutorial opened={panel !== null} waiting={waiting} />
         {PuttDebug && <PuttDebug />}
         <HoleResult />
+        <Praise />
         <RoundResult onLeave={leave} />
         <Card open={panel === "card"} onClose={shut} />
         <Options open={panel === "settings"} onClose={shut} onLeave={leave} />
@@ -799,6 +805,44 @@ const HoleResult = memo(function HoleResult() {
   );
 });
 
+/** Milliseconds until a new achievement is shown after another one or after the result of the hole, and how long it stays. */
+const PRAISE = { gap: 450, stay: 3200 };
+/**
+ * Tells of new achievements, one after the other, and only while the result of a hole is on the screen. What nobody has
+ * waited for comes after the next hole. Like everything else it is on the page from the start.
+ */
+const Praise = memo(function Praise() {
+  const { t } = useText();
+  const over = useIsPhase("feat", "holed");
+  const drawn = useGame((s) => s.drawn);
+  const more = useNews((s) => s.waiting.length > 0);
+  const [id, setId] = useState<AwardId>("par");
+  const [on, setOn] = useState(false);
+  const now = over && drawn;
+  useEffect(() => {
+    if (!now) return setOn(false);
+    if (!on && !more) return;
+    const timer = setTimeout(() => {
+      if (on) return setOn(false);
+      const [next, ...waiting] = useNews.getState().waiting;
+      useNews.setState({ waiting });
+      setId(next);
+      setOn(true);
+      sound.award();
+    }, on ? PRAISE.stay : PRAISE.gap);
+    return () => clearTimeout(timer);
+  }, [now, on, more]);
+  return (
+    <div className="lost" role="status">
+      <div className={seen(on, "praise")} {...away(!on)}>
+        <AwardIcon id={id} tier={AWARDS.find((a) => a.id === id)!.tier} size={46} />
+        <p><small>{t("awards.new")}</small><strong>{t(`award.${id}`)}</strong></p>
+      </div>
+    </div>
+  );
+});
+
+const NONE: readonly AwardId[] = [];
 /** The end of the round. It is on the page from the start like everything else, but it needs no layer: nobody plays any more when it comes. */
 const RoundResult = memo(function RoundResult({ onLeave }: { onLeave(): void }) {
   const { t, lang } = useText();
@@ -806,6 +850,8 @@ const RoundResult = memo(function RoundResult({ onLeave }: { onLeave(): void }) 
   const course = useGame((s) => s.course);
   const round = useWhile(on, (s) => s.round);
   const newBest = useGame((s) => s.newBest);
+  // Nobody pays for the list before somebody looks at it.
+  const won = useNews((s) => (on ? s.round : NONE));
   const restart = useGame((s) => s.restart);
   if (!course || !round) return null;
   const pars = course.holes.map((h) => h.par);
@@ -827,6 +873,7 @@ const RoundResult = memo(function RoundResult({ onLeave }: { onLeave(): void }) 
           <Icon name="trophy" size={22} />
           {newBest ? t("done.best") : t("done.previous", { n: loadBest()[course.id]?.strokes ?? total })}
         </p>
+        <RoundAwards ids={won} />
         <Scorecard holes={course.holes} scores={round.scores} brief />
         <div className="round-actions">
           <button type="button" className="btn" onClick={restart}>{t("done.again")}</button>

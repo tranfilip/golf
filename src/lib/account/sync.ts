@@ -1,11 +1,13 @@
 /** Keeps the device and the account the same. What is newer is decided in merge.ts, and when any of this may run in home.ts and save.ts. */
+import { isLog } from "@/game/log";
 import { quiet } from "@/lib/quiet";
 import { useSettings } from "@/lib/settings";
-import { loadOutfit, loadSettings, type Best, type Finished } from "@/lib/storage";
+import { HISTORY, loadAwards, loadBest, loadFinished, loadOutfit, loadSettings, type Awards, type Best, type Finished } from "@/lib/storage";
+import { takeStock } from "@/lib/trophies";
 import { useWardrobe } from "@/lib/wardrobe";
 import { db } from "./client";
-import { adopt, disown, markSent, readKept, saveOwner, writeKept } from "./kept";
-import { merge, type Kept, type Missing } from "./merge";
+import { adopt, disown, markAwards, markSent, readKept, readOpen, saveOwner, writeKept } from "./kept";
+import { merge, type InAccount, type Missing } from "./merge";
 import { loadOwner, signedIn, useAccount, type User } from "./state";
 
 type Json = Record<string, unknown>;
@@ -19,13 +21,51 @@ async function who(): Promise<User | null> {
   return user ? { id: user.id, email: user.email ?? "" } : null;
 }
 
-async function fetchKept(): Promise<Kept> {
-  const [bests, rounds, belongings] = await Promise.all([
+/** Answers of a database that has not got the newest migration yet: it does not know a column or a table. */
+const UNKNOWN = ["42703", "42P01", "PGRST204", "PGRST205"];
+/** Null when the database cannot do that yet. Everything else goes on then, and this waits on the device. */
+async function ifKnown<T>(ask: PromiseLike<T>): Promise<T | null> {
+  try {
+    return await ask;
+  } catch (error) {
+    if (UNKNOWN.includes((error as { code?: string }).code ?? "")) return null;
+    throw error;
+  }
+}
+
+/** Milliseconds that are asked for once more. A round that was sent at the same time could have come a little later than its own time says. */
+const OVERLAP = 600_000;
+/** Rounds from all devices, only those that have not been here yet. At most as many as a device keeps. */
+async function fetchRounds(seen: string | undefined): Promise<{ history?: Finished[]; seen?: string }> {
+  let ask = db.from("rounds").select("id, course_id, scores, pars, complete, log, finished_at, created_at");
+  if (seen) ask = ask.gt("created_at", when(at(seen) - OVERLAP));
+  const answer = await ifKnown(ask.order("finished_at", { ascending: false }).limit(HISTORY).throwOnError());
+  if (!answer) return {};
+  const rows = answer.data;
+  return {
+    history: rows.map((r): Finished => ({
+      id: r.id as string, courseId: r.course_id as string, scores: r.scores as number[], pars: r.pars as number[],
+      ...(r.log && { log: r.log as string[] }), ...(!r.complete && { cut: true }), at: at(r.finished_at), sent: true,
+    })),
+    seen: rows.reduce<string | undefined>((last, r) => (at(r.created_at) > at(last ?? "") ? (r.created_at as string) : last), seen),
+  };
+}
+async function fetchAwards(): Promise<Awards | undefined> {
+  const answer = await ifKnown(db.from("achievements").select("award, earned_at").throwOnError());
+  return answer ? Object.fromEntries(answer.data.map((r) => [r.award as string, { at: at(r.earned_at), sent: true as const }])) : undefined;
+}
+
+/** @param seen see `Owner` */
+async function fetchKept(seen: string | undefined): Promise<InAccount & { seen?: string }> {
+  const [bests, rounds, belongings, over, awards] = await Promise.all([
     db.from("bests").select("course_id, strokes, played_on").throwOnError(),
     db.from("open_rounds").select("course_id, state, changed_at").throwOnError(),
     db.from("belongings").select("kind, value, changed_at").throwOnError(),
+    fetchRounds(seen),
+    fetchAwards(),
   ]);
   return {
+    ...over, awards,
     best: Object.fromEntries(bests.data.map((r) => [r.course_id as string, { strokes: r.strokes as number, date: r.played_on as string }])),
     rounds: Object.fromEntries(rounds.data.map((r) => [r.course_id as string, { value: r.state as Json | null, at: at(r.changed_at) }])),
     belongings: Object.fromEntries(belongings.data.map((r) => [r.kind as string, { value: r.value as Json, at: at(r.changed_at) }])),
@@ -39,16 +79,18 @@ const isWhole = (r: Finished) =>
   COURSE.test(r.courseId) && r.scores.length > 0 && r.scores.length <= 36 && r.scores.length === r.pars.length &&
   r.scores.every((s) => Number.isInteger(s) && s >= 1 && s <= 999) && r.pars.every((p) => Number.isInteger(p) && p >= 3 && p <= 6);
 
+const hasLog = (r: Finished) => r.log?.length === r.scores.length && r.log.every(isLog);
+const AWARD = /^[a-z][a-z0-9-]{1,29}$/;
+
 /** A round that is over comes first. If the connection breaks after it, it is only still open elsewhere as well, but never lost. */
-async function send(id: string, { history, best, rounds, belongings }: Missing): Promise<void> {
+async function send(id: string, { history, best, rounds, belongings, awards }: Missing): Promise<void> {
   try {
     const over = history.filter(isWhole);
-    if (over.length)
-      await db.from("rounds").upsert(
-        over.map((r) => ({ id: r.id, course_id: r.courseId, scores: r.scores, pars: r.pars, finished_at: when(r.at) })),
-        { onConflict: "id", ignoreDuplicates: true },
-      ).throwOnError();
-    markSent(new Set(history.map((r) => r.id)));
+    const sent = !over.length || await ifKnown(db.from("rounds").upsert(
+      over.map((r) => ({ id: r.id, course_id: r.courseId, scores: r.scores, pars: r.pars, complete: !r.cut, log: hasLog(r) ? r.log : null, finished_at: when(r.at) })),
+      { onConflict: "id", ignoreDuplicates: true },
+    ).throwOnError());
+    if (sent) markSent(new Set(history.map((r) => r.id)));
     const bests = Object.entries(best).filter(isBest);
     if (bests.length)
       await db.from("bests").upsert(bests.map(([id, b]) => ({ course_id: id, strokes: b.strokes, played_on: /^\d{4}-\d\d-\d\d$/.test(b.date) ? b.date : when(Date.now()).slice(0, 10) })), { onConflict: "user_id,course_id" }).throwOnError();
@@ -56,6 +98,8 @@ async function send(id: string, { history, best, rounds, belongings }: Missing):
     if (open.length) await db.from("open_rounds").upsert(open.map(([id, r]) => ({ course_id: id, state: r.value, changed_at: when(r.at) })), { onConflict: "user_id,course_id" }).throwOnError();
     const things = Object.entries(belongings);
     if (things.length) await db.from("belongings").upsert(things.map(([kind, m]) => ({ kind, value: m.value, changed_at: when(m.at) })), { onConflict: "user_id,kind" }).throwOnError();
+    const earned = Object.entries(awards).filter(([id]) => AWARD.test(id));
+    if (earned.length && await ifKnown(db.from("achievements").upsert(earned.map(([award, a]) => ({ award, earned_at: when(a.at) })), { onConflict: "user_id,award" }).throwOnError())) markAwards(awards);
   } catch (error) {
     // The account has been deleted on another device.
     if ((error as { code?: string }).code === "23503") {
@@ -66,12 +110,15 @@ async function send(id: string, { history, best, rounds, belongings }: Missing):
   }
 }
 
-function done({ id, email }: User): void {
+/** @param seen see `Owner` */
+function done({ id, email }: User, seen: string | undefined): void {
   const now = Date.now();
   const { user, nickname } = useAccount.getState();
-  saveOwner({ id, email, nickname: user?.id === id ? nickname : (loadOwner()?.nickname ?? null), at: now });
+  saveOwner({ id, email, nickname: user?.id === id ? nickname : (loadOwner()?.nickname ?? null), at: now, seen });
   useAccount.setState({ sync: "idle", at: now });
 }
+
+const unsent = (awards: Awards): Awards => Object.fromEntries(Object.entries(awards).filter(([, a]) => !a.sent));
 
 /**
  * Everything in both directions. Only for the home page.
@@ -84,7 +131,8 @@ export async function syncAll(still: () => boolean): Promise<boolean> {
   const { id } = player;
   useAccount.setState({ sync: "busy" });
   try {
-    const theirs = await fetchKept();
+    const owner = loadOwner();
+    const { seen, ...theirs } = await fetchKept(owner?.id === id ? owner.seen : undefined);
     // The page has something to do now, and the strip of cards must not wait for it.
     await quiet();
     if (!still() || !signedIn()) return useAccount.setState({ sync: "idle" }), false;
@@ -100,9 +148,12 @@ export async function syncAll(still: () => boolean): Promise<boolean> {
       useSettings.setState(loadSettings());
       useWardrobe.setState((s) => ({ outfit: loadOutfit(s.earned) }));
     }
+    // Rounds from another device, or from before there were achievements, may bring some.
+    const { awards, more } = other || first ? takeStock() : { awards: {}, more: false };
+    if (more) missing.awards = unsent(awards);
     await send(id, missing);
-    done(player);
-    return other;
+    done(player, seen);
+    return other || more;
   } catch (error) {
     useAccount.setState({ sync: "failed" });
     throw error;
@@ -114,11 +165,12 @@ export async function sendRound(courseId: string): Promise<void> {
   const player = await who();
   // Whoever has just signed in has older things here, the home page takes care of them first.
   if (!player || loadOwner()?.id !== player.id) return;
-  const { best, rounds, history } = readKept();
+  // Not the whole history: that would be a lot to read between two holes.
+  const [best, round] = [loadBest()[courseId], readOpen(courseId)];
   await send(player.id, {
-    history: history.filter((r) => !r.sent), belongings: {},
-    best: best[courseId] ? { [courseId]: best[courseId] } : {},
-    rounds: rounds[courseId] ? { [courseId]: rounds[courseId] } : {},
+    history: loadFinished().filter((r) => !r.sent), belongings: {}, awards: unsent(loadAwards()),
+    best: best ? { [courseId]: best } : {},
+    rounds: round ? { [courseId]: round } : {},
   });
-  done(player);
+  done(player, loadOwner()?.seen);
 }

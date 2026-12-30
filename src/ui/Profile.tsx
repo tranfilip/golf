@@ -1,19 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { formatToPar } from "@/game/rules";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useText, type Key } from "@/i18n";
-import { takeBack, type Back } from "@/lib/account/back";
-import { PROVIDERS, type Provider } from "@/lib/account/config";
+import { cameBack, takeBack, type Back } from "@/lib/account/back";
+import { ACCOUNTS, PROVIDERS, type Provider } from "@/lib/account/config";
 import { NICKNAME, nicknameTrouble, tidyNickname } from "@/lib/account/nickname";
-import type { Played } from "@/lib/account/signin";
 import { useAccount, type Trouble, type User } from "@/lib/account/state";
 import { privacyOf } from "@/lib/address";
-import { titleOf } from "@/lib/courses";
-import { loadHistory, read, saveAway, write } from "@/lib/storage";
-import { courses } from "./Courses";
+import { read, saveAway, write } from "@/lib/storage";
+import { Awards } from "./Awards";
 import { GoogleLogo } from "./GoogleLogo";
 import { Sheet } from "./Sheet";
+import { Stats } from "./Stats";
 
 /** All that talks to Supabase. It is loaded when somebody really wants something from it. */
 const signin = () => import("@/lib/account/signin");
@@ -24,7 +22,6 @@ const AGAIN = 60;
 const HOLDS = 60 * 60_000;
 /** Digits of the code, the same number as in the settings of Supabase. */
 const DIGITS = 6;
-const ROUNDS = 20;
 
 /** The address that an e-mail has been sent to. An iPhone may close the game while its owner looks for the code, so it is remembered. */
 type Asked = { email: string; at: number };
@@ -208,40 +205,6 @@ function Nickname({ user }: { user: User }) {
   );
 }
 
-/** What is on its way or has not been sent yet comes from the device, all the rest from the account. */
-function Rounds() {
-  const { t, lang } = useText();
-  const at = useAccount((s) => s.at);
-  const [played, setPlayed] = useState<Played[]>([]);
-  useEffect(() => {
-    let gone = false;
-    const own: Played[] = loadHistory().map((r) => ({ id: r.id, courseId: r.courseId, strokes: r.scores.reduce((a, b) => a + b, 0), par: r.pars.reduce((a, b) => a + b, 0), at: r.at }));
-    const show = (more: Played[]) => setPlayed([...new Map([...more, ...own].map((r) => [r.id, r])).values()].sort((a, b) => b.at - a.at).slice(0, ROUNDS));
-    show([]);
-    void signin().then((s) => s.loadPlayed(ROUNDS)).then((more) => !gone && show(more)).catch(() => {});
-    return () => void (gone = true);
-  }, [at]);
-  const date = new Intl.DateTimeFormat(lang, { day: "numeric", month: "numeric", year: "numeric" });
-  return (
-    <section className="part">
-      <h3>{t("account.played")}</h3>
-      {played.length ? (
-        <ul className="played">
-          {played.map((r) => {
-            const course = courses.find((c) => c.id === r.courseId);
-            return (
-              <li key={r.id}>
-                <span>{course ? titleOf(course, lang) : r.courseId}<small>{date.format(r.at)}</small></span>
-                <strong>{r.strokes}<small>{formatToPar(r.strokes - r.par)}</small></strong>
-              </li>
-            );
-          })}
-        </ul>
-      ) : <p className="note">{t("account.nothing")}</p>}
-    </section>
-  );
-}
-
 function Account({ user }: { user: User }) {
   const { t, lang } = useText();
   const { sync, at } = useAccount();
@@ -254,7 +217,6 @@ function Account({ user }: { user: User }) {
       <p className="who">{user.email}</p>
       <p className="note" aria-live="polite">{saved ?? t(state)}</p>
       <Nickname user={user} />
-      <Rounds />
       <div className="stack">
         <button type="button" className="btn plain" disabled={busy} onClick={() => void run((s) => s.leave())}>{t("account.out")}</button>
         <button type="button" className={sure ? "btn danger" : "btn plain"} disabled={busy} onClick={() => (sure ? void run((s) => s.remove()) : setSure(true))}>
@@ -268,11 +230,12 @@ function Account({ user }: { user: User }) {
   );
 }
 
-/**
- * Signing in, and what there is to an account once somebody has.
- * @param front the course in front on the home page, so that it is there again after a way through Google
- */
-export function Profile({ front, onClose }: { front: string | null; onClose(): void }) {
+/** Without accounts, as in a preview without the keys to them, there is nothing to sign in to. */
+const TABS = (["stats", "awards", "account"] as const).filter((tab) => tab !== "account" || ACCOUNTS);
+type Tab = (typeof TABS)[number];
+
+/** Signing in, and what there is to an account once somebody has. */
+function AccountPart({ front }: { front: string | null }) {
   const { t } = useText();
   const user = useAccount((s) => s.user);
   /** Somebody has come here through a link from an e-mail or from Google. */
@@ -284,9 +247,45 @@ export function Profile({ front, onClose }: { front: string | null; onClose(): v
     setBack(now);
     void signin().then((s) => s.comeBack(now)).then(() => write(ASKED, null), (error: unknown) => setFailed(typeof error === "string" ? (error as Trouble) : "offline")).finally(() => setBack(null));
   }, []);
+  return back ? <p aria-live="polite">{t("account.finishing")}</p> : user ? <Account key={user.id} user={user} /> : <SignIn failed={failed} front={front} />;
+}
+
+/**
+ * Everything about the player. Statistics and achievements are on the device, so they are there without an account too.
+ * @param front the course in front on the home page, so that it is there again after a way through Google
+ */
+export function Profile({ front, onClose }: { front: string | null; onClose(): void }) {
+  const { t } = useText();
+  // Whoever is in the middle of signing in goes on with it.
+  const [tab, setTab] = useState<Tab>(() => (ACCOUNTS && (cameBack() || (!useAccount.getState().user && loadAsked())) ? "account" : "stats"));
+  const tabs = useRef<HTMLDivElement>(null);
+  const walk = (e: KeyboardEvent) => {
+    const at = TABS.indexOf(tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    const next = (to + TABS.length) % TABS.length;
+    setTab(TABS[next]);
+    (tabs.current?.children[next] as HTMLElement).focus();
+  };
+  const parts = { stats: <Stats />, awards: <Awards />, account: <AccountPart front={front} /> };
   return (
-    <Sheet title={t("account.title")} onClose={onClose}>
-      {back ? <p aria-live="polite">{t("account.finishing")}</p> : user ? <Account key={user.id} user={user} /> : <SignIn failed={failed} front={front} />}
+    <Sheet
+      title={t("account.title")} onClose={onClose}
+      book={{
+        shown: tab,
+        tabs: (
+          <div className="choice-row sheet-tabs" role="tablist" aria-label={t("profile.parts")} ref={tabs} onKeyDown={walk}>
+            {TABS.map((id) => (
+              <button key={id} type="button" role="tab" id={`tab-${id}`} aria-controls="profile-panel" aria-selected={id === tab} tabIndex={id === tab ? 0 : -1} onClick={() => setTab(id)}>
+                {t(`profile.${id}`)}
+              </button>
+            ))}
+          </div>
+        ),
+      }}
+    >
+      <div role="tabpanel" id="profile-panel" aria-labelledby={`tab-${tab}`}>{parts[tab]}</div>
     </Sheet>
   );
 }

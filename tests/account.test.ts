@@ -24,7 +24,7 @@ const ANNA = { id: "anna", email: "anna@example.com" };
 const BEN = { id: "ben", email: "ben@example.com" };
 const NOW = 1_800_000_000_000;
 const nothing: Kept = { best: {}, rounds: {}, belongings: {} };
-const device = (part: Partial<OnDevice> = {}): OnDevice => ({ ...nothing, history: [], ...part });
+const device = (part: Partial<OnDevice> = {}): OnDevice => ({ ...nothing, history: [], awards: {}, ...part });
 const round = (holes: number, strokes = 1) => ({ v: 1, courseId: "a", scores: Array(holes).fill(4), strokes, ball: null });
 const best = (strokes: number) => ({ strokes, date: "2026-12-01" });
 
@@ -39,7 +39,7 @@ describe("a device and the account", () => {
   it("have nothing to do when they are the same", () => {
     const same: Kept = { best: { a: best(70) }, rounds: { a: { value: round(3), at: 5 }, b: { value: null, at: 6 } }, belongings: { outfit: { value: { body: "man" }, at: 7 } } };
     const { missing, changed } = merge(device(same), structuredClone(same), false, NOW);
-    expect(missing).toEqual({ ...nothing, history: [] });
+    expect(missing).toEqual(device());
     expect(changed).toBe(false);
   });
 
@@ -71,6 +71,25 @@ describe("a device and the account", () => {
   it("send every finished round once", () => {
     const r = (id: string, sent?: true): Finished => ({ id, courseId: "a", scores: [4], pars: [4], at: 1, ...(sent && { sent }) });
     expect(merge(device({ history: [r("x", true), r("y")] }), nothing, false, NOW).missing.history).toEqual([r("y")]);
+  });
+
+  it("have all finished rounds together, each of them once", () => {
+    const r = (id: string, at: number, sent?: true): Finished => ({ id, courseId: "a", scores: [4], pars: [4], at, ...(sent && { sent }) });
+    const own = device({ history: [r("x", 1), r("y", 4)] });
+    const { kept, missing, changed } = merge(own, { ...nothing, history: [r("z", 2, true), r("x", 1, true)] }, true, NOW);
+    expect(kept.history).toEqual([r("x", 1, true), r("z", 2, true), r("y", 4)]);
+    expect(missing.history).toEqual([r("y", 4)]);
+    expect(changed).toBe(true);
+    // A database that cannot give them yet takes nothing away.
+    expect(merge(own, nothing, false, NOW).kept.history).toBe(own.history);
+  });
+
+  it("put their achievements together, and the first day counts", () => {
+    const own = device({ awards: { par: { at: 5 }, birdie: { at: 9 }, ace: { at: 3, sent: true }, eagle: { at: 1 } } });
+    const { kept, missing } = merge(own, { ...nothing, awards: { par: { at: 7, sent: true }, birdie: { at: 2, sent: true }, ace: { at: 3, sent: true }, round: { at: 4, sent: true } } }, true, NOW);
+    expect(kept.awards).toEqual({ par: { at: 5 }, birdie: { at: 2, sent: true }, ace: { at: 3, sent: true }, eagle: { at: 1 }, round: { at: 4, sent: true } });
+    expect(missing.awards).toEqual({ par: { at: 5 }, eagle: { at: 1 } });
+    expect(merge(device({ awards: kept.awards }), { ...nothing, awards: { ace: { at: 3, sent: true } } }, false, NOW).changed).toBe(false);
   });
 });
 

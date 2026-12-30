@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useText } from "@/i18n";
 import { cameBack } from "@/lib/account/back";
-import { ACCOUNTS } from "@/lib/account/config";
 import { keepInStep } from "@/lib/account/home";
 import { useAccount } from "@/lib/account/state";
 import { pathOf } from "@/lib/address";
@@ -112,11 +111,9 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
             <button type="button" className="icon-btn" onClick={() => setWardrobe(true)} aria-label={t("wardrobe.title")}>
               <Icon name="hanger" />
             </button>
-            {ACCOUNTS && (
-              <button type="button" className="icon-btn" onClick={() => setProfile(true)} aria-label={t("account.title")}>
-                <Icon name="person" />
-              </button>
-            )}
+            <button type="button" className="icon-btn" onClick={() => setProfile(true)} aria-label={t("account.title")}>
+              <Icon name="person" />
+            </button>
           </div>
         </header>
         <Courses saved={saved} asleep={covered} onFront={show} onRest={setFront} />
