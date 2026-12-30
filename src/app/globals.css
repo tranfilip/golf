@@ -156,6 +156,7 @@ a { color: inherit; }
 .home-name { flex: 0 1 500px; min-width: 0; margin-right: 18px; padding-top: 8px; }
 /* The air around the letters hangs over the edges, so that the name stays as big and exactly where it would be without it. See ui/Logo.tsx. */
 .logo { --unit: calc(100% / 1095.75); display: block; width: calc(1111.75 * var(--unit)); max-width: none; height: auto; margin: calc(-8 * var(--unit)); fill: #000; }
+.initial { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: var(--white); font: 800 20px/1 var(--head); }
 .home-tools { display: flex; flex-direction: column; gap: 12px; }
 
 /* Search and filters in one row above the cards. */

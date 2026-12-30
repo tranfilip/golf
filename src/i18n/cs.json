@@ -338,6 +338,7 @@
   "coat.tawny": "Plavá",
   "coat.snowy": "Sněžná",
   "account.title": "Profil",
+  "account.open": "Profil – {name}",
   "profile.parts": "Části profilu",
   "profile.stats": "Statistiky",
   "profile.awards": "Úspěchy",

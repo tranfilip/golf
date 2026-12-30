@@ -338,6 +338,7 @@
   "coat.tawny": "Tawny",
   "coat.snowy": "Snowy",
   "account.title": "Profile",
+  "account.open": "Profile – {name}",
   "profile.parts": "Parts of the profile",
   "profile.stats": "Statistics",
   "profile.awards": "Achievements",
