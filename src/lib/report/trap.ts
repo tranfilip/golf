@@ -104,7 +104,11 @@ function takeLeft(): void {
 
 /** For the very start of the page, see instrumentation-client.ts. */
 export function setTrap(): void {
-  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  const test = new URLSearchParams(location.search).has("sentry-test");
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) {
+    if (test) console.warn("Sentry is off: this build had no usable NEXT_PUBLIC_SENTRY_DSN, see its log.");
+    return;
+  }
   window.addEventListener("error", (e) => report(e.error ?? e.message));
   window.addEventListener("unhandledrejection", (e) => report(e.reason));
   window.addEventListener("online", soon);
@@ -115,10 +119,10 @@ export function setTrap(): void {
   soon();
 
   // `?sentry-test` in the address: a mistake on purpose, to see that they arrive. It goes the way of all others.
-  if (new URLSearchParams(location.search).has("sentry-test")) {
-    const test = () => report(new Error("Golfingers Sentry test"), "test");
-    if (document.readyState === "complete") test();
-    else window.addEventListener("load", test, { once: true });
+  if (test) {
+    const fail = () => report(new Error("Golfingers Sentry test"), "test");
+    if (document.readyState === "complete") fail();
+    else window.addEventListener("load", fail, { once: true });
   }
 
   // How long the page took to load, for a few of them. Not where a hole is about to begin.

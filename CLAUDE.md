@@ -28,6 +28,7 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 ### Hlášení chyb
 - **Na stránce se nikdy nevolá `Sentry.init`.** Jeho výchozí integrace obalují `requestAnimationFrame`, časovače i posluchače, běžely by tedy v každém snímku. Chyby chytá `src/lib/report/trap.ts` dvěma posluchači, odesílá je klient bez integrací (`send.ts`).
 - **Knihovna Sentry (27 kB) jen přes `import("./send")`, a to až když je co poslat a `gate` je otevřený.** Během jamky se chyba jen zapíše do seznamu, neběží kvůli ní ani časovač. Jinde ve hře volej `report(error, "kde")`, nic ze `@sentry/nextjs`.
+- **Špatnou hodnotu `NEXT_PUBLIC_SENTRY_DSN` hlásí knihovna jen v konzoli hráče a nic neposílá** (v produkci v ní bylo doslova `DSN`). Kontroluje ji proto build (`dsn.ts`) a výstup nahrávání map se nesmí umlčet přes `silent`. Že hlášení opravdu chodí, ověř na produkci přes `?sentry-test`.
 - Žádný Session Replay, breadcrumbs ani měření během hry. Rychlost se posílá u 5 % načtení z časů, které si prohlížeč zapsal sám.
 - **`sendDefaultPii` od verze 11 neexistuje a výchozí nastavení sbírá všechno.** Vypíná to `dataCollection: NOTHING` (`clean.ts`), po aktualizaci knihovny zkontroluj, že nepřibylo nic dalšího.
 
