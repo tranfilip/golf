@@ -28,7 +28,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         list: [
           "e-mail, na který chodí přihlašovací kód a záložní odkaz, a čas založení účtu a posledního přihlášení,",
           "při přihlášení přes Google taky tvoje jméno a další údaje popsané níž,",
-          "přezdívka, pokud si ji zvolíš,",
+          "přezdívka, pokud si ji zvolíš, a čas její poslední změny,",
           "nejlepší skóre a odehraná kola: hřiště, počet ran na jamkách a čas dohrání,",
           "zápis ran pro statistiky: hůl, délka rány, odkud a kam míček letěl, počasí a denní doba ve hře,",
           "úspěchy a datum jejich splnění,",
@@ -96,7 +96,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
         list: [
           "the email address that sign-in codes and backup links go to, and when the account was created and last signed in to,",
           "if you sign in with Google, also your name and the other data described below,",
-          "your nickname, if you pick one,",
+          "your nickname, if you pick one, and when you last changed it,",
           "best scores and rounds played: the course, the strokes on each hole and when you finished,",
           "the record of your shots for the statistics: the club, the length, where the ball went from and to, the weather and the time of day in the game,",
           "achievements and the day you earned them,",

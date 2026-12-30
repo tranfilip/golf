@@ -34,7 +34,7 @@ describe("statistics", () => {
   ];
 
   it("count rounds, holes and results", () => {
-    const s = statsOf(all, { courseId: null, since: 0 });
+    const s = statsOf(all, null);
     expect([s.rounds, s.holes, s.logged, s.aces]).toEqual([2, 20, 11, 1]);
     expect(s.results).toEqual({ eagle: 1, birdie: 1, par: 16, bogey: 2, worse: 0 });
     expect(s.best).toMatchObject({ strokes: 36, toPar: 0 });
@@ -43,21 +43,18 @@ describe("statistics", () => {
   });
 
   it("know the strokes", () => {
-    const s = statsOf(all, { courseId: null, since: 0 });
+    const s = statsOf(all, null);
     expect(s.fairways).toEqual({ n: 10, of: 11 });
     expect(s.greens).toEqual({ n: 10, of: 11 });
     expect(s.putts).toEqual({ sum: 20, n: 11 });
     // Neither the one that has got lost nor the second one from the tee is the drive of that hole.
     expect([s.drive, s.putt]).toEqual([210, 12]);
     expect([s.water, s.out]).toEqual([{ n: 1, of: 43 }, { n: 0, of: 43 }]);
-    expect(s.clubs.find((c) => c.club === "driver")).toEqual({ club: "driver", used: 12, length: { sum: 10 * 210 + 240, n: 11 } });
-    expect(s.clubs.map((c) => c.club)).toEqual(["driver", "iron7", "pw", "putter"]);
   });
 
-  it("can be about one course or the last days", () => {
-    expect(statsOf(all, { courseId: "usti", since: 0 })).toMatchObject({ rounds: 1, holes: 9 });
-    expect(statsOf(all, { courseId: null, since: NOW - 30 * DAY })).toMatchObject({ rounds: 1, holes: 11 });
-    expect(statsOf([], { courseId: null, since: 0 })).toMatchObject({ rounds: 0, best: null, mean: null, clubs: [], trend: [] });
+  it("can be about one course", () => {
+    expect(statsOf(all, "usti")).toMatchObject({ rounds: 1, holes: 9 });
+    expect(statsOf([], null)).toMatchObject({ rounds: 0, best: null, mean: null, trend: [] });
   });
 
   it("count a green only when two putts for a par are left", () => {

@@ -22,21 +22,22 @@ export function useAwardText() {
   };
 }
 
-function Card({ award, tally, at }: { award: Award; tally: Tally; at: number | undefined }) {
-  const { t, lang } = useText();
+function Card({ award, tally, won }: { award: Award; tally: Tally; won: boolean }) {
+  const { t } = useText();
   const { nameOf, textOf, amount } = useAwardText();
   const [value, goal] = award.progress(tally);
   // Never rounded up to a goal that has not been reached.
   const now = Math.min(goal, Math.floor(value));
-  const won = at !== undefined;
   return (
     <li className={won ? "award" : "award locked"}>
-      <AwardIcon id={award.id} tier={award.tier} won={won} />
+      <span className="award-face">
+        <AwardIcon id={award.id} tier={award.tier} won={won} />
+        {won && <span className="award-done" role="img" aria-label={t("awards.earned")}><Icon name="check" size={14} /></span>}
+      </span>
       <div>
         <h4>{nameOf(award)}</h4>
         <p>{textOf(award, goal)}</p>
-        {won ? <small>{t("awards.earned", { date: new Intl.DateTimeFormat(lang, { day: "numeric", month: "numeric", year: "numeric" }).format(at) })}</small>
-          : goal > 1 ? (
+        {won ? null : goal > 1 ? (
             <div className="award-way">
               <progress className="bar" value={now} max={goal} aria-label={nameOf(award)} />
               <small>{award.unit ? `${amount(award, now)} / ${amount(award, goal)}` : `${now}/${goal}`}</small>
@@ -54,8 +55,8 @@ export function Awards() {
   const [now, setNow] = useState<{ tally: Tally; awards: Won } | null>(null);
   useEffect(() => setNow(takeStock()), [at]);
   if (!now) return null;
-  const has = (id: string) => now.awards[id]?.at;
-  const many = AWARDS.filter((a) => has(a.id) !== undefined).length;
+  const has = (id: string) => now.awards[id] !== undefined;
+  const many = AWARDS.filter((a) => has(a.id)).length;
   return (
     <>
       <div className="award-way all">
@@ -66,8 +67,8 @@ export function Awards() {
         const list = AWARDS.filter((a) => a.tier === tier);
         return (
           <section key={tier} className="part">
-            <h3>{t(`awards.${tier}`)} <small>{list.filter((a) => has(a.id) !== undefined).length}/{list.length}</small></h3>
-            <ul className="awards">{list.map((a) => <Card key={a.id} award={a} tally={now.tally} at={has(a.id)} />)}</ul>
+            <h3>{t(`awards.${tier}`)} <small>{list.filter((a) => has(a.id)).length}/{list.length}</small></h3>
+            <ul className="awards">{list.map((a) => <Card key={a.id} award={a} tally={now.tally} won={has(a.id)} />)}</ul>
           </section>
         );
       })}

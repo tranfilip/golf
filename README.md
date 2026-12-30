@@ -189,14 +189,14 @@ Hrát jde bez účtu a nic se tím nemění. Kdo se na úvodní stránce v Profi
 
 ### Nastavení Supabase
 
-1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho, potom stejně `20261229180000_rls_auto_enable.sql` a `20261230120000_stats.sql`. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
+1. **Databáze:** v Supabase otevři SQL Editor, vlož celý soubor `supabase/migrations/20261229120000_accounts.sql` a spusť ho, potom stejně `20261229180000_rls_auto_enable.sql`, `20261230120000_stats.sql` a `20261230180000_nickname_limit.sql`. Soubory v téhle složce se spouštějí jednou a podle pořadí v názvu. Celý soubor proběhne, nebo se nestane nic.
 2. **Odesílání e-mailů:** v Authentication → Emails → SMTP Settings nastav vlastní SMTP. Vestavěné odesílání doručuje jen členům projektu, nejvýš dva e-maily za hodinu, a šablony s ním upravit nejde.
 3. **Šablona:** v Authentication → Emails → Templates vlož `supabase/templates/sign-in.html` do šablony **Magic Link** i **Confirm signup**. Druhou dostane každý, kdo se přihlašuje poprvé.
 4. **Adresy:** Site URL je `https://golfingers.app`, v Redirect URLs je `https://golfingers.app/**` a pro náhledy pull requestů `https://*-semaphor1.vercel.app/**`. Hvězdičky patří jen do Redirect URLs, ne do Site URL. Pro vývoj přidej `http://localhost:3000/**`.
 
 Změna databáze je vždycky nový soubor ve složce `supabase/migrations`, už spuštěný se neupravuje. `tests/database.test.ts` pouští všechny migrace ve skutečném Postgresu (PGlite) a zkouší, že nikdo nevidí cizí data.
 
-Security Advisor hlásí, že přihlášený hráč může spustit `public.delete_account()` s právy vlastníka. Je to záměr: bez toho by si hráč nesmazal účet. Funkce nic nepřijímá a maže jen toho, kdo ji volá.
+Security Advisor hlásí, že přihlášený hráč může spustit `public.delete_account()` s právy vlastníka. Je to záměr: bez toho by si hráč nesmazal účet. Funkce nic nepřijímá a maže jen toho, kdo ji volá. Totéž platí pro `public.nickname_locked_until()`: vrací jen čas toho, kdo ji volá, a díky ní se k času změny přezdívky nedostane nikdo jiný.
 
 ### Přihlášení
 
@@ -205,7 +205,7 @@ Přihlašuje se hlavně šestimístným kódem z e-mailu, po poslední číslici
 Druhá možnost je Google (`signInWithOAuth`, PKCE). V Supabase musí být zapnutý provider Google, v Google Cloud je jako redirect adresa `https://<projekt>.supabase.co/auth/v1/callback`. Hráč se vrátí na stránku, ze které odešel, s `?code=`, který převezme taky `back.ts`. Vpředu je zase stejná karta (`saveAway`) a data se sloučí stejně jako u e-mailu.
 
 - **Stejný e-mail je jeden účet.** Supabase identity s ověřenou stejnou adresou spojí samo, hra kvůli tomu nic nedělá.
-- **Přezdívku** hra hráči bez přezdívky navrhne z křestního jména (`suggestNickname`). Když ji někdo má, přidá číslo. Uloží ji až hráč, protože ji vidí ostatní.
+- **Přezdívku** hra hráči bez přezdívky navrhne z křestního jména (`suggestNickname`). Když ji někdo má, přidá číslo. Uloží ji až hráč, protože ji vidí ostatní. Změnit jde nejvýš jednou za 7 dní, první nastavení se nepočítá. Hlídá to trigger `limit_nickname` v databázi, hra jen ukáže, kdy to půjde znovu. Bez migrace `20261230180000_nickname_limit.sql` limit neplatí a všechno ostatní funguje.
 - **Apple** se přidá zapnutím v Supabase a zápisem do `PROVIDERS` v `src/lib/account/config.ts`.
 
 ### Co se kam ukládá
@@ -214,7 +214,7 @@ Všechno se dál ukládá nejdřív do zařízení. Do účtu to odejde, jakmile
 
 | Tabulka | Co v ní je | Když se zařízení liší |
 | --- | --- | --- |
-| `profiles` | přezdívka, jediné, co vidí i ostatní | |
+| `profiles` | přezdívka, jediné, co vidí i ostatní, a čas její poslední změny | |
 | `rounds` | dohraná kola, skóre, pary a zápis ran jamku po jamce, taky kola začatá znovu dřív, než skončila (`complete` je `false`) | přidávají se všechna, nic se nepřepisuje |
 | `bests` | nejlepší skóre na hřišti | platí lepší |
 | `open_rounds` | rozehrané kolo na hřišti i se zápisem ran, prázdné po dohrání | platí poslední změna |

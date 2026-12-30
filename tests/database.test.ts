@@ -114,6 +114,32 @@ describe("the database of the accounts", () => {
     expect(await as(BEN, "select nickname from profiles where id = auth.uid()")).toEqual([{ nickname: "Benjamin" }]);
   });
 
+  it("lets a nickname be changed once in seven days, and the first one does not count", async () => {
+    const until = async (id: string) => (await as<{ at: Date | null }>(id, "select nickname_locked_until() as at"))[0].at;
+    // Anna has only set hers, Ben has changed his just now.
+    expect(await until(ANNA)).toBeNull();
+    expect((await until(BEN))!.getTime() - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
+    await expect(as(BEN, NAME, [BEN, "Benny"])).rejects.toMatchObject({ code: "NK001" });
+    await expect(as(BEN, "update profiles set nickname = 'Benny' where id = auth.uid()")).rejects.toMatchObject({ code: "NK001" });
+    // The same name again is no change, and nobody gets to the time itself.
+    await as(BEN, NAME, [BEN, "Benjamin"]);
+    await expect(as(BEN, "update profiles set nickname_changed_at = null")).rejects.toThrow(/permission denied/);
+    await expect(as(BEN, "select nickname_changed_at from profiles")).rejects.toThrow(/permission denied/);
+    await expect(as(BEN, "delete from profiles")).rejects.toThrow(/permission denied/);
+    await expect(as(null, "select nickname_locked_until()")).rejects.toThrow(/permission denied/);
+    const age = async (days: number) => {
+      await db.exec(`alter table profiles disable trigger limit_nickname; update profiles set nickname_changed_at = now() - interval '${days} days' where id = '${BEN}'; alter table profiles enable trigger limit_nickname`);
+    };
+    await age(6.9);
+    await expect(as(BEN, NAME, [BEN, "Benny"])).rejects.toMatchObject({ code: "NK001" });
+    await age(7.1);
+    expect(await until(BEN)).toBeNull();
+    await as(BEN, NAME, [BEN, "Benny"]);
+    await expect(as(BEN, NAME, [BEN, "Benjamin"])).rejects.toMatchObject({ code: "NK001" });
+    await age(8);
+    await as(BEN, NAME, [BEN, "Benjamin"]);
+  });
+
   it("keeps the better score and the last change, whatever comes later", async () => {
     for (const [strokes, now] of [[15, 12], [11, 11], [13, 11]]) {
       await as(ANNA, BEST, [strokes]);
@@ -156,7 +182,7 @@ describe("the database of the accounts", () => {
     expect(await as(ANNA, "select strokes, complete, log from rounds where log[1] = '110s0521s0a2h0m8'")).toEqual([{ strokes: 7, complete: false, log: ["110s0521s0a2h0m8", ""] }]);
   });
 
-  it("lets players run only one function with the rights of the owner, and that one takes nothing", async () => {
+  it("lets players run only two functions with the rights of the owner, and those take nothing", async () => {
     const { rows } = await db.query(`
       select proname, pronargs, proconfig, has_function_privilege('anon', oid, 'execute') as anon,
         has_function_privilege('authenticated', oid, 'execute') as player,
@@ -164,6 +190,7 @@ describe("the database of the accounts", () => {
       from pg_proc where pronamespace = 'public'::regnamespace and prosecdef order by proname`);
     expect(rows).toEqual([
       { proname: "delete_account", pronargs: 0, proconfig: ['search_path=""'], anon: false, player: true, everybody: false },
+      { proname: "nickname_locked_until", pronargs: 0, proconfig: ['search_path=""'], anon: false, player: true, everybody: false },
       { proname: "rls_auto_enable", pronargs: 0, proconfig: ["search_path=pg_catalog"], anon: false, player: false, everybody: false },
     ]);
   });
