@@ -18,7 +18,7 @@ beforeEach(() => {
   const addEventListener = (name: string, run: (e: unknown) => void) => void heard.set(name, run);
   vi.stubGlobal("window", { localStorage, addEventListener });
   vi.stubGlobal("document", { addEventListener, hidden: false, readyState: "complete" });
-  vi.stubGlobal("location", { pathname: "/hra/usti", origin: "https://golfingers.app" });
+  vi.stubGlobal("location", { pathname: "/hra/usti", origin: "https://golfingers.app", search: "" });
   vi.stubGlobal("navigator", { onLine: true });
 });
 afterEach(() => {
@@ -63,6 +63,13 @@ describe("mistakes", () => {
     await later();
     expect(sent.map((all) => all.map((s) => s.message))).toEqual([["last words"]]);
     expect(disk.size).toBe(0);
+  });
+
+  it("can be made on purpose with an address", async () => {
+    vi.stubGlobal("location", { pathname: "/", origin: "https://golfingers.app", search: "?sentry-test" });
+    await start();
+    await later();
+    expect(sent.map((all) => all.map((s) => s.message))).toEqual([["Golfingers Sentry test"]]);
   });
 
   it("leave out what the game cannot help", async () => {

@@ -245,6 +245,8 @@ Chyby ze stránky i ze serveru chodí do Sentry, když je při buildu nastavená
 
 V Sentry zapni i **Prevent Storing of IP Addresses** (Project Settings → Security & Privacy). Hra o to žádá sama, tohle je pojistka.
 
+Jestli hlášení chodí, vyzkouší `?sentry-test` v adrese: po načtení stránky odejde chyba „Golfingers Sentry test“ stejnou cestou jako ostatní, takže během jamky počká. Na stránce není nic vidět.
+
 Source mapy se zatím nenahrávají, v Sentry je proto vidět jen zmenšený kód. Zapnou se samy, když jsou ve Vercelu nastavené všechny tři proměnné: `SENTRY_AUTH_TOKEN` (tajná, bez `NEXT_PUBLIC_`), `SENTRY_ORG` a `SENTRY_PROJECT`. Po nahrání se z buildu smažou, hráči je nedostanou.
 
 ## Statistiky a úspěchy
