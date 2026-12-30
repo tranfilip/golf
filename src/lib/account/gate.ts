@@ -7,6 +7,8 @@ let stop = new AbortController();
 
 export const gate = {
   open: true,
+  /** Called whenever it opens. For mistakes that wait for it, see report/trap.ts. */
+  opened: null as (() => void) | null,
   /** Ends what is on its way when the gate is locked. */
   get signal(): AbortSignal {
     return stop.signal;
@@ -20,5 +22,6 @@ export const gate = {
     if (gate.open) return;
     gate.open = true;
     stop = new AbortController();
+    gate.opened?.();
   },
 };

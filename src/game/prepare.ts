@@ -2,6 +2,7 @@
  * Getting a hole ready takes the better part of a second, on a phone several. That happens in a worker,
  * so the picture never stands still meanwhile. Where no worker can run, the hole is made on the spot.
  */
+import { report } from "@/lib/report/trap";
 import type { Model, Stock } from "@/scene/packed";
 import { useWardrobe } from "@/lib/wardrobe";
 import { fileUrl } from "@/lib/files";
@@ -66,7 +67,10 @@ function ask<T>(job: Job & { ahead?: boolean }, onStep?: OnStep): Promise<T | un
       worker = new Worker(new URL("./prepare.worker.ts", import.meta.url), { type: "module" });
       // The browser puts the data together only when somebody asks for it, so that belongs to the time it takes.
       worker.onmessage = (e: MessageEvent<Reply>) => timed("worker", () => take(e.data));
-      worker.onerror = giveUp;
+      worker.onerror = (e) => {
+        report(e, "prepare");
+        giveUp();
+      };
     }
     const id = ++last;
     if (onStep) watching.set(id, onStep);

@@ -69,6 +69,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
           "Stránky hry běží na serverech společnosti Vercel, která při načtení vidí tvou IP adresu a údaje o prohlížeči.",
           "Návštěvnost a rychlost hry měří Vercel Web Analytics a Speed Insights. Nepoužívají cookies a jednotlivé hráče nepoznávají. Kód ani odkaz, kterým se přihlašuješ, se do měření nedostane. Měříme z oprávněného zájmu na tom, aby hra fungovala (čl. 6 odst. 1 písm. f GDPR).",
           "Skutečné počasí na hřišti posílá Open-Meteo.com, které přitom vidí tvou IP adresu a polohu hřiště, ne tvoji. V nastavení se dá skutečné počasí vypnout.",
+          "Když se ve hře něco pokazí, pošle se hlášení o chybě službě Sentry (Functional Software, Inc.), která ho ukládá v datovém centru v Evropské unii. Je v něm text chyby a místo v kódu, čas, verze hry, adresa stránky bez údajů za otazníkem, typ prohlížeče a systému a to, jestli se zrovna hrála jamka. U přihlášeného hráče je v něm i kód vypočítaný z čísla účtu, aby se poznalo, kolika hráčů se chyba týká. E-mail, přezdívka ani skóre v něm nejsou. Zhruba u jednoho načtení z dvaceti se pošle také to, jak dlouho stránka nabíhala. Sentry při spojení vidí tvou IP adresu, ale říkáme mu, ať ji k hlášení neukládá. Děláme to z oprávněného zájmu na tom, aby hra fungovala (čl. 6 odst. 1 písm. f GDPR).",
         ],
       },
       {
@@ -137,6 +138,7 @@ export const PRIVACY: Record<Lang, Privacy> = {
           "The game is served by Vercel, who see your IP address and details of your browser when a page loads.",
           "Vercel Web Analytics and Speed Insights measure visits and how fast the game is. They use no cookies and do not recognise individual players. The code or link you sign in with never gets into them. We measure because of our legitimate interest in a game that works (Article 6(1)(f) GDPR).",
           "Real weather at a course comes from Open-Meteo.com, who see your IP address and the location of the course, not yours. You can turn real weather off in the settings.",
+          "When something in the game breaks, an error report goes to Sentry (Functional Software, Inc.), who store it in a data centre in the European Union. It has the text of the error and its place in the code, the time, the version of the game, the address of the page without anything after the question mark, the type of your browser and system, and whether a hole was being played. If you are signed in, it also has a code computed from your account number, so that we know how many players have the same error. Your e-mail, nickname and scores are not in it. About one page load in twenty also sends how long the page took to load. Sentry sees your IP address when your browser connects, but we tell them not to store it with the report. We do this because of our legitimate interest in a game that works (Article 6(1)(f) GDPR).",
         ],
       },
       {

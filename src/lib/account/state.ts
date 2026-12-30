@@ -16,7 +16,7 @@ type Store = {
   init(): void;
 };
 
-function whoIsIn(): User | null {
+export function whoIsIn(): User | null {
   if (!ACCOUNTS) return null;
   try {
     const { user } = JSON.parse(window.localStorage.getItem(SESSION) ?? "{}") as { user?: { id?: unknown; email?: unknown } };

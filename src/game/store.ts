@@ -3,6 +3,7 @@ import { useSettings } from "@/lib/settings";
 import { course as opened, lookForNew, takeNew } from "@/lib/version";
 import { gate } from "@/lib/account/gate";
 import { saveNow, saveSoon, warmUp } from "@/lib/account/save";
+import { report } from "@/lib/report/trap";
 import { clearRound, countRound, isLearning, isStarted, loadRound, loadWritten, recordBest, recordRound, saveLast, saveRound } from "@/lib/storage";
 import { trophies } from "@/lib/trophies";
 import { useWardrobe } from "@/lib/wardrobe";
@@ -611,7 +612,10 @@ export const useGame = create<Game>((set, get) => {
       if (ticket !== request) return;
       loadHole(place.build(), round);
       void askSky(course);
-    }).catch(() => ticket === request && set({ curtain: false, error: true }));
+    }).catch((error: unknown) => {
+      report(error, "change");
+      if (ticket === request) set({ curtain: false, error: true });
+    });
   };
 
   useSettings.subscribe((s, old) => {
@@ -687,7 +691,8 @@ export const useGame = create<Game>((set, get) => {
         trophies.begin(courseId);
         loaded("hole");
         comeBack(place.build(), round);
-      } catch {
+      } catch (error) {
+        report(error, "open");
         if (ticket === request) set({ error: true });
       }
     },

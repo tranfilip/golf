@@ -27,6 +27,7 @@
     "@fontsource/barlow": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "@react-three/fiber": "^9.8.2",
+    "@sentry/nextjs": "^11.30.0",
     "@supabase/supabase-js": "^2.121.0",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.1.1",
