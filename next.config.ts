@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import { usableDsn } from "./src/lib/report/dsn.ts";
 import files from "./src/lib/files.json" with { type: "json" };
 
 /** The commit that is built. GAME_VERSION is for trying out what happens when a new version comes. */
@@ -32,6 +33,8 @@ function stamped() {
   }));
 }
 
+const warn = (what: string) => console.warn(`[sentry] ${what}`);
+
 const config: NextConfig = {
   reactStrictMode: true,
   // The build for scripts/bench.mjs must not take the place of the real one.
@@ -40,7 +43,7 @@ const config: NextConfig = {
   env: {
     NEXT_PUBLIC_BENCH: process.env.NEXT_PUBLIC_BENCH ?? "", NEXT_PUBLIC_VERSION: version(),
     // Without the first one nothing of Sentry gets into the game, see src/lib/report. The other is "production" or "preview" on Vercel.
-    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_BENCH ? "" : (process.env.NEXT_PUBLIC_SENTRY_DSN ?? ""), NEXT_PUBLIC_ENVIRONMENT: process.env.VERCEL_ENV ?? "development",
+    NEXT_PUBLIC_SENTRY_DSN: process.env.NEXT_PUBLIC_BENCH ? "" : usableDsn(process.env.NEXT_PUBLIC_SENTRY_DSN, warn), NEXT_PUBLIC_ENVIRONMENT: process.env.VERCEL_ENV ?? "development",
   },
   poweredByHeader: false,
   devIndicators: false,
@@ -71,14 +74,18 @@ const config: NextConfig = {
 const { SENTRY_AUTH_TOKEN: authToken, SENTRY_ORG: org, SENTRY_PROJECT: project } = process.env;
 const maps = authToken && org && project && !process.env.NEXT_PUBLIC_BENCH;
 // The tool that sends them would also tell its makers how it is used. `telemetry: false` below does not stop that.
+if (!maps && (authToken || org || project) && !process.env.NEXT_PUBLIC_BENCH) warn("no source maps are uploaded, SENTRY_AUTH_TOKEN, SENTRY_ORG and SENTRY_PROJECT are needed all three.");
 if (maps) process.env.SENTRY_CLI_NO_TELEMETRY = "1";
 
 export default maps
   ? withSentryConfig(config, {
-      authToken, org, project, telemetry: false, silent: true,
+      authToken, org, project, telemetry: false,
+      // The log of the build has to say whether they got there. A failure does not stop the build.
+      silent: false,
       // No list of commits: it has the e-mails of those who made them.
       release: { name: version(), inject: false, setCommits: false },
       sourcemaps: { deleteSourcemapsAfterUpload: true },
+      suppressOnRouterTransitionStartWarning: true,
       buildTimeInstrumentation: false, routeManifestInjection: false,
     })
   : config;

@@ -1,6 +1,7 @@
 /** Mistakes that go to Sentry: nothing personal in them, nothing during a hole, nothing at all without a DSN. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clean, scrub } from "../src/lib/report/clean.ts";
+import { usableDsn } from "../src/lib/report/dsn.ts";
 
 const sent: { message: string; hole: boolean }[][] = [];
 vi.mock("../src/lib/report/send.ts", () => ({ send: async (all: never) => void sent.push(all), sendTimes: async () => {} }));
@@ -84,6 +85,19 @@ describe("mistakes", () => {
     report(new Error("a"));
     await later();
     expect([sent.length, heard.size, gate.opened]).toEqual([0, 0, null]);
+  });
+
+  it("need a real DSN, and the log of the build says when it is none", () => {
+    const good = "https://0a1b2c@o45.ingest.de.sentry.io/678";
+    const said: string[] = [];
+    const read = (v?: string) => usableDsn(v, (what) => said.push(what));
+    expect([read(good), read(` ${good}\n`), read(), read("")]).toEqual([good, good, "", ""]);
+    expect(said).toEqual([]);
+    expect([read("DSN"), read(`"${good}"`), read("sntrys_secret")]).toEqual(["", "", ""]);
+    expect(said).toHaveLength(3);
+    expect(said.join()).not.toContain("secret");
+    expect(read(good.replace(".de.", ".us."))).toContain(".us.");
+    expect(said[3]).toContain("EU");
   });
 
   it("carry nothing personal", () => {

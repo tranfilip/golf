@@ -2,7 +2,7 @@
  * Hands mistakes over to Sentry. Loaded only when there is one, see trap.ts. A client of its own instead of `Sentry.init`: it has no integrations,
  * so it wraps nothing, listens to nothing and has no clocks.
  */
-import { BrowserClient, captureException, defaultStackParser, makeFetchTransport, Scope, startInactiveSpan, withScope } from "@sentry/nextjs";
+import { BrowserClient, captureException, defaultStackParser, flush, makeFetchTransport, Scope, startInactiveSpan, withScope } from "@sentry/nextjs";
 import { whoIsIn } from "@/lib/account/state";
 import { VERSION } from "@/lib/version";
 import { NOTHING, RATE, scrub } from "./clean";
@@ -52,13 +52,15 @@ function scopeOf(id: string | null, path: string, more?: EventProcessor): Scope 
 
 export async function send(slips: readonly Slip[]): Promise<void> {
   const id = await nobody();
+  const here = new Scope();
+  here.setClient(client);
   for (const { type, message, stack, at, version, path, where, hole } of slips) {
     const error = Object.assign(new Error(message), { name: type, stack: stack ?? "" });
     const scope = scopeOf(id, path, (event) => ({ ...event, timestamp: at / 1000, release: version }));
     scope.setTags({ hole, ...(where && { where }) });
     withScope(scope, () => captureException(error, { mechanism: { type: where ? "generic" : "auto.browser.global_handlers", handled: where !== null } }));
   }
-  await client.flush(PATIENCE);
+  await withScope(here, () => flush(PATIENCE));
 }
 
 /** @param dice what has decided that this page is one of the few, so that Sentry comes to the same answer */
