@@ -107,6 +107,12 @@ export function namesOf(start: string): string[] {
 export type Dated<T> = T & { at?: number };
 const dated = <T extends object>(value: T): Dated<T> => ({ ...value, at: Date.now() });
 
+/**
+ * What a slider that has been moved to `level` leaves. At 0 the group is off, and like after its button the volume from before is kept for later.
+ * @param before the volume when the hand took hold of the slider, not the last one on the way down
+ */
+export const slideTo = (level: number, before: number): { on: boolean; level: number } => (level > 0 ? { on: true, level } : { on: false, level: before });
+
 /** There used to be a single switch for all sounds. Whoever had it off still has the main volume off. */
 function loadVolumes(saved: Partial<Settings> & { sound?: boolean }): Volumes {
   const one = (c: Channel) => {

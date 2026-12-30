@@ -10,7 +10,7 @@ import { rollAt } from "../src/game/rollsound.ts";
 import { LOOPS, SOUNDS, synth } from "../src/game/synth.ts";
 import { surroundingsOf } from "../src/game/surround.ts";
 import { Surf } from "../src/game/surface.ts";
-import { CHANNELS, loadSettings, VOLUMES } from "../src/lib/storage.ts";
+import { CHANNELS, loadSettings, slideTo, VOLUMES } from "../src/lib/storage.ts";
 import { worldOf } from "./helpers.ts";
 
 describe("sounds", () => {
@@ -160,6 +160,14 @@ describe("volumes", () => {
         const now = { ...VOLUMES, [off]: how };
         for (const c of CHANNELS) expect(gainOf(c, now), c).toBe(c === off ? 0 : gainOf(c, VOLUMES));
       }
+  });
+
+  it("are off with the slider at 0 and remember where it was taken from", () => {
+    const off = slideTo(0, 65);
+    expect(off).toEqual({ on: false, level: 65 });
+    expect(gainOf("music", { ...VOLUMES, music: off })).toBe(0);
+    expect(load({ volumes: { ...VOLUMES, music: off } }).music).toEqual(off);
+    expect(slideTo(5, 65)).toEqual({ on: true, level: 5 });
   });
 
   it("keeps what was saved, takes over the old switch and mends what makes no sense", () => {
