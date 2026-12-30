@@ -36,6 +36,10 @@ const NEXT_NOTCH = 150;
 /** Milliseconds after a movement to the side in which the wheel does not turn up or down. */
 const SIDEWAYS = 150;
 
+/** Pixels that the row of pills may be off its start and still count as being there, and milliseconds until its mask goes, a little more than its transition takes. */
+const AWAY = 4;
+const BARE = 200;
+
 type CardProps = { course: CourseSummary; best?: Best; round?: Round | null; active: boolean; first: boolean; onPick(id: string): void };
 
 /** Any card can be picked, only the picked one can be played. The slot keeps its size and its place, only the card in it grows when it comes to the front. */
@@ -148,16 +152,29 @@ const Pills = memo(function Pills({ filter, onChange }: { filter: Filter; onChan
   }, [country]);
   const row = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLSpanElement>(null);
-  // The browser tells when the start of the row has left it, so nothing runs with a swipe. Written right into the page, React has no part in it.
+  // Whether it is scrolled is only ever read from the row itself. What Safari says about the start of the row being in sight is not to be relied on,
+  // it is just one more reason to look: pills that change or come back from behind the search move the row without a scroll.
   useEffect(() => {
     const el = row.current!;
-    const watch = new IntersectionObserver((all) => {
-      const { boundingClientRect: box, intersectionRatio } = all[all.length - 1];
-      // Without a size the row is hidden behind the search.
-      if (box.width) el.toggleAttribute("data-scrolled", intersectionRatio < 1);
-    }, { root: el, threshold: [0, 1] });
+    let scrolled = false;
+    let bare: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      if (el.scrollLeft > AWAY === scrolled) return;
+      scrolled = !scrolled;
+      clearTimeout(bare);
+      el.toggleAttribute("data-scrolled", scrolled);
+      // At the start there is no mask at all, once the pills have come back.
+      if (scrolled) el.toggleAttribute("data-masked", true);
+      else bare = setTimeout(() => el.removeAttribute("data-masked"), BARE);
+    };
+    const watch = new IntersectionObserver(look, { root: el, threshold: [0, 0.5, 1] });
     watch.observe(start.current!);
-    return () => watch.disconnect();
+    el.addEventListener("scroll", look, { passive: true });
+    return () => {
+      watch.disconnect();
+      el.removeEventListener("scroll", look);
+      clearTimeout(bare);
+    };
   }, []);
   return (
     <div ref={row} className="pills" role="group" aria-label={t("home.filter")}>

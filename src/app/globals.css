@@ -177,18 +177,19 @@ a { color: inherit; }
 .search button:focus-visible { outline-offset: -4px; }
 
 /*
- * Once the row is scrolled, the pills fade out next to the search. --start is how much is left of them at the very edge. The mask is always there and
- * stands still, so that no layer begins in the middle of a swipe, and it changes only when the row leaves its start or comes back to it.
+ * Once the row is scrolled, the pills fade out next to the search. --start is how much is left of them at the very edge. At the start of the row there
+ * is no mask at all, see Pills in ui/Courses.tsx. It stands still during a swipe and changes only when the row leaves its start or comes back to it.
  */
 @property --start { syntax: "<number>"; inherits: false; initial-value: 1; }
 .pills { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 7px; margin-right: calc(0px - var(--right)); padding: 5px var(--right) 8px 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
 .pills::-webkit-scrollbar { display: none; }
 .pills {
   --fade: linear-gradient(to right, rgb(0 0 0 / var(--start)), #000 32px);
-  --start: 1; position: relative; scroll-padding-left: 36px; -webkit-mask-image: var(--fade); mask-image: var(--fade); transition: --start 0.15s;
+  --start: 1; position: relative; scroll-padding-left: 36px; transition: --start 0.15s;
 }
+.pills[data-masked] { -webkit-mask-image: var(--fade); mask-image: var(--fade); }
 .pills[data-scrolled] { --start: 0; }
-.pills-start { position: absolute; top: 0; left: 0; width: 2px; height: 2px; }
+.pills-start { position: absolute; top: 0; left: 0; width: 8px; height: 2px; }
 .pill { display: flex; align-items: center; gap: 5px; flex: none; height: 40px; padding: 0 15px 2px; border-radius: 20px; background: var(--white); font: 700 17px/1 var(--head); white-space: nowrap; touch-action: pan-x; }
 .pill .icon { margin: 2px -4px 0 0; }
 .pill[data-pressed] { background: var(--mist); }
