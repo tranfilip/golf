@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { DAYTIMES } from "@/game/daylight";
 import { GIMME } from "@/game/rules";
 import { sound } from "@/game/sound";
@@ -9,7 +9,7 @@ import { useText } from "@/i18n";
 import { privacyOf } from "@/lib/address";
 import { askInstall, usePwa } from "@/lib/pwa";
 import { useSettings } from "@/lib/settings";
-import { CHANNELS, QUALITIES, VOLUMES, type Channel } from "@/lib/storage";
+import { CHANNELS, QUALITIES, slideTo, VOLUMES, type Channel } from "@/lib/storage";
 import { Icon } from "./Icon";
 import { Install } from "./Install";
 import { Sheet } from "./Sheet";
@@ -39,6 +39,15 @@ function Volume({ channel }: { channel: Channel }) {
   const { volumes, set } = useSettings();
   const { on, level } = volumes[channel];
   const heard = on && level > 0;
+  // Turned off it stands at 0. What it goes back to stays in `level`.
+  const shown = heard ? level : 0;
+  const before = useRef(level);
+  /** Only the button sends the slider on its way. In a hand it has to be where the hand is. */
+  const [glide, setGlide] = useState(false);
+  const take = () => {
+    before.current = level;
+    setGlide(false);
+  };
   const name = t(`settings.volume.${channel}`);
   const change = (now: { on: boolean; level: number }) => set({ volumes: { ...volumes, [channel]: now } });
   const preview = () => sound.preview(channel);
@@ -49,6 +58,7 @@ function Volume({ channel }: { channel: Channel }) {
       <button
         type="button" className="icon-btn" aria-label={t(heard ? "settings.mute" : "settings.unmute", { name })}
         onClick={() => {
+          setGlide(true);
           change({ on: !heard, level: level || VOLUMES[channel].level });
           preview();
         }}
@@ -56,9 +66,10 @@ function Volume({ channel }: { channel: Channel }) {
         <Icon name={heard ? "soundOn" : "soundOff"} />
       </button>
       <input
-        id={`volume-${channel}`} type="range" className={heard ? "slider" : "slider off"} min={0} max={100} step={5} value={level}
-        aria-valuetext={heard ? t("percent", { n: level }) : t("settings.muted")} style={{ "--level": level / 100 } as CSSProperties}
-        onChange={(e) => change({ on: true, level: Number(e.target.value) })} onPointerUp={preview} onKeyUp={(e) => e.key !== "Tab" && preview()}
+        id={`volume-${channel}`} type="range" className={`slider${heard ? "" : " off"}${glide ? " glide" : ""}`} min={0} max={100} step={5} value={shown}
+        aria-valuetext={heard ? t("percent", { n: level }) : t("settings.muted")} style={{ "--level": shown / 100, "--value": shown / 100 } as CSSProperties}
+        onPointerDown={take} onKeyDown={(e) => !e.repeat && take()}
+        onChange={(e) => change(slideTo(Number(e.target.value), before.current))} onPointerUp={preview} onKeyUp={(e) => e.key !== "Tab" && preview()}
       />
     </div>
   );
