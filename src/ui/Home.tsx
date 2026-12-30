@@ -48,20 +48,6 @@ function useKeyboard(): number {
 
 const loadSaved = (last = loadLast()): Saved => ({ best: loadBest(), rounds: Object.fromEntries(courses.map((c) => [c.id, loadRound(c.id, c.holes)])), last });
 
-/** Whoever is signed in sees the first letter of the nickname, or of the e-mail as long as there is none. */
-function ProfileButton({ onClick }: { onClick(): void }) {
-  const { t } = useText();
-  const nickname = useAccount((s) => s.nickname);
-  const email = useAccount((s) => s.user?.email);
-  // Some letters become two when they are made big, as ß does.
-  const [letter] = email === undefined ? [] : (nickname || email).toUpperCase();
-  return (
-    <button type="button" className="icon-btn" onClick={onClick} aria-label={letter && nickname ? t("account.open", { name: nickname }) : t("account.title")}>
-      {letter ? <span className="initial" aria-hidden="true">{letter}</span> : <Icon name="person" />}
-    </button>
-  );
-}
-
 export function Home({ titles }: { titles: Record<Lang, string> }) {
   const { t, lang } = useText();
   const init = useSettings((s) => s.init);
@@ -125,7 +111,9 @@ export function Home({ titles }: { titles: Record<Lang, string> }) {
             <button type="button" className="icon-btn" onClick={() => setWardrobe(true)} aria-label={t("wardrobe.title")}>
               <Icon name="hanger" />
             </button>
-            <ProfileButton onClick={() => setProfile(true)} />
+            <button type="button" className="icon-btn" onClick={() => setProfile(true)} aria-label={t("account.title")}>
+              <Icon name="person" />
+            </button>
           </div>
         </header>
         <Courses saved={saved} asleep={covered} onFront={show} onRest={setFront} />

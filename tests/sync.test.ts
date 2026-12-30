@@ -81,21 +81,6 @@ describe("the account and a device", () => {
     expect(read(KEY.owner)).toMatchObject({ seen: "2026-12-02T10:00:00.5+00:00" });
   });
 
-  it("get the nickname that has been changed on another device, but keep one that is newer here", async () => {
-    const { syncAll } = await start();
-    const { useAccount } = await import("../src/lib/account/state.ts");
-    tables.profiles = [{ nickname: "Tiger" }];
-    await syncAll(() => true);
-    expect([useAccount.getState().nickname, read(KEY.owner)]).toMatchObject(["Tiger", { nickname: "Tiger" }]);
-    // Saved here after the account has been asked and before its answer is used.
-    let looks = 0;
-    await syncAll(() => (++looks === 2 && useAccount.setState({ nickname: "Newer" }), true));
-    expect(useAccount.getState().nickname).toBe("Newer");
-    tables.profiles = [{ nickname: "Newest" }];
-    await syncAll(() => true);
-    expect([useAccount.getState().nickname, read(KEY.owner)]).toMatchObject(["Newest", { nickname: "Newest" }]);
-  });
-
   it("do all the rest when the database does not know them yet, and nothing is lost", async () => {
     old = true;
     const { syncAll } = await start();

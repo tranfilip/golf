@@ -56,17 +56,16 @@ async function fetchAwards(): Promise<Awards | undefined> {
 }
 
 /** @param seen see `Owner` */
-async function fetchKept(id: string, seen: string | undefined): Promise<InAccount & { seen?: string; nickname: string | null }> {
-  const [bests, rounds, belongings, profiles, over, awards] = await Promise.all([
+async function fetchKept(seen: string | undefined): Promise<InAccount & { seen?: string }> {
+  const [bests, rounds, belongings, over, awards] = await Promise.all([
     db.from("bests").select("course_id, strokes, played_on").throwOnError(),
     db.from("open_rounds").select("course_id, state, changed_at").throwOnError(),
     db.from("belongings").select("kind, value, changed_at").throwOnError(),
-    db.from("profiles").select("nickname").eq("id", id).throwOnError(),
     fetchRounds(seen),
     fetchAwards(),
   ]);
   return {
-    ...over, awards, nickname: (profiles.data[0]?.nickname as string | undefined) ?? null,
+    ...over, awards,
     best: Object.fromEntries(bests.data.map((r) => [r.course_id as string, { strokes: r.strokes as number, date: r.played_on as string }])),
     rounds: Object.fromEntries(rounds.data.map((r) => [r.course_id as string, { value: r.state as Json | null, at: at(r.changed_at) }])),
     belongings: Object.fromEntries(belongings.data.map((r) => [r.kind as string, { value: r.value as Json, at: at(r.changed_at) }])),
@@ -133,18 +132,11 @@ export async function syncAll(still: () => boolean): Promise<boolean> {
   useAccount.setState({ sync: "busy" });
   try {
     const owner = loadOwner();
-    const known = useAccount.getState().nickname;
-    const { seen, nickname, ...theirs } = await fetchKept(id, owner?.id === id ? owner.seen : undefined);
+    const { seen, ...theirs } = await fetchKept(owner?.id === id ? owner.seen : undefined);
     // The page has something to do now, and the strip of cards must not wait for it.
     await quiet();
     if (!still() || !signedIn()) return useAccount.setState({ sync: "idle" }), false;
     // From here on nothing may come in between, or a change made meanwhile would be lost.
-    // It is on the button of the profile, and may have been changed on another device. One that has been saved here meanwhile is newer.
-    if (useAccount.getState().nickname === known && nickname !== known) {
-      useAccount.setState({ nickname });
-      const now = loadOwner();
-      if (now?.id === id) saveOwner({ ...now, nickname });
-    }
     const before = loadOwner()?.id;
     const first = adopt(player);
     const own = readKept();
