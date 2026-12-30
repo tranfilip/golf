@@ -14,6 +14,12 @@ type Props = {
   book?: { tabs: ReactNode; shown: string };
 };
 
+/** The panel gets the focus itself. Left alone the browser would give it to the first button, which is the cross. Tab goes on to that one. */
+function show(d: HTMLDialogElement): void {
+  d.showModal();
+  d.focus({ preventScroll: true });
+}
+
 /** Panel over the game. Uses the native dialog, so focus works by itself. Whoever opens it decides in `onClose` whether it really goes away. */
 export function Sheet({ title, onClose, children, split, book, open = true }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -21,14 +27,14 @@ export function Sheet({ title, onClose, children, split, book, open = true }: Pr
   useEffect(() => {
     const d = ref.current;
     if (!open || !d) return;
-    if (!d.open) d.showModal();
+    if (!d.open) show(d);
     return () => d.close();
   }, [open]);
   const shown = useRef(open);
   useEffect(() => void (shown.current = open), [open]);
   return (
     <dialog
-      ref={ref} className={split ? "sheet split" : book ? "sheet book" : "sheet"} aria-label={title}
+      ref={ref} tabIndex={-1} className={split ? "sheet split" : book ? "sheet book" : "sheet"} aria-label={title}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
         // Left to itself the browser closes the panel on a second Escape without asking anybody.
@@ -44,7 +50,7 @@ export function Sheet({ title, onClose, children, split, book, open = true }: Pr
         // Closed by the browser after all, as the back gesture of a phone may do.
         const d = ref.current;
         if (!d || d.open || !shown.current) return;
-        d.showModal();
+        show(d);
         onClose();
       }}
       onPointerDown={(e) => e.target === ref.current && onClose()}
