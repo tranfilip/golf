@@ -1,12 +1,8 @@
 /** The numbers of a player, worked out from the rounds each time somebody wants to see them. Nothing of it is ever stored. */
-import { CLUBS, type ClubId } from "@/game/clubs";
 import { readHole, type HoleLog } from "@/game/log";
 import { scoreKey } from "@/game/rules";
 import { Surf } from "@/game/surface";
 import type { Played } from "./played";
-
-/** Null stands for all courses. `since` is a moment in milliseconds, 0 for all the time there is. */
-export type Choice = { courseId: string | null; since: number };
 
 /** How many of so many. */
 export type Share = { n: number; of: number };
@@ -19,7 +15,6 @@ export type Result = (typeof RESULTS)[number];
 
 export type Score = { strokes: number; toPar: number };
 export type CourseStats = { courseId: string; rounds: number; best: Score; mean: Score };
-export type ClubStats = { club: ClubId; used: number; length: Sum };
 export type Point = { id: string; courseId: string; at: number } & Score;
 export type Stats = {
   rounds: number; holes: number;
@@ -34,7 +29,7 @@ export type Stats = {
   /** Metres. */
   drive: number; putt: number;
   water: Share; out: Share;
-  courses: CourseStats[]; clubs: ClubStats[];
+  courses: CourseStats[];
   /** Whole rounds, the oldest first. */
   trend: Point[];
 };
@@ -64,15 +59,15 @@ export function lastPutt(hole: HoleLog): number | null {
   return s.club === "putter" && s.end === "holed" ? s.length : null;
 }
 
-export function statsOf(all: readonly Played[], { courseId, since }: Choice): Stats {
-  const played = all.filter((r) => (!courseId || r.courseId === courseId) && r.at >= since);
+/** @param courseId null stands for all courses */
+export function statsOf(all: readonly Played[], courseId: string | null): Stats {
+  const played = all.filter((r) => !courseId || r.courseId === courseId);
   const s: Stats = {
     rounds: 0, holes: 0, best: null, mean: null, aces: 0, results: { eagle: 0, birdie: 0, par: 0, bogey: 0, worse: 0 },
     byPar: { 3: { sum: 0, n: 0 }, 4: { sum: 0, n: 0 }, 5: { sum: 0, n: 0 } }, logged: 0,
     fairways: { n: 0, of: 0 }, greens: { n: 0, of: 0 }, putts: { sum: 0, n: 0 }, drive: 0, putt: 0, water: { n: 0, of: 0 }, out: { n: 0, of: 0 },
-    courses: [], clubs: [], trend: [],
+    courses: [], trend: [],
   };
-  const clubs = new Map<ClubId, ClubStats>(CLUBS.map((c) => [c.id, { club: c.id, used: 0, length: { sum: 0, n: 0 } }]));
   const courses = new Map<string, Point[]>();
   for (const r of played) {
     if (r.whole) {
@@ -110,10 +105,6 @@ export function statsOf(all: readonly Played[], { courseId, since }: Choice): St
         s.out.of++;
         if (stroke.end === "water") s.water.n++;
         if (stroke.end === "out") s.out.n++;
-        const club = clubs.get(stroke.club)!;
-        club.used++;
-        // How far a ball has got that is lost says nothing about the club.
-        if (stroke.end === "rest" || stroke.end === "holed") club.length.sum += stroke.length, club.length.n++;
       }
     });
   }
@@ -121,6 +112,5 @@ export function statsOf(all: readonly Played[], { courseId, since }: Choice): St
   s.rounds = s.trend.length;
   if (s.rounds) s.mean = average(s.trend);
   s.courses = [...courses].map(([id, points]) => ({ courseId: id, rounds: points.length, best: points.reduce((a, b) => (b.strokes < a.strokes ? b : a)), mean: average(points) })).sort((a, b) => b.rounds - a.rounds);
-  s.clubs = [...clubs.values()].filter((c) => c.used);
   return s;
 }

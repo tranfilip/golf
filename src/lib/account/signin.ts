@@ -72,6 +72,15 @@ export async function loadNickname(id: string): Promise<string | null> {
   return nickname;
 }
 
+/**
+ * When the nickname may be changed again, in milliseconds. Null when that is now, and also when nobody can tell,
+ * as without a connection or in a database without the newest migration: the database decides anyway.
+ */
+export async function nicknameLock(): Promise<number | null> {
+  const { data } = await or(db.rpc("nickname_locked_until")).catch(() => ({ data: null }));
+  return data ? Date.parse(data as string) || null : null;
+}
+
 /** A free nickname made of the first name that Google has sent, null if there is none. Nothing is saved, that is up to the player. */
 export async function suggestNickname(): Promise<string | null> {
   const { data } = await or(db.auth.getSession());

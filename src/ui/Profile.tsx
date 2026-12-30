@@ -20,6 +20,7 @@ type Signin = Awaited<ReturnType<typeof signin>>;
 /** Seconds until Supabase sends another e-mail to the same address, and milliseconds for which a link and a code hold. */
 const AGAIN = 60;
 const HOLDS = 60 * 60_000;
+const DAY = 86_400_000;
 /** Digits of the code, the same number as in the settings of Supabase. */
 const DIGITS = 6;
 
@@ -160,15 +161,18 @@ function SignIn({ failed, front }: { failed: Trouble | null; front: string | nul
 }
 
 function Nickname({ user }: { user: User }) {
-  const { t } = useText();
+  const { t, lang } = useText();
   const known = useAccount((s) => s.nickname);
   /** Null until somebody types. What comes from the account meanwhile is shown right away then. */
   const [typed, setTyped] = useState<string | null>(null);
   const { busy, wrong, setWrong, run } = useTask();
   /** Made of the name from Google for somebody who has no nickname yet. Others will see it, so only the player can save it. */
   const [offered, setOffered] = useState<string | null>(null);
+  /** Until when the nickname stays as it is, null if it may be changed. Undefined until the account answers, nobody should write a name for nothing. */
+  const [until, setUntil] = useState<number | null>();
   useEffect(() => {
     let gone = false;
+    void signin().then((s) => s.nicknameLock()).catch(() => null).then((lock) => void (gone || setUntil(lock)));
     void signin().then(async (s) => {
       if (await s.loadNickname(user.id)) return;
       const name = await s.suggestNickname();
@@ -176,14 +180,29 @@ function Nickname({ user }: { user: User }) {
     }).catch(() => {});
     return () => void (gone = true);
   }, [user.id]);
-  const text = typed ?? known ?? offered ?? "";
+  const locked = !!until;
+  const text = (locked ? null : typed) ?? known ?? offered ?? "";
   const save = async (e: FormEvent) => {
     e.preventDefault();
     const name = tidyNickname(text);
     const trouble = nicknameTrouble(name);
     if (trouble) return setWrong(trouble === "word" ? "nickname" : trouble);
-    if (await run((s) => s.saveNickname(user.id, name))) setTyped(null);
+    const saved = await run(async (s) => {
+      try {
+        await s.saveNickname(user.id, name);
+      } catch (error) {
+        // Another device has been faster, so its name is the one to be shown.
+        if (error === "early") await s.loadNickname(user.id).catch(() => {});
+        throw error;
+      } finally {
+        setUntil(await s.nicknameLock());
+      }
+    });
+    if (saved) setTyped(null);
   };
+  /** The hour matters only on the last day. */
+  const day = (at: number) =>
+    new Intl.DateTimeFormat(lang, { day: "numeric", month: lang === "cs" ? "numeric" : "short", ...(at - Date.now() < DAY && { hour: "numeric", minute: "2-digit" }) }).format(at);
   return (
     <form className="fields" onSubmit={save}>
       <div className="field-row">
@@ -191,16 +210,17 @@ function Nickname({ user }: { user: User }) {
           {t("account.nickname")}
           <input
             type="text" value={text} maxLength={NICKNAME.max} autoComplete="nickname" autoCapitalize="words" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+            disabled={locked} readOnly={until === undefined}
             onChange={(e) => {
               setTyped(e.target.value);
               setWrong(null);
             }}
           />
         </label>
-        <button type="submit" className="btn" disabled={busy || tidyNickname(text) === (known ?? "")}>{t("account.saveNickname")}</button>
+        <button type="submit" className="btn" disabled={busy || until !== null || tidyNickname(text) === (known ?? "")}>{t("account.saveNickname")}</button>
       </div>
       <Problem wrong={wrong} />
-      <p className="note">{offered && !known && typed === null ? t("account.offered") : t("account.nicknameNote", NICKNAME)}</p>
+      <p className="note">{until ? t("account.nicknameLocked", { date: day(until) }) : offered && !known && typed === null ? t("account.offered") : t("account.nicknameNote", NICKNAME)}</p>
     </form>
   );
 }
@@ -219,7 +239,7 @@ function Account({ user }: { user: User }) {
       <Nickname user={user} />
       <div className="stack">
         <button type="button" className="btn plain" disabled={busy} onClick={() => void run((s) => s.leave())}>{t("account.out")}</button>
-        <button type="button" className={sure ? "btn danger" : "btn plain"} disabled={busy} onClick={() => (sure ? void run((s) => s.remove()) : setSure(true))}>
+        <button type="button" className="btn danger" disabled={busy} onClick={() => (sure ? void run((s) => s.remove()) : setSure(true))}>
           {t(sure ? "account.deleteSure" : "account.delete")}
         </button>
         <Problem wrong={wrong} />

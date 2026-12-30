@@ -38,5 +38,7 @@ export function troubleOf(error: unknown): Trouble {
   // The answers of the database: the name is there already, or it is not allowed.
   if (code === "23505") return "taken";
   if (code === "23514") return "nickname";
+  // Changed less than a week ago, see `limit_nickname` in supabase/migrations.
+  if (code === "NK001") return "early";
   return "other";
 }

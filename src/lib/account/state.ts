@@ -5,7 +5,7 @@ import { ACCOUNTS, SESSION } from "./config";
 
 export type User = { id: string; email: string };
 /** What has gone wrong, in the words of cs.json and en.json. */
-export type Trouble = "offline" | "limit" | "expired" | "provider" | "email" | "taken" | "nickname" | "other";
+export type Trouble = "offline" | "limit" | "expired" | "provider" | "email" | "taken" | "nickname" | "early" | "other";
 export type Owner = { id: string; email: string; nickname: string | null; /** When the account and this device were the same the last time, in milliseconds. */ at: number; /** When the last round of all that are here came to the account, by its own clock. */ seen?: string };
 
 type Store = {
