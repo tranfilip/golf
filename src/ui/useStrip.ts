@@ -18,8 +18,10 @@ const EVEN = 30;
 export type Strip = {
   /** The card in front right now, also in the middle of a swipe. */
   readonly front: number;
-  /** Brings a card to the left edge, or as far as the strip goes. When it does not run there, the page is measured anew. */
+  /** Brings a card to the left edge. When it does not run there, the page is measured anew. */
   show(n: number, smooth: boolean): void;
+  /** Something on the page may have got another size. Brings the card in front back to the left edge, but leaves a swipe alone that it does not concern. */
+  sized(): void;
   /** Somebody has got hold of it. Where it was running to does not count any more. */
   take(): void;
 };
@@ -37,6 +39,9 @@ type Hears = {
  *
  * Which card is in front is told by an IntersectionObserver that looks at a thin line through the middle of the first card. The two cards that
  * change get their attribute right here, and React hears of it only when the strip stands still.
+ *
+ * Whenever it stands still, and when somebody comes back to the page, the card in front has to be the one at the left edge. Browsers see to that
+ * themselves, but not when something has come between, and only then it is put right here.
  * @param box the element that is scrolled. In it there is a list, with a slot for each card.
  */
 export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefObject<Strip> {
@@ -44,13 +49,15 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
   useLayoutEffect(() => {
     told.current = hears;
   });
-  const strip = useRef<Strip>({ front: 0, show() {}, take() {} });
+  const strip = useRef<Strip>({ front: 0, show() {}, sized() {}, take() {} });
   useLayoutEffect(() => {
     const el = box.current!;
     const slots = el.firstElementChild!.children;
     let stops: number[] = [];
+    /** What the stops have been measured with: the width of a card and of the strip. */
+    let [width, wide] = [0, 0];
     let front = 0;
-    /** The card it is running to by itself, those it passes on the way do not count. */
+    /** The card it is running to by itself or has been put to. Until it is there, no other one counts. */
     let goal: number | null = null;
     let line: IntersectionObserver | null = null;
     /** The slot that lies under the line. */
@@ -63,6 +70,11 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
     let landing: ReturnType<typeof setTimeout> | undefined;
     /** The finger: whether there is one, its place, its time and its speed. */
     let [held, x, at, speed] = [false, 0, 0, 0];
+    /** A mouse wheel or a trackpad moves it. Nobody can tell whether fingers still rest there, so the browser alone brings it to its place. */
+    let turned = false;
+    /** Where it stood when it was found beside its place, and whether it has been put right since somebody touched it. */
+    let astray: number | null = null;
+    let mended = false;
 
     const cardOf = (n: number) => slots[n]?.firstElementChild;
     const tell = () => told.current.onFront(front);
@@ -78,15 +90,29 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
       if (flies) landing = setTimeout(tell, LANDED);
       else tell();
     };
+    const isAt = (n: number) => Math.abs(el.scrollLeft - (stops[n] ?? 0)) < 2;
     const rest = () => {
       clearTimeout(watch);
       watch = undefined;
+      const n = goal ?? cardAt(stops, el.scrollLeft, front);
+      if (!held && !turned && !mended && !isAt(n)) {
+        // A page that has been busy may hear late that it still moves, so it has to be found at the same place twice.
+        if (astray !== el.scrollLeft) {
+          astray = el.scrollLeft;
+          watch = setTimeout(look, STILL);
+          return;
+        }
+        mended = true;
+        return put(n);
+      }
+      astray = null;
+      if (isAt(n)) mended = false;
       hush.on = false;
       goal = null;
       mark(cardAt(stops, el.scrollLeft, front));
       told.current.onRest(front);
     };
-    const isThere = () => goal === null || Math.abs(el.scrollLeft - stops[goal]) < 2;
+    const isThere = () => goal === null || isAt(goal);
     const look = () => {
       const left = held ? STILL : (isThere() ? STILL : LATE) - (performance.now() - moved);
       if (left > 0) watch = setTimeout(look, left);
@@ -101,14 +127,21 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
       moved = performance.now();
       wait();
     };
+    /** Puts a card to the left edge at once, and looks later whether it is still there: browsers have their own idea of it after a change of sizes. */
+    const put = (n: number) => {
+      goal = n;
+      mark(n);
+      if (Math.abs(el.scrollLeft - (stops[n] ?? 0)) >= 1) el.scrollTo({ left: stops[n], behavior: "instant" });
+      scroll();
+    };
     /** A run that has been replaced by a longer one ends as well, but not where the strip is meant to stop. */
     const ended = () => void (watch && !held && isThere() && rest());
 
     /** Only here the page is asked for its measures. */
     const measure = () => {
       line?.disconnect();
-      const width = slots[0]?.getBoundingClientRect().width ?? 0;
-      const wide = el.clientWidth;
+      width = slots[0]?.getBoundingClientRect().width ?? 0;
+      wide = el.clientWidth;
       stops = stopsOf(slots.length, width, Math.max(0, el.scrollWidth - wide));
       if (!width || !wide) return;
       const middle = parseFloat(getComputedStyle(el).scrollPaddingLeft) + width / 2;
@@ -126,6 +159,7 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
 
     const down = (e: TouchEvent) => {
       goal = null;
+      turned = mended = false;
       if (e.touches.length > 1) return;
       [held, x, at, speed] = [true, e.touches[0].clientX, e.timeStamp, 0];
     };
@@ -140,25 +174,44 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
     const up = (e: TouchEvent) => {
       if (e.touches.length) return;
       held = false;
+      // The finger has held it still beside its place for so long that it counted as resting. The browser brings it there now, and if not, it is done here.
+      if (!watch && !isAt(front)) scroll();
       if (!watch || e.type !== "touchend" || e.timeStamp - at > HELD) return;
       const n = flickedTo(stops, el.scrollLeft, speed);
       // A long way with the finger may have brought another card already, and the flick only brings it to its place.
       if (n !== null && (speed > 0 ? n > front : n < front)) mark(n);
     };
 
+    /** Whatever has happened while nobody saw the page: there is no finger any more, and a run may have ended anywhere. */
+    const back = () => {
+      if (document.hidden || !slots.length || !el.clientWidth) return;
+      held = turned = mended = false;
+      if (!isAt(front)) strip.current.show(front, false);
+    };
+
     strip.current = {
       get front() {
         return front;
       },
-      take: () => void (goal = null),
+      take() {
+        goal = null;
+        turned = true;
+      },
+      sized() {
+        // Without any courses there is nothing to be seen of it.
+        if (!slots.length || !el.clientWidth) return;
+        const same = el.clientWidth === wide && slots[0].getBoundingClientRect().width === width;
+        if (!same || !(watch || held)) strip.current.show(front, false);
+      },
       show(n, smooth) {
+        turned = mended = false;
         if (!smooth) {
           measure();
           // The cards may be others than before.
           for (let i = 0; i < slots.length; i++) if (cardOf(i)!.hasAttribute("data-active") !== (i === n)) cardOf(i)!.toggleAttribute("data-active", i === n);
           front = n;
           goal = null;
-          if (Math.abs(el.scrollLeft - (stops[n] ?? 0)) >= 1) el.scrollTo({ left: stops[n], behavior: "instant" });
+          if (Math.abs(el.scrollLeft - (stops[n] ?? 0)) >= 1) put(n);
           return;
         }
         if (stops[n] === undefined) return;
@@ -176,7 +229,11 @@ export function useStrip(box: RefObject<HTMLElement | null>, hears: Hears): RefO
     el.addEventListener("touchmove", move, how);
     el.addEventListener("touchend", up, how);
     el.addEventListener("touchcancel", up, how);
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("pageshow", back);
     return () => {
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("pageshow", back);
       line?.disconnect();
       clearTimeout(watch);
       clearTimeout(landing);
