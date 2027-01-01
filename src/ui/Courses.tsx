@@ -77,7 +77,7 @@ const CourseCard = memo(function CourseCard({ course, best, round, active, first
           </div>
           <div className="course-foot">
             <p className="course-best">
-              <span>{t(best ? "home.best" : "home.noBest")}</span>
+              <span>{t(best ? "home.best" : going ? "home.playing" : "home.noBest")}</span>
               {best && (
                 <strong>
                   {best.strokes} <small>{formatToPar(best.strokes - course.par)}</small>
