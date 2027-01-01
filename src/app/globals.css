@@ -206,6 +206,7 @@ a { color: inherit; }
 
 /*
  * The strip always stops with a card at the left edge. The 4px are the frame of the picked card, which lines up with the filters. --in is where that is.
+ * After the last card there is as much room as it takes for that one to get there too. Without it the last ones stop somewhere else than all others.
  * The browser scrolls it by itself, see useStrip.ts: a swipe to the side belongs to the strip and never turns the page to the one before.
  * Nothing in it may change its size or its place on the way. A slot always stays as it is, and only the card in it grows and shrinks. Every card has
  * a layer of its own, so when another one comes to the front only these two are painted again, and only once: colours and frame change at once,
@@ -214,7 +215,7 @@ a { color: inherit; }
 .strip { --in: calc(var(--left) + 4px); overflow: auto hidden; scroll-snap-type: x mandatory; scroll-padding-left: var(--in); overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x; }
 .strip::-webkit-scrollbar { display: none; }
 .strip[hidden] { display: none; }
-.strip ul { display: flex; width: max-content; margin: 0; padding: 7px calc(var(--right) + 4px) var(--under) var(--in); list-style: none; }
+.strip ul { display: flex; width: max-content; margin: 0; padding: 7px calc(100% - var(--in) - var(--card)) var(--under) var(--in); list-style: none; }
 .course-slot { flex: none; display: flex; width: var(--card); scroll-snap-align: start; contain: layout style; }
 .course {
   --size: 0.9; position: relative; flex: none; display: flex; flex-direction: column; width: 100%; min-height: var(--tall);
@@ -296,7 +297,6 @@ a { color: inherit; }
   .backdrop { --soft: 92px; }
   .filters { padding: 0 40px; margin-bottom: 4px; }
   .strip { --in: 44px; }
-  .strip ul { padding-right: 44px; }
   .course-body { padding: 13px 16px 16px; }
   .course h3 { font-size: 26px; }
   .course-meta { font-size: 15px; }
@@ -311,7 +311,6 @@ a { color: inherit; }
   .backdrop { --soft: 124px; }
   .filters { padding: 0 64px; margin-bottom: 8px; }
   .strip { --in: 68px; }
-  .strip ul { padding-right: 68px; }
   .course h3 { font-size: 30px; }
   .course-foot { min-height: 62px; }
   .course-foot .btn { flex-basis: 220px; min-height: 58px; font-size: 28px; }

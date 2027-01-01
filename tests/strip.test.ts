@@ -14,6 +14,15 @@ describe("the strip of cards", () => {
     expect(stopsOf(1, CARD, 0)).toEqual([0]);
   });
 
+  it("has a place of its own for every card when there is room after the last one, and changes cards in the middle between two", () => {
+    const all = stopsOf(12, CARD, 11 * CARD);
+    expect(new Set(all).size).toBe(12);
+    for (let n = 1; n < 12; n++) {
+      expect(cardAt(all, (n - 0.5) * CARD - 1, n)).toBe(n - 1);
+      expect(cardAt(all, (n - 0.5) * CARD + 1, n - 1)).toBe(n);
+    }
+  });
+
   it("takes the closest card for the one in front, from the middle between two of them on", () => {
     expect(cardAt(stops, 4 * CARD + CARD / 2 - 1, 4)).toBe(4);
     expect(cardAt(stops, 4 * CARD + CARD / 2 + 1, 4)).toBe(5);

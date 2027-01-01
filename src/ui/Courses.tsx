@@ -214,7 +214,7 @@ async function unpack(cards: HTMLUListElement, at: number, gone: () => boolean):
 
 /**
  * Strip of cards like the choice of a level. The browser scrolls it, see useStrip.ts, and always stops with a card at the left edge.
- * At its end the last cards stay where they are and only the choice moves on, so that no gap opens on the right.
+ * That goes for the last ones too: the card in front and the one at the left edge are always the same.
  * @param asleep  a panel lies over the page, so keys and the wheel belong to it
  * @param onFront called with the course in front and those next to it, the closest ones first, as soon as it is clear that it will be this one. That is
  *                in the middle of a swipe, so nothing may go through React there. It is called once more when the strip has come to rest
@@ -266,8 +266,9 @@ export const Courses = memo(function Courses({ saved, asleep, onFront, onRest }:
     strip.current.show(latest.current.at, false);
   }, [strip, list, saved.last]);
   useEffect(() => {
-    const watch = new ResizeObserver(() => strip.current.show(strip.current.front, false));
-    if (box.current) watch.observe(box.current);
+    const watch = new ResizeObserver(() => strip.current.sized());
+    // The cards may get another size while the strip keeps its own.
+    for (const el of [box.current, cards.current]) if (el) watch.observe(el);
     return () => watch.disconnect();
   }, [strip]);
 
