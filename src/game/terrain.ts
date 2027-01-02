@@ -69,7 +69,7 @@ function paints(theme: Theme | undefined) {
   const special: Partial<Record<SurfId, RGB[]>> = { [Surf.Forest]: row("forest", "forest2"), [Surf.Wetland]: row("wetland"), [Surf.Field]: row("field") };
   return {
     special, grass: row("rough", "rough2", "rough3"), outer: row("outer", "outer2"), hill: row("hill", "hill2"),
-    sand: row("beach", "sand", "sand2"), rock: row("cliff", "cliff2", "cliff3"),
+    sand: row("beach", "sand", "sand2"), rock: row("cliff", "cliff2", "cliff3"), ash: row("soil", "soilDark", "soilLight"), burnt: rgb("#7d4331"),
     /** Bottom of the water: sand near the bank, then slabs of stone and dark weed. */
     bed: row("bed", "bed2", "bed3"),
     ribbon: { path: rgb(t.path), road: rgb(t.road), rail: rgb(t.rail), stream: rgb(t.water) },
@@ -228,6 +228,15 @@ function layPoints(world: HoleWorld): number[] {
       const a = ((i + rand() * 0.6) / n) * Math.PI * 2;
       pts.add(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 20);
     }
+  // A mountain has to keep its shape and its crater, wherever it is seen from.
+  const peak = world.course.hills?.peak;
+  if (peak)
+    for (const [r, n] of [[0, 1], [peak.rim * 0.5, 14], [peak.rim * 0.92, 30], [peak.rim * 1.25, 36], [peak.rim * 1.6, 40], [peak.rim * 2, 36], [peak.rim * 2.6, 34], [peak.foot * 0.75, 30], [peak.foot, 30], [peak.foot * 1.3, 28]] as const)
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (r % 2 ? 0.5 : 0)) / n) * Math.PI * 2;
+        const [x, y] = [peak.x + Math.cos(a) * r, peak.y + Math.sin(a) * r];
+        if (!inView(x, y) && !seasOf(world).some((s) => inArea(x, y, s.r))) pts.add(x, y, 8);
+      }
   // The coast goes on out there, and the sea reaches further than all the hills.
   for (const { r } of seasOf(world)) {
     for (const ring of r)
@@ -536,6 +545,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
 
   const country = world.course.land ? reliefOf(world.course.land) : null;
   const seas = seasOf(world);
+  const mountain = world.course.hills?.peak;
   /** Metres to the sea at any distance from the hole, negative in it. */
   const coast = (x: number, y: number): number => {
     let d = Infinity;
@@ -586,8 +596,8 @@ export function planTerrain(world: HoleWorld): TerrainData {
       depth[i] = depthAt(shoreAt[i], x, y);
     } else if (far > 60) {
       // Towards the sea the hills get lower.
-      const swell = smoothstep((far - 60) / 420) * smoothstep(off / 600);
-      z[i] = world.base(x, y) + swell * peak * (0.55 + 0.75 * (noise2(x / 330, y / 330, 5) + 0.3)) - (far > 900 ? 60 : 0);
+      const swell = mountain ? 0 : smoothstep((far - 60) / 420) * smoothstep(off / 600);
+      z[i] = world.base(x, y) + swell * peak * (0.55 + 0.75 * (noise2(x / 330, y / 330, 5) + 0.3)) - (far > 900 && !mountain ? 60 : 0);
     } else {
       z[i] = world.exactHeight(x, y);
       const dry = world.waterDistance(x, y);
@@ -645,10 +655,19 @@ export function planTerrain(world: HoleWorld): TerrainData {
       if ((surf === Surf.Water || surf === Surf.Ice) && Math.max(dryAt[a], dryAt[b], dryAt[c]) > ASHORE) surf = Surf.Rough;
       const open = surf === Surf.Bunker && world.distanceTo("bunker", mx, my) > 0;
       let tones = open ? paint.sand : (paint.special[surf] ?? paint.grass);
+      // A little way under the grass already, there its edge is not yet to be seen.
+      if (mountain && tones === paint.grass && !MOWN.has(surf) && world.ashAt(mx, my, 4) < 4) tones = paint.ash;
       if (tones === paint.grass && !world.outline.some((r) => inArea(mx, my, [r]))) tones = paint.outer;
       // Meadows change their tone in wide patches.
       color = toneAt(tones, noise2(mx / 26, my / 26, 31) * 0.8 + 0.5 + (h - 0.5) * 0.3);
       if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.03 : 0.1);
+    }
+    // The rim of the crater has burnt red, and the smoke has blackened the slopes below it.
+    if (mountain && surf !== Surf.Water && !MOWN.has(surf)) {
+      const up = Math.hypot(mx - mountain.x, my - mountain.y) + 22 * noise2(mx / 31, my / 31, 48);
+      const bare = far > 40 ? 1 : 1 - smoothstep(world.ashAt(mx, my, 4) / 4);
+      color = mix(color, toneAt(paint.ash, h), bare * (1 - smoothstep((up - mountain.foot * 0.55) / (mountain.foot * 0.4))));
+      color = mix(color, paint.burnt, bare * 0.75 * smoothstep((up - mountain.rim * 0.62) / 14) * (1 - smoothstep((up - mountain.rim * 1.25) / 75)));
     }
     // Bare rock where the ground falls away to the sea. On dunes the slopes are a little darker than the crests and the hollows.
     const [fall, wide] = [Math.max(z[a], z[b], z[c]) - Math.min(z[a], z[b], z[c]), Math.sqrt(area)];

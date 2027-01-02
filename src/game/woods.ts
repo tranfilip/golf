@@ -5,7 +5,7 @@ import { disc, Solids, type Solid } from "./solids.ts";
 import { isOpen, Surf } from "./surface.ts";
 import type { HoleWorld, Tree } from "./world.ts";
 
-export type LookName = "spruce" | "fir" | "pine" | "round" | "oak" | "maple" | "cherry" | "poplar" | "willow" | "birch" | "olive" | "bush" | "blossom" | "gorse";
+export type LookName = "spruce" | "fir" | "pine" | "round" | "oak" | "maple" | "cherry" | "poplar" | "willow" | "birch" | "olive" | "bush" | "blossom" | "gorse" | "burnt" | "palm";
 
 /** For a tree of size 1: radius of the crown, height at which it begins, radius of everything below and height of the tip. */
 export const TREE_SIZE: Record<LookName, { wide: number; base: number; trunk: number; top: number }> = {
@@ -23,7 +23,19 @@ export const TREE_SIZE: Record<LookName, { wide: number; base: number; trunk: nu
   bush: { wide: 1.78, base: 0, trunk: 0, top: 1.7 },
   blossom: { wide: 1.62, base: 0, trunk: 0, top: 1.75 },
   gorse: { wide: 1.78, base: 0, trunk: 0, top: 1.75 },
+  burnt: { wide: 1.72, base: 2.4, trunk: 0.5, top: 7.2 },
+  palm: { wide: 2.95, base: 4.3, trunk: 0.72, top: 7.9 },
 };
+
+/** Ground up to this height belongs to the coast of a volcano, and only there its trees have come back. */
+const COAST = 7.2;
+/** So close to the crater, as shares of the way to the foot of the mountain, nothing grows any more. */
+const BARREN = 0.42;
+/** Whether the ground at a place is too hot for any tree. */
+export function isBarren({ course }: HoleWorld, x: number, y: number): boolean {
+  const peak = course.hills?.peak;
+  return !!peak && Math.hypot(x - peak.x, y - peak.y) < peak.rim + (peak.foot - peak.rim) * BARREN;
+}
 
 /** The map knows spruce, broadleaf, birch and bush. The rest of the variety is ours. */
 export function lookOf(world: HoleWorld, t: Pick<Tree, "x" | "y" | "kind">): LookName {
@@ -32,6 +44,7 @@ export function lookOf(world: HoleWorld, t: Pick<Tree, "x" | "y" | "kind">): Loo
   const { theme } = world.course;
   // Nothing that would have lost its leaves grows where it is always winter.
   if (theme === "winter") return t.kind === 3 ? "bush" : stand > 0.35 && h < 0.5 ? "pine" : h < 0.62 ? "spruce" : "fir";
+  if (theme === "volcano") return t.kind === 3 ? "bush" : world.base(t.x, t.y) < COAST ? "palm" : "burnt";
   if (theme === "maquis") return t.kind === 3 ? (h < 0.6 ? "bush" : "blossom") : t.kind === 0 ? "pine" : stand > 0.3 || h < 0.3 ? "olive" : "oak";
   if (theme === "links" || theme === "cliffs") return t.kind === 3 ? (h < 0.6 ? "gorse" : "bush") : t.kind === 0 ? "pine" : t.kind === 2 && theme === "links" ? "birch" : h < 0.5 ? "round" : "oak";
   if (t.kind === 0) return stand > 0.25 ? (h < 0.75 ? "pine" : "spruce") : h < 0.68 ? "spruce" : "fir";
@@ -67,7 +80,7 @@ export function horizon(world: HoleWorld): Tree[] {
     const a = hash2(i, 1, 81) * 6.283;
     const r = r0 * 0.9 + hash2(i, 2, 81) ** 1.4 * 520;
     const [x, y] = [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-    if ((land ? land.cover(x, y) !== 1 : noise2(x / 95, y / 95, 82) < 0.08) || world.lineDistance(x, y) < 150) continue;
+    if ((land ? land.cover(x, y) !== 1 : noise2(x / 95, y / 95, 82) < 0.08) || world.lineDistance(x, y) < 150 || isBarren(world, x, y)) continue;
     const pick = hash2(i, 3, 81);
     // Where hardly any trees grow, they stand scattered over all the hills.
     if (hash2(i, 5, 81) > share) continue;

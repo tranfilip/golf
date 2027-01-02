@@ -19,6 +19,7 @@ import { WEBKIT } from "@/lib/engine";
 import { readInsets, type Insets } from "@/lib/insets";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
+import { smokeAt } from "./Steam";
 import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay, WAGGLE } from "./golfer/pose";
 import { ballSize, onTee, teeHeight } from "./lie";
@@ -557,6 +558,11 @@ function react(e: BallEvent, now: number, world: HoleWorld): void {
       sound.rock(e.speed);
       return burst("rock", x, y, z, e.speed > 8 ? 9 : 4);
     case "splash":
+      // Lava does not splash, the ball is gone in a cloud of smoke.
+      if (world.lavaAt(x, y)) {
+        sound.lava();
+        return smokeAt(x, y, z);
+      }
       sound.splash();
       return burst("water", x, y, z, 14);
     case "pole":

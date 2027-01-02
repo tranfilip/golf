@@ -31,6 +31,8 @@ const REBOUND = 0.52;
 const SCRAPE = 0.8;
 /** How far the face of a stone may look aside, in radians. No rock is as smooth as its outline. */
 const ROUGHNESS = 0.3;
+/** Soft touches of a stone at one place after which the ball leans against it and lies still. */
+const LEANS = 6;
 /** No ball stays on top of a rock, it hops on at least this fast until it falls off, in metres a second. */
 const HOP = 2.4;
 /**
@@ -75,12 +77,12 @@ export type BallEvent =
   | { type: "rest"; out: boolean };
 
 /** Everything the ball asks the ground it flies over. A hole knows it all, a level stretch of grass is enough to measure a club. */
-export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "puddleAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust"> & { hole: { pin: Vec2 } };
+export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "puddleAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust" | "lift"> & { hole: { pin: Vec2 } };
 
 /** Level ground in still air without trees and without a cup. Only what grows on it and how wet it is can differ. */
 export const levelField = (ground: Grounds, surfaceAt: Field["surfaceAt"] = () => Surf.Fairway, inside: Field["inside"] = () => true): Field => ({
   ground, surfaceAt, inside, wind: CALM, hole: { pin: [Infinity, Infinity] },
-  puddleAt: () => 0, height: () => 0, topAt: () => 0, slope: () => LEVEL, topSlope: () => LEVEL, isOut: () => false, treesNear: () => NONE, barrier: () => null, gust: () => 1,
+  puddleAt: () => 0, height: () => 0, topAt: () => 0, slope: () => LEVEL, topSlope: () => LEVEL, isOut: () => false, treesNear: () => NONE, barrier: () => null, gust: () => 1, lift: () => 0,
 });
 const LEVEL: Vec2 = [0, 0];
 const NONE: readonly never[] = [];
@@ -237,6 +239,9 @@ export class BallSim {
   private ground: Grounds;
   private bounces = 0;
   private slow = 0;
+  /** Where the ball leans against a stone, and how many times it has touched it there. */
+  private readonly lean: Vec2 = [Infinity, Infinity];
+  private leans = 0;
   /** Whether it is in a puddle right now. */
   private wading = false;
   private readonly dry: Vec2 = [0, 0];
@@ -280,7 +285,7 @@ export class BallSim {
     this.z = world.topAt(start[0], start[1]);
     this.done = this.captured = this.wading = false;
     this.landed = null;
-    this.time = this.bounces = this.slow = this.inCup = 0;
+    this.time = this.bounces = this.slow = this.inCup = this.leans = 0;
     this.lipAt = this.knockAt = -1;
     this.turn[0] = this.turn[1] = 0;
     this.events.length = 0;
@@ -323,7 +328,7 @@ export class BallSim {
     const turn = this.curve ? (this.curve * this.struck) / Math.max(1, long(ax, ay)) : 0;
     this.vx -= (ax * k + ay * turn) * STEP;
     this.vy -= (ay * k - ax * turn) * STEP;
-    this.vz -= (G + this.vz * k) * STEP;
+    this.vz -= (G + this.vz * k - w.lift(px, py, pz)) * STEP;
     this.x += this.vx * STEP;
     this.y += this.vy * STEP;
     this.z += this.vz * STEP;
@@ -483,7 +488,7 @@ export class BallSim {
     if (!w.inside(this.x, this.y)) return this.rest();
     // Grass so thick that it stops the ball on a steep bank stops it at every step, and the slope gives it only the speed of that one step.
     this.slow = long(this.vx, this.vy) < Math.max(0.06, pull * STEP * 1.01) && pull <= drag ? this.slow + 1 : 0;
-    if (this.slow > 4) this.rest();
+    if (this.slow > 4 || this.leans > LEANS) this.rest();
   }
 
   /** Share of a puddle under the ball. There are none without rain. */
@@ -779,10 +784,22 @@ export class BallSim {
       this.vz *= 0.85;
       this.curve = 0;
       if (into > 0.4) this.events.push({ type: "rock", speed: into });
+      else if (this.rolling) this.settleAgainst();
     }
     const inside = Math.max(0, BALL_RADIUS + 0.01 - gapTo(s, px, py));
     this.x = px + Math.cos(face) * inside;
     this.y = py + Math.sin(face) * inside;
+  }
+
+  /** On a slope too steep for the grass to hold it, a ball would tap against the stone below it for ever. After a few times at the same place it lies there. */
+  private settleAgainst(): void {
+    const { lean } = this;
+    if (long(this.x - lean[0], this.y - lean[1]) < 0.15) this.leans++;
+    else {
+      lean[0] = this.x;
+      lean[1] = this.y;
+      this.leans = 0;
+    }
   }
 
   private brush(b: Barrier): void {

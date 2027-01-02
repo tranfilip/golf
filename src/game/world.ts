@@ -5,7 +5,7 @@
  * Frame: x east, y north, z up, all in metres.
  */
 import { pavingOf, type Area, type CourseData, type CourseLine, type FenceKind, type HoleData, type Landmark, type LandmarkKind, type Paving, type TreeKind } from "./course/types.ts";
-import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
+import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, lerp, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
 import type { Decor } from "./decor.ts";
 import { Edges, Strips } from "./edges.ts";
@@ -22,10 +22,11 @@ import { Memo } from "./memo.ts";
 import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
 import { APRON as FRINGE, FIRST_CUT as SEMI, isOpen, Surf, SURFACES, type SurfId } from "./surface.ts";
 import { rulesOf, windUp, type ThemeRules } from "./themes.ts";
+import { liftOver, type Vent } from "./vents.ts";
 import { CALM, groundIn, type Grounds, type Wind } from "./weather.ts";
 import { Ways, type WaysData } from "./ways.ts";
 import { Wild, type WildData } from "./wild.ts";
-import { horizon, lookOf, TREE_SIZE, treeSolids, type LookName } from "./woods.ts";
+import { horizon, isBarren, lookOf, TREE_SIZE, treeSolids, type LookName } from "./woods.ts";
 
 /** Playable margin around the hole line. Anything beyond is out of bounds. */
 export const PLAY_MARGIN = 85;
@@ -84,6 +85,8 @@ const FAR = 99;
 const BEHIND = 0.35;
 /** No feature shapes the ground further away than this. */
 const REACH = 9;
+/** Metres around a lawn in which the ground can be green on a volcano. */
+const CARED = 50;
 /** Grid of the trees planted on top of the mapped ones. It is fixed to the course, so every hole sees the same trees. */
 const PLANT_STEP = 9.5;
 /** No planted tree stands closer to any hole line than this. */
@@ -142,6 +145,12 @@ export class HoleWorld {
   readonly ledge: number;
   /** Ponds are covered with ice that carries a ball and a golfer, though no cart. */
   readonly frozen: boolean;
+  /** Everything wet but the sea is lava, see `lavaAt`. */
+  readonly molten: boolean;
+  /** Whether its heights count for the advice and for the way of the cart: on real land, and on a mountain that somebody has made up. */
+  readonly steep: boolean;
+  /** Where hot air rises and holds up the ball. Hardly any hole has some. */
+  readonly vents: readonly Vent[];
   /** Where the cart waits next to the tee and next to the green. */
   parking: { tee: Vec2; green: Vec2 };
   /** Walls, before anything else has been planned. */
@@ -150,6 +159,8 @@ export class HoleWorld {
   readonly solids = new Solids();
   /** All of it but the trees, with the height it stands at: what the camera must not go through. */
   readonly things: { solid: Solid; z: number }[] = [];
+  /** See `careDistance`. */
+  private care: Float32Array | null = null;
   /** Set by the round that is being played. */
   wind: Wind = CALM;
   /** What the ball meets on the ground, wet grass is slower. */
@@ -197,7 +208,9 @@ export class HoleWorld {
     this.outline = course.outline;
     this.rules = rulesOf(course);
     this.frozen = !!this.rules?.winter;
+    this.molten = !!this.rules?.lava;
     this.land = course.land ? reliefOf(course.land) : null;
+    this.steep = !!this.land || !!course.hills?.peak;
     this.ledge = (course.land ? course.land.cliffs : course.areas.some((a) => a.z !== undefined && a.z < -CLIFF)) ? LEDGE : 0;
     if (course.theme) this.ground = groundIn("clear", course.theme);
 
@@ -281,6 +294,7 @@ export class HoleWorld {
       m.z = this.height(m.at.x, m.at.y);
       if (m.stuff) for (const solid of m.solids) this.barriers.set(solid, { solid, z: m.z, stuff: m.stuff });
     }
+    this.vents = this.marks.filter((m) => m.at.k === "vent" && this.inside(m.at.x, m.at.y)).map((m) => ({ x: m.at.x, y: m.at.y, z: m.z }));
     this.hard.add(...this.barriers.keys());
     // From here on whatever comes down on a deck stays on it.
     for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false, road: b.road });
@@ -412,7 +426,7 @@ export class HoleWorld {
     const spruces = c.trees.filter((_, i) => i % 4 === 2).filter((k) => k === 0).length / Math.max(1, c.trees.length / 4);
     const { groves = 1, bushes = 0.2, wood } = this.rules ?? {};
     const suits = (x: number, y: number, lane: number) =>
-      isOpen(this.exactSurface(x, y)) &&
+      isOpen(this.exactSurface(x, y)) && !isBarren(this, x, y) &&
       !lines.some((l) => x > l.box[0] - lane && x < l.box[2] + lane && y > l.box[1] - lane && y < l.box[3] + lane && distToLine([x, y], l.line) < lane) &&
       !walls.some((b) => x > b[0] - 4 && x < b[2] + 4 && y > b[1] - 4 && y < b[3] + 4) &&
       this.pathDistance(x, y) >= 2.6 && this.firmDistance(x, y) >= 2.4 && !rails.some((l) => distToPath(x, y, l.p, false) < 6) &&
@@ -514,7 +528,7 @@ export class HoleWorld {
     if (this.softGround(x, y, 1.9)) return BLOCKED * 0.4;
     if (this.treesNear(x, y).some((t) => long(t.x - x, t.y - y) < 2.4)) return 40;
     // Rather a longer way than one across a steep slope or through a fence.
-    const extra = this.land ? 1 + 6 * smoothstep((this.steepness(x, y) - 0.12) / 0.4) + (this.fences.some((f) => long(f.x - x, f.y - y) < 3.4) ? 8 : 0) : 1;
+    const extra = this.steep ? 1 + 6 * smoothstep((this.steepness(x, y) - 0.12) / 0.4) + (this.fences.some((f) => long(f.x - x, f.y - y) < 3.4) ? 8 : 0) : 1;
     return (k === Surf.Forest ? 3.4 : k === Surf.Wetland ? 6 : 2.1) * extra;
   }
 
@@ -695,7 +709,7 @@ export class HoleWorld {
   /** Whether water, sand, a green, a tee or a cliff is closer than `room`, or the ground is too steep: no cart may go there. */
   softGround(x: number, y: number, room: number): boolean {
     const t = this.tile(x, y);
-    if (this.land && this.steepness(x, y) > STEEP && this.lineSide(t.paths, x, y) > 0.8) return true;
+    if (this.steep && this.steepness(x, y) > STEEP && this.lineSide(t.paths, x, y) > 0.8) return true;
     if (t.streams.length && this.lineSide(t.streams, x, y) < room) return true;
     for (const p of t.shapes) {
       const { k, z } = p.s.area;
@@ -843,6 +857,16 @@ export class HoleWorld {
     if (!this.rules?.wind || !this.course.hills) return 1;
     const [low, high] = spanOf(this.course.hills);
     return windUp(this.rules, z - low, high - low);
+  }
+
+  /** How much hot air from a vent holds up a ball in the air at some height above the sea, in m/s². */
+  lift(x: number, y: number, z: number): number {
+    return this.vents.length ? liftOver(this.vents, x, y, z) : 0;
+  }
+
+  /** Whether the water at a place is lava. */
+  lavaAt(x: number, y: number): boolean {
+    return this.molten && this.seaDistance(x, y) > 0;
   }
 
   /** The kind of ground if it is the same all around a place, else somebody has to look closer. */
@@ -1213,7 +1237,44 @@ export class HoleWorld {
       const { k } = p.s.area;
       if (k === "forest" || k === "wetland" || k === "field" || k === "sand") d = Math.min(d, this.signed(p, x, y, reach));
     }
-    return d;
+    return this.molten && d > -2 ? Math.min(d, this.ashAt(x, y, reach)) : d;
+  }
+
+  /**
+   * Metres to the black ash that lies around the holes of a volcano, negative in it. Something is green only around whatever is played,
+   * along the coast, and in islands of dry tall grass. It is there for the eye only, the ball does not know it.
+   */
+  ashAt(x: number, y: number, reach: number): number {
+    const low = 1 - smoothstep((this.base(x, y) - 5) / 7);
+    const lush = (isBarren(this, x, y) ? 9 : 15) + 11 * noise2(x / 37, y / 37, 91) + 5 * noise2(x / 11, y / 11, 92) + 16 * low;
+    return Math.min(reach, Math.max(lush - this.careDistance(x, y), this.tallness(x, y)));
+  }
+
+  /** Metres to the closest lawn that is taken care of, `CARED` at most and as good as a grid of four metres can be. `playDistance` does not see that far. */
+  private careDistance(x: number, y: number): number {
+    const STEP = 4;
+    const [x0, y0, x1, y1] = this.view;
+    const w = Math.ceil((x1 - x0) / STEP) + 2;
+    const h = Math.ceil((y1 - y0) / STEP) + 2;
+    if (!this.care) {
+      this.care = new Float32Array(w * h).fill(CARED);
+      const lawns = this.shapes.filter(({ area: { k } }) => k === "fairway" || k === "green" || k === "tee" || k === "bunker");
+      for (let j = 0, i = 0; j < h; j++)
+        for (let k = 0; k < w; k++, i++) {
+          const [px, py] = [x0 + k * STEP, y0 + j * STEP];
+          for (const { area, box: b } of lawns) {
+            const d = this.care[i];
+            if (px < b[0] - d || px > b[2] + d || py < b[1] - d || py > b[3] + d) continue;
+            this.care[i] = inArea(px, py, area.r) ? 0 : Math.min(d, distToPath(px, py, area.r[0], true));
+          }
+        }
+    }
+    const u = clamp((x - x0) / STEP, 0, w - 1.001);
+    const v = clamp((y - y0) / STEP, 0, h - 1.001);
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const at = j * w + i;
+    const { care } = this;
+    return lerp(lerp(care[at], care[at + 1], u - i), lerp(care[at + w], care[at + w + 1], u - i), v - j);
   }
 
   /** Metres into the tall grass, negative where the rough is mown. It knows nothing about whatever else may be on the ground there. */

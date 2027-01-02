@@ -10,7 +10,7 @@ export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole" | "poleFoot" | "flap"
   | "grassCut" | "scrape"
-  | "turf" | "green" | "rough" | "bunker" | "path" | "gravel" | "dirt" | "plank" | "stone" | "trunk" | "leaves" | "splash" | "puddle"
+  | "turf" | "green" | "rough" | "bunker" | "path" | "gravel" | "dirt" | "plank" | "stone" | "trunk" | "leaves" | "splash" | "lava" | "puddle"
   | "rollGrass" | "rollHard" | "rollGravel" | "rollWood"
   | "step" | "stepPath" | "stepGravel" | "stepSand" | "stepWood" | "stepWet" | "stepSnow"
   | "relay" | "creak" | "tyreGrass" | "tyrePath" | "tyreGravel" | "tyreWood"
@@ -352,6 +352,16 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
       t.slide(0.12 + random() * 0.6, 8 + random() * 14, f, f * (1.4 + random() * 0.6), 0.2 * random() + 0.05);
     }
     return t.done(1.2);
+  },
+  /** A ball that burns: a dull thump into something thick, then it hisses and crackles until nothing is left. */
+  lava(tape, random) {
+    const t = tape(1.5);
+    t.ring([[74, 60, 0.9], [118, 34, 0.5]]);
+    t.slide(0.03, 90, 150, 62, 0.5);
+    t.hiss(0.05, 0.09, 420, 1900, 8200, 0.34, 220);
+    t.hiss(0.02, 0.02, 120, 260, 1300, 0.4);
+    for (let i = 0; i < 22; i++) t.hiss(0.12 + random() ** 1.5 * 1.1, 0.001, 3 + random() * 7, 1500 + random() * 1500, 5200 + random() * 3500, 0.3 * (1 - i / 30));
+    return t.done(1.1);
   },
   /** A few centimetres of water on the ground: a slap and some drops. */
   puddle(tape, random) {

@@ -3,10 +3,11 @@
  * always the length the player reads next to the club: with the lie and the wet ground in it, without wind and slopes.
  */
 import { clubById, clubChoice, isPutter, liePower, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
-import { dist, long, type Vec2 } from "./geom.ts";
+import { dist, distToLine, long, type Vec2 } from "./geom.ts";
 import { BallSim, fullLength, launch, lengthOn, levelField, speedFor, struck, type Field, type Launch } from "./physics.ts";
 import { POWER_MAX } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
+import { VENT } from "./vents.ts";
 import type { Grounds } from "./weather.ts";
 import type { HoleWorld } from "./world.ts";
 
@@ -50,13 +51,36 @@ export function suggestClub(toTarget: number, lie: SurfId, ground: Grounds = SUR
 
 /**
  * How long a shot over real land plays: a ball that climbs comes down sooner, one that falls flies on. A metre of height is
- * worth about a metre of length. Courses that the game has made up are played by the plain distance.
+ * worth about a metre of length. Hot air over the vents of a volcano carries it on as well. All other courses that the game has
+ * made up are played by the plain distance.
  */
 export function playsLike(world: HoleWorld, ball: Vec2, target: Vec2): number {
   const far = dist(ball, target);
-  if (!world.land) return far;
+  if (!world.steep) return far;
   const rise = world.topAt(...target) - world.topAt(...ball);
-  return Math.max(far * 0.5, far + (rise > 0 ? rise : 0.8 * rise));
+  const like = Math.max(far * 0.5, far + (rise > 0 ? rise : 0.8 * rise));
+  return world.vents.length ? Math.max(far * 0.5, like - carried(world, ball, target, like)) : like;
+}
+
+/** Metres that hot air adds to a shot which plays as long as `like`, with the club one would take without it. */
+function carried(world: HoleWorld, ball: Vec2, target: Vec2, like: number): number {
+  const far = dist(ball, target);
+  if (!world.vents.some((v) => distToLine([v.x, v.y], [ball, target]) < VENT.reach)) return 0;
+  return world.memo.ask(`lift ${ball} ${target} ${JSON.stringify(world.ground)}`, () => {
+    const lie = world.surfaceAt(...ball);
+    const club = clubById(suggestClub(like, lie, world.ground));
+    if (isPutter(club)) return 0;
+    const [c, s] = [(target[0] - ball[0]) / far, (target[1] - ball[1]) / far];
+    const shot = launch(club, Math.atan2(s, c), (Math.min(1, like / reachOf(club, lie, world.ground)) * reachOf(club, lie, world.ground)) / fullLength(club), 0, world.ground);
+    const field = lineField(world, c, s, (x, y) => world.surfaceAt(x, y));
+    /** How far it has flown when it comes down for the first time. */
+    const carry = (over: Field): number => {
+      const sim = new BallSim(over, ball, shot, { obstacles: false });
+      while (!sim.done && !sim.events.length) sim.step();
+      return (sim.x - ball[0]) * c + (sim.y - ball[1]) * s;
+    };
+    return Math.max(0, carry(field) - carry({ ...field, lift: () => 0 }));
+  });
 }
 
 // ---- putts -------------------------------------------------------------------
@@ -90,7 +114,7 @@ export const PUTT_PAST = 0.3;
 /** The search for the speed of a putt ends when it is this exact, as metres on a dry level green. */
 const PUTT_EXACT = 0.002;
 
-/** The ground of a hole for a ball that is played along (c, s): it climbs and falls, but nothing turns the ball aside. Nor is there any wind, tree or cup. */
+/** The ground of a hole for a ball that is played along (c, s): it climbs and falls and hot air rises, but nothing turns the ball aside. Nor is there any wind, tree or cup. */
 function lineField(world: HoleWorld, c: number, s: number, surfaceAt: Field["surfaceAt"]): Field {
   const along = ([gx, gy]: Vec2): Vec2 => [(gx * c + gy * s) * c, (gx * c + gy * s) * s];
   return {
@@ -99,6 +123,7 @@ function lineField(world: HoleWorld, c: number, s: number, surfaceAt: Field["sur
     topAt: (x, y) => world.topAt(x, y),
     slope: (x, y) => along(world.slope(x, y)),
     topSlope: (x, y) => along(world.topSlope(x, y)),
+    lift: (x, y, z) => world.lift(x, y, z),
   };
 }
 
@@ -169,7 +194,7 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const reach = reachOf(club, lie, ground);
   const usual = far / reach;
   // A hill between the ball and the hole asks for more, a hole down in a valley for less.
-  const rise = world.land ? (world.topAt(...pin) - world.topAt(...ball)) / far : 0;
+  const rise = world.steep ? (world.topAt(...pin) - world.topAt(...ball)) / far : 0;
   // No green lets the ball run so much farther than a fairway.
   if (usual * (0.625 + Math.min(0, rise)) > POWER_MAX) return Infinity;
   const [c, s] = [(pin[0] - ball[0]) / far, (pin[1] - ball[1]) / far];
@@ -185,7 +210,7 @@ function search(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   };
   const surfaceAt = onLine((x, y) => world.surfaceAt(x, y));
   const field = {
-    ...(world.land ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y))),
+    ...(world.steep ? lineField(world, c, s, surfaceAt) : levelField(ground, surfaceAt, (x, y) => world.inside(x, y))),
     puddleAt: onLine((x, y) => world.puddleAt(x, y)),
   };
   const play = (power: number, l: Launch): Try => {
@@ -234,8 +259,8 @@ let found = { world: null as HoleWorld | null, ground: null as Grounds | null, c
 
 /**
  * Reading of the gauge at which the ball stops at the hole: flight, bounces and roll with this club from this lie, over
- * the ground that really lies on the way, wet or dry, puddles included. On a real course it climbs and falls as the land does, one that the
- * game has made up counts as level. Wind and slopes across the line are up to the player. Infinity where the club does not get there.
+ * the ground that really lies on the way, wet or dry, puddles included. On a real course and on a volcano it climbs and falls as the land
+ * does, any other that the game has made up counts as level. Wind and slopes across the line are up to the player. Infinity where the club does not get there.
  */
 export function pinPower(world: HoleWorld, ball: Vec2, lie: SurfId, club: Club): number {
   const [x, y] = ball;

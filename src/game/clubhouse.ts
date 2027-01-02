@@ -21,7 +21,9 @@ export function clubhouseOf(course: CourseData): House | null {
 function search(course: CourseData): House | null {
   const tee = course.holes[0].line[0];
   const home = course.holes[course.holes.length - 1].pin;
-  const areas = course.areas.filter((a) => a.k !== "field" && a.k !== "scrub" && a.k !== "rough" && a.k !== "heath").map((a) => ({ r: a.r[0], b: ringBox(a.r[0]) }));
+  const areas = course.areas.filter((a) => a.k !== "field" && a.k !== "scrub" && a.k !== "rough" && a.k !== "heath" && a.z === undefined).map((a) => ({ r: a.r[0], b: ringBox(a.r[0]) }));
+  // The sea lies around an island, so its bank is an edge inside of it.
+  const islands = course.areas.flatMap((a) => (a.z === undefined ? [] : a.r.slice(1).map((r) => ({ r, b: ringBox(r) }))));
   const walls = course.buildings.map((b) => ({ r: b.r, b: ringBox(b.r) }));
   const lines = course.lines.map((l) => ({ l, b: ringBox(l.p) }));
   const marks = landmarksOf(course).flatMap(landmarkSolids);
@@ -35,6 +37,7 @@ function search(course: CourseData): House | null {
       const cost = r + Math.hypot(p[0] - home[0], p[1] - home[1]) * 0.25;
       if (cost >= price) continue;
       if (!course.outline.some((o) => inRing(p[0], p[1], o))) continue;
+      if (islands.some((s) => !inRing(p[0], p[1], s.r) || distToPath(p[0], p[1], s.r, true) < 13)) continue;
       if (course.holes.some((h) => distToLine(p, h.line) < 30)) continue;
       const clash = (s: { r: number[]; b: number[] }, d: number) =>
         near(s.b, p[0], p[1], d) && (inRing(p[0], p[1], s.r) || distToPath(p[0], p[1], s.r, true) < d);

@@ -28,7 +28,7 @@ export type Area = {
   k: AreaKind;
   /** First ring is the outline, the rest are holes. */
   r: Ring[];
-  /** Height in metres, on the same scale as the land. Only the sea and the beaches at the foot of cliffs have it, ponds lie in the ground around them. */
+  /** Height in metres, on the same scale as the land. Only the sea and the beaches at the foot of cliffs have it, ponds and lava lie in the ground around them. */
   z?: number;
   /** Centroid of the outline as it was mapped. Never in a file: only areas whose banks the game has smoothed have it, their planes and tilts still count from there. */
   c?: [x: number, y: number];
@@ -54,16 +54,17 @@ export type TreeKind = 0 | 1 | 2 | 3;
 /** Courses that the game has made up itself, see scripts/build-originals.ts. */
 export type Series = "originals";
 /** Landscape of such a course. It decides about colours, trees and the one special rule of the ball, see game/themes.ts. */
-export type MadeTheme = "rocks" | "ponds" | "vines" | "winter" | "heap" | "castle";
+export type MadeTheme = "rocks" | "ponds" | "vines" | "winter" | "heap" | "castle" | "volcano";
 /** Landscapes of real courses that look different from those among Czech woods: links, cliffs above the sea and the Mediterranean. */
 export type Landscape = "links" | "cliffs" | "maquis";
 export type Theme = MadeTheme | Landscape;
 
 /**
  * Large things that no map has: sandstone towers, castle walls, a round tower, a gate, the ruin of a palace, rows of vine,
- * a wine cellar, an angler on the bank, the winding tower of a mine and a hut in the mountains.
+ * a wine cellar, an angler on the bank, the winding tower of a mine, a hut in the mountains, columns of basalt and a vent
+ * that hot air rises from.
  */
-export type LandmarkKind = "rock" | "wall" | "tower" | "gate" | "palace" | "vines" | "cellar" | "angler" | "headframe" | "hut";
+export type LandmarkKind = "rock" | "wall" | "tower" | "gate" | "palace" | "vines" | "cellar" | "angler" | "headframe" | "hut" | "basalt" | "vent";
 export type Landmark = {
   k: LandmarkKind;
   x: number;
@@ -78,7 +79,11 @@ export type Landmark = {
 };
 
 /** Hills of a made up course: heights in decimetres on a square grid, row by row from the south west. */
-export type Hills = { x: number; y: number; step: number; w: number; z: number[] };
+export type Hills = {
+  x: number; y: number; step: number; w: number; z: number[];
+  /** Middle of a mountain that stands out of them, metres to its foot and to the rim of its crater, and the height of that. */
+  peak?: { x: number; y: number; foot: number; rim: number; z: number };
+};
 
 /** Measured heights on a square grid, row by row from the south west, `unit` metres each and packed by game/land.ts. */
 export type Grid = { x: number; y: number; step: number; w: number; unit: number; z: string };
@@ -110,8 +115,8 @@ export type CourseData = {
   id: string;
   name: string;
   city: string;
-  /** ISO 3166-1 code of the country, "CZ", or 3166-2 for the parts of the United Kingdom, "GB-SCT". The home screen filters by it, see lib/courses.ts for the names. */
-  country: string;
+  /** ISO 3166-1 code of the country, "CZ", or 3166-2 for the parts of the United Kingdom, "GB-SCT". The home screen filters by it, see lib/courses.ts for the names. A made up place may lie in none. */
+  country?: string;
   /** Kraj, Bundesland, county: whatever the country is divided into. The second filter on the home screen. */
   region: string;
   /** "osm": every hole is mapped in OpenStreetMap. "estimated": some of them are not. "fiction": there is no such course. */
@@ -148,7 +153,8 @@ export type CourseSummary = {
   id: string;
   name: string;
   city: string;
-  country: string;
+  /** Missing where a course lies in no country of this world. */
+  country?: string;
   region: string;
   layout: "osm" | "estimated" | "fiction";
   /** Only for courses that the game has made up. */

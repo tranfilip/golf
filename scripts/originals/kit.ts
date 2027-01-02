@@ -4,7 +4,7 @@ import { clamp, dist, distToLine, distToPath, inArea, lerp, lineLength, noise2, 
 import { landmarkSolids } from "../../src/game/landmarks.ts";
 import { gapBetween, gapTo, type Solid } from "../../src/game/solids.ts";
 
-export type About = { id: string; name: string; /** Landscape that the course is inspired by, it stands on the card. */ land: string; theme: Theme; relief: number; origin: [number, number] };
+export type About = { id: string; name: string; /** Landscape that the course is inspired by, it stands on the card. */ land: string; /** It lies in no country of this world. */ nowhere?: true; theme: Theme; relief: number; origin: [number, number] };
 type Par = 3 | 4 | 5;
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
@@ -176,6 +176,12 @@ export class Plan {
     return bank;
   }
 
+  /** The sea around an island, `z` is its level. It goes on far beyond everything that can be seen. */
+  sea(island: Vec2[], z = 0): void {
+    const far = 2600;
+    this.area("water", [[-far, -far], [far, -far], [far, far], [-far, far]], island).z = z;
+  }
+
   path(p: Vec2[], w = 2.3, k: CourseLine["k"] = "path"): void {
     this.lines.push({ k, w, p: flat(p) });
   }
@@ -213,8 +219,8 @@ export class Plan {
   /** Shortest way from a place to any hole line. */
   off = (p: Vec2) => Math.min(...this.holes.map((h) => distToLine(p, h.line)));
 
-  /** @param raw height of the hills in metres. Greens, tees, ponds and houses get level ground. */
-  finish(raw: (x: number, y: number) => number = () => 0): CourseData {
+  /** @param raw height of the hills in metres. Greens, tees, ponds and houses get level ground. @param peak a mountain among them */
+  finish(raw: (x: number, y: number) => number = () => 0, peak?: Hills["peak"]): CourseData {
     const { about, holes } = this;
     for (const [i, a] of holes.entries())
       for (const b of holes.slice(i + 1)) {
@@ -236,12 +242,12 @@ export class Plan {
 
     const outline = hull(holes.flatMap((h) => resample(h.line.flat(), 40, false)).flatMap((p) => Array.from({ length: 12 }, (_, k) => polar(76, k * 30, p))));
     return {
-      format: 1, id: about.id, name: about.name, city: about.land, country: "CZ", region: "Golfingers Originals",
+      format: 1, id: about.id, name: about.name, city: about.land, ...(about.nowhere ? {} : { country: "CZ" }), region: "Golfingers Originals",
       layout: "fiction", estimated: [], origin: about.origin, attribution: "Golfingers", source: "scripts/build-originals.ts",
       relief: about.relief, outline: [flat(chaikin(outline))], areas: this.areas, lines: this.lines,
       trees: this.trees.flatMap((t) => [round1(t.p[0]), round1(t.p[1]), t.kind, Math.round(t.s * 100) / 100]),
       buildings: this.buildings, holes: data, series: "originals", theme: about.theme,
-      hills: this.hills(raw), landmarks: this.landmarks,
+      hills: { ...this.hills(raw), ...(peak && { peak }) }, landmarks: this.landmarks,
     };
   }
 
@@ -265,7 +271,8 @@ export class Plan {
       if (a.k === "tee") level(a.r[0], mean(a.r[0]), 9, 26);
       // On an island the water has the last word.
       else if (a.k === "green" && !this.areas.some((p) => p.k === "water" && p.r.length > 1 && inArea(a.r[0][0], a.r[0][1], [p.r[1]]) && this.about.theme !== "castle")) level(a.r[0], mean(a.r[0]), 9, 30);
-      else if (a.k === "water") level(a.r[0], Math.min(...resample(a.r[0], 6, true).map((p) => raw(...p))), 7, 34);
+      // The land comes down to the sea by itself.
+      else if (a.k === "water" && a.z === undefined) level(a.r[0], Math.min(...resample(a.r[0], 6, true).map((p) => raw(...p))), 7, 34);
     }
     for (const m of this.landmarks) {
       if (m.k !== "cellar" && m.k !== "hut" && m.k !== "headframe" && m.k !== "palace") continue;

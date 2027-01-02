@@ -81,12 +81,39 @@ const dots = (n: number, r: number, y: number, tall: number, size: number, color
     };
   });
 
+/** Leaf of a palm: it rises from the top of the trunk, arches over and hangs down at its tip. Seen from both sides. */
+const frond = (turn: number, l: number, lift: number, at: XYZ, tones: Tones) => (d: Level): Part => {
+  const { finish, tone } = grown(d, "leaf");
+  const steps = [6, 5, 4, 3][d];
+  const line = Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    // Broad soon after its stalk, then it runs out into a point.
+    return { x: l * (t - 0.1 * t * t) / 0.9, y: lift * Math.sin(t * 2.1) - 1.15 * t * t, w: 0.42 * Math.sin(Math.PI * Math.min(1, 0.1 + t * 0.9)) ** 0.7 };
+  });
+  const pos: number[] = [];
+  const quad = (a: XYZ, b: XYZ, c: XYZ, e: XYZ) => pos.push(...a, ...b, ...c, ...a, ...c, ...e, ...a, ...c, ...b, ...a, ...e, ...c);
+  for (let i = 0; i < steps; i++) {
+    const [p, q] = [line[i], line[i + 1]];
+    // Folded along its rib.
+    for (const s of [1, -1]) quad([p.x, p.y, 0], [q.x, q.y, 0], [q.x, q.y - q.w * 0.45, q.w * s], [p.x, p.y - p.w * 0.45, p.w * s]);
+  }
+  const geo = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  const [low, mid, top] = tones.map((c) => times(rgb(c), tone));
+  return { geo, color: tones[1], finish, at, turn: [0, turn, 0], shade: ([x, , z], [, ny]) => mix(ny < 0 ? low : mid, top, ny < 0 ? 0 : 0.75 * ease(0.5, l, Math.hypot(x - at[0], z - at[2]))) };
+};
+/** Fronds all around the top of a trunk. */
+const fronds = (n: number, at: XYZ, tones: Tones): Piece[] => Array.from({ length: n }, (_, i) => frond((i / n) * 6.283 + (i % 2) * 0.16, 2.62 - (i % 3) * 0.16, 0.95 + (i % 2) * 0.5, at, tones));
+
 type Piece = ((d: Level, others?: readonly Ball[]) => Part) & { ball?: Ball };
 /** `near` is the whole tree, `far` the few pieces that make up its shape from a distance. */
 type Look = { near: Piece[]; far: Piece[]; dots?: (d: Level) => Part[] };
 const S = C.spruce;
 const FIR = [S[0], S[2], "#66c385"] as const;
 const PINE = "#b0693f";
+const CHAR = "#2f2a2b";
+const ASH = "#4a4243";
+const PALM = ["#2f7c3f", "#4fa647", "#8fd05c"] as const;
+const PALM_BARK = "#8f7355";
 
 /** Sizes follow the crowns the ball can hit. */
 const LOOKS: Record<LookName, Look> = {
@@ -177,6 +204,21 @@ const LOOKS: Record<LookName, Look> = {
     near: [crown(1.1, [0, 0.72, 0], C.gorse, 96, 0.84), crown(0.8, [0.85, 0.52, 0.3], C.gorse, 97, 0.88), crown(0.72, [-0.8, 0.48, 0.25], C.gorse, 98, 0.86)],
     far: [crown(1.1, [0, 0.7, 0], ["#5b9043", "#93ac45", "#e6c93c"], 96, 0.82), crown(0.8, [0.8, 0.5, 0.3], ["#5b9043", "#93ac45", "#e6c93c"], 97, 0.82)],
     dots: (d) => dots(d ? 14 : 26, 1.08, 0.7, 0.84, d ? 0.17 : 0.14, ["#ffd23e", "#ffc425", "#ffe27a"], d),
+  },
+  // What the eruption has left of a tree.
+  burnt: {
+    near: [
+      trunk(0.29, 7.1, CHAR), trunk(0.13, 2.2, CHAR, [0.72, 3.2, 0.1], [0.1, 0, -0.85]), trunk(0.12, 1.9, ASH, [-0.62, 4.1, -0.2], [-0.2, 0, 0.8]),
+      trunk(0.1, 1.6, CHAR, [0.1, 4.9, 0.55], [0.85, 0, 0.1]), trunk(0.08, 1.3, ASH, [0.42, 5.4, -0.3], [-0.5, 0, -0.7]), trunk(0.09, 1.4, CHAR, [-0.1, 3.5, -0.6], [-0.9, 0, 0]),
+    ],
+    far: [trunk(0.3, 7.1, CHAR), trunk(0.15, 2.2, CHAR, [0.72, 3.2, 0.1], [0.1, 0, -0.85]), trunk(0.14, 1.9, ASH, [-0.62, 4.1, -0.2], [-0.2, 0, 0.8])],
+  },
+  palm: {
+    near: [
+      trunk(0.24, 2.6, PALM_BARK), trunk(0.23, 2.5, PALM_BARK, [0.1, 2.1, 0], [0, 0, -0.07]), trunk(0.2, 2.3, PALM_BARK, [0.3, 4.2, 0], [0, 0, -0.11]),
+      ...fronds(10, [0.3, 6.35, 0], PALM),
+    ],
+    far: [trunk(0.26, 4, PALM_BARK), trunk(0.22, 3, PALM_BARK, [0.25, 3.6, 0], [0, 0, -0.1]), ...fronds(7, [0.3, 6.35, 0], PALM)],
   },
 };
 

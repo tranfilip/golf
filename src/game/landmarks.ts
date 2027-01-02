@@ -41,6 +41,10 @@ export function landmarkSolids(m: Landmark): Solid[] {
   switch (m.k) {
     case "rock":
       return [box(m, Math.min(m.l, m.w) * 0.42)];
+    case "basalt":
+      return [box(m, 0.9)];
+    case "vent":
+      return [disc(m.x, m.y, m.w / 2, m.h)];
     case "tower":
       return [disc(m.x, m.y, m.w / 2, m.h)];
     case "gate": {
