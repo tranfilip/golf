@@ -66,6 +66,7 @@ export const ALBUM: Record<string, Views> = {
   halda: { tall: [7, -20, 85], wide: [6, 0, 120], card: [3, 25, 100, 22] },
   "hradni-prikop": { tall: [9, 0, 85], wide: [4, 75, 85], card: [4, 25, 100, 22] },
   sopka: { tall: [4, -45, 120], wide: [8, 0, 170, 20], card: [4, -45, 120] },
+  "nebeske-ostrovy": { tall: [9, -20, 85], wide: [6, 0, 170, 20], card: [9, 0, 120] },
 };
 
 /** What the picture on a card is called among the cuts. */

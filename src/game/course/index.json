@@ -1590,5 +1590,27 @@
       3,
       4
     ]
+  },
+  {
+    "id": "nebeske-ostrovy",
+    "name": "Nebeské ostrovy",
+    "city": "Nad mraky",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2755,
+    "pars": [
+      4,
+      4,
+      3,
+      4,
+      5,
+      3,
+      4,
+      4,
+      4
+    ]
   }
 ]

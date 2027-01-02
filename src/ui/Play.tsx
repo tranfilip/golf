@@ -443,8 +443,8 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
   if (!course || !world || !round) return null;
   const { hole } = world;
   const gone = phase === "pause" && (outcome === "water" || outcome === "out") ? outcome : null;
-  // Lava counts as water, but nobody would call it that.
-  const lost = gone === "water" && world.lavaAt(live.ball.x, live.ball.y) ? "lava" : gone;
+  // Lava and the clouds below an island count as water, but nobody would call them that.
+  const lost = gone !== "water" ? gone : world.lavaAt(live.ball.x, live.ball.y) ? "lava" : world.beyond(live.ball.x, live.ball.y) ? "cloud" : gone;
   const skips = canSkip(phase) && !skipMoves;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
@@ -485,6 +485,7 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
       <div className="lost" role="status">
         <Lost how="water" on={lost === "water"} />
         {world.molten && <Lost how="lava" on={lost === "lava"} />}
+        {world.airy && <Lost how="cloud" on={lost === "cloud"} />}
         <Lost how="out" on={lost === "out"} />
       </div>
       <Controls on={controls} />
@@ -494,12 +495,13 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
   );
 });
 
-/** What became of a ball that does not lie on the course any more. */
-const Lost = memo(function Lost({ how, on }: { how: "water" | "lava" | "out"; on: boolean }) {
+/** What became of a ball that does not lie on the course any more, and its picture. */
+const LOST = { water: "drop", lava: "flame", cloud: "cloud", out: "fence" } as const;
+const Lost = memo(function Lost({ how, on }: { how: keyof typeof LOST; on: boolean }) {
   const { t } = useText();
   return (
     <div className={seen(on, "toast")} {...away(!on)}>
-      <span className={how}><Icon name={how === "water" ? "drop" : how === "lava" ? "flame" : "fence"} size={28} /></span>
+      <span className={how}><Icon name={LOST[how]} size={28} /></span>
       <div>
         <strong>{t(`toast.${how}`)}</strong>
         <p>{t(`toast.${how}Text`)}</p>

@@ -202,8 +202,8 @@ export class Plan {
   }
 
   /** Puts up a landmark where there is room for it. */
-  mark(k: LandmarkKind, [x, y]: Vec2, turn: number, l: number, w: number, h: number, { gap, clear, force = false }: { gap?: number; clear?: number; force?: boolean } = {}): boolean {
-    const m: Landmark = { k, x: round1(x), y: round1(y), turn: Math.round(turn * 1000) / 1000, l: round1(l), w: round1(w), h: round1(h), seed: Math.floor(this.rand() * 1000) };
+  mark(k: LandmarkKind, [x, y]: Vec2, turn: number, l: number, w: number, h: number, { gap, clear, force = false, z }: { gap?: number; clear?: number; force?: boolean; /** Height of something that floats. */ z?: number } = {}): boolean {
+    const m: Landmark = { k, x: round1(x), y: round1(y), turn: Math.round(turn * 1000) / 1000, l: round1(l), w: round1(w), h: round1(h), seed: Math.floor(this.rand() * 1000), ...(z !== undefined && { z }) };
     const solids = landmarkSolids(m);
     if (!force && !solids.every((s) => this.free(s, gap, clear))) return false;
     this.solids.push(...solids);
@@ -270,7 +270,7 @@ export class Plan {
     for (const a of this.areas) {
       if (a.k === "tee") level(a.r[0], mean(a.r[0]), 9, 26);
       // On an island the water has the last word.
-      else if (a.k === "green" && !this.areas.some((p) => p.k === "water" && p.r.length > 1 && inArea(a.r[0][0], a.r[0][1], [p.r[1]]) && this.about.theme !== "castle")) level(a.r[0], mean(a.r[0]), 9, 30);
+      else if (a.k === "green" && !this.areas.some((p) => p.k === "water" && p.r.length > 1 && inArea(a.r[0][0], a.r[0][1], [p.r[1]]) && this.about.theme !== "castle" && this.about.theme !== "sky")) level(a.r[0], mean(a.r[0]), 9, 30);
       // The land comes down to the sea by itself.
       else if (a.k === "water" && a.z === undefined) level(a.r[0], Math.min(...resample(a.r[0], 6, true).map((p) => raw(...p))), 7, 34);
     }

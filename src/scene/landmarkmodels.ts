@@ -6,7 +6,7 @@
 import * as THREE from "three";
 import type { Landmark } from "@/game/course/types";
 import { clamp, lerp, smoothstep } from "@/game/geom";
-import { GATE } from "@/game/landmarks";
+import { CLEFT, GATE } from "@/game/landmarks";
 import { C, mix, rgb, shade, type RGB } from "@/game/palette";
 import type { Finish } from "./finish";
 import { blob, build, chunk, dice, lumpy, moulded, outline, pillow, pipe, plate, soften, spun, tube, turned, type Part, type XYZ } from "./shapes";
@@ -504,9 +504,32 @@ function vent({ w, h, seed }: Landmark, detail: Detail): Part[] {
   ];
 }
 
-const MAKERS: Record<Landmark["k"], (m: Landmark, detail: Detail) => Part[]> = { rock, wall, tower, gate, palace, vines: vine, cellar, angler, headframe, hut, basalt, vent };
+// ---- what stands on islands in the air ----------------------------------------------
+
+const PEAK = ["#a89684", "#8d7b69", "#bda995", "#9a8774", "#7f6e5f"].map(rgb);
+
+/** Two rocks with a cleft between them that water falls out of. It comes down along the front of a lower one, see `falls` in world.ts. */
+function spring({ l, w, h, seed }: Landmark, detail: Detail): Part[] {
+  const tone = (low: number, wet: boolean) => ([x, y, z]: XYZ, [, up]: XYZ): RGB => {
+    const at = (((y / 2.3 + 0.3 * Math.sin(x * 0.4 + z * 0.6 + low)) % 5) + 5) % 5;
+    const i = Math.floor(at);
+    const c = mix(PEAK[i], PEAK[(i + 1) % 5], smoothstep((at % 1) * 1.7 - 0.35));
+    return shade(mix(c, MOSS, clamp(0.9 * smoothstep((up - 0.5) / 0.35) + 0.4 * (1 - smoothstep(y / 3)), 0, 0.9)), wet ? 0.72 : 1);
+  };
+  const rock = (x: number, z: number, wide: number, deep: number, tall: number, own: number, wet = false): Part =>
+    ({ geo: crag(wide, deep, tall, seed + own, detail), color: C.stone[1], finish: "stone", at: [x, 0, z], shade: tone(own, wet) });
+  return [
+    rock(-l * 0.27, -w * 0.02, l * 0.46, w * 0.96, h, 1), rock(l * 0.29, -w * 0.04, l * 0.42, w * 0.9, h * 0.88, 5),
+    rock(-l * 0.38, w * 0.12, l * 0.24, w * 0.7, h * 0.46, 3), rock(l * 0.4, w * 0.1, l * 0.2, w * 0.74, h * 0.56, 8),
+    // The cleft is open to the front, its floor lies where the water begins to fall.
+    rock(0, -w * 0.06, l * 0.5, w * 0.78, h * CLEFT - 0.25, 9, true), rock(l * 0.02, -w * 0.28, l * 0.56, w * 0.42, h * 0.97, 12),
+  ];
+}
+
+const nothing = (): Part[] => [];
+const MAKERS: Record<Landmark["k"], (m: Landmark, detail: Detail) => Part[]> = { rock, wall, tower, gate, palace, vines: vine, cellar, angler, headframe, hut, basalt, vent, crag: spring, puff: nothing, spill: nothing };
 /** Shade of the ground reaches this high. */
-const REACH: Record<Landmark["k"], number> = { rock: 3, wall: 2.4, tower: 3, gate: 2.4, palace: 2.4, vines: 0.9, cellar: 1.2, angler: 0.4, headframe: 5, hut: 1.6, basalt: 3, vent: 0.8 };
+const REACH: Record<Landmark["k"], number> = { rock: 3, wall: 2.4, tower: 3, gate: 2.4, palace: 2.4, vines: 0.9, cellar: 1.2, angler: 0.4, headframe: 5, hut: 1.6, basalt: 3, vent: 0.8, crag: 3, puff: 0, spill: 0 };
 
 /** Things of these kinds look alike, so that a few models of a usual size are enough for all of them. */
 const USUAL: Partial<Record<Landmark["k"], { looks: number; size(m: Landmark): [l: number, w: number, h: number] }>> = {

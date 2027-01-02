@@ -19,6 +19,7 @@ import { WEBKIT } from "@/lib/engine";
 import { readInsets, type Insets } from "@/lib/insets";
 import { useSettings } from "@/lib/settings";
 import { burst } from "./Effects";
+import { closeOver, pushDown } from "./CloudSea";
 import { smokeAt } from "./Steam";
 import { findRoom, slide, type Room } from "./frame";
 import { gait, strikeDelay, WAGGLE } from "./golfer/pose";
@@ -57,10 +58,12 @@ const ABOARD = 0.4;
 const AT_BAG = { draw: 0.12, stow: 0.36, drawCapped: 0.09, coverOff: 0.36, coverOn: 0.45, stowCapped: 0.68, unveil: 0.2 } as const;
 /** Snow lies from this share of the weather on. */
 const SNOWY = 0.25;
+/** Metres above the clouds from which the camera stays behind a ball that falls into them. No island lies that low. */
+const DEEP = 26;
 
 /** Everything the loop needs from one picture to the next. Made once, so that nobody has to clean up after it during a shot. */
 const memory = () => ({
-  owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, act: "", room: null as Room | null, looked: 0, /** The stroke whose sound has begun, whether it was something special, and whether the panel with its result has been looked at already. */ cheered: -1, feat: false, roomy: false, slideX: 0, slideY: 0,
+  owed: 0, seen: 0, part: -1, landed: 0, party: 0, cupYaw: 0, close: false, /** Height that the camera takes for the ground below a flying ball. */ floor: 0, act: "", room: null as Room | null, looked: 0, /** The stroke whose sound has begun, whether it was something special, and whether the panel with its result has been looked at already. */ cheered: -1, feat: false, roomy: false, slideX: 0, slideY: 0,
   /** When the camera set off from `hop` to the next stroke, how far from that pose it stood and how much less far ahead it looked, see `Sight`. */
   hopAt: -Infinity, hopOff: { x: 0, y: 0, z: 0 }, hopBack: 0, back: 0,
   swung: 0, foot: 0, board: 0, did: "", since: 0, waggled: 0, time: 0, bx: 0, by: 0, bz: 0, gx: NaN, gy: NaN, vx: 0, vy: 0, stayed: false,
@@ -128,6 +131,7 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       game.impact();
       r.owed = r.seen = r.landed = r.bz = 0;
       r.close = false;
+      r.floor = live.ball.ground;
       r.from[0] = live.ball.x;
       r.from[1] = live.ball.y;
       const { x, y } = live.ball;
@@ -165,8 +169,11 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
       const { ball } = live;
       ball.x = x;
       ball.y = y;
-      ball.z = ground + (inside ? above : Math.max(0, above));
+      // Between islands in the air it may fall past a bridge or along the side of an island.
+      ball.z = world.airy && above < 0 && !inside ? z : ground + (inside ? above : Math.max(0, above));
       ball.ground = ground;
+      // There the camera stays as high as the last solid ground, until the ball has fallen below that.
+      r.floor = !world.airy ? ground : Math.max(world.clouds + 8, world.beyond(x, y) ? Math.min(r.floor, ball.z) : ground);
       for (; r.seen < sim.events.length; r.seen++) react(sim.events[r.seen], now, world);
       const rolls = sim.rolling && !sim.done && !sim.captured && !inside;
       sound.roll(rolls ? footingAt(world, sim.x, sim.y, sky.snow > SNOWY) : null, sim.speed);
@@ -345,10 +352,12 @@ export function Director({ world, terrain }: { world: HoleWorld; terrain: Terrai
         aimPose(want, ball, live.heading, Math.max(2.5, toPin), size, 0, true).yaw = cam.at?.yaw ?? live.heading;
         stiff = 2;
       } else {
-        const high = ball.z - ball.ground;
+        const high = Math.max(0, ball.z - r.floor);
+        // Who watches a ball fall into the clouds stands back and looks down, or there would be nothing but white.
+        const lost = world.airy ? clamp(1 - (ball.z - world.clouds) / DEEP, 0, 1) : 0;
         setPose(
-          want, ball.x + Math.cos(live.heading) * v * 0.14, ball.y + Math.sin(live.heading) * v * 0.14, ball.ground + high * 0.75,
-          live.heading, (aspect < 1 ? 31 : 27) * (Math.PI / 180), clamp(12 + v * 0.8 + high * 0.7, 12, 70),
+          want, ball.x + Math.cos(live.heading) * v * 0.14, ball.y + Math.sin(live.heading) * v * 0.14, r.floor + high * 0.75,
+          live.heading, ((aspect < 1 ? 31 : 27) + 9 * lost) * (Math.PI / 180), clamp(12 + v * 0.8 + high * 0.7 + 42 * lost, 12, 70),
         );
         // First a moment with the golfer, then after the ball.
         const go = smoothstep((now - live.swungAt - 0.55) / 1.1);
@@ -557,8 +566,15 @@ function react(e: BallEvent, now: number, world: HoleWorld): void {
       if (e.speed < 0.8) return;
       sound.rock(e.speed);
       return burst("rock", x, y, z, e.speed > 8 ? 9 : 4);
+    case "spring":
+      pushDown(e.cloud);
+      return sound.spring(e.speed);
     case "splash":
       // Lava does not splash, the ball is gone in a cloud of smoke.
+      if (world.airy && world.beyond(x, y)) {
+        sound.cloud();
+        return closeOver(x, y, z);
+      }
       if (world.lavaAt(x, y)) {
         sound.lava();
         return smokeAt(x, y, z);

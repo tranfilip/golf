@@ -12,7 +12,7 @@
  * The result is already in the Three.js frame: x east, y up, z south.
  */
 import Delaunator from "delaunator";
-import { clamp, distToPath, distToSegment, hash2, inArea, lerp, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
+import { clamp, distToPath, distToSegment, hash2, inArea, inRing, lerp, noise2, resample, ringArea, ringBox, ringCentroid, rng, roundCorners, smoothstep, type Box, type Vec2 } from "./geom.ts";
 import type { Area, AreaKind, Theme } from "./course/types.ts";
 import { capOf, curveOf, FRAY, MARGIN, sections, UNEVEN, type Section, type ShoreMap } from "./edges.ts";
 import { reliefOf } from "./land.ts";
@@ -41,6 +41,8 @@ export type TerrainData = {
   turf: Uint8Array;
   /** `edge` holds two numbers for each corner: metres to the edge of the strip and how uneven that edge is. */
   ribbons: SoftMesh & { edge: Float32Array };
+  /** What islands in the air look like from below. Every face has corners of its own. */
+  under?: SoftMesh;
   facets: Facets;
 };
 export type Terrain = TerrainData & {
@@ -156,7 +158,8 @@ function layPoints(world: HoleWorld): number[] {
   contour("bunker", 1.8, 0);
   contour("bunker", 2.2, -1.1);
   contour("water", 3.2, 0);
-  contour("water", 3.4, -1.4);
+  // The bed of the water. Below an island in the air there is none.
+  contour("water", 3.4, -1.4, (a) => !world.airy || a.z === undefined);
   contour("water", 4.5, 2.4);
   if (world.ledge) {
     // The foot of the cliffs, half of their height and their upper edge.
@@ -197,7 +200,7 @@ function layPoints(world: HoleWorld): number[] {
       for (let y = box[1]; y < box[3]; y += step) {
         const px = x + rand() * step;
         const py = y + rand() * step;
-        if (use(px, py)) pts.add(px, py, step * 0.62);
+        if (use(px, py) && !(world.airy && step < 27 && world.seaDistance(px, py) < 0)) pts.add(px, py, step * 0.62);
       }
   };
   const own = world.green;
@@ -220,6 +223,10 @@ function layPoints(world: HoleWorld): number[] {
   const r0 = Math.hypot(x1 - x0, y1 - y0) / 2;
   if (world.course.land) {
     layCountry(world, pts, cx, cy, r0);
+    return pts.xy;
+  }
+  if (world.airy) {
+    layIslands(world, pts);
     return pts.xy;
   }
   // Two wide rings of hills behind everything.
@@ -256,6 +263,17 @@ function layPoints(world: HoleWorld): number[] {
     }
   }
   return pts.xy;
+}
+
+/** The other islands of a course in the air, where they reach out of the picture around the hole. */
+function layIslands(world: HoleWorld, pts: PointSet): void {
+  const out = (x: number, y: number) => !inBox([x, y], world.view);
+  for (const { r } of seasOf(world))
+    for (const ring of r.slice(1)) {
+      for (const [x, y] of resample(ring, 9, true)) if (out(x, y)) pts.add(x, y, 5);
+      const b = ringBox(ring);
+      for (let x = b[0]; x < b[2]; x += 22) for (let y = b[1]; y < b[3]; y += 22) if (out(x, y) && inRing(x, y, ring) && distToPath(x, y, ring, true) > 7) pts.add(x, y, 12);
+    }
 }
 
 /** Metres from the edge of the hole in which the points of the country are still close to each other, and how the gaps grow behind that. */
@@ -590,7 +608,10 @@ export function planTerrain(world: HoleWorld): TerrainData {
       continue;
     }
     const off = far > 60 && seas.length ? coast(x, y) : Infinity;
-    if (off < 0.5) {
+    if (world.airy && (far > 60 || world.seaDistance(x, y) < 1)) {
+      // The land ends at its edge as high as it is, what comes below that is another mesh.
+      z[i] = far > 60 ? world.base(x, y) : world.exactHeight(x, y);
+    } else if (off < 0.5) {
       z[i] = seas[0].z!;
       shoreAt[i] = Math.max(0, Math.min(20, -off));
       depth[i] = depthAt(shoreAt[i], x, y);
@@ -613,6 +634,8 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const dunes = !!country && (world.course.theme === "links" || world.course.theme === "cliffs");
   /** Faces next to the hole, those of the hills behind it are never asked for a height. */
   const near: number[] = [];
+  /** Which faces are nothing but air, 1 for each of them. */
+  const air = new Uint8Array(tri.length / 3);
   /** Faces of the land that reach down to the water or into it. */
   const banks: [number, number, number][] = [];
   const reached = (a: number, b: number, c: number): boolean => {
@@ -639,7 +662,7 @@ export function planTerrain(world: HoleWorld): TerrainData {
     if (country ? flooded : far > 40 && seas.length && coast(mx, my) < 0) surf = Surf.Water;
     if (far > 40) {
       const wide = country ? 120 + far * 0.2 : 120;
-      color = toneAt(paint.hill, noise2(mx / wide, my / wide, 33) + 0.5);
+      color = toneAt(world.airy ? paint.grass : paint.hill, noise2(mx / wide, my / wide, 33) + 0.5);
       light = 0.95 + h * 0.1;
       if (country) {
         const cover = surf === Surf.Water ? 0 : country.cover(mx, my);
@@ -661,6 +684,11 @@ export function planTerrain(world: HoleWorld): TerrainData {
       // Meadows change their tone in wide patches.
       color = toneAt(tones, noise2(mx / 26, my / 26, 31) * 0.8 + 0.5 + (h - 0.5) * 0.3);
       if (Math.hypot(mx - hx, my - hy) > 1.6) light = 1 + (hash2(Math.round(mx * 7), Math.round(my * 7), 9) - 0.5) * (MOWN.has(surf) ? 0.03 : 0.1);
+    }
+    if (world.airy && surf === Surf.Water && (far > 40 || world.seaDistance(mx, my) < 0)) {
+      air[t / 3] = 1;
+      if (far < 40) near.push(t);
+      continue;
     }
     // The rim of the crater has burnt red, and the smoke has blackened the slopes below it.
     if (mountain && surf !== Surf.Water && !MOWN.has(surf)) {
@@ -713,7 +741,119 @@ export function planTerrain(world: HoleWorld): TerrainData {
   const { used: _bed, ...floor } = below;
   const { extra: wet, used: _water, ...top } = water.mesh(xy, surface, (v) => [dryAt[v] > ASHORE ? -1 : Math.min(1, shoreAt[v] / 3), slopeAt(shoreAt[v])]);
   const { shore, turf } = world.edges.all();
-  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: floor, water: { ...top, wet }, shore, turf, ribbons: ribbons(world, heightAt), facets };
+  return { land: { ...ground, tint, lane: lanes(world, ground.position) }, bed: floor, water: { ...top, wet }, shore, turf, ribbons: ribbons(world, heightAt), ...(world.airy && { under: undersides(world, xy, z, tri, air) }), facets };
+}
+
+/** Earth below the grass at the edge of an island in the air, and how the rock goes on below that: metres down right behind the edge, how far in it gets that deep, and how much deeper for each metre from there. */
+const HANG = { earth: 1.3, deep: 27, wide: 15, taper: 0.28 } as const;
+/**
+ * The lower side of islands in the air. The land is a map of heights and can only show what lies on top, so this is a second
+ * one that hangs below it: thin at the edge, the deeper the further in, so that every island ends in a tip or a row of them.
+ */
+function undersides(world: HoleWorld, xy: Float64Array, z: Float32Array, tri: Uint32Array, air: Uint8Array): SoftMesh {
+  const paint = paints(world.course.theme);
+  /** Edges between land and air, in the direction in which the land lies to their left. */
+  const sides = new Map<number, number>();
+  const n = xy.length / 2;
+  for (let t = 0; t < tri.length; t++) if (!air[Math.floor(t / 3)]) sides.set(tri[t] * n + tri[t % 3 === 2 ? t - 2 : t + 1], t);
+  /** Both ends of such an edge, and the third corner of its face, which lies on the land. */
+  const rim: [number, number, number][] = [];
+  const [hx, hy] = world.hole.pin;
+  for (const [key, t] of sides) {
+    const [a, b] = [Math.floor(key / n), key % n];
+    if (!sides.has(b * n + a) && Math.hypot(xy[2 * a] - hx, xy[2 * a + 1] - hy) > 1) rim.push([a, b, tri[3 * Math.floor(t / 3) + ((t + 2) % 3)]]);
+  }
+  const pos: number[] = [];
+  const col: number[] = [];
+  /** A face that is seen from outside or from below, and its tone. */
+  const face = (p: readonly (readonly [number, number, number])[], out: readonly [number, number, number], c: RGB) => {
+    const [[ax, ay, az], [bx, by, bz], [cx, cy, cz]] = p;
+    const [ux, uy, uz, vx, vy, vz] = [bx - ax, by - ay, bz - az, cx - ax, cy - ay, cz - az];
+    const way = (uy * vz - uz * vy) * out[0] + (uz * vx - ux * vz) * out[1] + (ux * vy - uy * vx) * out[2];
+    for (const [x, y, h] of way < 0 ? [p[0], p[2], p[1]] : p) pos.push(x, h, -y);
+    col.push(...c, ...c, ...c);
+  };
+  const pts = new PointSet();
+  for (const [a] of rim) pts.add(xy[2 * a], xy[2 * a + 1], 0.01);
+  const edges = pts.xy.length / 2;
+  const seas = seasOf(world);
+  const onLand = (x: number, y: number) => seas.every((s) => !inArea(x, y, s.r));
+  // Squares with the pieces of the edge in them, to find the closest one.
+  const SIDE = 24;
+  const cells = new Map<number, number[]>();
+  const cellOf = (x: number, y: number) => (Math.floor(x / SIDE) + 4096) * 8192 + Math.floor(y / SIDE) + 4096;
+  rim.forEach(([a, b], i) => {
+    for (const key of new Set([cellOf(xy[2 * a], xy[2 * a + 1]), cellOf(xy[2 * b], xy[2 * b + 1])])) cells.set(key, [...(cells.get(key) ?? []), i]);
+  });
+  /** Metres to the edge, no more than two squares away. */
+  const inwards = (x: number, y: number): number => {
+    let d = 2 * SIDE;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const k of cells.get(cellOf(x + i * SIDE, y + j * SIDE)) ?? []) {
+      const [a, b] = rim[k];
+      d = Math.min(d, distToSegment(x, y, xy[2 * a], xy[2 * a + 1], xy[2 * b], xy[2 * b + 1]));
+    }
+    return d;
+  };
+  const rand = rng(91);
+  for (const [off, gap] of [[2.6, 2.6], [6.5, 4.2], [12, 6]] as const)
+    for (const [a, b] of rim) {
+      const [dx, dy] = [xy[2 * b] - xy[2 * a], xy[2 * b + 1] - xy[2 * a + 1]];
+      const l = Math.hypot(dx, dy) || 1;
+      for (const side of [1, -1]) {
+        const [x, y] = [(xy[2 * a] + xy[2 * b]) / 2 - (dy / l) * off * side + rand() - 0.5, (xy[2 * a + 1] + xy[2 * b + 1]) / 2 + (dx / l) * off * side + rand() - 0.5];
+        if (onLand(x, y) && inwards(x, y) > off * 0.7) pts.add(x, y, gap);
+      }
+    }
+  const inner = [...new Set(rim.map(([a]) => cellOf(xy[2 * a], xy[2 * a + 1])))].flatMap((key) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => key + i * 8192 + j)));
+  for (const key of new Set(inner)) {
+    const [x0, y0] = [(Math.floor(key / 8192) - 4096) * SIDE, ((key % 8192) - 4096) * SIDE];
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const [x, y] = [x0 + (i + 0.15 + rand() * 0.7) * (SIDE / 2), y0 + (j + 0.15 + rand() * 0.7) * (SIDE / 2)];
+      if (onLand(x, y) && inwards(x, y) > 14) pts.add(x, y, 8);
+    }
+  }
+  const p = pts.xy;
+  const low = Float32Array.from({ length: p.length / 2 }, (_, i) => {
+    const [x, y] = [p[2 * i], p[2 * i + 1]];
+    const d = i < edges ? 0 : inwards(x, y);
+    const rough = 0.82 + 0.42 * noise2(x / 24, y / 24, 62) + 0.34 * noise2(x / 9, y / 9, 63);
+    return world.base(x, y) - HANG.earth - (HANG.deep * (1 - Math.exp(-d / HANG.wide)) + HANG.taper * d) * rough;
+  });
+  // The earth first: a strip that hangs down from the grass and bulges a little.
+  const at = new Map<string, number>();
+  for (let i = 0; i < edges; i++) at.set(`${p[2 * i]} ${p[2 * i + 1]}`, i);
+  const earth = [paint.ash[1], paint.ash[0], paint.ash[2]];
+  for (const [a, b, c] of rim) {
+    const [ax, ay, bx, by] = [xy[2 * a], xy[2 * a + 1], xy[2 * b], xy[2 * b + 1]];
+    const l = Math.hypot(bx - ax, by - ay) || 1;
+    const out = (xy[2 * c] - ax) * (by - ay) - (xy[2 * c + 1] - ay) * (bx - ax) > 0 ? -1 : 1;
+    const way = [((by - ay) / l) * out, (-(bx - ax) / l) * out, 0] as const;
+    const [la, lb] = [low[at.get(`${ax} ${ay}`)!], low[at.get(`${bx} ${by}`)!]];
+    const tone = toneAt(earth, hash2(Math.round(ax * 9), Math.round(ay * 9), 64));
+    const [pa, pb, qa, qb] = [[ax, ay, z[a]], [bx, by, z[b]], [ax, ay, la], [bx, by, lb]] as const;
+    face([pa, pb, qb], way, tone);
+    face([pa, qb, qa], way, tone);
+  }
+  const under = new Delaunator(Float64Array.from(p)).triangles;
+  for (let t = 0; t < under.length; t += 3) {
+    const [a, b, c] = [under[t], under[t + 1], under[t + 2]];
+    const [mx, my] = [(p[2 * a] + p[2 * b] + p[2 * c]) / 3, (p[2 * a + 1] + p[2 * b + 1] + p[2 * c + 1]) / 3];
+    // The edge of the land runs straight from corner to corner, so it may cut a little of the island off or add to it.
+    if (!onLand(mx, my) && inwards(mx, my) > 1.3) continue;
+    const layer = noise2((low[a] + low[b] + low[c]) / 9 + mx / 60, my / 60, 65);
+    const tone = shade(toneAt(paint.rock, 0.5 + layer * 0.9 + (hash2(t, 1, 66) - 0.5) * 0.35), 0.94 + 0.12 * hash2(t, 2, 66));
+    face([a, b, c].map((v) => [p[2 * v], p[2 * v + 1], low[v]] as const), [0, 0, -1], tone);
+  }
+  const position = Float32Array.from(pos);
+  const normal = new Float32Array(position.length);
+  for (let i = 0; i < position.length; i += 9) {
+    const [ux, uy, uz] = [0, 1, 2].map((k) => position[i + 3 + k] - position[i + k]);
+    const [vx, vy, vz] = [0, 1, 2].map((k) => position[i + 6 + k] - position[i + k]);
+    const face = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(...face) || 1;
+    for (let k = 0; k < 9; k++) normal[i + k] = face[k % 3] / l;
+  }
+  return { position, normal, color: Float32Array.from(col), index: Uint32Array.from({ length: position.length / 3 }, (_, i) => i) };
 }
 
 /** Slope of the land up to which the water goes on over it. The faces of cliffs stay dry. */
@@ -785,6 +925,7 @@ function facet({ xy, tri, x: x0, y: y0, w, h, start, ids }: Facets, at: Float32A
   return NaN;
 }
 const heightOn = (facets: Facets, world: HoleWorld) => (x: number, y: number): number => {
+  if (world.airy && world.beyond(x, y)) return world.clouds;
   const h = facet(facets, facets.z, x, y);
   return h === h ? h : world.height(x, y);
 };
@@ -853,8 +994,10 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
     const b = ringBox(l.p);
     return b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   });
+  /** A path ends at the edge of an island in the air, from there on the planks of a bridge go on. Neither of its sides falls down there. */
+  const levelAt = (x: number, y: number) => (world.airy && world.beyond(x, y) ? world.exactHeight(x, y) : heightAt(x, y));
   const corner = (x: number, y: number, up: number, c: RGB, inside: number, uneven: number): number => {
-    pos.push(x, heightAt(x, y) + up, -y);
+    pos.push(x, levelAt(x, y) + up, -y);
     col.push(...c);
     edge.push(inside, uneven);
     return pos.length / 3 - 1;
@@ -882,7 +1025,7 @@ function ribbons(world: HoleWorld, heightAt: (x: number, y: number) => number): 
       }
     };
     let prev: number[][] | null = null;
-    for (const s of sections(l, (x, y) => world.hasStrip(x, y))) {
+    for (const s of sections(l, (x, y) => world.hasStrip(x, y) && !(world.airy && world.beyond(x, y)))) {
       if (!s) {
         prev = null;
         continue;

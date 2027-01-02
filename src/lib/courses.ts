@@ -36,12 +36,12 @@ const ENGLISH: Record<string, string> = {
   "Pardubický kraj": "Pardubice Region", "Plzeňský kraj": "Plzeň Region", "Ústecký kraj": "Ústí nad Labem Region",
   // Where the made up courses lie.
   "Jižní Čechy": "South Bohemia", "Jižní Morava": "South Moravia", Ostravsko: "Ostrava Region",
-  "Pískovcové skály": "Sandstone rocks", "Hradní zřícenina": "Castle ruins", Krkonoše: "Giant Mountains", "Sopečný ostrov": "Volcanic island",
+  "Pískovcové skály": "Sandstone rocks", "Hradní zřícenina": "Castle ruins", Krkonoše: "Giant Mountains", "Sopečný ostrov": "Volcanic island", "Nad mraky": "Above the clouds",
 };
 /** English names of the made up courses. Real ones go by the same name in every language. */
 const MADE: Record<string, string> = {
   "Skalní město": "Rock City", Rybníky: "The Ponds", Vinice: "The Vineyards",
-  "Krkonoše v zimě": "Giant Mountains in Winter", Halda: "The Slag Heap", "Hradní příkop": "Castle Moat", Sopka: "Volcano",
+  "Krkonoše v zimě": "Giant Mountains in Winter", Halda: "The Slag Heap", "Hradní příkop": "Castle Moat", Sopka: "Volcano", "Nebeské ostrovy": "Sky Islands",
 };
 export const placeName = (place: string, lang: Lang): string => (lang === "en" && ENGLISH[place]) || place;
 

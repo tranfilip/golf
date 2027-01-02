@@ -78,6 +78,8 @@ Podrobnosti a důvody jsou v README v části [Plynulost](README.md#plynulost), 
 - **Nová jamka je zakrytá (`cover`) dřív, než se může nakreslit,** tedy v `useLayoutEffect`. `useEffect` přijde pozdě a snímek mezi tím by jamku kreslil nepřipravenou.
 - **Láva je větev v jediném shaderu vody, ne vlastní materiál.** O vodě a lávě rozhoduje číslo (`uMolten`, hladina nad touhle výškou je láva), stejně jako o ledu. Led, láva i voda tak mají jeden program a přechod mezi hřišti nic nepřekládá.
 - **Pára, kouř i obláček po míčku v lávě jsou jedna síť s neměnnými daty** (`src/scene/Steam.tsx`). Pohyb počítá čip z času, za hry se posílají jen čísla v uniformách, žádné pole. Seznamy mají na každé jamce s lávou stejnou velikost a obláček míčku je v ní od načtení, jen neviditelný.
+- **Moře mraků, ostrovy v dálce, pružné mraky, vodopády a obláček po míčku jsou jedna neprůhledná síť s jedním materiálem** (`src/scene/CloudSea.tsx`), takže se nic nepřekrývá. Data se nemění, pohyb i prohnutí mraku počítá čip z čísel v uniformách. Místa pro pružné mraky a vodopády má síť na každé jamce stejná. Kreslí se až po pevnině a před oblohou. Nový mrak nebo vodopád patří do ní, ne do průhledných částic.
+- **Spodky ostrovů jsou jedna síť s existujícím materiálem staveb** (`undersides` v `terrain.ts`), visuté mosty také. Ostrov kvůli nim nesmí dostat vlastní materiál.
 - Během hry se nikdy neptej WebGL (`getError`, `getParameter`, `readPixels`, `fenceSync`), stránka by čekala na čip.
 - Neměň nastavení plátna: bez průhlednosti (`chip.ts`), v Safari s vlastními vzorky (`negative.ts`), nejvýš 2 body na bod stránky.
 
@@ -141,6 +143,8 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Poslední karta stála 58 bodů od levého okraje a při pomalém tažení zpátky měla rámeček, i když byla 177 bodů daleko: čára `IntersectionObserver` a nejbližší zarážka se na konci pásu neshodly. S místem za poslední kartou 0. Plynulost swipování stejná (Chromium 1 a 1 snímek nad 20 ms ze 758, WebKit 18 a 18 z 596) | změřeno v Chromiu i ve WebKitu, na iPhonu neověřeno | pás karet |
 | Změna velikosti okna posunula výběr na jinou kartu (52 → 49 v Chromiu, 51 ve WebKitu) | změřeno, že za to může vlastní srovnání pásu prohlížečem, je úsudek | pás karet |
 | Pára a láva na Sopce: nové shadery 0, pozdní příprava čipu 0, nová paměť polí 0, na jamkách 4, 5, 7 a 8 nejvýš 93 volání a 454 tisíc trojúhelníků. Průhledných obláčků je najednou až 49 a na 8. jamce jsou vidět blízko | změřeno v Chromiu bez grafické karty, cena překreslování průhledných obláčků na iPhonu neověřená | #97 |
+| Nebeské ostrovy, všech devět jamek ve vysoké kvalitě i přechody mezi nimi: nejvýš 100 volání a 489 tisíc trojúhelníků, nové shadery 0, pozdní příprava čipu 0, nová paměť polí 0. Mraky zabírají až polovinu obrazu a na každý jejich bod se počítá osm sinů, cena na čipu iPhonu je neověřená | změřeno v Chromiu bez grafické karty, cena na iPhonu neověřená | Nebeské ostrovy |
+| Míček pod visutým mostem uvázl těsně pod mraky a výpočet rány nikdy neskončil. Ve hře by rána nedoběhla a `playOut` by zablokoval stránku. Každá smyčka `while (!sim.done)` spoléhá na to, že rána skončí, proto nový druh pohybu míčku potřebuje test, který ji pustí odevšad | změřeno v testu | Nebeské ostrovy |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).

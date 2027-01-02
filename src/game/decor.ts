@@ -250,7 +250,8 @@ export function planDecor(world: HoleWorld): Decor {
       });
       light(list, 0.3);
     }
-  // Along the path to the green, one every now and then.
+  // Along the path to the green, one every now and then. On a small island it may cross right in front of the tee, where a lamp would hide the flag.
+  const hides = (p: Spot) => world.airy && world.lineDistance(p.x, p.y) < 6 && long(p.x - world.hole.line[0][0], p.y - world.hole.line[0][1]) < 60;
   for (const { line: path } of world.paths) {
     if (lanterns.length >= 12) break;
     if (path.k !== "path") continue;
@@ -265,7 +266,7 @@ export function planDecor(world: HoleWorld): Decor {
         const at = way[Math.min(n, way.length - 1)];
         return [1, -1].map((k) => spot([at[0] - ((b[1] - a[1]) / l) * d * k, at[1] + ((b[0] - a[0]) / l) * d * k], Math.atan2(b[1] - a[1], b[0] - a[0]) - (Math.PI / 2) * k));
       });
-      light(list);
+      light(list.filter((p) => !hides(p)));
     }
   }
   const crates: Decor["crates"] = [];
@@ -341,7 +342,7 @@ function bottom(world: HoleWorld, seed: number, layout: Layout): Pick<Decor, "sl
   const clear = (x: number, y: number, d: number) =>
     world.bridges.every((b) => long(b.x - x, b.y - y) > b.len / 2 + d) && world.piers.every((p) => long(p.x - x, p.y - y) > d + 1);
   for (const s of world.shapes) {
-    if (s.area.k !== "water") continue;
+    if (s.area.k !== "water" || (world.airy && s.area.z !== undefined)) continue;
     for (const [i, p] of resample(s.area.r[0], 5.5, true).entries()) {
       const h = hash2(Math.round(p[0]), Math.round(p[1]), seed + 41);
       if (slabs.length >= 90 || !world.inside(p[0], p[1]) || world.lineDistance(p[0], p[1]) > 76 || noise2(i / 3, s.cx / 9, seed + 42) < 0.02 || h > 0.72 || !clear(p[0], p[1], 2)) continue;

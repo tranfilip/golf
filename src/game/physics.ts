@@ -1,5 +1,6 @@
 /** Ball flight, bounce and roll. Deterministic: randomness is added to the launch only. */
 import { isPutter, type Club } from "./clubs.ts";
+import { thrownOn, thrownUp, type Cushion } from "./cushions.ts";
 import { clamp, hash2, long, type Vec2 } from "./geom.ts";
 import { gapTo } from "./solids.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
@@ -26,6 +27,8 @@ const POLE_REACH = BALL_RADIUS + POLE_RADIUS;
 const POLE_FOOT = 0.15;
 /** Steps in the ground higher than this are the sides of bridges and jetties. No slope is as steep. */
 const LEDGE = 0.25;
+/** A ball that gets so much deeper below the ground in one step has flown into the side of an island in the air. */
+const SIDE = 0.9;
 /** Share of its speed that a ball keeps when a rock or a wall throws it back, and of that along the stone. */
 const REBOUND = 0.52;
 const SCRAPE = 0.8;
@@ -61,6 +64,8 @@ export type BallEvent =
   | { type: "puddle"; speed: number; at: Vec2 }
   /** Into the leaves of a tree, a hedge or a vine, or against a `trunk`. */
   | { type: "tree"; trunk: boolean; speed: number }
+  /** Thrown up by a firm cloud, number `cloud` of the hole. It goes on flying, so it has not landed yet. */
+  | { type: "spring"; speed: number; cloud: number; at: Vec2 }
   /** Thrown back by a rock or a wall. */
   | { type: "rock"; speed: number }
   /** Bounced off the pole. `foot` is the end of it that stands in the cup. */
@@ -77,13 +82,15 @@ export type BallEvent =
   | { type: "rest"; out: boolean };
 
 /** Everything the ball asks the ground it flies over. A hole knows it all, a level stretch of grass is enough to measure a club. */
-export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "puddleAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust" | "lift"> & { hole: { pin: Vec2 } };
+export type Field = Pick<HoleWorld, "ground" | "wind" | "height" | "topAt" | "slope" | "topSlope" | "surfaceAt" | "puddleAt" | "inside" | "isOut" | "treesNear" | "barrier" | "gust" | "lift" | "airy" | "beyond" | "cushions" | "cushionAt"> & { hole: { pin: Vec2 } };
 
 /** Level ground in still air without trees and without a cup. Only what grows on it and how wet it is can differ. */
 export const levelField = (ground: Grounds, surfaceAt: Field["surfaceAt"] = () => Surf.Fairway, inside: Field["inside"] = () => true): Field => ({
   ground, surfaceAt, inside, wind: CALM, hole: { pin: [Infinity, Infinity] },
   puddleAt: () => 0, height: () => 0, topAt: () => 0, slope: () => LEVEL, topSlope: () => LEVEL, isOut: () => false, treesNear: () => NONE, barrier: () => null, gust: () => 1, lift: () => 0,
+  airy: false, beyond: () => false, cushions: NO_CLOUDS, cushionAt: () => -1,
 });
+const NO_CLOUDS: readonly Cushion[] = [];
 const LEVEL: Vec2 = [0, 0];
 const NONE: readonly never[] = [];
 /** The same for each kind of ground, made once. */
@@ -255,6 +262,7 @@ export class BallSim {
   private readonly turn: Vec2 = [0, 0];
   // Written over in every step, so that a ball leaves nothing behind that somebody would have to clean up while it is in the air.
   private readonly tilt: Vec2 = [0, 0];
+  private readonly on: Vec2 = [0, 0];
   private readonly beside: Vec2 = [0, 0];
   private readonly near: Tree[] = [];
 
@@ -338,6 +346,7 @@ export class BallSim {
       this.barriers(px, py, pz);
     }
     const ground = w.topAt(this.x, this.y);
+    if (w.airy && this.amongClouds(px, py, pz, ground)) return;
     if (this.z > ground && !this.follows) return;
     const surface = w.surfaceAt(this.x, this.y);
     if (surface !== Surf.Water) {
@@ -393,6 +402,42 @@ export class BallSim {
     }
     this.bounces++;
     if (up < 0.9 || this.bounces > 8) this.rolling = true;
+  }
+
+  /** What there is only between islands in the air: clouds that throw the ball up, and the sides of the islands. Whether nothing else can happen to it in this step. */
+  private amongClouds(px: number, py: number, pz: number, ground: number): boolean {
+    const w = this.world;
+    const cloud = this.vz < 0 ? w.cushionAt(this.x, this.y, this.z) : -1;
+    if (cloud >= 0) {
+      const { on } = this;
+      this.events.push({ type: "spring", speed: this.speed, cloud, at: [this.x, this.y] });
+      on[0] = this.vx;
+      on[1] = this.vy;
+      thrownOn(w.cushions[cloud], this.x, this.y, on);
+      this.vx = on[0];
+      this.vy = on[1];
+      this.vz = thrownUp(-this.vz);
+      this.curve = 0;
+      return true;
+    }
+    if (ground - this.z < SIDE) return false;
+    // Below a bridge there is room all the way down to the clouds, below the edge of an island there is rock.
+    const low = w.height(this.x, this.y);
+    if (this.z > low) return true;
+    if (w.beyond(this.x, this.y)) {
+      this.splash();
+      return true;
+    }
+    if (low - this.z < SIDE) return true;
+    const speed = long(this.vx, this.vy);
+    if (speed > 1) this.events.push({ type: "rock", speed });
+    this.x = px;
+    this.y = py;
+    this.z = pz;
+    this.vx *= -REBOUND * 0.6;
+    this.vy *= -REBOUND * 0.6;
+    this.curve = 0;
+    return true;
   }
 
   /** Backspin: the ball grabs soft grass and is pulled back, a wedge on a green can even roll towards the player. */

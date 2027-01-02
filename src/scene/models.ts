@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { C, mix, rgb, type RGB } from "@/game/palette";
 import type { FenceKind } from "@/game/course/types";
-import { BRIDGE_RAMP } from "@/game/solids";
+import { BRIDGE_RAMP, sagAt } from "@/game/solids";
 import type { Finish } from "./finish";
 import { blob, boulder, build, chunk, dice, leaf, lumpy, outline, pillow, pipe, plate, spun, tube, turned, type Part, type XYZ } from "./shapes";
 
@@ -271,6 +271,51 @@ export function sunken(kind: 0 | 1 | 2 | 3): THREE.BufferGeometry {
         ...leaves(5, 0.4, 0.2, 0.8, C.weed),
         ...[0, 1, 2, 3, 4].map((i): Part => ({ geo: blob(1), color: C.coral[i % 3], at: [Math.cos(i * 1.3) * 0.3 * (i ? 1 : 0), 0.42 + dice(i) * 0.24, Math.sin(i * 1.3) * 0.3 * (i ? 1 : 0)], scale: 0.13 + dice(i + 4) * 0.07 })),
       ]);
+}
+
+/** Suspension bridge between two islands along x, see `hung` in world.ts. Its planks follow the deck that the cart drives on. */
+export function hangingBridge(len: number, width: number, { rise, sag }: { rise: number; sag: number }, near: boolean): THREE.BufferGeometry {
+  const seed = Math.round(len * 13);
+  const parts: Part[] = [];
+  const half = len / 2;
+  const deck = (x: number) => (rise * x) / len - sag * sagAt(x, half);
+  const w = width + 1.1;
+  const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+  // Planks that lie across, with a little air between them.
+  const many = Math.round(len / (near ? 0.62 : 1.5));
+  for (let i = 0; i < many; i++) {
+    const [x0, x1] = [(i / many - 0.5) * len, ((i + 1) / many - 0.5) * len];
+    const x = (x0 + x1) / 2;
+    const step = Math.hypot(x1 - x0, deck(x1) - deck(x0));
+    parts.push({ geo: box(step * (near ? 0.9 : 1), 0.1, w - 0.1 + (dice(seed + i) - 0.5) * 0.16), color: plankOf(seed + i), finish: "wood", at: [x, deck(x) - 0.05, 0], turn: [0, 0, Math.atan2(deck(x1) - deck(x0), x1 - x0)] });
+  }
+  /** Ropes from one end to the other, `high` above the deck. */
+  const rope = (z: number, high: (x: number) => number, thick: number, color: string) => {
+    const n = near ? 14 : 7;
+    for (let i = 0; i < n; i++) {
+      const [x0, x1] = [(i / n - 0.5) * len, ((i + 1) / n - 0.5) * len];
+      const [y0, y1] = [deck(x0) + high(x0), deck(x1) + high(x1)];
+      parts.push({ geo: box(Math.hypot(x1 - x0, y1 - y0) + 0.05, thick, thick), color, finish: "plain", at: [(x0 + x1) / 2, (y0 + y1) / 2, z], turn: [0, 0, Math.atan2(y1 - y0, x1 - x0)] });
+    }
+  };
+  /** The main rope starts at the top of the posts and comes down to the hand in the middle. */
+  const hand = (x: number) => 1.02 + 1.5 * (x / half) ** 2;
+  const line = "#c9b184";
+  for (const z of [-w / 2 + 0.06, w / 2 - 0.06]) {
+    rope(z, hand, 0.11, line);
+    rope(z, () => -0.14, 0.14, C.woodDark);
+    if (near) rope(z, () => 0.5, 0.05, line);
+    const ties = Math.round(len / (near ? 2.1 : 5));
+    for (let i = 1; i < ties; i++) {
+      const x = (i / ties - 0.5) * len;
+      parts.push({ geo: box(0.055, hand(x), 0.055), color: line, finish: "plain", at: [x, deck(x) + hand(x) / 2, z] });
+    }
+    for (const s of [-1, 1]) {
+      const x = s * (half - 0.15);
+      parts.push({ geo: log(0.17, 4.4, 0.8), color: C.woodDark, at: [x, deck(x) - 1.6, z] }, { geo: band(0.17, 0.16), color: line, at: [x, deck(x) + 2.42, z] });
+    }
+  }
+  return build(parts);
 }
 
 /** Deck along x with its top at y = 0.02. Wood for walkers and carts, stone for roads. */

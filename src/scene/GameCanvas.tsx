@@ -8,6 +8,7 @@ import { isAiming, useGame } from "@/game/store";
 import { useWardrobe } from "@/lib/wardrobe";
 import { onStage } from "./ahead";
 import { Ball } from "./Ball";
+import { CloudSea } from "./CloudSea";
 import { Director } from "./Director";
 import { Duo } from "./Duo";
 import { Effects } from "./Effects";
@@ -33,6 +34,7 @@ export function Scenery({ world, terrain, decor, banks, lawn, models }: Place) {
   return (
     <>
       <Sky world={world} terrain={terrain} decor={decor} />
+      <CloudSea world={world} />
       <Ground world={world} terrain={terrain} banks={banks} coarse={models.ground} />
       <Lawn terrain={terrain} lawn={lawn} />
       <Trees world={world} terrain={terrain} />

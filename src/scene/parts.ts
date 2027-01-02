@@ -9,7 +9,7 @@ export type Group = (typeof GROUPS)[number];
 
 /** How it is called on the panel, and the group it belongs to. */
 export const PARTS: Record<string, readonly [label: string, group?: Group]> = {
-  land: ["země"], ribbons: ["přechody trávy"], sky: ["obloha"], clouds: ["mraky"],
+  land: ["země"], ribbons: ["přechody trávy"], sky: ["obloha"], clouds: ["mraky"], cloudsea: ["moře mraků"],
   blades: ["stébla trávy", "grass"], stalks: ["vysoká tráva", "tall"], nest: ["tráva u míčku", "grass"], tufts: ["trsy trávy", "tall"],
   water: ["voda", "water"], bed: ["dno vody", "water"], foam: ["pěna u břehu", "water"], ducks: ["kachny", "small"],
   trees: ["stromy", "trees"], "trees-fading": ["stromy v přechodu", "trees"], "trees-glass": ["průhledné stromy", "trees"], "trees-shadow": ["stíny stromů"],

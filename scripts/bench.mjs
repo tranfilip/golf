@@ -59,6 +59,7 @@ export const SCENES = [
   { name: "matauri", course: "matauri-bay", hole: 7, daytime: "day", weather: "clear", quality: "high" },
   { name: "castle", course: "hradni-prikop", hole: 4, daytime: "night", weather: "rain", quality: "medium" },
   { name: "ponds", course: "rybniky", hole: 3, daytime: "sunset", weather: "clear", quality: "high" },
+  { name: "sky", course: "nebeske-ostrovy", hole: 5, daytime: "day", weather: "clear", quality: "high" },
   { name: "volcano", course: "sopka", hole: 4, daytime: "day", weather: "clear", quality: "high" },
   { name: "desk", course: "hodkovicky", hole: 1, daytime: "day", weather: "clear", quality: "high", device: DESK },
 ];
