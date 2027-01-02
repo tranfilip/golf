@@ -140,7 +140,7 @@ Vývoj běžel bez iPhonu a Macu. **Změřeno** znamená ve WebKitu nebo Chromiu
 | Hlášení chyb: bez chyby se knihovna Sentry nestáhne, chyba uprostřed jamky neposlala nic a odešla až po ní, `requestAnimationFrame` a `setTimeout` zůstaly původní | změřeno v Chromiu s napodobeninou Sentry, na iPhonu neověřeno | Sentry |
 | Poslední karta stála 58 bodů od levého okraje a při pomalém tažení zpátky měla rámeček, i když byla 177 bodů daleko: čára `IntersectionObserver` a nejbližší zarážka se na konci pásu neshodly. S místem za poslední kartou 0. Plynulost swipování stejná (Chromium 1 a 1 snímek nad 20 ms ze 758, WebKit 18 a 18 z 596) | změřeno v Chromiu i ve WebKitu, na iPhonu neověřeno | pás karet |
 | Změna velikosti okna posunula výběr na jinou kartu (52 → 49 v Chromiu, 51 ve WebKitu) | změřeno, že za to může vlastní srovnání pásu prohlížečem, je úsudek | pás karet |
-| Pára a láva na Sopce: nové shadery 0, pozdní příprava čipu 0, nová paměť polí 0, na jamkách 4, 5, 7 a 8 nejvýš 93 volání a 454 tisíc trojúhelníků. Průhledných obláčků je najednou až 49 a na 8. jamce jsou vidět blízko | změřeno v Chromiu bez grafické karty, cena překreslování průhledných obláčků na iPhonu neověřená | Sopka |
+| Pára a láva na Sopce: nové shadery 0, pozdní příprava čipu 0, nová paměť polí 0, na jamkách 4, 5, 7 a 8 nejvýš 93 volání a 454 tisíc trojúhelníků. Průhledných obláčků je najednou až 49 a na 8. jamce jsou vidět blízko | změřeno v Chromiu bez grafické karty, cena překreslování průhledných obláčků na iPhonu neověřená | #97 |
 | Snímek obrazovky během hry nejspíš sám způsobí zásek | úsudek | #61, #67 |
 
 WebGPU teď ne: three.js v něm nepodporuje `ShaderMaterial` ani `onBeforeCompile`, na kterých hra stojí (#64).
