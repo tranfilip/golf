@@ -20,6 +20,7 @@
   "home.next": "Next course",
   "home.best": "Best score",
   "home.noBest": "Not played yet",
+  "home.playing": "In progress",
   "home.play": "Play",
   "home.continue": "Continue",
   "home.resume": "Continue on hole {n}",
