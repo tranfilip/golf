@@ -130,10 +130,10 @@ export const TURF: Partial<Record<SurfId, readonly string[]>> = {
 /** On a course in winter it is snow that flies up. */
 export const SNOW = ["#ffffff", "#e6f0f7", "#f4f9fd", "#cfdfea"] as const;
 export const turfOf = (lie: SurfId, winter = false): readonly string[] => (winter ? SNOW : (TURF[lie] ?? GRASS));
-/** What comes out of a bunker, some heaps are made of black slag. */
+/** What comes out of a bunker, on a heap and on a volcano it is black. */
 export const sandOf = (theme: Theme | undefined): readonly string[] => {
   const { sand, sand2, sandShade } = tonesOf(theme);
-  return theme === "heap" ? [sand, sand2, sandShade] : SAND;
+  return theme === "heap" || theme === "volcano" ? [sand, sand2, sandShade] : SAND;
 };
 
 // ---- models ------------------------------------------------------------------------

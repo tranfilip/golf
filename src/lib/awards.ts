@@ -89,11 +89,11 @@ export function endRound(t: Tally, courseId: string): void {
 
 const COURSES = index as CourseSummary[];
 const idsOf = (is: (c: CourseSummary) => boolean) => COURSES.filter(is).map((c) => c.id);
-/** The made-up courses are in Czechia too, but they are a series of their own. */
+/** Most of the made-up courses are in Czechia too, but they are a series of their own. */
 const CZECH = idsOf((c) => c.country === "CZ" && !c.series);
 const ORIGINALS = idsOf((c) => c.series === "originals");
 /** Countries abroad with more than one course: with a single one there would be nothing to collect. */
-const ABROAD = [...new Set(COURSES.map((c) => c.country))].filter((country) => country !== "CZ").map((country) => idsOf((c) => c.country === country)).filter((ids) => ids.length > 1);
+const ABROAD = [...new Set(COURSES.map((c) => c.country))].filter((country) => country && country !== "CZ").map((country) => idsOf((c) => c.country === country)).filter((ids) => ids.length > 1);
 /** The game shows a clear and a partly cloudy sky as two weathers, for a collection they are one. */
 const SKIES = WEATHER_KINDS.filter((k) => k !== "partly");
 

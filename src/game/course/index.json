@@ -1568,5 +1568,27 @@
       4,
       4
     ]
+  },
+  {
+    "id": "sopka",
+    "name": "Sopka",
+    "city": "Sopečný ostrov",
+    "region": "Golfingers Originals",
+    "layout": "fiction",
+    "series": "originals",
+    "holes": 9,
+    "par": 35,
+    "length": 2799,
+    "pars": [
+      4,
+      4,
+      3,
+      4,
+      5,
+      4,
+      4,
+      3,
+      4
+    ]
   }
 ]

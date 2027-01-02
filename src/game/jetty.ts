@@ -7,6 +7,8 @@ export type Pier = { x: number; y: number; z: number; yaw: number; len: number; 
 
 /** Wooden jetties where a pond is wide enough, close to the hole but out of the way of the ball. */
 export function jetties(world: HoleWorld): Pier[] {
+  // Nobody fishes in lava.
+  if (world.molten) return [];
   const found: (Pier & { cost: number })[] = [];
   for (const s of world.shapes) {
     if (s.area.k !== "water" || s.area.z !== undefined) continue;

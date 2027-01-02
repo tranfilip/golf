@@ -2,6 +2,7 @@
  * Does anything on a hole stand in anything else? Looks at the finished hole from outside: every shape is compared with
  * the areas and paths of the map themselves, not with the lookups that were used to put the things down.
  */
+import type { Landmark } from "../src/game/course/types.ts";
 import type { Decor } from "../src/game/decor.ts";
 import { bridgeSolid, buildingSolid, clumpAt, furniture, houseSolid, pierSolid, plantAt, thingAt, viaductSolid } from "../src/game/footprints.ts";
 import { boxesTouch, dist, distToSegment, inArea, ringBox, type Box, type Vec2 } from "../src/game/geom.ts";
@@ -27,10 +28,10 @@ export function everything(world: HoleWorld, decor: Decor): Item[] {
   // Two buildings of the map may share a wall, they count as one.
   put("building", ...world.course.buildings.filter((b) => boxesTouch(ringBox(b.r), world.view)).map(buildingSolid));
   if (world.house) put("clubhouse", houseSolid(world.house));
-  // The walls of a castle and rows of vines are built from pieces that touch each other.
-  const built = (k: string) => k === "wall" || k === "tower" || k === "gate" || k === "vines";
-  put("landmark", ...world.marks.filter((m) => built(m.at.k)).flatMap((m) => landmarkSolids(m.at)));
-  for (const { at } of world.marks) if (!built(at.k)) put(at.k, ...landmarkSolids(at));
+  // The walls of a castle and of a gorge and rows of vines are built from pieces that touch each other. Blocks of basalt that lie about are not.
+  const built = ({ k, l, w }: Landmark) => k === "wall" || k === "tower" || k === "gate" || k === "vines" || (k === "basalt" && l > 2 * w);
+  put("landmark", ...world.marks.filter((m) => built(m.at)).flatMap((m) => landmarkSolids(m.at)));
+  for (const { at } of world.marks) if (!built(at)) put(at.k, ...landmarkSolids(at));
   for (const b of world.bridges) put("bridge", bridgeSolid(b));
   for (const p of world.piers) put("jetty", pierSolid(p));
   put("viaduct", ...decor.viaducts.map(viaductSolid));

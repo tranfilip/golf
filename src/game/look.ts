@@ -62,6 +62,14 @@ const OWN: Record<Theme, Partial<Tones>> = {
     rough: "#417d38", rough2: "#4f8a3d", rough3: "#326e33", outer: "#588a43", outer2: "#4c7e3e", path: "#cbbb99", pathEdge: "#b1a27f",
     water: "#23857f", waterShallow: "#54ac8e", waterDeep: "#0e505d", bed: "#c3b683", bed2: "#869c6e", bed3: "#456d56", beach: "#d0c497", beachRim: "#86ad5b",
   },
+  // Juicy green on black ash, the banks of the lava are bare basalt.
+  volcano: {
+    rough: "#47803a", rough2: "#568e3d", rough3: "#397036", tall: "#8a8a4a", tall2: "#5c763c", tall3: "#b3a871", outer: "#4b5b3c", outer2: "#434c39", semi: "#5b9c3c", fairway: "#64b03a", fairwayRim: "#8ccb58",
+    fringe: "#7ac445", green: "#9ad958", greenRim: "#b6e67c", tee: "#70ba41", teeRim: "#9bd267",
+    sand: "#55504f", sand2: "#464243", sandShade: "#2d2b2e", sandRim: "#77934a", beach: "#433e40", beachRim: "#443f3d", path: "#7d7470", pathEdge: "#8f8680", forest: "#4a4f3c", forest2: "#3f4338",
+    hill: "#4a5540", hill2: "#3f4539", soil: "#4c464a", soilDark: "#3b363a", soilLight: "#635a5b",
+    water: "#17839c", waterShallow: "#4bb7b8", waterDeep: "#0a5471", bed: "#57514f", bed2: "#454546", bed3: "#333a3c",
+  },
   // Tall fescue that the wind and the salt have dried, fairways on old dunes.
   links: {
     rough: "#4f7f38", rough2: "#5f8b3e", rough3: "#406f33", tall: "#a89548", tall2: "#6f7f3a", tall3: "#d6c080", outer: "#728646", outer2: "#637a40", semi: "#669a40", fairway: "#72ab3f", fairwayRim: "#97c35d",

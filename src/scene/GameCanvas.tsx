@@ -22,6 +22,7 @@ import { Sky } from "./Sky";
 import { Slopes } from "./Slopes";
 import { Rehearsal, Stage, useCrew, WarmUp } from "./Stage";
 import { standIn } from "./standin";
+import { Steam } from "./Steam";
 import { Strike } from "./Strike";
 import { Tracer } from "./Tracer";
 import { Trees } from "./Trees";
@@ -83,6 +84,7 @@ function Hole({ real, ...place }: Place & { real: boolean }) {
       <Effects />
       <Ripple world={world} terrain={terrain} />
       <Strike world={world} terrain={terrain} />
+      <Steam world={world} />
       {real ? (
         <>
           <Director world={world} terrain={terrain} />

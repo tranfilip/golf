@@ -6,7 +6,7 @@
 
 ![Deváté odpaliště v Hodkovičkách](public/img/preview.bbf3aad5.webp)
 
-Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a šest vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města, kraje nebo regionu i země, na slovo „Originals“ ukáže všechna vymyšlená hřiště a diakritika v ní není potřeba. Za kartami je záběr na první jamku vybraného hřiště a s kartou se prolne na další. Když u karty chvíli zůstaneš, stáhnou se na pozadí data hřiště (25 až 330 kB) a připraví se jamka, na které začneš, takže po ťuknutí na Hrát se už jen kreslí.
+Zatím je tu 39 skutečných hřišť v Česku, deset ve světě a sedm vymyšlených v sérii [Golfingers Originals](#golfingers-originals). Na úvodní stránce se vybírají v pruhu karet, který se posouvá prstem, kolečkem myši nebo šipkami. Filtrovat se dají podle země a u zemí s hřišti ve více krajích nebo regionech i podle nich, vymyšlená hřiště mají vlastní filtr a štítek na kartě. Lupa hledá podle názvu, města, kraje nebo regionu i země, na slovo „Originals“ ukáže všechna vymyšlená hřiště a diakritika v ní není potřeba. Za kartami je záběr na první jamku vybraného hřiště a s kartou se prolne na další. Když u karty chvíli zůstaneš, stáhnou se na pozadí data hřiště (25 až 330 kB) a připraví se jamka, na které začneš, takže po ťuknutí na Hrát se už jen kreslí.
 
 | Hřiště | Kde | Jamky | Par | Délka | Odkud jsou tvary |
 | --- | --- | --- | --- | --- | --- |
@@ -66,7 +66,7 @@ Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrn�
 
 ## Golfingers Originals
 
-Šest devítek, které si hra vymyslela. Inspirovala je česká krajina, místa ani názvy ale skutečným hřištím neodpovídají. Každá má vlastní barvy, stromy a stavby a jednu věc, která se hraje jinak. Před první ranou na první jamce ji vysvětlí jedna věta nápovědy.
+Sedm devítek, které si hra vymyslela. Šest z nich inspirovala česká krajina, Sopka leží na ostrově, který není v žádné zemi. Místa ani názvy skutečným hřištím neodpovídají. Každá má vlastní barvy, stromy a stavby a jednu věc, která se hraje jinak. Před první ranou na první jamce ji vysvětlí jedna věta nápovědy.
 
 | Hřiště | Par | Délka | Jak vypadá | Co je jinak |
 | --- | --- | --- | --- | --- |
@@ -76,14 +76,23 @@ Co přesně je odhad, rozepisuje část [Jak věrná hřiště jsou](#jak-věrn�
 | Krkonoše v zimě | 35 | 2 547 m | sníh, smrky, roubenky, zamrzlé rybníky | po ledu míček klouže, zledovatělé greeny jsou o třetinu rychlejší, ve sněhu míček skoro zapadne |
 | Halda | 35 | 2 778 m | zelená halda s břízami a výhledem na těžní věže, bunkry z černé strusky | odpaliště jsou nahoře, greeny dole a nahoře fouká třikrát víc než u paty |
 | Hradní příkop | 34 | 2 563 m | zřícenina s věžemi, palácem a bránou | hraje se přes příkop a hradby, které míček zastaví, jeden green je na nádvoří |
+| Sopka | 35 | 2 799 m | sopečný ostrov: černý čedič a popel, sytě zelené fairwaye, ohořelé stromy, palmy u moře a kráter s lávou | horký vzduch nad průduchy míček nadnese, láva platí jako voda |
 
 Krajinu každého hřiště skládá skript v `scripts/originals`, vždy stejně:
 
 ```bash
-npm run courses:originals  # znovu vytvoří všech šest souborů v public/courses
+npm run courses:originals  # znovu vytvoří všech sedm souborů v public/courses
 ```
 
 Pravidla motivů (stromy, povrchy, vítr, zima) jsou v `src/game/themes.ts`, barvy v `src/game/look.ts`, půdorysy skal, hradeb a ostatních staveb v `src/game/landmarks.ts` a jejich modely v `src/scene/landmarkmodels.ts`. V zimě neprší a aspoň pár vloček padá za každého počasí. Míček je tam oranžový, aby byl na sněhu vidět.
+
+**Hřiště bez země** má v plánu `nowhere: true` a v `index.json` mu chybí `country`. Na kartě, v metadatech i na obrázku `/og` je pak jen `land`, u Sopky „Sopečný ostrov“. Ve filtru podle zemí není, najde se přes Originals a podle názvu.
+
+**Láva** je v datech obyčejná voda. Že je to láva, říká motiv (`lava: true` v `themes.ts`), moře kolem ostrova zůstává mořem (`world.lavaAt`). Pravidla jsou stejná: trestná rána a nový míček na břehu. Liší se hláška, zvuk a místo šplouchnutí obláček kouře.
+
+**Průduchy** jsou stavby druhu `vent`, na jamkách 4, 5 a 8. Nad každým do 18 metrů od středu a 64 metrů nad zemí stoupá vzduch, který míček tlačí vzhůru, nejvíc u země a uprostřed (`src/game/vents.ts`). Počítá s ním stejný výpočet letu jako při ráně, takže platí i pro tečky při míření, doporučenou hůl a `playOut`. Na 4. jamce se dřevo 3 nad třemi průduchy prodlouží ze 188 na 207 metrů letu.
+
+**Popel** mezi jamkami je jen na pohled, míček v něm leží jako v roughu (`ashAt` v `world.ts`).
 
 ## Krajina u moře a na jihu
 
@@ -612,7 +621,7 @@ Nahrávky se načítají a připravují ještě za načítací obrazovkou, ale a
 
 ### Výkonový rozpočet
 
-`npm run bench` sestaví hru zvlášť do `.next-bench`, projede deset scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi čtyři minuty a potřebuje Playwright: `npm i --no-save playwright && npx playwright install chromium webkit`.
+`npm run bench` sestaví hru zvlášť do `.next-bench`, projede jedenáct scén v prohlížeči bez okna a výsledek porovná s limity v `perf-budget.json`. Když je některý překročený, skončí chybou. Trvá asi čtyři minuty a potřebuje Playwright: `npm i --no-save playwright && npx playwright install chromium webkit`.
 
 | Limit | Nejvýš | Naměřeno |
 |---|---|---|

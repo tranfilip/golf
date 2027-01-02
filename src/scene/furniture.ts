@@ -233,6 +233,7 @@ function fencing(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
 /** Outlines of what stands in the water, where the surface touches it. */
 const [SLAB, POST, BOAT] = [cluster([0, 0, 1.12], [1.15, -0.62, 0.74], [-0.98, -0.7, 0.42]), oval(0.15), oval(0.62, 2.3)];
 
+const LAVA_ROCK = ["#37343a", "#4b464a", "#625b5c"] as const;
 /** `small` things get a shadow of their own, `deep` ones lie under water, `foam` surrounds whatever stands in it. */
 export type Furniture = Record<"large" | "small" | "deep" | "foam" | "bright" | "houses" | "marks", THREE.BufferGeometry[]>;
 
@@ -251,7 +252,7 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   put("out", () => M.stake(C.white), decor.stakes.out);
   put("wet", () => M.stake(C.red), decor.stakes.wet);
   const small = pieces.splice(0);
-  for (const kind of [0, 1] as const) put(`stone${kind}`, () => M.stone(kind), decor.rocks.filter((r) => r.kind === kind), 0.06);
+  for (const kind of [0, 1] as const) put(`stone${kind}${world.molten}`, () => M.stone(kind, world.molten ? LAVA_ROCK : undefined), decor.rocks.filter((r) => r.kind === kind), 0.06);
   for (const kind of [0, 1, 2] as const) put(`crate${kind}`, () => M.crate(kind), decor.crates.filter((c) => c.kind === kind), 0.03);
   put("lantern", M.lantern, decor.lanterns, 0.03);
   const swimmers: Swimmer[] = [];
@@ -289,8 +290,8 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
       }
   }
   for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
-  // Nothing foams around what is frozen in.
-  const foam = world.frozen ? null : foamOf(swimmers, (x, y) => world.waterDistance(x, y));
+  // Nothing foams around what is frozen in, nor in lava.
+  const foam = world.frozen || world.molten ? null : foamOf(swimmers, (x, y) => world.waterDistance(x, y));
   const deep: THREE.BufferGeometry[] = [];
   for (const kind of [0, 1, 2, 3] as const) {
     const geo = model(`sunken${kind}`, () => M.sunken(kind));

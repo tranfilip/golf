@@ -21,6 +21,7 @@ export const PARTS: Record<string, readonly [label: string, group?: Group]> = {
   "aim-dots": ["tečky dráhy"], "aim-ring": ["kruh dopadu"], "putt-target": ["kroužek puttu"], slopes: ["sklon greenu"], tracer: ["stopa míčku"],
   ripple: ["vlnky u jamky", "bits"], burst: ["úlomky a šplouchnutí", "bits"],
   "strike-crumbs": ["hlína a písek", "bits"], "strike-blades": ["utržená stébla", "bits"], "strike-turf": ["drn", "bits"], "strike-roots": ["spodek drnu", "bits"], "strike-scars": ["stopa po holi"], "strike-dents": ["stopa v písku"], "strike-dust": ["prach", "bits"],
+  steam: ["pára a kouř", "bits"],
   cup: ["jamka"], "cup-far": ["jamka z dálky"], flag: ["vlajka"], "flag-shadow": ["stín vlajky"],
   rain: ["déšť", "bits"], snow: ["sníh", "bits"], rings: ["kruhy od deště", "bits"], stars: ["hvězdy"], halos: ["záře lamp"],
   "shadow-painter": ["malování stínů"], desk: ["příprava příští jamky"],

@@ -21,6 +21,8 @@ import { sky } from "./skylight";
 export const HIGH = { semi: 0.07, rough: 0.2, leaves: 0.34, ears: 0.8 } as const;
 
 /** What differs from hole to hole. The materials stay, so that nothing has to be compiled again in the middle of a round. */
+/** Higher than any water: there is no lava. */
+export const NEVER = 1e5;
 export const fields = {
   /** Distance to the bank, light on the ground, metres into the tall grass and room for grass. */
   uShore: { value: null as THREE.DataTexture | null },
@@ -29,6 +31,8 @@ export const fields = {
   uArea: { value: new THREE.Vector4(0, 0, 1, 1) },
   /** 1 where the ponds are covered with ice. */
   uFrozen: { value: 0 },
+  /** Water above this height is lava. */
+  uMolten: { value: NEVER },
   /** Up to where there are all blades of grass, and where the last ones are gone. */
   uReach: { value: new THREE.Vector2(1, 2) },
 };

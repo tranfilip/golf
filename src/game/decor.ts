@@ -336,6 +336,8 @@ function viaducts(world: HoleWorld): Pier[] {
 function bottom(world: HoleWorld, seed: number, layout: Layout): Pick<Decor, "slabs" | "sunken"> {
   const slabs: Spot[] = [];
   const sunken: Decor["sunken"] = [];
+  // Nothing lies at the bottom of lava, and its banks are made of it.
+  if (world.molten) return { slabs, sunken };
   const clear = (x: number, y: number, d: number) =>
     world.bridges.every((b) => long(b.x - x, b.y - y) > b.len / 2 + d) && world.piers.every((p) => long(p.x - x, p.y - y) > d + 1);
   for (const s of world.shapes) {
@@ -455,8 +457,8 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       if (!isOpen(k) && k !== Surf.Forest && k !== Surf.Wetland && k !== Surf.Field && k !== Surf.Water) continue;
       const off = world.lineDistance(x, y);
       if (k === Surf.Water) {
-        // Neither reeds nor lilies grow in the sea.
-        if (world.seaDistance(x, y) < 0) continue;
+        // Neither reeds nor lilies grow in the sea or in lava.
+        if (world.molten || world.seaDistance(x, y) < 0) continue;
         const area = world.waterAreaDistance(x, y);
         if (area > -0.9 && area < 0 && noise2(x / 9, y / 9, seed + 4) > 0.12 && h < 0.75) add("reed", x, y, 0.8 + h * 0.6, 0);
         else if (area < -1.2 && area > -6 && noise2(x / 11, y / 11, seed + 5) > 0.34 && h < 0.42) add("lily", x, y, 0.7 + h, h < 0.1 ? 1 : 0);
@@ -466,8 +468,14 @@ function meadow(world: HoleWorld, seed: number, layout: Layout, garden: () => Pl
       if (world.pathDistance(x, y) < 0.35) continue;
       const wet = world.firmDistance(x, y);
       if (wet < 0) continue;
-      if (wet > 0 && wet < 1.1 && world.seaDistance(x, y) > 9 && noise2(x / 9, y / 9, seed + 4) > 0.12) {
+      if (wet > 0 && wet < 1.1 && !world.molten && world.seaDistance(x, y) > 9 && noise2(x / 9, y / 9, seed + 4) > 0.12) {
         if (h < 0.7) add("reed", x, y, 0.7 + h * 0.7, 0);
+        continue;
+      }
+      // Nothing blooms in hot ash, only here and there a first tuft of grass has come back.
+      if (world.molten && k !== Surf.Forest && world.ashAt(x, y, 2) < 0.6) {
+        if (h < 0.05) add("tuft", x, y, 0.6 + hash2(i, j, 13) * 0.6, hash2(i, j, 14));
+        else if (h > 0.991 && off > 15) stone(x, y, h * 900, 0.45 + hash2(i, j, 15) * 0.9, hash2(i, j, 16) < 0.5 ? 0 : 1);
         continue;
       }
       const bloom = noise2(x / 13, y / 13, seed + 6);
@@ -539,7 +547,7 @@ function tufts(world: HoleWorld, seed: number, layout: Layout): Float32Array {
 /** Round pieces of open water where ducks can swim without touching anything. Neither lilies nor reeds grow there. */
 function ponds(world: HoleWorld, seed: number, layout: Layout): Pond[] {
   const list: Pond[] = [];
-  if (world.frozen) return list;
+  if (world.frozen || world.molten) return list;
   const STEP = 7;
   const [x0, y0, x1, y1] = world.box;
   const found: { x: number; y: number; r: number; d: number }[] = [];

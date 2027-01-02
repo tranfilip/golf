@@ -197,7 +197,8 @@ export const distancePost = (metres: number) =>
     { geo: band(0.122, 0.05), color: C.ink, finish: "painted", at: [0, 0.5, 0] },
   ], FOOT);
 
-export const stone = (kind: 0 | 1) =>
+/** @param S its tones, on a volcano it is black */
+export const stone = (kind: 0 | 1, S: readonly [string, string, string] = C.stone) =>
   kind === 0
     ? build([
         { geo: boulder(0.72, 0.62, 7, 3), color: S },

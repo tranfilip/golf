@@ -442,7 +442,9 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
   const skipMoves = useSettings((s) => s.skipMoves);
   if (!course || !world || !round) return null;
   const { hole } = world;
-  const lost = phase === "pause" && (outcome === "water" || outcome === "out") ? outcome : null;
+  const gone = phase === "pause" && (outcome === "water" || outcome === "out") ? outcome : null;
+  // Lava counts as water, but nobody would call it that.
+  const lost = gone === "water" && world.lavaAt(live.ball.x, live.ball.y) ? "lava" : gone;
   const skips = canSkip(phase) && !skipMoves;
   const sunk = phase === "holed" || phase === "leave" || (phase === "pause" && outcome === "holed");
   const total = toPar(round.scores, course.holes.map((h) => h.par));
@@ -482,6 +484,7 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
       <Counter />
       <div className="lost" role="status">
         <Lost how="water" on={lost === "water"} />
+        {world.molten && <Lost how="lava" on={lost === "lava"} />}
         <Lost how="out" on={lost === "out"} />
       </div>
       <Controls on={controls} />
@@ -492,11 +495,11 @@ const Hud = memo(function Hud({ onPanel, waiting }: { onPanel(p: Panel): void; w
 });
 
 /** What became of a ball that does not lie on the course any more. */
-const Lost = memo(function Lost({ how, on }: { how: "water" | "out"; on: boolean }) {
+const Lost = memo(function Lost({ how, on }: { how: "water" | "lava" | "out"; on: boolean }) {
   const { t } = useText();
   return (
     <div className={seen(on, "toast")} {...away(!on)}>
-      <span className={how}><Icon name={how === "water" ? "drop" : "fence"} size={28} /></span>
+      <span className={how}><Icon name={how === "water" ? "drop" : how === "lava" ? "flame" : "fence"} size={28} /></span>
       <div>
         <strong>{t(`toast.${how}`)}</strong>
         <p>{t(`toast.${how}Text`)}</p>

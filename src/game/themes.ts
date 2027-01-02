@@ -25,6 +25,8 @@ export type ThemeRules = {
   ground?: Partial<Record<SurfId, Partial<SurfaceProps>>>;
   /** Snow lies and falls in any weather, ponds are frozen. */
   winter?: true;
+  /** All water but the sea is lava. */
+  lava?: true;
   /** Shares of the wind on the lowest and on the highest ground, and the speed it never falls below. */
   wind?: { low: number; high: number; least: number };
 };
@@ -59,6 +61,8 @@ export const THEMES: Record<Theme, ThemeRules> = {
   heap: { groves: 0.45, wood: [0.06, 0.24, 0.7], wind: { low: 0.4, high: 1.3, least: 4.5 } },
   // Shots over the walls and the moat.
   castle: { groves: 0.85, wood: [0.1, 0.8, 0.1] },
+  // Rivers and lakes of lava, hot air from the vents holds up the ball. What grew there has burnt.
+  volcano: { groves: 0.42, wood: [0.5, 0.4, 0.1], bushes: 0.42, horizon: 0.4, lava: true },
   // Gorse instead of trees, deep bunkers, firm ground on sand and a wind from the sea.
   links: {
     groves: 0.4, wood: [0.6, 0.3, 0.1], bushes: 0.94, horizon: 0.12, pots: 1.35, breeze: 4,

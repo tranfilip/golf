@@ -133,6 +133,7 @@ export class Wild {
 
     const mapped = size.rough > size.fairway * COMPLETE;
     const share = mapped ? 0.85 : ((course.theme && WILD[course.theme]) ?? USUAL);
+    const peak = course.hills?.peak;
     const data = new Int8Array(n);
     for (let i = 0; i < n; i++) {
       const [px, py] = [(x + (i % w)) * STEP, (y + Math.floor(i / w)) * STEP];
@@ -151,6 +152,8 @@ export class Wild {
       if (heath[i] < KNOWN) d = Math.max(d, Math.min(free(ROOM.heath), -heath[i]));
       // Whatever is mapped as mown is mown.
       d = Math.min(d, rough[i], other[i]);
+      // Nothing takes root in a crater.
+      if (peak) d = Math.min(d, Math.hypot(px - peak.x, py - peak.y) - peak.rim * 1.1);
       if (d > 0) d = Math.min(d, (CLIMB - climb(i)) * 40);
       data[i] = Math.round(clamp(d, -KNOWN, KNOWN) * SCALE);
     }

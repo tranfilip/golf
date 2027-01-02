@@ -250,7 +250,7 @@ export function Strike({ world, terrain }: { world: HoleWorld; terrain: Terrain 
           for (let j = 0; j < 2; j++) at[j] = lerp(p.at[j], p.end[j], go);
           at[2] = floor(at[0], at[1]) + p.size * 0.12 + Math.sin(Math.PI * slid) * 0.07 * (1 - slid);
           if (p.sunk) {
-            burst("splash", at[0], at[1], at[2], 6);
+            if (!world.lavaAt(at[0], at[1])) burst("splash", at[0], at[1], at[2], 6);
             p.on = false;
             nothing(meshes.top, i);
             continue;

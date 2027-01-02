@@ -18,9 +18,11 @@ export const OG = { width: 1200, height: 630 };
 
 const LOCALE: Record<Lang, string> = { cs: "cs_CZ", en: "en_GB" };
 
-/** Courses abroad have the country in their name. */
+/** Courses abroad have the country in their name, a made up one may lie in none. */
 function headOf(c: CourseSummary, lang: Lang): string {
-  const [title, country] = [titleOf(c, lang), countryName(c.country, lang)];
+  const title = titleOf(c, lang);
+  if (!c.country) return title;
+  const country = countryName(c.country, lang);
   return title.endsWith(country) ? title : `${title}, ${country}`;
 }
 
@@ -34,7 +36,7 @@ function describe(lang: Lang, c?: CourseSummary): string {
   const abroad = c.name === c.city;
   return translate(lang, c.series ? "meta.fiction" : "meta.course", {
     name: abroad ? placeName(c.city, lang) : titleOf(c, lang),
-    place: abroad ? `${placeName(c.region, lang)}, ${countryName(c.country, lang)}` : whereOf(c, lang),
+    place: abroad && c.country ? `${placeName(c.region, lang)}, ${countryName(c.country, lang)}` : whereOf(c, lang),
     holes: countOf(lang, "holes", c.holes), par: c.par,
   });
 }

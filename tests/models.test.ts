@@ -33,7 +33,7 @@ function corners(geo: THREE.BufferGeometry, moved = new THREE.Matrix4()): Corner
   });
 }
 
-const ORIGINALS = ["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop"];
+const ORIGINALS = ["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop", "sopka"];
 
 const BIT = 0.012;
 /** The corner that is furthest outside of all the shapes, in metres. */
@@ -115,7 +115,7 @@ describe("models stay inside the room that is kept free for them", () => {
       }
   });
 
-  it.each(["rock", "wall", "tower", "gate", "palace", "vines", "cellar", "angler", "headframe", "hut"] as LandmarkKind[])("landmark: %s", (kind) => {
+  it.each(["rock", "wall", "tower", "gate", "palace", "vines", "cellar", "angler", "headframe", "hut", "basalt", "vent"] as LandmarkKind[])("landmark: %s", (kind) => {
     const found = ORIGINALS.flatMap((id) => landmarksOf(loadCourse(id)).filter((m) => m.k === kind));
     // Every ninth of the rocks and vines will do, there are too many of them.
     const some = found.filter((_, i) => i % Math.ceil(found.length / 40) === 0);

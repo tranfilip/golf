@@ -450,9 +450,63 @@ function hut({ l, w, h, seed }: Landmark, detail: Detail): Part[] {
   return parts;
 }
 
-const MAKERS: Record<Landmark["k"], (m: Landmark, detail: Detail) => Part[]> = { rock, wall, tower, gate, palace, vines: vine, cellar, angler, headframe, hut };
+// ---- what a volcano leaves behind -------------------------------------------------
+
+const BASALT = ["#3f3c40", "#4a464a", "#353338", "#534e50", "#454044"] as const;
+/** Lighter where it broke off, a little lichen on some of the heads. */
+const HEADS = ["#6b6562", "#77706a", "#5f5a59", "#6f7059"] as const;
+
+/** Columns of cooled lava side by side, each with six sides and a height of its own. */
+function basalt({ l, w, h, seed }: Landmark, detail: Detail): Part[] {
+  const r = [1.75, 1.12, 0.82][detail];
+  const across = Math.max(1, Math.round((l - 2 * r) / (r * 1.5)));
+  const deep = Math.max(1, Math.round((w - r * 1.74) / (r * 1.74)));
+  const [dx, dz] = [(l - 2 * r) / across, (w - r * 1.74) / (deep + 0.5)];
+  const parts: Part[] = [];
+  for (let i = 0; i <= across; i++)
+    for (let k = 0; k <= deep; k++) {
+      const z = -w / 2 + r * 0.87 + (k + (i % 2) / 2) * dz;
+      if (z > w / 2 - r * 0.86) continue;
+      const x = -l / 2 + r + i * dx;
+      // The corners of the block have crumbled away.
+      const edge = Math.hypot(Math.max(0, Math.abs(x) - l / 2 + r + 0.9) / 0.9, Math.max(0, Math.abs(z) - w / 2 + r + 0.9) / 0.9);
+      if (edge > 1.25) continue;
+      const own = dice(seed + i * 3.7 + k * 11.3);
+      // Highest in the middle, in steps towards the sides. One of them is as high as the room it has.
+      const out = Math.max(Math.abs(x) / (l / 2), Math.abs(z) / (w / 2));
+      const first = i === Math.round(across / 2) && k === Math.floor(deep / 2);
+      const tall = first ? h : h * clamp(1 - 0.3 * own - 0.24 * out * out, 0.4, 0.98);
+      const body = new THREE.CylinderGeometry(r * 1.02, r * 1.02, tall + ROOT, 6, 1).rotateY(HALF);
+      const [low, side, head] = [rgb("#2a282c"), rgb(BASALT[Math.floor(own * 97) % BASALT.length]), rgb(HEADS[Math.floor(own * 53) % HEADS.length])];
+      parts.push({
+        geo: body, color: BASALT[0], finish: "stone", at: [x, (tall - ROOT) / 2, z],
+        shade: ([, y], [, up]) => (up > 0.6 ? head : mix(low, side, smoothstep(y / Math.min(4, tall)))),
+      });
+    }
+  return parts;
+}
+
+/** Mouth of a vent: a low ring of cinder that glows inside. */
+function vent({ w, h, seed }: Landmark, detail: Detail): Part[] {
+  const r = w / 2;
+  const sides = [7, 11, 16][detail];
+  const ring = moulded(spun([[r, -ROOT], [r * 0.99, 0], [r * 0.76, h * 0.62], [r * 0.58, h], [r * 0.44, h * 0.96], [r * 0.34, h * 0.5]], sides), (x, y, z) => {
+    const f = y > 0 ? 1 - 0.09 * (1 + Math.sin(Math.atan2(z, x) * 3 + seed)) * clamp(y, 0, 1) : 1;
+    return [x * f, y, z * f];
+  });
+  const [foot, rim, hot] = ["#3a3538", "#7c5a48", "#ff8a2a"].map(rgb);
+  return [
+    {
+      geo: ring, color: C.stone[1], finish: "stone",
+      shade: ([x, y, z]) => mix(mix(foot, rim, smoothstep((y / h - 0.45) / 0.5)), hot, smoothstep((r * 0.5 - Math.hypot(x, z)) / (r * 0.16))),
+    },
+    { geo: spun([[r * 0.42, 0], [0, 0.12]], sides), color: "#ff9a2e", finish: "plain", at: [0, h * 0.5, 0] },
+  ];
+}
+
+const MAKERS: Record<Landmark["k"], (m: Landmark, detail: Detail) => Part[]> = { rock, wall, tower, gate, palace, vines: vine, cellar, angler, headframe, hut, basalt, vent };
 /** Shade of the ground reaches this high. */
-const REACH: Record<Landmark["k"], number> = { rock: 3, wall: 2.4, tower: 3, gate: 2.4, palace: 2.4, vines: 0.9, cellar: 1.2, angler: 0.4, headframe: 5, hut: 1.6 };
+const REACH: Record<Landmark["k"], number> = { rock: 3, wall: 2.4, tower: 3, gate: 2.4, palace: 2.4, vines: 0.9, cellar: 1.2, angler: 0.4, headframe: 5, hut: 1.6, basalt: 3, vent: 0.8 };
 
 /** Things of these kinds look alike, so that a few models of a usual size are enough for all of them. */
 const USUAL: Partial<Record<Landmark["k"], { looks: number; size(m: Landmark): [l: number, w: number, h: number] }>> = {
@@ -461,6 +515,9 @@ const USUAL: Partial<Record<Landmark["k"], { looks: number; size(m: Landmark): [
   cellar: { looks: 3, size: (m) => [m.l, m.w, m.h] },
   hut: { looks: 9, size: (m) => [m.l, m.w, m.h] },
   angler: { looks: 12, size: (m) => [m.l, m.w, m.h] },
+  // The wall of a gorge, and blocks that lie about.
+  basalt: { looks: 5, size: (m) => (m.l > m.w * 1.8 ? [14.5, 6, 10.5] : [9, 7, 6.5]) },
+  vent: { looks: 3, size: (m) => [m.l, m.w, m.h] },
 };
 
 const shelf = new Map<string, THREE.BufferGeometry>();

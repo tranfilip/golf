@@ -17,7 +17,7 @@ import { groundOf, mapsOf } from "./groundwork";
 import { detail } from "./quality";
 import { SUN } from "./shadow";
 import { groundWeather, shared, SHOWER, sky } from "./skylight";
-import { blow, cast, dressGrass, fields, grassInks, SHADED, SWARD, wind } from "./sward";
+import { blow, cast, dressGrass, fields, grassInks, NEVER, SHADED, SWARD, wind } from "./sward";
 import { breeze } from "./wind";
 
 /** What differs from hole to hole, see sward.ts, and the way of the first shot: the stripes of the tee lie across it. */
@@ -33,6 +33,8 @@ type Inks = Record<keyof typeof INKS, { value: THREE.Color }>;
 const names = Object.keys(INKS) as (keyof typeof INKS)[];
 const newInks = () => Object.fromEntries(names.map((k) => [k, { value: new THREE.Color(C[INKS[k]]) }])) as Inks;
 const share = (n: number) => n.toFixed(4);
+/** The sea around a volcano stays water, every pool and stream above this height is lava. */
+const SEA = 0.6;
 /** How many layers the grass has right now. */
 const layers = { uShells: { value: 4 } };
 
@@ -415,6 +417,8 @@ function bedMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
  * Clear water: the deeper, the less of the bottom shows through. How far a pixel is away from the bank tells the shader
  * everything about it. Right at the bank the water is as clear as glass, then come light shallows and at last the deep
  * tones, without a line anywhere. A thin band of foam sways along the bank, and a few small flecks of it drift on the water.
+ *
+ * Ice and lava are the same material: a number tells which of them it is, so there is never another shader to be made.
  */
 function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   // Next to the bank it lies on faces of the land.
@@ -422,22 +426,24 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {
       uTime: breeze, uSun: { value: SUN }, uShore: maps.uShore, uArea: maps.uArea, uOwn: shared.uOwn, uWet: shared.uWet, uGloss: shared.uGloss, uShower: SHOWER,
-      uFrozen: maps.uFrozen, uGrain: { value: grain() }, uMirror: shared.uMirror, uFoam: inks.uFoam, uShallow: inks.uShallow, uWater: inks.uWater, uDeep: inks.uDeep,
+      uFrozen: maps.uFrozen, uMolten: maps.uMolten, uGrain: { value: grain() }, uMirror: shared.uMirror, uFoam: inks.uFoam, uShallow: inks.uShallow, uWater: inks.uWater, uDeep: inks.uDeep,
     });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec2 wet;\nuniform float uTime, uFrozen;\nvarying vec4 vSpot;")
+      .replace("#include <common>", "#include <common>\nattribute vec2 wet;\nuniform float uTime, uFrozen, uMolten;\nvarying vec4 vSpot;\nvarying float vHot;")
       .replace(
         "#include <beginnormal_vertex>",
         `#include <beginnormal_vertex>
         // Two waves that cross. They are drawn steeper than they are, so that the light plays on them.
         vec2 swell = ${SWELL};
-        vec2 fall = cos(swell) * (1.0 - uFrozen) * max(wet.x, 0.0);
+        vHot = step(uMolten, position.y);
+        float still = (1.0 - uFrozen) * (1.0 - vHot);
+        vec2 fall = cos(swell) * still * max(wet.x, 0.0);
         objectNormal = normalize(vec3(-dot(fall, vec2(0.42, -0.19)) * 0.13, 1.0, -dot(fall, vec2(0.23, 0.47)) * 0.13));`,
       )
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        transformed.y += max(wet.x, 0.0) * ${LIFT} * (1.0 - uFrozen);
+        transformed.y += max(wet.x, 0.0) * ${LIFT} * still;
         vSpot = vec4(position.x, -position.z, wet.y, wet.x);`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -449,6 +455,7 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         uniform vec4 uArea;
         uniform sampler2D uShore, uGrain;
         varying vec4 vSpot;
+        varying float vHot;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
         vec4 grained(vec2 p, float size, float pixel) { return textureLod(uGrain, p / size, log2(max(1.0, pixel * 256.0 / size))) - 0.5; }
         /** Wide soft patches that wander, about from -1 to 1. Made of waves alone, so there is no grain in them however close one gets. */
@@ -475,6 +482,31 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
           float drift = smoothstep(0.1, 0.24, broad.r * 0.7 + mid.r * 0.5 + fine.r * 0.08) * 0.85;
           drift = max(drift, 1.0 - smoothstep(0.35, 1.3, bank + mid.r * 1.6 + fine.r * 0.3));
           return mix(c, vec3(0.93, 0.97, 1.0), drift);
+        }
+        /**
+         * Lava: dark plates of crust that drift along and grind against each other, and between them it is open and orange. The
+         * last number tells how hot it is. Two pictures of the same noise take turns, so that it flows for ever without being torn apart.
+         */
+        vec4 lava(vec2 p, float bank, float pixel) {
+          vec2 flow = vec2(0.16, 0.07) + 0.08 * vec2(sin(p.y * 0.07 + 1.0), sin(p.x * 0.06));
+          float beat = uTime * 0.045;
+          float turn = abs(fract(beat) * 2.0 - 1.0);
+          vec2 a = p - flow * (fract(beat) - 0.5) * 22.0;
+          vec2 b = p - flow * (fract(beat + 0.5) - 0.5) * 22.0 + 17.0;
+          vec4 one = mix(grained(a, 23.0, pixel), grained(b, 23.0, pixel), turn);
+          vec4 two = mix(grained(vec2(a.x * 0.8 - a.y * 0.6, a.x * 0.6 + a.y * 0.8), 8.7, pixel), grained(vec2(b.x * 0.8 - b.y * 0.6, b.x * 0.6 + b.y * 0.8), 8.7, pixel), turn);
+          // Seams run where two kinds of noise are the same, wider ones and a net of fine ones.
+          float wide = 1.0 - smoothstep(0.015, 0.1 + pixel * 0.03, abs(one.r + two.g * 0.25));
+          float thin = (1.0 - smoothstep(0.01, 0.05 + pixel * 0.03, abs(two.r + one.b * 0.3))) * 0.62;
+          float pool = smoothstep(0.1, 0.24, one.a + two.b * 0.3);
+          float heat = max(max(wide, thin), pool);
+          // It has cooled down at the bank, only a thin line is left open there.
+          heat = mix(heat, max(heat * 0.5, 1.0 - smoothstep(0.06, 0.26, abs(bank - 0.3 - two.r * 0.4))), 1.0 - smoothstep(0.4, 1.6, bank));
+          vec3 crust = vec3(0.045, 0.032, 0.034) * (1.0 + two.a * 1.3 + one.g);
+          vec3 hot = mix(vec3(0.62, 0.05, 0.004), vec3(1.0, 0.2, 0.008), smoothstep(0.15, 0.6, heat));
+          hot = mix(hot, vec3(1.0, 0.42, 0.03), smoothstep(0.72, 1.0, heat) * (0.55 + two.r));
+          float open = smoothstep(0.08, 0.5, heat);
+          return vec4(mix(crust, hot, open), open);
         }
         /** Small round flecks of foam, each in a cell of its own. They drift along, come and go. 'share' of the cells have one. */
         float flecks(vec2 p, float size, float share, float pixel) {
@@ -513,7 +545,12 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb, uShallow, 0.14 * open * smoothstep(-0.2, 0.9, calm.y));
 
         float foam = 0.0;
-        if (uFrozen > 0.5) {
+        float heat = 0.0;
+        if (vHot > 0.5) {
+          vec4 melt = lava(vSpot.xy, bank, pixel);
+          diffuseColor = vec4(melt.rgb, smoothstep(0.0, 0.2 + soft * 0.5, bank));
+          heat = melt.a;
+        } else if (uFrozen > 0.5) {
           diffuseColor = vec4(frozen(vSpot.xy, deep, bank, pixel), smoothstep(0.0, 0.3 + soft * 0.5, bank));
         } else {
           // The foam: one band along the whole bank. It sways to and fro and is a little wider here and narrower there. Farther out than this there is never any of it.
@@ -550,7 +587,7 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
         vec3 sun = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
         float glint = 0.0;
         // On a sea they would only be noise where they get smaller than a pixel.
-        float flashes = open * 0.9 * (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - smoothstep(0.5, 1.2, pixel));
+        float flashes = open * 0.9 * (1.0 - uWet) * (1.0 - uFrozen) * (1.0 - vHot) * (1.0 - smoothstep(0.5, 1.2, pixel));
         if (uGloss > 0.25 && flashes > 0.0) {
           vec2 inside = fract(vSpot.xy * vec2(0.9, 1.3)) - 0.5;
           float dot_ = 1.0 - smoothstep(0.05, 0.19, length(inside * vec2(1.0, 1.3)));
@@ -568,6 +605,8 @@ function waterMaterial(maps: Maps, inks: Inks): THREE.MeshLambertMaterial {
           outgoingLight = mix(outgoingLight, uMirror, 0.55 * low * low * low);
           outgoingLight += directionalLights[0].color * pow(max(0.0, dot(reflect(-sun, normal), eye)), 60.0) * 0.12;
         }
+        // Open lava has the same colour by day and by night, whatever light falls on it. It lights up nothing around it.
+        outgoingLight = mix(outgoingLight, diffuseColor.rgb, heat);
         outgoingLight = mix(outgoingLight, uFoam * uOwn, max(glint, foam * 0.85));
         diffuseColor.a = max(diffuseColor.a, glint);
         #include <opaque_fragment>`,
@@ -597,6 +636,7 @@ export function Ground({ world, terrain, banks, coarse }: { world: HoleWorld; te
     maps.uArea.value.set(x - 0.5, y - 0.5, w, h);
     maps.uAlong.value.set(Math.cos(along), Math.sin(along));
     maps.uFrozen.value = world.frozen ? 1 : 0;
+    maps.uMolten.value = world.molten ? SEA : NEVER;
     const tones = tonesOf(world.course.theme);
     for (const k of names) inks[k].value.set(tones[INKS[k]]);
     dressGrass(world.course.theme);

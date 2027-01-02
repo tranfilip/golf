@@ -142,6 +142,16 @@ describe("the player on this device", () => {
     expect(useNews.getState().waiting).toEqual([]);
   });
 
+  it("keeps the award for the made up courses when one more of them comes", () => {
+    const made = index.filter((c) => "series" in c);
+    for (const c of made.slice(0, -1)) recordRound(c.id, c.pars, c.pars);
+    expect(takeStock().awards).not.toHaveProperty("originals");
+    // Got when there were only six of them.
+    disk.set("golfingers.awards", JSON.stringify({ originals: { at: 5 } }));
+    trophies.begin("hodkovicky");
+    expect(loadAwards()).toMatchObject({ originals: { at: 5 } });
+  });
+
   it("is told of new ones a moment after the hole, and each of them comes once", () => {
     trophies.begin("hodkovicky");
     const first = { ...newRound("hodkovicky"), scores: [pars[0]] };

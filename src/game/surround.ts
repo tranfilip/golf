@@ -61,8 +61,8 @@ export function surroundingsOf(world: HoleWorld, decor: Pick<Decor, "ponds"> | n
 
   const sea = waters.filter((s) => s.area.z !== undefined);
   const shore = closest(banks(sea), REACH.sea);
-  // A river falls on its way, a pond does not and is silent.
-  const rivers = waters.filter((s) => s.area.z === undefined && (s.gx || s.gy));
+  // A river falls on its way, a pond does not and is silent. Lava makes no sound at all.
+  const rivers = waters.filter((s) => !world.molten && s.area.z === undefined && (s.gx || s.gy));
   const bank = closest([...world.streams.map(({ line, box }) => ({ p: line.p, closed: false, box, half: line.w / 2 })), ...(world.frozen ? [] : banks(rivers))], REACH.brook);
   const flock = closest((decor?.ponds ?? []).map(({ x, y, r }) => ({ p: [x, y, x, y], closed: false, box: [x - r, y - r, x + r, y + r] as Box, half: r })), REACH.ducks);
 
