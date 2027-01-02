@@ -27,6 +27,8 @@ export type ThemeRules = {
   winter?: true;
   /** All water but the sea is lava. */
   lava?: true;
+  /** The land floats in the air and the sea is one of clouds: the ground is level up to its edge and ends there. */
+  airy?: true;
   /** Shares of the wind on the lowest and on the highest ground, and the speed it never falls below. */
   wind?: { low: number; high: number; least: number };
 };
@@ -63,6 +65,8 @@ export const THEMES: Record<Theme, ThemeRules> = {
   castle: { groves: 0.85, wood: [0.1, 0.8, 0.1] },
   // Rivers and lakes of lava, hot air from the vents holds up the ball. What grew there has burnt.
   volcano: { groves: 0.42, wood: [0.5, 0.4, 0.1], bushes: 0.42, horizon: 0.4, lava: true },
+  // Islands in the air. Whoever misses them falls into the clouds, firm ones in between throw the ball on.
+  sky: { groves: 0.6, wood: [0.36, 0.34, 0.3], bushes: 0.34, horizon: 0, airy: true, breeze: 2 },
   // Gorse instead of trees, deep bunkers, firm ground on sand and a wind from the sea.
   links: {
     groves: 0.4, wood: [0.6, 0.3, 0.1], bushes: 0.94, horizon: 0.12, pots: 1.35, breeze: 4,

@@ -45,6 +45,8 @@ export function lookOf(world: HoleWorld, t: Pick<Tree, "x" | "y" | "kind">): Loo
   // Nothing that would have lost its leaves grows where it is always winter.
   if (theme === "winter") return t.kind === 3 ? "bush" : stand > 0.35 && h < 0.5 ? "pine" : h < 0.62 ? "spruce" : "fir";
   if (theme === "volcano") return t.kind === 3 ? "bush" : world.base(t.x, t.y) < COAST ? "palm" : "burnt";
+  // Orchards in the sky: cherries in bloom, birches and pines that the wind has bent.
+  if (theme === "sky") return t.kind === 3 ? (h < 0.5 ? "blossom" : "bush") : t.kind === 0 ? "pine" : t.kind === 2 ? "birch" : stand > 0 || h < 0.35 ? "cherry" : h < 0.7 ? "round" : "maple";
   if (theme === "maquis") return t.kind === 3 ? (h < 0.6 ? "bush" : "blossom") : t.kind === 0 ? "pine" : stand > 0.3 || h < 0.3 ? "olive" : "oak";
   if (theme === "links" || theme === "cliffs") return t.kind === 3 ? (h < 0.6 ? "gorse" : "bush") : t.kind === 0 ? "pine" : t.kind === 2 && theme === "links" ? "birch" : h < 0.5 ? "round" : "oak";
   if (t.kind === 0) return stand > 0.25 ? (h < 0.75 ? "pine" : "spruce") : h < 0.68 ? "spruce" : "fir";
@@ -65,6 +67,8 @@ export function treeSolids(look: LookName, x: number, y: number, s: number): Sol
 /** Woods on the hills around, far beyond the playable part, on real land where the map has them. Only for the eye, but they keep off roads, houses and each other like all the others. */
 export function horizon(world: HoleWorld): Tree[] {
   const out: Tree[] = [];
+  // There is nothing but clouds.
+  if (world.airy) return out;
   const [x0, y0, x1, y1] = world.view;
   const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
   const r0 = Math.min(x1 - x0, y1 - y0) / 2;

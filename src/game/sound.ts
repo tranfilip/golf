@@ -149,6 +149,8 @@ export const sound = {
   rock: (speed: number) => play("stone", { gain: clamp(0.12 + speed * 0.03, 0, 0.9), top: 3600 + speed * 520, loose: LOOSE }),
   splash: () => play("splash", { gain: 1, loose: LOOSE }),
   lava: () => play("lava", { gain: 0.9, loose: LOOSE }),
+  cloud: () => play("cloud", { gain: 0.7, loose: LOOSE }),
+  spring: (speed: number) => play("spring", { gain: clamp(0.3 + speed * 0.02, 0, 0.85), loose: LOOSE }),
 
   // The cup. A slow ball knocks softly and dully, a fast one bright and loud.
   rim: (speed: number) => play("rim", { gain: clamp(0.1 + speed * 0.28, 0, 0.7), top: 3500 + speed * 4500, rate: 1.16 }),

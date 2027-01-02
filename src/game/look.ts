@@ -70,6 +70,14 @@ const OWN: Record<Theme, Partial<Tones>> = {
     hill: "#4a5540", hill2: "#3f4539", soil: "#4c464a", soilDark: "#3b363a", soilLight: "#635a5b",
     water: "#17839c", waterShallow: "#4bb7b8", waterDeep: "#0a5471", bed: "#57514f", bed2: "#454546", bed3: "#333a3c",
   },
+  // Fresh grass up to the edge, below it bare earth and warm stone.
+  sky: {
+    rough: "#4a8a3c", rough2: "#5a9841", rough3: "#3b7a36", tall: "#a9a24e", tall2: "#6c8a3f", tall3: "#dcc983", outer: "#5c9645", outer2: "#4f8840", semi: "#64a342", fairway: "#74b542", fairwayRim: "#9ccc62",
+    fringe: "#89c54d", green: "#a8d862", greenRim: "#c3e68a", tee: "#7fbd49", teeRim: "#a8d372",
+    sand: "#f0dcae", sand2: "#e2c48e", sandShade: "#bd9868", sandRim: "#b4cf78", beach: "#a68a68", beachRim: "#86803f", path: "#dccdb0", pathEdge: "#c1b292", forest: "#44843f", forest2: "#3a7839",
+    hill: "#55904a", hill2: "#4a8343", soil: "#80603f", soilDark: "#64482f", soilLight: "#9a7850", cliff: "#a48d78", cliff2: "#887363", cliff3: "#bfa78c",
+    water: "#2a9cae", waterShallow: "#74cfc8", waterDeep: "#116a86", bed: "#d3c79c", bed2: "#93aa86", bed3: "#55806f",
+  },
   // Tall fescue that the wind and the salt have dried, fairways on old dunes.
   links: {
     rough: "#4f7f38", rough2: "#5f8b3e", rough3: "#406f33", tall: "#a89548", tall2: "#6f7f3a", tall3: "#d6c080", outer: "#728646", outer2: "#637a40", semi: "#669a40", fairway: "#72ab3f", fairwayRim: "#97c35d",

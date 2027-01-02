@@ -7,19 +7,20 @@
 import { pavingOf, type Area, type CourseData, type CourseLine, type FenceKind, type HoleData, type Landmark, type LandmarkKind, type Paving, type TreeKind } from "./course/types.ts";
 import { boxesTouch, clamp, dist, distToLine, distToPath, distToSegment, hash2, inArea, inRing, lerp, long, noise2, resample, ringArea, ringBox, ringCentroid, rng, smoothstep, squareToSegment, stringSeed, type Box, type Vec2 } from "./geom.ts";
 import { clubhouseOf, type House } from "./clubhouse.ts";
+import { cushionAt, type Cushion } from "./cushions.ts";
 import type { Decor } from "./decor.ts";
 import { Edges, Strips } from "./edges.ts";
 import { bridgeSolid, buildingSolid, fenceSolid, furniture, houseSolid, railings, thingAt, viaductSolid } from "./footprints.ts";
 import { hillAt, spanOf } from "./hills.ts";
 import { jetties, type Pier } from "./jetty.ts";
 import { reliefOf, type Relief } from "./land.ts";
-import { landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
+import { CLEFT, landmarksOf, landmarkSolids, stuffOf, type Stuff } from "./landmarks.ts";
 import { emptyCircle, HEADROOM, Planter } from "./planting.ts";
 import { BLOCKED, Nav, snap, soften } from "./route.ts";
 import { bankPools, mayHold, puddleOn } from "./puddles.ts";
 import { shored, shoresOf, takeShores, type Shores } from "./shores.ts";
 import { Memo } from "./memo.ts";
-import { BRIDGE_RAMP, gapBetween, gapTo, slab, Solids, type Solid } from "./solids.ts";
+import { BRIDGE_RAMP, gapBetween, gapTo, HUNG, sagAt, slab, Solids, type Solid } from "./solids.ts";
 import { APRON as FRINGE, FIRST_CUT as SEMI, isOpen, Surf, SURFACES, type SurfId } from "./surface.ts";
 import { rulesOf, windUp, type ThemeRules } from "./themes.ts";
 import { liftOver, type Vent } from "./vents.ts";
@@ -54,8 +55,12 @@ const PASSAGE = 1.9;
 export type Shape = { area: Area; box: Box; level: number; gx: number; gy: number; cx: number; cy: number; gz: number; wide: number; /** Height of the gentle waves on a green. */ wave: number };
 export type Stream = { line: CourseLine; box: Box };
 export type Tree = { x: number; y: number; z: number; kind: TreeKind; s: number; look: LookName };
-/** Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles. */
-export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean };
+/**
+ * Path over water. `z` is the top of the deck, `flat` tells a ground-level crossing from one on piles.
+ * A suspension bridge between two islands has `hung`: its deck climbs by `rise` metres from one end to the other and hangs
+ * down by `sag` in the middle, `z` is the height halfway between both ends.
+ */
+export type Bridge = { x: number; y: number; z: number; yaw: number; len: number; w: number; road: boolean; flat: boolean; hung?: { rise: number; sag: number } };
 /** One piece of a fence of the map: its middle, the way it runs and the ground below it. */
 export type Panel = { k: FenceKind; x: number; y: number; z: number; yaw: number; len: number; /** Metres it rises from one end to the other. */ rise: number };
 /** A rock, a wall or a row of vine and the height of the ground it stands on. */
@@ -65,8 +70,8 @@ export type Barrier = { solid: Solid; z: number; stuff: Stuff };
 /** Landmarks that belong to the view from every hole. */
 const FAMOUS = new Set<LandmarkKind>(["headframe", "wall", "tower", "gate", "palace"]);
 /** What bridges and jetties have in common. `side` is half the width, `ramp` the length of the slopes at both ends, a jetty has one end on land only, a `road` is not made of planks. */
-type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean; road: boolean };
-type On = { deck: Deck; beyond: number; end: number };
+type Deck = { x: number; y: number; z: number; cos: number; sin: number; half: number; side: number; ramp: number; jetty: boolean; road: boolean; /** Metres it climbs for each metre along, and how far it hangs down in the middle. */ climb: number; sag: number };
+type On = { deck: Deck; beyond: number; end: number; along: number };
 /**
  * Part of a shape next to a tile. No edges means that the whole tile lies inside. `ring` is the bit of the ring that each
  * edge belongs to, `mid` holds the bits of the rings around `START` in the tile. No `ring` for a shape with too many holes.
@@ -94,6 +99,8 @@ const PLAY_LANE = 21;
 const BUSH_LANE = 14;
 /** One lone tree or thicket per square of this size at most. */
 const LONE_STEP = 17;
+/** Metres from which a cart turns into the path to a bridge between islands. */
+const JOIN = 6;
 const CART_PATH = 2.3;
 /** Ground around a parked cart that stays empty: whoever gets in or out walks once around it. */
 const PARKING = 2.75;
@@ -147,10 +154,18 @@ export class HoleWorld {
   readonly frozen: boolean;
   /** Everything wet but the sea is lava, see `lavaAt`. */
   readonly molten: boolean;
+  /** Islands in the air over a sea of clouds, see `beyond`. */
+  readonly airy: boolean;
+  /** Height of those clouds. Only on an airy course. */
+  readonly clouds: number;
   /** Whether its heights count for the advice and for the way of the cart: on real land, and on a mountain that somebody has made up. */
   readonly steep: boolean;
   /** Where hot air rises and holds up the ball. Hardly any hole has some. */
   readonly vents: readonly Vent[];
+  /** Firm clouds that throw the ball up again. */
+  readonly cushions: readonly Cushion[];
+  /** Falling water, `turn` is the way it runs on for `lead` metres before it drops. Some of it ends in a pool. */
+  readonly falls: readonly { x: number; y: number; z: number; turn: number; w: number; lead: number; drop: number; pool: boolean }[];
   /** Where the cart waits next to the tee and next to the green. */
   parking: { tee: Vec2; green: Vec2 };
   /** Walls, before anything else has been planned. */
@@ -210,8 +225,10 @@ export class HoleWorld {
     this.frozen = !!this.rules?.winter;
     this.molten = !!this.rules?.lava;
     this.land = course.land ? reliefOf(course.land) : null;
-    this.steep = !!this.land || !!course.hills?.peak;
-    this.ledge = (course.land ? course.land.cliffs : course.areas.some((a) => a.z !== undefined && a.z < -CLIFF)) ? LEDGE : 0;
+    this.airy = !!this.rules?.airy;
+    this.clouds = (this.airy && course.areas.find((a) => a.z !== undefined)?.z) || 0;
+    this.steep = !!this.land || !!course.hills?.peak || this.airy;
+    this.ledge = this.airy ? 0 : (course.land ? course.land.cliffs : course.areas.some((a) => a.z !== undefined && a.z < -CLIFF)) ? LEDGE : 0;
     if (course.theme) this.ground = groundIn("clear", course.theme);
 
     this.shapes = course.areas
@@ -235,7 +252,7 @@ export class HoleWorld {
     this.marks = landmarksOf(course)
       .map((at): Mark => ({ at, z: 0, solids: landmarkSolids(at), stuff: stuffOf(at) }))
       // The towers of a mine and a castle can be seen from far away.
-      .filter(({ at, solids }) => FAMOUS.has(at.k) || solids.some((s) => boxesTouch([s.x - s.reach, s.y - s.reach, s.x + s.reach, s.y + s.reach], this.view)));
+      .filter(({ at, solids }) => FAMOUS.has(at.k) || ((at.k === "puff" || at.k === "spill") && boxesTouch([at.x - at.l, at.y - at.l, at.x + at.l, at.y + at.l], this.view)) || solids.some((s) => boxesTouch([s.x - s.reach, s.y - s.reach, s.x + s.reach, s.y + s.reach], this.view)));
     this.walls.add(...this.marks.flatMap((m) => m.solids));
     this.fences = this.panels();
     this.trees = [];
@@ -291,16 +308,25 @@ export class HoleWorld {
       }
     }
     for (const m of this.marks) {
-      m.z = this.height(m.at.x, m.at.y);
+      m.z = m.at.z ?? this.height(m.at.x, m.at.y);
       if (m.stuff) for (const solid of m.solids) this.barriers.set(solid, { solid, z: m.z, stuff: m.stuff });
     }
     this.vents = this.marks.filter((m) => m.at.k === "vent" && this.inside(m.at.x, m.at.y)).map((m) => ({ x: m.at.x, y: m.at.y, z: m.z }));
+    this.cushions = this.marks.filter((m) => m.at.k === "puff" && this.inside(m.at.x, m.at.y)).map(({ at, z }) => ({ x: at.x, y: at.y, z, l: at.l / 2, w: at.w / 2, h: at.h / 2, c: Math.cos(at.turn), s: Math.sin(at.turn) }));
+    this.falls = this.marks.flatMap(({ at, z }): HoleWorld["falls"] => {
+      if (at.k === "spill") return [{ x: at.x, y: at.y, z: z + 0.12, turn: at.turn, w: at.w, lead: at.l, drop: z - this.clouds + 12, pool: false }];
+      if (at.k !== "crag") return [];
+      // Out of a cleft high up in the front of the rock, which looks to the right of the way it is long.
+      const turn = at.turn - Math.PI / 2;
+      const out = at.w / 2 - 1.6;
+      return [{ x: at.x + Math.cos(turn) * out, y: at.y + Math.sin(turn) * out, z: z + at.h * CLEFT, turn, w: at.l * 0.26, lead: 2, drop: at.h * CLEFT, pool: true }];
+    });
     this.hard.add(...this.barriers.keys());
     // From here on whatever comes down on a deck stays on it.
-    for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false, road: b.road });
+    for (const b of this.bridges) this.decks.push({ x: b.x, y: b.y, z: b.z + 0.05, cos: Math.cos(b.yaw), sin: Math.sin(b.yaw), half: b.len / 2, side: b.w / 2 + 0.56, ramp: b.flat ? 0 : BRIDGE_RAMP, jetty: false, road: b.road, climb: b.hung ? b.hung.rise / b.len : 0, sag: b.hung?.sag ?? 0 });
     for (const p of this.piers) {
       const [cos, sin] = [Math.cos(p.yaw), Math.sin(p.yaw)];
-      this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true, road: false });
+      this.decks.push({ x: p.x + (cos * p.len) / 2, y: p.y + (sin * p.len) / 2, z: p.z, cos, sin, half: p.len / 2, side: p.w / 2, ramp: 0, jetty: true, road: false, climb: 0, sag: 0 });
     }
     const rails = this.bridges.map((b) => ({ z: b.z, pair: railings(b) }));
     this.solids.add(...this.walls.all, ...rails.flatMap((r) => r.pair));
@@ -346,7 +372,7 @@ export class HoleWorld {
     const lawns = this.shapes.filter((s) => s.area.k === "green" || s.area.k === "tee");
     const houses = this.course.buildings.map((b) => ({ r: b.r, box: ringBox(b.r) })).filter((b) => boxesTouch(b.box, this.view));
     // Nor does any path lead down a cliff or into the sea.
-    const coast = this.shapes.filter((s) => s.area.z !== undefined);
+    const coast = this.airy ? [] : this.shapes.filter((s) => s.area.z !== undefined);
     return paths.flatMap((path) => {
       const gap = path.line.w / 2 + 1.6;
       const near = path.line.k === "path" ? lawns.filter((s) => boxesTouch(s.box, path.box)) : [];
@@ -519,6 +545,8 @@ export class HoleWorld {
   private price(x: number, y: number): number {
     const k = this.plannedAt(x, y);
     if (k === Surf.Path) return 1;
+    // Between islands in the air nobody gets across anywhere but on the bridges of the map.
+    if (this.airy && k === Surf.Water && this.seaDistance(x, y) < 0) return this.pathDistance(x, y) < 2 ? 1 : BLOCKED * 5;
     // Where a path of the map leads over a pond there is a bridge anyway.
     if (k === Surf.Water || k === Surf.Ice) return this.waterAreaDistance(x, y) >= 0 ? 30 : this.pathDistance(x, y) < 0 ? BLOCKED : BLOCKED * 5;
     if (k === Surf.Green || k === Surf.Bunker || k === Surf.Tee) return BLOCKED;
@@ -552,12 +580,14 @@ export class HoleWorld {
       if (run.length > 3) found.push({ k: "path", w: CART_PATH, p: run.flat() });
       run = [];
     };
+    // Between islands everything goes over a bridge, so the way turns into the path that leads to it before it comes to the edge.
+    const near = this.airy ? JOIN + 1 : 3;
     way.forEach((p, i) => {
-      if (this.plannedAt(p[0], p[1]) !== Surf.Path) {
-        if (!run.length && i > 0) run.push(snap(way[i - 1], this.paths.map((s) => s.line), 3) ?? way[i - 1]);
+      if (this.plannedAt(p[0], p[1]) !== Surf.Path && !(this.airy && this.pathDistance(p[0], p[1]) < JOIN)) {
+        if (!run.length && i > 0) run.push(snap(way[i - 1], this.paths.map((s) => s.line), near) ?? way[i - 1]);
         run.push(p);
       } else if (run.length) {
-        run.push(snap(p, this.paths.map((s) => s.line), 3) ?? p);
+        run.push(snap(p, this.paths.map((s) => s.line), near) ?? p);
         close();
       }
     });
@@ -601,10 +631,22 @@ export class HoleWorld {
       let start: Vec2 | null = null;
       let prev: Vec2 | null = null;
       for (const q of resample(p, 1.5, false)) {
-        const wet = this.lineDistance(q[0], q[1]) < 160 && this.waterAreaDistance(q[0], q[1]) < 0 && this.seaDistance(q[0], q[1]) > 0;
+        // All islands in the air hang on their bridges, also those far away.
+        const wet = this.airy && this.beyond(q[0], q[1]) ? true : this.lineDistance(q[0], q[1]) < 160 && this.waterAreaDistance(q[0], q[1]) < 0 && (!this.airy || this.seaDistance(q[0], q[1]) > 2) && this.seaDistance(q[0], q[1]) > 0;
         if (wet && !start) start = prev ?? q;
         if (!wet && start) {
           const len = dist(start, q);
+          if (this.airy && this.seaDistance((start[0] + q[0]) / 2, (start[1] + q[1]) / 2) < 0) {
+            const [a, b] = [this.height(...start) + HUNG.lift, this.height(...q) + HUNG.lift];
+            if (len < HUNG.most && !this.beyond(...start) && !this.beyond(...q))
+              this.bridges.push({
+                x: (start[0] + q[0]) / 2, y: (start[1] + q[1]) / 2, z: (a + b) / 2, yaw: Math.atan2(q[1] - start[1], q[0] - start[0]),
+                len: len + 2 * HUNG.foot, w: line.w, road, flat: true, hung: { rise: b - a, sag: len * HUNG.sag },
+              });
+            start = null;
+            prev = q;
+            continue;
+          }
           // Between two places on dry land there may be a puddle or a brook that needs a bridge.
           const wide = len > 3.2 || resample([...start, ...q], 0.25, false).filter((o) => this.waterAreaDistance(o[0], o[1]) < 0).length > 6;
           if (wide && len < 46)
@@ -667,13 +709,13 @@ export class HoleWorld {
       const [dx, dy] = [x - b.x, y - b.y];
       const f = dx * Math.cos(b.yaw) + dy * Math.sin(b.yaw);
       const s = -dx * Math.sin(b.yaw) + dy * Math.cos(b.yaw);
-      if (Math.abs(f) < b.len / 2 && Math.abs(s) < b.w / 2 + 0.6) return b.z;
+      if (Math.abs(f) < b.len / 2 && Math.abs(s) < b.w / 2 + 0.6) return b.hung ? b.z + (b.hung.rise * f) / b.len - b.hung.sag * sagAt(f, b.len / 2) : b.z;
     }
     return null;
   }
 
   /** What `deckNear` has found, always in the same place: it is asked in every step of a ball. */
-  private readonly on: { deck: Deck | null; beyond: number; end: number } = { deck: null, beyond: 0, end: 1 };
+  private readonly on: { deck: Deck | null; beyond: number; end: number; along: number } = { deck: null, beyond: 0, end: 1, along: 0 };
   /** Bridge or jetty at a place and how far beyond the end of its deck that is, 0 on the deck itself. The next call writes over what comes back. */
   private deckNear(x: number, y: number, inset = 0): Readonly<On> | null {
     const { decks, on } = this;
@@ -688,6 +730,7 @@ export class HoleWorld {
       on.deck = deck;
       on.beyond = Math.max(0, beyond);
       on.end = Math.sign(along) || 1;
+      on.along = along;
       return on as On;
     }
     return null;
@@ -697,7 +740,8 @@ export class HoleWorld {
   overDecks(x: number, y: number, ground: number): number {
     const on = this.deckNear(x, y);
     if (!on) return ground;
-    const { z, ramp } = on.deck;
+    const { z, ramp, climb, sag, half } = on.deck;
+    if (sag) return Math.max(ground, z + climb * on.along - sag * sagAt(on.along, half));
     return Math.max(ground, on.beyond ? z - ((z - ground) * on.beyond) / ramp : z);
   }
 
@@ -725,8 +769,23 @@ export class HoleWorld {
     return x >= this.box[0] && y >= this.box[1] && x < this.box[2] && y < this.box[3];
   }
 
-  /** Smooth ground height. */
+  /**
+   * Whether an island in the air has ended here. The ground is known to go on level in the grid of heights, so that its last
+   * metre is as even as it looks, and this alone tells where there is nothing below any more.
+   */
+  beyond(x: number, y: number): boolean {
+    if (!this.airy) return false;
+    if (!this.edges.covers(x, y)) return this.seaDistance(x, y) < 0;
+    // A pond on an island has a bank as well.
+    return this.edges.bankAt(x, y) < 0 && this.seaDistance(x, y) < 1;
+  }
+
+  /** Smooth ground height, that of the clouds beside an island in the air. */
   height(x: number, y: number): number {
+    return this.airy && this.beyond(x, y) ? this.clouds : this.groundAt(x, y);
+  }
+
+  private groundAt(x: number, y: number): number {
     if (!this.inside(x, y)) return this.exactHeight(x, y);
     const fx = x - this.box[0];
     const fy = y - this.box[1];
@@ -749,6 +808,14 @@ export class HoleWorld {
     const on = this.deckNear(x, y);
     if (!on) return this.slope(x, y, out);
     out[0] = out[1] = 0;
+    if (on.deck.sag) {
+      const { deck, along } = on;
+      const free = deck.half - HUNG.foot;
+      const fall = deck.climb + (Math.abs(along) < free ? (2 * deck.sag * along) / (free * free) : 0);
+      out[0] = deck.cos * fall;
+      out[1] = deck.sin * fall;
+      return out;
+    }
     if (!on.beyond) return out;
     const { deck, end } = on;
     const fall = (-(deck.z - Math.min(deck.z, this.height(x, y))) / deck.ramp) * end;
@@ -760,6 +827,12 @@ export class HoleWorld {
   /** Slope of the ground (dz/dx, dz/dy), written into `out`. */
   slope(x: number, y: number, out: Vec2 = [0, 0]): Vec2 {
     const e = 0.75;
+    // The edge of an island is no slope: its ground counts on both sides of it, not the clouds far below.
+    if (this.airy) {
+      out[0] = (this.groundAt(x + e, y) - this.groundAt(x - e, y)) / (2 * e);
+      out[1] = (this.groundAt(x, y + e) - this.groundAt(x, y - e)) / (2 * e);
+      return out;
+    }
     out[0] = (this.height(x + e, y) - this.height(x - e, y)) / (2 * e);
     out[1] = (this.height(x, y + e) - this.height(x, y - e)) / (2 * e);
     return out;
@@ -862,6 +935,11 @@ export class HoleWorld {
   /** How much hot air from a vent holds up a ball in the air at some height above the sea, in m/s². */
   lift(x: number, y: number, z: number): number {
     return this.vents.length ? liftOver(this.vents, x, y, z) : 0;
+  }
+
+  /** Number of the firm cloud that somebody at this place and height is in, -1 in clear air. */
+  cushionAt(x: number, y: number, z: number): number {
+    return this.cushions.length ? cushionAt(this.cushions, x, y, z) : -1;
   }
 
   /** Whether the water at a place is lava. */
@@ -1337,7 +1415,8 @@ export class HoleWorld {
       }
     for (const p of t.shapes) {
       const s = p.s;
-      if (s.area.k !== "water") continue;
+      // An island in the air does not slope down to the clouds below it, see `beyond`.
+      if (s.area.k !== "water" || (this.airy && s.area.z !== undefined)) continue;
       const wide = this.ledge && s.area.z !== undefined ? CLIFF : bank;
       const d = this.signed(p, x, y, wide);
       const level = this.levelAt(s, x, y);

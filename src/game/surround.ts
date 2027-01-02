@@ -59,11 +59,15 @@ export function surroundingsOf(world: HoleWorld, decor: Pick<Decor, "ponds"> | n
   const banks = (list: typeof waters) => list.flatMap((s) => s.area.r.map((p) => ({ p, closed: true, box: s.box, half: 0 })));
   const over = (list: typeof waters) => list.some((s) => inArea(ear.x, ear.y, s.area.r));
 
-  const sea = waters.filter((s) => s.area.z !== undefined);
+  // Clouds make no sound.
+  const sea = waters.filter((s) => s.area.z !== undefined && !world.airy);
   const shore = closest(banks(sea), REACH.sea);
   // A river falls on its way, a pond does not and is silent. Lava makes no sound at all.
   const rivers = waters.filter((s) => !world.molten && s.area.z === undefined && (s.gx || s.gy));
   const bank = closest([...world.streams.map(({ line, box }) => ({ p: line.p, closed: false, box, half: line.w / 2 })), ...(world.frozen ? [] : banks(rivers))], REACH.brook);
+  // Falling water roars, no matter how little of it there is.
+  const fall = closest(world.falls.map(({ x, y, w }) => ({ p: [x, y, x, y], closed: false, box: [x - w, y - w, x + w, y + w] as Box, half: w })), REACH.brook);
+  if (fall.d < bank.d) Object.assign(bank, fall);
   const flock = closest((decor?.ponds ?? []).map(({ x, y, r }) => ({ p: [x, y, x, y], closed: false, box: [x - r, y - r, x + r, y + r] as Box, half: r })), REACH.ducks);
 
   let crowns = 0;

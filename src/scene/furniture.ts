@@ -12,6 +12,7 @@ import { cluster, foamOf, oval, type Swimmer } from "./foam";
 import { at, houseAt } from "./lamps";
 import { landmarkModel } from "./landmarkmodels";
 import * as M from "./models";
+import { build } from "./shapes";
 
 /** Place on the outline of a house with the way it looks, and how far around the house the colour of the wall has changed. */
 type Rim = { x: number; y: number; nx: number; ny: number; tone: number };
@@ -194,6 +195,8 @@ function landmarks(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
   const out: THREE.BufferGeometry[] = [];
   const lean = new THREE.Matrix4();
   for (const { at: m } of world.marks) {
+    // Clouds and water belong to the sea of clouds, see CloudSea.tsx.
+    if (m.k === "puff" || m.k === "spill") continue;
     const off = world.lineDistance(m.x, m.y);
     const vine = m.k === "vines";
     // There are hundreds of vines and dozens of walls, so only those next to the ball show every leaf and every stone.
@@ -212,6 +215,29 @@ function landmarks(world: HoleWorld, terrain: Terrain): THREE.BufferGeometry[] {
     out.push(geo.clone().applyMatrix4(place.scale(new THREE.Vector3(...scale))));
   }
   return out;
+}
+
+/** The rock that islands in the air hang on, in pieces as large as those of everything else. It is made together with the ground it hangs from, see terrain.ts. */
+function undersides({ under }: Terrain): THREE.BufferGeometry[] {
+  const squares = new Map<string, number[]>();
+  const p = under?.position ?? [];
+  for (let i = 0; i < p.length; i += 9) {
+    const key = `${Math.floor(p[i] / SQUARE)}:${Math.floor(p[i + 2] / SQUARE)}`;
+    const list = squares.get(key);
+    if (list) list.push(i);
+    else squares.set(key, [i]);
+  }
+  return [...squares.values()].map((list) => {
+    const pick = (from: Float32Array) => Float32Array.from({ length: list.length * 9 }, (_, k) => from[list[Math.floor(k / 9)] + (k % 9)]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(pick(under!.position), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(pick(under!.normal), 3));
+    g.userData.ready = true;
+    const tones = pick(under!.color);
+    // Asked for one corner after the other, in the order in which they are.
+    let n = -3;
+    return build([{ geo: g, color: C.stone[1], finish: "stone", shade: () => ((n += 3), [tones[n], tones[n + 1], tones[n + 2]]) }]);
+  });
 }
 
 /** Fences, walls and hedges of a real course, those further away from the hole much simpler. */
@@ -289,7 +315,7 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
         if (world.waterAreaDistance(x, y) < -0.4) swimmers.push({ x, y, z: level(x, y), turn: i, s: 1, edge: POST, seed: i + side });
       }
   }
-  for (const b of world.bridges) pieces.push(M.bridge(b.len, b.w, b.road, b.flat).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
+  for (const b of world.bridges) pieces.push((b.hung ? M.hangingBridge(b.len, b.w, b.hung, world.lineDistance(b.x, b.y) < 110) : M.bridge(b.len, b.w, b.road, b.flat)).applyMatrix4(at(b.x, b.y, b.z + 0.03, b.yaw)));
   // Nothing foams around what is frozen in, nor in lava.
   const foam = world.frozen || world.molten ? null : foamOf(swimmers, (x, y) => world.waterDistance(x, y));
   const deep: THREE.BufferGeometry[] = [];
@@ -308,6 +334,6 @@ export function furnitureOf(world: HoleWorld, terrain: Terrain, decor: Decor): F
   return {
     large: byPlace(pieces), small: byPlace(small), deep: byPlace(deep),
     foam: foam ? [foam] : [], bright: house ? [model("clubhouse", M.clubhouse).clone().applyMatrix4(house)] : [],
-    houses: town ? [town] : [], marks: byPlace([...landmarks(world, terrain), ...fencing(world, terrain)]),
+    houses: town ? [town] : [], marks: byPlace([...landmarks(world, terrain), ...fencing(world, terrain), ...undersides(terrain)]),
   };
 }

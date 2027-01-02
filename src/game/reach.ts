@@ -83,6 +83,38 @@ function carried(world: HoleWorld, ball: Vec2, target: Vec2, like: number): numb
   });
 }
 
+/**
+ * The same over firm clouds, which throw the ball on. A club that would come down on one of them may fly past the target, or
+ * into the gap behind it. Then it is the closest one that does get there, with some room for a stroke that is a little off.
+ */
+export function cloudClub(world: HoleWorld, ball: Vec2, lie: SurfId, target: Vec2, plain: ClubId): ClubId {
+  if (plain === "putter" || !world.cushions.some((c) => distToLine([c.x, c.y], [ball, target]) < c.l)) return plain;
+  return ahead(world, `spring ${lie} ${plain} ${target}`, ball, () => {
+    const far = dist(ball, target);
+    const [c, s] = [(target[0] - ball[0]) / far, (target[1] - ball[1]) / far];
+    const field = lineField(world, c, s, (x, y) => world.surfaceAt(x, y));
+    const bag = clubChoice(lie).filter((id) => id !== "putter");
+    const at = bag.indexOf(plain);
+    /** Metres from the target to where the ball stops, endless in the clouds. */
+    const miss = (club: Club, power: number): number => {
+      const sim = new BallSim(field, ball, launch(club, Math.atan2(s, c), (power * reachOf(club, lie, world.ground)) / fullLength(club), 0, world.ground), { obstacles: false });
+      while (!sim.done) sim.step();
+      return sim.events.at(-1)?.type === "splash" ? Infinity : dist([sim.x, sim.y], target);
+    };
+    let found: ClubId | null = null;
+    for (const id of [...bag].sort((a, b) => Math.abs(bag.indexOf(a) - at) - Math.abs(bag.indexOf(b) - at))) {
+      const club = clubById(id);
+      const power = target === world.hole.pin ? pinPower(world, ball, lie, club) : Math.min(1, far / reachOf(club, lie, world.ground));
+      if (power > 1.02 || miss(club, power) > NEARBY) continue;
+      if (miss(club, power * 0.96) < 2 * NEARBY && miss(club, power * 1.04) < 2 * NEARBY) return id;
+      found ??= id;
+    }
+    return found ?? plain;
+  });
+}
+/** A ball that stops this close to where it was meant to go, in metres, has got there. */
+const NEARBY = 12;
+
 // ---- putts -------------------------------------------------------------------
 
 /** Length of the pieces the way of a putt is looked at in, in metres. */
@@ -124,6 +156,8 @@ function lineField(world: HoleWorld, c: number, s: number, surfaceAt: Field["sur
     slope: (x, y) => along(world.slope(x, y)),
     topSlope: (x, y) => along(world.topSlope(x, y)),
     lift: (x, y, z) => world.lift(x, y, z),
+    airy: world.airy, beyond: (x, y) => world.beyond(x, y), cushions: world.cushions,
+    cushionAt: (x, y, z) => world.cushionAt(x, y, z),
   };
 }
 

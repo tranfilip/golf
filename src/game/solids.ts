@@ -21,6 +21,13 @@ export type Solid = {
 
 /** Length of the slope that leads onto a bridge over a pond, its deck lies higher than the banks. */
 export const BRIDGE_RAMP = 1.7;
+/** Longest bridge between two islands in the sky. Its deck hangs down by so much of its length, and both ends lie on solid ground. */
+export const HUNG = { most: 78, sag: 0.055, foot: 1.2, lift: 0.1 } as const;
+/** How a suspension bridge hangs: 1 in its middle, nothing at its ends and on the ground behind them. */
+export const sagAt = (along: number, half: number): number => {
+  const t = along / (half - HUNG.foot);
+  return t > -1 && t < 1 ? 1 - t * t : 0;
+};
 
 export const disc = (x: number, y: number, r: number, to: number, from = 0): Solid => ({ x, y, reach: r, core: [x, y], r, from, to });
 

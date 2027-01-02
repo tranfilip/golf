@@ -1,5 +1,5 @@
 /**
- * Draws the series Golfingers Originals: seven courses of nine holes that do not exist anywhere. Their plans are in
+ * Draws the series Golfingers Originals: eight courses of nine holes that do not exist anywhere. Their plans are in
  * scripts/originals, one file for each of them.
  *
  *   public/courses/<id>.json        full geometry

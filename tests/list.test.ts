@@ -34,7 +34,7 @@ describe("the courses on the home page", () => {
 
   it("have English names in the English game if the game has made them up", () => {
     const made = index.filter((c) => c.series);
-    expect(made.map((c) => titleOf(c, "en"))).toEqual(["Rock City", "The Ponds", "The Vineyards", "Giant Mountains in Winter", "The Slag Heap", "Castle Moat", "Volcano"]);
+    expect(made.map((c) => titleOf(c, "en"))).toEqual(["Rock City", "The Ponds", "The Vineyards", "Giant Mountains in Winter", "The Slag Heap", "Castle Moat", "Volcano", "Sky Islands"]);
     expect(made.map((c) => titleOf(c, "cs"))).toEqual(made.map((c) => c.name));
     expect(found("vineyards")).toEqual(["vinice"]);
   });
@@ -52,7 +52,7 @@ describe("the courses on the home page", () => {
   it("of the series that the game has made up have a filter of their own", () => {
     expect(seriesOf(index)).toEqual(["originals"]);
     const originals = findCourses(index, { ...NO_FILTER, series: "originals" });
-    expect(originals.map((c) => c.id)).toEqual(["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop", "sopka"]);
+    expect(originals.map((c) => c.id)).toEqual(["skalni-mesto", "rybniky", "vinice", "krkonose-v-zime", "halda", "hradni-prikop", "sopka", "nebeske-ostrovy"]);
     expect(originals.every((c) => c.holes === 9)).toBe(true);
     expect(findCourses(index, { ...NO_FILTER, series: "originals", query: "halda" }).map((c) => c.id)).toEqual(["halda"]);
     // They are found by their names among all the others, but they do not lie in any region.
@@ -113,13 +113,16 @@ describe("the courses on the home page", () => {
   });
 
   it("may lie in no country at all if the game has made them up, then only the place is named", () => {
-    expect(nowhere.map((c) => c.id)).toEqual(["sopka"]);
-    const [volcano] = nowhere;
+    expect(nowhere.map((c) => c.id)).toEqual(["sopka", "nebeske-ostrovy"]);
+    const [volcano, islands] = nowhere;
     expect("country" in volcano).toBe(false);
     expect([titleOf(volcano, "cs"), whereOf(volcano, "cs")]).toEqual(["Sopka", "Sopečný ostrov"]);
     expect([titleOf(volcano, "en"), whereOf(volcano, "en")]).toEqual(["Volcano", "Volcanic island"]);
     for (const query of ["sopka", "volcano", "volcanic island", "sopecny ostrov"]) expect(found(query), query).toEqual(["sopka"]);
-    for (const lang of ["cs", "en"] as const) expect(pageTitle(lang, volcano)).not.toMatch(/undefined|Česko|Czechia/);
+    expect([titleOf(islands, "cs"), whereOf(islands, "cs")]).toEqual(["Nebeské ostrovy", "Nad mraky"]);
+    expect([titleOf(islands, "en"), whereOf(islands, "en")]).toEqual(["Sky Islands", "Above the clouds"]);
+    for (const query of ["sky islands", "nebeske ostrovy", "above the clouds", "nad mraky"]) expect(found(query), query).toEqual(["nebeske-ostrovy"]);
+    for (const lang of ["cs", "en"] as const) for (const c of nowhere) expect(pageTitle(lang, c)).not.toMatch(/undefined|Česko|Czechia/);
   });
 
   it("may lie in any country without anything being written down for it", () => {

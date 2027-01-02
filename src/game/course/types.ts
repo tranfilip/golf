@@ -54,17 +54,18 @@ export type TreeKind = 0 | 1 | 2 | 3;
 /** Courses that the game has made up itself, see scripts/build-originals.ts. */
 export type Series = "originals";
 /** Landscape of such a course. It decides about colours, trees and the one special rule of the ball, see game/themes.ts. */
-export type MadeTheme = "rocks" | "ponds" | "vines" | "winter" | "heap" | "castle" | "volcano";
+export type MadeTheme = "rocks" | "ponds" | "vines" | "winter" | "heap" | "castle" | "volcano" | "sky";
 /** Landscapes of real courses that look different from those among Czech woods: links, cliffs above the sea and the Mediterranean. */
 export type Landscape = "links" | "cliffs" | "maquis";
 export type Theme = MadeTheme | Landscape;
 
 /**
  * Large things that no map has: sandstone towers, castle walls, a round tower, a gate, the ruin of a palace, rows of vine,
- * a wine cellar, an angler on the bank, the winding tower of a mine, a hut in the mountains, columns of basalt and a vent
- * that hot air rises from.
+ * a wine cellar, an angler on the bank, the winding tower of a mine, a hut in the mountains, columns of basalt, a vent that
+ * hot air rises from, a firm cloud that throws the ball up again, a crag with a waterfall and the place where that water
+ * falls over the edge of an island.
  */
-export type LandmarkKind = "rock" | "wall" | "tower" | "gate" | "palace" | "vines" | "cellar" | "angler" | "headframe" | "hut" | "basalt" | "vent";
+export type LandmarkKind = "rock" | "wall" | "tower" | "gate" | "palace" | "vines" | "cellar" | "angler" | "headframe" | "hut" | "basalt" | "vent" | "puff" | "crag" | "spill";
 export type Landmark = {
   k: LandmarkKind;
   x: number;
@@ -76,6 +77,8 @@ export type Landmark = {
   h: number;
   /** Decides about small differences between things of one kind. */
   seed: number;
+  /** Height of its middle, only for something that floats in the air. Everything else stands on the ground. */
+  z?: number;
 };
 
 /** Hills of a made up course: heights in decimetres on a square grid, row by row from the south west. */

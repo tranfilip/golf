@@ -10,7 +10,7 @@ export type SoundName =
   | "swing" | "driver" | "iron" | "wedge" | "putter" | "sand"
   | "rim" | "rattle" | "bottom" | "pole" | "poleFoot" | "flap"
   | "grassCut" | "scrape"
-  | "turf" | "green" | "rough" | "bunker" | "path" | "gravel" | "dirt" | "plank" | "stone" | "trunk" | "leaves" | "splash" | "lava" | "puddle"
+  | "turf" | "green" | "rough" | "bunker" | "path" | "gravel" | "dirt" | "plank" | "stone" | "trunk" | "leaves" | "splash" | "lava" | "cloud" | "spring" | "puddle"
   | "rollGrass" | "rollHard" | "rollGravel" | "rollWood"
   | "step" | "stepPath" | "stepGravel" | "stepSand" | "stepWood" | "stepWet" | "stepSnow"
   | "relay" | "creak" | "tyreGrass" | "tyrePath" | "tyreGravel" | "tyreWood"
@@ -362,6 +362,21 @@ const RECIPES: Record<SoundName, (tape: (seconds: number) => Tape, random: () =>
     t.hiss(0.02, 0.02, 120, 260, 1300, 0.4);
     for (let i = 0; i < 22; i++) t.hiss(0.12 + random() ** 1.5 * 1.1, 0.001, 3 + random() * 7, 1500 + random() * 1500, 5200 + random() * 3500, 0.3 * (1 - i / 30));
     return t.done(1.1);
+  },
+  /** A ball falls into the clouds: nothing but a breath of air that closes behind it. */
+  cloud(tape) {
+    const t = tape(1.4);
+    t.hiss(0, 0.16, 300, 180, 900, 0.5);
+    t.hiss(0.05, 0.3, 260, 900, 3200, 0.16);
+    return t.done(0.7);
+  },
+  /** A firm cloud throws it up again: a soft, round thump that swings upwards. */
+  spring(tape) {
+    const t = tape(0.9);
+    t.slide(0, 130, 110, 250, 0.9);
+    t.slide(0.02, 90, 220, 500, 0.35);
+    t.hiss(0, 0.02, 70, 200, 1100, 0.3);
+    return t.done(1);
   },
   /** A few centimetres of water on the ground: a slap and some drops. */
   puddle(tape, random) {

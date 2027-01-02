@@ -2,7 +2,7 @@
 import { clubById, clubChoice, isPutter, PUTT_MAX, type Club, type ClubId } from "./clubs.ts";
 import { clamp, dist, lineLength, pointOnLine, projectOnLine, stringSeed, type Vec2 } from "./geom.ts";
 import { BallSim, foresee, fullLength, launch, seekSpeed, type Launch } from "./physics.ts";
-import { cupPutt, pinPower, playsLike, puttLimit, reachOf, suggestClub } from "./reach.ts";
+import { cloudClub, cupPutt, pinPower, playsLike, puttLimit, reachOf, suggestClub } from "./reach.ts";
 import { drift, overswing, sidespin } from "./stroke.ts";
 import { SPREAD_FULL_AT } from "./strokeconfig.ts";
 import { Surf, SURFACES, type SurfId } from "./surface.ts";
@@ -152,6 +152,13 @@ export function suggestTarget(world: HoleWorld, ball: Vec2, lie: SurfId): Vec2 {
     };
     if (good(p) && good(l)) return p;
   }
+  // Nobody is sent into the air between two islands on purpose: rather a short stroke to the last solid ground.
+  if (world.airy)
+    for (const room of [7, 4])
+      for (let s = Math.min(total, at + max * 1.25); s > at + 12; s -= 3) {
+        const p = pointOnLine(line, s);
+        if (dist(ball, p) <= max && world.firmDistance(p[0], p[1]) > room && !world.beyond(p[0], p[1])) return p;
+      }
   return fallback ?? pin;
 }
 
@@ -159,7 +166,7 @@ export type Advice = { target: Vec2; yaw: number; club: ClubId };
 export function advise(world: HoleWorld, ball: Vec2, lie: SurfId): Advice {
   const target = suggestTarget(world, ball, lie);
   const yaw = Math.atan2(target[1] - ball[1], target[0] - ball[0]);
-  return { target, yaw, club: suggestClub(playsLike(world, ball, target), lie, world.ground) };
+  return { target, yaw, club: cloudClub(world, ball, lie, target, suggestClub(playsLike(world, ball, target), lie, world.ground)) };
 }
 
 /**

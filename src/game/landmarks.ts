@@ -8,6 +8,8 @@ const PIECE = 6;
 const RUN = 4;
 export const ROW_GAP = 3;
 
+/** Height at which the water comes out of a crag, as a share of its own. */
+export const CLEFT = 0.8;
 /** Height below the arch of a gate and the width of the passage. A cart drives through with its roof on. */
 export const GATE = { high: 3.7, wide: 5.4 } as const;
 
@@ -45,6 +47,12 @@ export function landmarkSolids(m: Landmark): Solid[] {
       return [box(m, 0.9)];
     case "vent":
       return [disc(m.x, m.y, m.w / 2, m.h)];
+    case "puff":
+      // It floats far above everything, and the ball knows it in its own way, see cushions.ts.
+    case "spill":
+      return [];
+    case "crag":
+      return [box(m, 1.6)];
     case "tower":
       return [disc(m.x, m.y, m.w / 2, m.h)];
     case "gate": {
